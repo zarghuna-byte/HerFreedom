@@ -651,6 +651,35 @@ test.each(FAILURES)("%s: everything she typed stays, and she can send it again",
   expect(sent[1]).toEqual(sent[0]);
 });
 
+/** Sends a report that fails, and then presses a link. Returns the words of the question. */
+async function leaveAfter(send: Answer<never>) {
+  const { description, fill, main, press, user } = await openPage({ send }, "wide");
+  await fill();
+  await user.type(description(), "The lamp is off.");
+  await press();
+  await main.findByText("Everything you typed is still here.");
+  await user.click(screen.getByRole("link", { name: "SafeRoute" }));
+  return (await screen.findByRole("dialog", { name: "Leave this page?" })).textContent;
+}
+
+test.each(FAILURES.filter(([name]) => /offline|500|gateway/.test(name)))(
+  "%s: nobody knows whether the report arrived, and the question before leaving says so",
+  async (_, answer) => {
+    const words = await leaveAfter(answer);
+    expect(words).toContain("Your report may already have been sent.");
+    expect(words).not.toContain("not saved");
+  },
+);
+
+test.each(FAILURES.filter(([name]) => /422|429|401/.test(name)))(
+  "%s: the report was refused, and the question before leaving says that nothing is saved",
+  async (_, answer) => {
+    const words = await leaveAfter(answer);
+    expect(words).toContain("What you typed is not saved.");
+    expect(words).not.toContain("already");
+  },
+);
+
 test("a date that the server refuses is marked, and the focus goes there", async () => {
   const words = "This date and time are in the future. Please check them and try again.";
   const { choose, fill, main, press, setDay } = await openPage({ send: () => refuse(422, "invalid_input", words) });

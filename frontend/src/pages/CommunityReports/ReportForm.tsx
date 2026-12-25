@@ -75,6 +75,7 @@ export function ReportForm({ onSent }: { onSent: (message: string, category: Cat
   const problems = checked ? problemsOf(answers, !!map) : {};
   // The form has checked everything else that the server refuses with this code.
   const refusedDay = failure?.code === "invalid_input" ? failure.message : null;
+  const mayBeSent = sending || (!!failure && !isRefused(failure));
   const isLate = !!answers.category && isSensitive(answers.category);
   const hasText = !!(answers.description.trim() || answers.supportingText.trim());
   // Closing the tab and going to another site stay without a question, because she may have to leave fast.
@@ -146,7 +147,7 @@ export function ReportForm({ onSent }: { onSent: (message: string, category: Cat
     <form noValidate autoComplete="off" onSubmit={send} aria-labelledby={SEND_HEADING}>
       {/* It does not say what she was typing, because somebody may look at the screen with her. */}
       <Dialog open={leaving.state === "blocked"} onClose={() => leaving.reset?.()} title="Leave this page?">
-        <p>{sending ? "Your report may already have been sent." : "What you typed is not saved."}</p>
+        <p>{mayBeSent ? "Your report may already have been sent." : "What you typed is not saved."}</p>
         <div className="mt-5 flex flex-wrap gap-3">
           <LeaveButton onLeave={leave} />
           <Button variant="secondary" onClick={() => leaving.reset?.()}>
@@ -363,9 +364,11 @@ function LeaveButton({ onLeave }: { onLeave: () => void }) {
   );
 }
 
+/** The server has said no. After any other failure, the report may have arrived. */
+const isRefused = ({ status }: ApiError) => status >= 400 && status < 500;
+
 function FailureText({ failure }: { failure: ApiError }) {
-  const refused = failure.status >= 400 && failure.status < 500;
-  if (refused) return <p className="font-semibold">Your report was not sent. {failure.message}</p>;
+  if (isRefused(failure)) return <p className="font-semibold">Your report was not sent. {failure.message}</p>;
   return (
     <>
       <p className="font-semibold">{failure.message}</p>
