@@ -184,10 +184,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Nearby */
-        get: operations["nearby_api_facilities_nearby_get"];
+        get?: never;
         put?: never;
-        post?: never;
+        /** Nearby */
+        post: operations["nearby_api_facilities_nearby_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1392,6 +1392,22 @@ export interface components {
             /** Plain */
             plain: string;
         };
+        /** NearbySearch */
+        NearbySearch: {
+            point: components["schemas"]["Point"];
+            /** Types */
+            types?: string[] | null;
+            /**
+             * Radius M
+             * @default 2000
+             */
+            radius_m: number;
+            /**
+             * Limit
+             * @default 30
+             */
+            limit: number;
+        };
         /**
          * NewReport
          * @description A report as it arrives. Its exact point and time are never stored.
@@ -2197,20 +2213,18 @@ export interface operations {
             };
         };
     };
-    nearby_api_facilities_nearby_get: {
+    nearby_api_facilities_nearby_post: {
         parameters: {
-            query: {
-                lat: number;
-                lon: number;
-                types?: string[] | null;
-                radius_m?: number;
-                limit?: number;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NearbySearch"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

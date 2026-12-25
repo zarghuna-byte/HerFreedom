@@ -1,3 +1,5 @@
+import json
+import re
 import subprocess
 import urllib.error
 import urllib.request
@@ -60,6 +62,12 @@ def test_snap_keeps_the_cell_everywhere_in_the_area():
         assert snap_to_cell(centre) == centre
         assert abs(centre.lat - point.lat) <= 0.00126
         assert abs(centre.lon - point.lon) <= 0.00126
+
+
+def test_the_frontend_has_the_same_area():
+    source = (REPO_ROOT / "frontend" / "src" / "services" / "area.ts").read_text(encoding="utf-8")
+    values = re.search(r"PESHAWAR: Bounds = { west: (.+), south: (.+), east: (.+), north: (.+) };", source)
+    assert tuple(map(float, values.groups())) == PESHAWAR_BBOX
 
 
 def test_points_in_one_cell_become_the_same_point():
@@ -274,7 +282,7 @@ def test_security_headers(client):
         policy = dict(part.strip().split(" ", 1) for part in headers["Content-Security-Policy"].split(";"))
         assert policy == {
             "default-src": "'self'",
-            "img-src": "'self' https://tile.openstreetmap.org",
+            "img-src": "'self' data: https://tile.openstreetmap.org",
             "style-src": "'self' 'unsafe-inline'",
             "object-src": "'none'",
             "base-uri": "'self'",
@@ -390,6 +398,14 @@ def test_a_request_writes_no_ip_or_path_to_the_logs(tmp_path):
             urllib.request.urlopen(f"{base}/api/private-marker?q=private-query")
         assert error.value.code == 404
         error.value.close()
+        # Nearby Help sends the position of the user like this.
+        search = urllib.request.Request(
+            f"{base}/api/facilities/nearby",
+            data=json.dumps({"point": {"lat": 34.0123, "lon": 71.5432}}).encode(),
+            headers={"Content-Type": "application/json"},
+        )
+        with urllib.request.urlopen(search) as response:
+            assert response.status == 200
     # The first line after start-up names the server's own address. Nothing after it may name a visitor's.
     started, _, after_start = log_path.read_text().partition("Uvicorn running on")
     assert "Application startup complete" in started
@@ -397,6 +413,7 @@ def test_a_request_writes_no_ip_or_path_to_the_logs(tmp_path):
     assert "Shutting down" in after_start
     assert "127.0.0.1" not in after_start
     assert "private-" not in after_start
+    assert "34.0123" not in after_start and "71.5432" not in after_start
 
 
 def test_env_file_is_created_once(tmp_path):
