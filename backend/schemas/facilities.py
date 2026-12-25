@@ -33,6 +33,7 @@ class EmergencyContact(BaseModel):
     number: str
     for_: str = Field(alias="for")
     hours_note: str
+    hours_source_url: str | None  # where the hours in the note come from, or None when it gives none
     source_url: str
     checked_on: date
     confirmed: bool  # True only when an official government page shows the number

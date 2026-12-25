@@ -52,22 +52,28 @@ def normalise(text: str) -> str:
         for character in unicodedata.normalize("NFKD", text)
         if unicodedata.category(character) not in ("Mn", "Cf")  # marks, and zero-width characters
     )
-    words = " ".join(re.findall(r"\w+", letters.casefold().translate(SAME_LETTERS)))
-    return words.replace("اسپتال", "ہسپتال")  # two spellings of "hospital"
+    return " ".join(re.findall(r"\w+", letters.casefold().translate(SAME_LETTERS)))
 
 
+# These do not count when the query has other words.
 CITY_NAMES = {"peshawar", "پشاور"}
+JOINING_WORDS = {
+    normalise(word)
+    for word in "of the in at near and ka ki ke me mein paas qareeb کا کی کے میں پاس قریب اور آف".split()
+}
 
-# What people type for a type of facility.
+# What people type for a type of facility, in English, Roman Urdu and Urdu.
 TYPE_WORDS: dict[FacilityType, set[str]] = {
     type: {normalise(words) for words in line.split(",")}
     for type, line in {
-        "hospital": "hospital, hospitals, ہسپتال, ہسپتالوں, شفاخانہ, شفاخانے",
+        "hospital": "hospital, hospitals, haspatal, aspatal, ہسپتال, ہسپتالوں, اسپتال, اسپتالوں, شفاخانہ, شفاخانے",
         "clinic": "clinic, clinics, کلینک, کلینکس, کلینکوں",
         "police": "police, police station, police stations, thana, "
         "پولیس, پولیس اسٹیشن, پولیس سٹیشن, تھانہ, تھانے, تھانوں",
-        "pharmacy": "pharmacy, pharmacies, chemist, chemists, medical store, medical stores, "
+        "pharmacy": "pharmacy, pharmacies, chemist, chemists, medical store, medical stores, dawakhana, "
         "فارمیسی, فارمیسیاں, فارمیسیز, میڈیکل اسٹور, میڈیکل سٹور, دواخانہ, دواخانے",
+        "transport": "bus, buses, bus stop, bus stops, bus station, bus stations, brt, station, stations, "
+        "بس, بسیں, بس اسٹاپ, بس سٹاپ, بس اڈہ, بی آر ٹی, اسٹیشن, سٹیشن",
         "fire_station": "fire station, fire stations, fire brigade, فائر اسٹیشن, فائر سٹیشن, فائر بریگیڈ",
     }.items()
 }
@@ -81,6 +87,10 @@ OTHER_NAMES = {
     "way-838453554": ("CMH", "Combined Military Hospital"),
     "node-12176304844": ("RMI", "Rehman Medical Institute"),
 }
+# For the word "hospital" alone, these five come first, in this order. It is the only order made by hand.
+# The map does not say how large a hospital is, and without this Hayatabad Medical Complex was 25th,
+# after a homeopathic clinic.
+LARGE_HOSPITALS = list(OTHER_NAMES)
 
 
 def metres_between(a: Point | Place | Facility, b: Point | Place | Facility) -> float:
@@ -112,6 +122,8 @@ def search_entry(place: Place, type: FacilityType | None) -> SearchEntry:
         len(names) < 2,  # no second name, such as one in Urdu
     )
     names |= {normalise(name) for name in OTHER_NAMES.get(place.id, ())}
+    # Urdu has two spellings of "hospital". With both here, a half-typed word finds the place too.
+    names |= {name.replace("ہسپتال", "اسپتال") for name in names} | {name.replace("اسپتال", "ہسپتال") for name in names}
     split_names = [name.split() for name in names]
     return SearchEntry(
         place, type, names,
@@ -209,9 +221,17 @@ class FacilityService:
         query = normalise(q)
         if len(query) < MIN_QUERY_LETTERS:
             raise ApiError(422, "invalid_input", f"Please type at least {MIN_QUERY_LETTERS} letters.")
-        words = [word for word in query.split() if word not in CITY_NAMES] or query.split()
-        without_city = " ".join(words)
-        wanted_type = next((type for type, known in TYPE_WORDS.items() if without_city in known), None)
+        typed = query.split()
+        without_city = " ".join(word for word in typed if word not in CITY_NAMES)
+        words = (
+            [word for word in typed if word not in CITY_NAMES | JOINING_WORDS]
+            or [word for word in typed if word not in JOINING_WORDS]
+            or typed
+        )
+        main_words = " ".join(words)
+        wanted_type = next((type for type, known in TYPE_WORDS.items() if main_words in known), None)
+        if wanted_type:
+            query = main_words  # "bus stop in peshawar" is the same question as "bus stop"
         found = []
         for entry in self._search_list:
             place = entry.place
@@ -224,10 +244,12 @@ class FacilityService:
                 matches.append((rank, min(whole_names, default=len(place.name))))
             if matches:
                 rank, length = min(matches)
+                lacks_city = not CITY_NAMES.isdisjoint(typed) and CITY_NAMES.isdisjoint(entry.words)
                 if wanted_type and entry.type == wanted_type:
-                    order = (0, *entry.detail)
+                    large = LARGE_HOSPITALS.index(place.id) if place.id in LARGE_HOSPITALS else len(LARGE_HOSPITALS)
+                    order = (0, large, rank > 3, *entry.detail, lacks_city)  # up to 3, the name has the typed words
                 else:
-                    order = (1, rank, kind_rank(place.kind), length)
+                    order = (1, rank, lacks_city, kind_rank(place.kind), length)
                 found.append(((*order, place.name, place.id), place))
         found.sort(key=lambda entry: entry[0])
         return [
