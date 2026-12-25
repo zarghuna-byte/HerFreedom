@@ -41,7 +41,7 @@ EXCLUDED = {
     "*_injury_based": "Says how the severity was recorded, so it hints at the answer.",
     "*_adjusted_*": "Made from the severity, so it gives the answer away.",
     "casualty_severity": "The collision severity is the worst casualty severity, so it gives the answer away.",
-    "number_of_casualties": "Known only after the collision and closely tied to its severity.",
+    "number_of_casualties": "Tied to the severity: when more people are hurt, it is more likely that one is hurt badly.",
     "did_police_officer_attend_scene_of_accident": "Police attend serious collisions more often, so it hints at the answer.",
     "police_force": "Forces record severity in different ways, so a model would learn the force, not the road.",
     "*_historic": "Old coding that is no longer filled in for every row.",
@@ -119,24 +119,31 @@ def load_clean(raw_dir: Path = RAW_DIR) -> CleanResult:
     frame["hour"] = pd.to_datetime(frame["time"], format="%H:%M", errors="coerce").dt.hour
     frame["hour_sin"] = np.sin(2 * np.pi * frame["hour"] / 24)
     frame["hour_cos"] = np.cos(2 * np.pi * frame["hour"] / 24)
-    _add_flags(frame, raw_dir)
+    unseen_in_tables = _add_flags(frame, raw_dir)
 
     # Counted before any code is changed, so the report shows what the files hold.
     counted = ["hour", *(name for name in FEATURES if name not in ("hour_sin", "hour_cos"))]
     codes_per_year = {name: _codes_per_year(frame, name) for name in counted}
     for name, unknown in UNKNOWN_CODES.items():
         frame[name] = frame[name].mask(frame[name] == unknown)
-    dropped, unseen_2025 = _handle_new_codes(frame)
+    dropped, unseen_2024, unseen_2025 = _handle_new_codes(frame)
+    missing_per_year = frame[list(FEATURES)].isna().groupby(frame["collision_year"]).mean().round(6)
 
     quality = {
         "rows_read": _rows_per_year(collisions),
         "duplicates_removed": _rows_per_year(collisions[is_duplicate]),
         "rows_without_coordinates_removed": _rows_per_year(collisions[has_no_place]),
         "rows_kept": _rows_per_year(frame),
+        "rows_without_district": _rows_per_year(frame[frame["local_authority_ons_district"].isna()]),
         "missing_share": {name: round(float(frame[name].isna().mean()), 6) for name in FEATURES},
+        "missing_share_per_year": {
+            name: {str(year): float(share) for year, share in missing_per_year[name].items()} for name in FEATURES
+        },
         "codes_per_year": codes_per_year,
         "dropped_features": dropped,
+        "unseen_2024_codes": unseen_2024,
         "unseen_2025_codes": unseen_2025,
+        "unseen_vehicle_and_casualty_codes": unseen_in_tables,
     }
     features = [name for name in FEATURES if name not in dropped]
     frame = frame[[*META, *features, TARGET]].astype(dict.fromkeys([*features, "hour"], "float32"))
@@ -151,15 +158,33 @@ def _read(raw_dir: Path, table: str, columns: dict[str, str]) -> pd.DataFrame:
     )
 
 
-def _add_flags(frame: pd.DataFrame, raw_dir: Path) -> None:
-    casualties = _read(raw_dir, "casualty", {"collision_index": "str", "casualty_class": "Int16"})
-    frame["involves_pedestrian"] = _flag(frame, casualties, "casualty_class", (PEDESTRIAN,), (MISSING,))
-    vehicles = _read(raw_dir, "vehicle", {"collision_index": "str", "vehicle_type": "Int16"})
+def _add_flags(frame: pd.DataFrame, raw_dir: Path) -> dict[str, dict[str, int]]:
+    """Add the five flags. Returns how many vehicles and people per year have a code that the known years never used."""
+    ids = {"collision_index": "str", "collision_year": "int16"}
+    casualties = _read(raw_dir, "casualty", ids | {"casualty_class": "Int16"})
+    new_classes = _new_codes(casualties, "casualty_class", (MISSING,))
+    frame["involves_pedestrian"] = _flag(frame, casualties, "casualty_class", (PEDESTRIAN,), (MISSING, *new_classes))
+
+    vehicles = _read(raw_dir, "vehicle", ids | {"vehicle_type": "Int16"})
+    new_types = _new_codes(vehicles, "vehicle_type", (MISSING, UNKNOWN_VEHICLE))
     for name, types in VEHICLE_TYPES.items():
-        unclear = (MISSING, UNKNOWN_VEHICLE)
+        unclear = (MISSING, UNKNOWN_VEHICLE, *new_types)
         if name == "involves_hgv":
             unclear += (GOODS_VEHICLE_OF_UNKNOWN_WEIGHT,)
         frame[name] = _flag(frame, vehicles, "vehicle_type", types, unclear)
+
+    unseen = {}
+    for rows, column, codes in ((vehicles, "vehicle_type", new_types), (casualties, "casualty_class", new_classes)):
+        in_frame = rows["collision_index"].isin(frame["collision_index"])
+        unseen[column] = _rows_per_year(rows[in_frame & rows[column].isin(codes)])
+    return unseen
+
+
+def _new_codes(rows: pd.DataFrame, column: str, unknown: tuple[int, ...]) -> list[int]:
+    """Codes that the known years never used. Nobody has checked what they mean, so they must not count as "no"."""
+    in_known_years = rows["collision_year"].isin(KNOWN_CODE_YEARS)
+    known = rows.loc[in_known_years, column].dropna().unique()
+    return sorted(set(rows[column].dropna().unique()) - set(known) - set(unknown))
 
 
 def _flag(
@@ -173,12 +198,13 @@ def _flag(
     return found.astype("float32").mask(~found & (not_known | ~has_rows))
 
 
-def _handle_new_codes(frame: pd.DataFrame) -> tuple[dict[str, str], dict[str, int]]:
+def _handle_new_codes(frame: pd.DataFrame) -> tuple[dict[str, str], dict[str, int], dict[str, int]]:
     """Find codes that the known years never used.
 
     2024 decides whether a feature is dropped. 2025 decides nothing: its new codes become missing.
+    Returns the dropped features, and how many new codes the other features have in 2024 and in 2025.
     """
-    dropped, unseen_2025 = {}, {}
+    dropped, unseen_2024, unseen_2025 = {}, {}, {}
     years = frame["collision_year"]
     for name in CODED:
         values = frame[name]
@@ -192,10 +218,11 @@ def _handle_new_codes(frame: pd.DataFrame) -> tuple[dict[str, str], dict[str, in
                 f"{KNOWN_CODE_YEARS[0]}-{KNOWN_CODE_YEARS[-1]}. The limit is {MAX_NEW_CODE_SHARE:.0%}."
             )
             continue
+        unseen_2024[name] = new_count
         is_new_2025 = is_new & (years == FINAL_TEST_YEAR)
         unseen_2025[name] = int(is_new_2025.sum())
         frame[name] = values.mask(is_new_2025)
-    return dropped, unseen_2025
+    return dropped, unseen_2024, unseen_2025
 
 
 def _rows_per_year(rows: pd.DataFrame) -> dict[str, int]:

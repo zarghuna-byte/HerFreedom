@@ -10,6 +10,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
+from backend.config import REPO_ROOT
 from backend.ml import download as downloader
 from backend.ml.clean import EXCLUDED, FEATURES, META, TARGET, CleanResult, load_clean
 from backend.ml.download import YEARS, download, file_name
@@ -120,6 +121,7 @@ HEADERS = {
         escooter_flag
     """.split(),
 }
+NO_ROWS = {"2021": 0, "2022": 0, "2023": 0, "2024": 0, "2025": 0}
 ORDINARY_COLLISION = {
     "location_easting_osgr": "430000", "location_northing_osgr": "433000", "longitude": "-1.54", "latitude": "53.79",
     "collision_severity": "3", "number_of_vehicles": "1", "date": "10/02/2021", "time": "14:44",
@@ -290,6 +292,35 @@ def test_a_flag_is_missing_when_the_vehicles_are_not_known(raw):
     }
 
 
+@pytest.mark.parametrize("year", [2024, 2025])
+def test_a_vehicle_or_person_code_that_is_new_after_2023_is_not_a_no(raw, year):
+    raw.add("known", vehicles=["9", "33", "1", "5", "20", "11"], casualties=["1", "3"])
+    raw.add("new", year=year, vehicles=["9", "34"], casualties=["1", "4"])
+    raw.add("settled", year=year, vehicles=["1", "5", "20", "11", "34"], casualties=["3", "4"])
+    raw.add("only known codes", year=year, vehicles=["9", "33"], casualties=["1"])
+    frame, quality = raw.clean()
+    flags = frame.set_index("collision_index").filter(like="involves_")
+    assert flags.shape == (4, 5)
+    assert flags.loc["new"].isna().all()
+    assert (flags.loc["settled"] == 1).all()
+    assert (flags.loc["only known codes"] == 0).all()
+    expected = NO_ROWS | {str(year): 2}
+    assert quality["unseen_vehicle_and_casualty_codes"] == {"vehicle_type": expected, "casualty_class": expected}
+
+
+def test_missing_and_unknown_vehicle_types_are_not_counted_as_new_codes(raw):
+    raw.add("known")
+    raw.add("later", year=2024, vehicles=["-1", "99", ""], casualties=["-1"])
+    counts = raw.clean().quality["unseen_vehicle_and_casualty_codes"]
+    assert counts == {"vehicle_type": NO_ROWS, "casualty_class": NO_ROWS}
+
+
+def test_new_vehicle_codes_are_counted_only_for_collisions_that_are_kept(raw):
+    raw.add("known")
+    raw.add("removed", year=2024, vehicles=["34"], latitude="")
+    assert raw.clean().quality["unseen_vehicle_and_casualty_codes"]["vehicle_type"] == NO_ROWS
+
+
 def test_time_and_date(raw):
     raw.add("a", time="06:59", date="02/11/2021")
     raw.add("b", time="")
@@ -320,6 +351,15 @@ def test_the_limit_is_over_one_percent_of_the_known_values(raw):
     # The same new code is over 1% once the missing values are left out.
     raw.rows["collision", 2024][0]["road_type"] = "-1"
     assert list(raw.clean().quality["dropped_features"]) == ["road_type"]
+
+
+def test_new_codes_in_2024_under_the_limit_are_counted(raw):
+    add_years(raw, "road_type", {2021: ["1"], 2024: ["1"] * 99 + ["12"], 2025: ["1", "12", "12"]})
+    quality = raw.clean().quality
+    assert quality["unseen_2024_codes"]["road_type"] == 1
+    assert quality["unseen_2025_codes"]["road_type"] == 2
+    assert set(quality["unseen_2024_codes"]) == set(quality["unseen_2025_codes"])
+    assert sum(quality["unseen_2024_codes"].values()) == 1
 
 
 def test_an_unknown_code_is_not_a_new_code(raw):
@@ -353,6 +393,31 @@ def test_quality_lists_the_original_codes_of_every_feature_per_year(raw):
     assert set(quality["codes_per_year"]) == {*FEATURES, "hour"} - {"hour_sin", "hour_cos"}
     assert set(quality["missing_share"]) == set(FEATURES)
     assert json.loads(json.dumps(quality)) == quality
+
+
+def test_quality_gives_the_missing_share_of_every_feature_per_year(raw):
+    add_years(raw, "junction_detail", {2021: ["0", "0", "0", "-1"], 2024: ["0", "99"], 2025: ["-1"]})
+    shares = raw.clean().quality["missing_share_per_year"]
+    assert shares["junction_detail"] == {"2021": 0.25, "2024": 0.5, "2025": 1.0}
+    assert shares["month"] == {"2021": 0.0, "2024": 0.0, "2025": 0.0}
+    assert set(shares) == set(FEATURES)
+
+
+def test_a_missing_district_is_counted(raw):
+    raw.add("a")
+    raw.add("b", year=2022, local_authority_ons_district="-1")
+    raw.add("c", year=2022, local_authority_ons_district="")
+    raw.add("not kept", year=2022, local_authority_ons_district="-1", latitude="")
+    frame, quality = raw.clean()
+    assert list(frame["local_authority_ons_district"].isna()) == [False, True, True]
+    assert quality["rows_without_district"] == NO_ROWS | {"2022": 2}
+
+
+def test_the_readme_gives_the_reason_for_every_column_left_out():
+    readme = (REPO_ROOT / "data" / "README.md").read_text(encoding="utf-8")
+    missing = [pattern for pattern, reason in EXCLUDED.items() if f"| `{pattern}` | {reason} |" not in readme]
+    assert missing == []
+    assert "severity" in EXCLUDED["number_of_casualties"]
 
 
 def test_an_unexpected_severity_stops_the_run(raw):

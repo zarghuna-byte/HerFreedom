@@ -35,7 +35,7 @@ The files go to `data/raw/`, which is not in the repository. Files that are alre
 
 ### Cleaning
 
-`backend/ml/clean.py` makes one row per collision. It removes repeated collisions and collisions without coordinates, and counts both. Its quality report also gives the missing share of each feature and the codes found in each year.
+`backend/ml/clean.py` makes one row per collision. It removes repeated collisions and collisions without coordinates, and counts both. Its quality report also gives the missing share of each feature in each year, the codes found in each year, and the number of collisions without a district.
 
 **Missing values.** `-1` means "data missing or out of range" in the [official data guide](https://assets.publishing.service.gov.uk/media/6ab2a71d997a4b2950cced58/dft-road-casualty-statistics-road-safety-open-dataset-data-guide-2025.xlsx). An empty cell is also missing.
 
@@ -57,8 +57,28 @@ The second reason is only partly solved. Missing values are still more common in
 
 Two codes are kept because they still say something: `light_conditions` 7 (dark, street lighting unknown) and `weather_conditions` 8 (other).
 
-**Vehicle flags.** `involves_cycle`, `involves_motorcycle`, `involves_hgv` and `involves_bus` come from the vehicle table, and `involves_pedestrian` from the casualty table. A flag is missing, not "no", when a vehicle has an unknown type and no other vehicle settles the question. "HGV" means a goods vehicle over 3.5 tonnes, so a goods vehicle of unknown weight leaves that flag missing. "Bus" means 17 or more passenger seats.
+**Missing junction details.** `junction_detail` is missing far more often from 2024, when the coding rules changed: in 2.0%, 1.7% and 2.3% of collisions in 2021, 2022 and 2023, then in 6.9% in 2024 and 8.0% in 2025. Take care when you compare junctions between these years.
 
-**Changed codes.** The coding rules changed in 2024. A feature is dropped if more than 1% of its 2024 values are codes never seen in 2021 to 2023. New codes in 2025 become missing and are counted. 2025 is never used to choose features, because it is kept for the final test.
+**Vehicle flags.** `involves_cycle`, `involves_motorcycle`, `involves_hgv` and `involves_bus` come from the vehicle table, and `involves_pedestrian` from the casualty table. A flag is missing, not "no", when a vehicle has an unknown type and no other vehicle settles the question. The same is true for a vehicle or casualty code that never appears in 2021 to 2023, and the report counts these codes. There are none in the 2024 and 2025 files. "HGV" means a goods vehicle over 3.5 tonnes, so a goods vehicle of unknown weight leaves that flag missing. "Bus" means 17 or more passenger seats.
 
-**Columns left out.** `EXCLUDED` in `backend/ml/clean.py` lists them with a reason for each. They give the answer away, or they are personal, such as age, sex and home area.
+**Changed codes.** The coding rules changed in 2024. A feature is dropped if more than 1% of its 2024 values are codes never seen in 2021 to 2023. New codes in 2024 under this limit stay and are counted. New codes in 2025 become missing and are counted. The real files have none of either. 2025 is never used to choose features, because it is kept for the final test.
+
+**Columns left out.** `EXCLUDED` in `backend/ml/clean.py` lists the columns that must never reach a model. `*` stands for any text.
+
+| Column | Why it is left out |
+|---|---|
+| `enhanced_*` | Made from the severity, so it gives the answer away. |
+| `*_injury_based` | Says how the severity was recorded, so it hints at the answer. |
+| `*_adjusted_*` | Made from the severity, so it gives the answer away. |
+| `casualty_severity` | The collision severity is the worst casualty severity, so it gives the answer away. |
+| `number_of_casualties` | Tied to the severity: when more people are hurt, it is more likely that one is hurt badly. |
+| `did_police_officer_attend_scene_of_accident` | Police attend serious collisions more often, so it hints at the answer. |
+| `police_force` | Forces record severity in different ways, so a model would learn the force, not the road. |
+| `*_historic` | Old coding that is no longer filled in for every row. |
+| `sex_of_*` | Personal data. |
+| `age_of_driver` | Personal data. |
+| `age_of_casualty` | Personal data. |
+| `age_band_of_*` | Personal data. |
+| `*_imd_decile` | Personal data: how deprived the person's home area is. |
+| `lsoa_of_driver` | Personal data: the person's home area. |
+| `lsoa_of_casualty` | Personal data: the person's home area. |
