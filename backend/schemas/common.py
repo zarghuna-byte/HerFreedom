@@ -1,0 +1,51 @@
+"""Types shared by every part of the API."""
+
+from datetime import date
+from typing import Literal
+
+from pydantic import BaseModel
+
+EvidenceLevel = Literal["high", "partial", "low", "none"]
+
+
+class Point(BaseModel):
+    lat: float
+    lon: float
+
+
+class Evidence(BaseModel):
+    """Where a result comes from and how complete its data is."""
+
+    source: str
+    collected_on: date | None
+    coverage: float | None  # 0..1
+    level: EvidenceLevel
+    note: str
+
+
+class Indicator(BaseModel):
+    """One result with its meaning, its reason and its evidence."""
+
+    key: str
+    label: str
+    available: bool
+    value: float | None
+    unit: str | None
+    plain: str
+    why: str
+    evidence: Evidence
+
+
+class UnavailablePreference(BaseModel):
+    preference: str
+    reason: str
+
+
+def evidence_level(coverage: float | None) -> EvidenceLevel:
+    if not coverage:
+        return "none"
+    if coverage >= 0.8:
+        return "high"
+    if coverage >= 0.4:
+        return "partial"
+    return "low"

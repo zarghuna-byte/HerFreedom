@@ -1,6 +1,6 @@
 # SheRoute — STATS19 Dataset
 
-Yes! Let's use the **same STATS19 dataset recommended for UrbanShield** as SheRoute's initial machine-learning dataset. No need to find a new dataset.
+Yes! Let's use the **same STATS19 dataset recommended earlier** as SheRoute's initial machine-learning dataset. No need to find a new dataset.
 
 ## Main dataset: UK STATS19 Road Safety Data
 

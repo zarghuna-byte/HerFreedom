@@ -1,0 +1,27 @@
+# Secrets and local settings
+.env
+.env.*
+!.env.example
+
+# Python
+.venv/
+__pycache__/
+.pytest_cache/
+
+# Frontend
+node_modules/
+/frontend/dist/
+
+# Local database
+*.db
+*.db-journal
+*.db-shm
+*.db-wal
+
+# Raw data and trained models
+/data/raw/
+/models/
+*.joblib
+*.pkl
+
+.DS_Store

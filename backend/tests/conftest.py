@@ -1,0 +1,57 @@
+from collections.abc import Iterator
+from datetime import UTC, datetime
+from pathlib import Path
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session
+
+from backend.config import Settings
+from backend.db import get_now
+from backend.main import create_app
+
+TEST_SECRET = "only-for-tests-0123456789-0123456789"
+
+
+class Clock:
+    """The time the app sees. Set `clock.now` to move it."""
+
+    def __init__(self, now: datetime):
+        self.now = now
+
+
+@pytest.fixture
+def settings(tmp_path: Path) -> Settings:
+    return Settings(
+        _env_file=None,
+        secret_key=TEST_SECRET,
+        database_url=f"sqlite:///{tmp_path / 'test.db'}",
+    )
+
+
+@pytest.fixture
+def app(settings: Settings, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> FastAPI:
+    # A build left in frontend/dist must not change test results.
+    monkeypatch.setattr("backend.main.FRONTEND_DIST", tmp_path / "no-build")
+    return create_app(settings)
+
+
+@pytest.fixture
+def client(app: FastAPI) -> Iterator[TestClient]:
+    with TestClient(app) as test_client:
+        yield test_client
+
+
+@pytest.fixture
+def db(client: TestClient) -> Iterator[Session]:
+    """A session on the same temporary database that `client` uses."""
+    with client.app.state.session_factory() as session:
+        yield session
+
+
+@pytest.fixture
+def clock(app: FastAPI) -> Clock:
+    test_clock = Clock(datetime(2026, 1, 15, 7, 0, tzinfo=UTC))
+    app.dependency_overrides[get_now] = lambda: test_clock.now
+    return test_clock
