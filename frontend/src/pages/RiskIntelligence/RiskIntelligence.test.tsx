@@ -5,7 +5,7 @@ import { expect, test, vi } from "vitest";
 
 import { count, percent } from "../../components/charts/format";
 import type { components } from "../../services/api-types";
-import { renderApp, stubMe } from "../../test-utils";
+import { renderApp, stubMe, WAYS_TO_LOAD_AGAIN } from "../../test-utils";
 
 type Study = components["schemas"]["MlResults"];
 
@@ -127,8 +127,21 @@ test("without results the page says how to make them, and shows them after anoth
   expect(await screen.findByRole("heading", { level: 2, name: "What this study cannot do" })).toBeDefined();
   expect(screen.queryByText("make ml")).toBeNull();
   expect(server.asked).toHaveBeenCalledTimes(2);
-  // The button is gone, so the focus goes to the start of the page.
-  expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 }));
+});
+
+test.each(WAYS_TO_LOAD_AGAIN)("the focus goes to the heading of the page when %s", async (_, loadAgain) => {
+  const server = stubStudy(offline);
+  renderApp("/app/risk");
+  const button = await screen.findByRole("button", { name: "Try again" });
+  let finish!: (response: Response) => void;
+  server.answerWith(() => new Promise((resolve) => (finish = resolve)));
+  await loadAgain(button);
+  const heading = screen.getByRole("heading", { level: 1 });
+  await waitFor(() => expect(document.activeElement).toBe(heading));
+  expect(within(main()).getByRole("status").textContent).toBe("Loading the results of the study");
+  await act(async () => finish(Response.json(STUDY)));
+  await screen.findByRole("heading", { level: 2, name: "What this study cannot do" });
+  expect(document.activeElement).toBe(heading);
 });
 
 test("with no connection there is no setup help, only another try", async () => {

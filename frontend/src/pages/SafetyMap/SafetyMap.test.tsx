@@ -1,9 +1,9 @@
 import { focusManager } from "@tanstack/react-query";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
+import { beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 
 import { api } from "../../services/api";
-import { ACCOUNT, renderApp, stubMe } from "../../test-utils";
+import { ACCOUNT, renderApp, stubMe, WAYS_TO_LOAD_AGAIN } from "../../test-utils";
 import { FACILITIES, GROUPS, hotspots, incidents, REPORTS, SADDAR, STREETS, SUMMARY } from "./fixtures";
 
 type Reply = object | Promise<object>;
@@ -225,36 +225,31 @@ test("a server that is too busy to look for groups is not “no groups”", asyn
   expect(main.getByRole<HTMLSelectElement>("combobox", { name: "Time of day" }).value).toBe("night");
 });
 
-test("after “Try again” the focus stays where the button was", async () => {
-  let works = false;
-  let gate = Promise.resolve();
-  const answer = (reply: object) => () => gate.then(() => (works ? reply : failed()));
-  const { layer, main, pressMap, user } = await openPage({
-    incidents: answer(incidents()),
-    hotspots: answer(hotspots(GROUPS)),
-    "area-summary": answer(SUMMARY),
-  });
-  pressMap();
-  for (const [title, found] of [
-    ["The reports did not load", "The API counts the reports."],
-    ["The groups of reports did not load", "The API found something."],
-    ["The summary did not load", "The API found 2 medical places."],
-  ] as const) {
-    works = false;
+describe.each([
+  ["The reports did not load", "Safety Map", "The API counts the reports."],
+  ["The groups of reports did not load", HOTSPOTS, "The API found something."],
+  ["The summary did not load", "Within 1 km of the point you pressed", "The API found 2 medical places."],
+])("%s", (title, name, found) => {
+  test.each(WAYS_TO_LOAD_AGAIN)("the focus goes to the heading above it when %s", async (_, loadAgain) => {
+    let answer = (_: object): Reply => failed();
+    const { main, pressMap } = await openPage({
+      incidents: () => answer(incidents()),
+      hotspots: () => answer(hotspots(GROUPS)),
+      "area-summary": () => answer(SUMMARY),
+    });
+    pressMap();
     const alert = (await main.findByText(title)).closest<HTMLElement>("[role=alert]")!;
-    const place = alert.parentElement!.parentElement!;
     let open!: () => void;
-    gate = new Promise((resolve) => (open = resolve));
-    works = true;
-    await user.click(within(alert.parentElement!).getByRole("button", { name: "Try again" }));
+    const gate = new Promise<void>((resolve) => (open = resolve));
+    answer = (reply) => gate.then(() => reply);
+    await loadAgain(within(alert.parentElement!).getByRole("button", { name: "Try again" }));
+    const heading = main.getByRole("heading", { name });
+    await waitFor(() => expect(document.activeElement).toBe(heading));
     expect(alert.isConnected).toBe(false);
-    expect(place.contains(document.activeElement)).toBe(true);
     await act(async () => open());
     await main.findAllByText(found);
-    expect(place.contains(document.activeElement)).toBe(true);
-    expect(document.activeElement!.textContent).toContain(found);
-  }
-  expect(layer(HOTSPOTS).queryByRole("alert")).toBeNull();
+    expect(document.activeElement).toBe(heading);
+  });
 });
 
 // Filters

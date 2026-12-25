@@ -1,4 +1,5 @@
-import { render } from "@testing-library/react";
+import { focusManager } from "@tanstack/react-query";
+import { act, render } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createBrowserRouter, createMemoryRouter } from "react-router";
 import { onTestFinished, vi } from "vitest";
@@ -45,6 +46,19 @@ export function stubGeolocation() {
     },
   };
 }
+
+/** What makes a part that failed load again. Its button "Try again" has the focus then, and goes away. */
+export const WAYS_TO_LOAD_AGAIN: [string, (button: HTMLElement) => Promise<void>][] = [
+  ["she presses “Try again”", (button) => userEvent.click(button)],
+  [
+    "the page asks again by itself",
+    (button) =>
+      act(async () => {
+        button.focus();
+        focusManager.onFocus(); // as when she comes back to the tab
+      }),
+  ],
+];
 
 type AppOptions = {
   width?: "phone" | "wide";

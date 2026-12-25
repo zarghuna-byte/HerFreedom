@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { type ReactNode, type Ref, useRef } from "react";
+import type { ReactNode, Ref } from "react";
 
 import { api, type ApiError } from "../../services/api";
 import type { Point } from "../../services/area";
@@ -36,12 +36,6 @@ export function AreaSummary({ point, name, headingRef, note }: AreaSummaryProps)
     meta: { public: true },
   });
   const { data: indicators, error } = summary;
-  const answer = useRef<HTMLDivElement>(null);
-
-  function tryAgain() {
-    answer.current!.focus({ preventScroll: true }); // the button goes away
-    void summary.refetch();
-  }
 
   return (
     <div>
@@ -52,12 +46,12 @@ export function AreaSummary({ point, name, headingRef, note }: AreaSummaryProps)
       <p role="status" className="sr-only">
         {indicators && "The summary is ready."}
       </p>
-      <div ref={answer} tabIndex={-1} className="mt-3">
+      <div className="mt-3">
         {error ? (
           <ErrorState
             title="The summary did not load"
             message={error.message}
-            onRetry={error.status === 422 ? undefined : tryAgain}
+            onRetry={error.status === 422 ? undefined : () => void summary.refetch()}
           />
         ) : !indicators ? (
           <Skeleton label="Loading the summary" lines={6} />

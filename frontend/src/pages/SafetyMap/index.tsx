@@ -50,7 +50,6 @@ export default function SafetyMap() {
   const [place, setPlace] = useState<Place | null>(null);
   const [center, setCenter] = useState<Point>(); // changes only for a place that can be out of view
   const [map, setMap] = useState<LeafletMap | null>(null); // null until the file of the map is here
-  const topOfPage = useRef<HTMLDivElement>(null);
   const placeHeading = useRef<HTMLHeadingElement>(null);
   const summaryHeading = useRef<HTMLHeadingElement>(null);
   const listHeading = useRef<HTMLHeadingElement>(null);
@@ -143,17 +142,12 @@ export default function SafetyMap() {
     [map],
   );
 
-  function loadReportsAgain() {
-    topOfPage.current!.focus({ preventScroll: true }); // the button goes away
-    void incidents.refetch();
-  }
-
   return (
     // With large text on a small phone, a long word breaks instead of making the page wider than the screen.
     <div className="space-y-6 wrap-anywhere">
       <h1 className="text-3xl">Safety Map</h1>
 
-      <div ref={topOfPage} tabIndex={-1} className="space-y-2">
+      <div className="space-y-2">
         {/* It has room for its longest words at each width, so that the map does not move when they change. */}
         <div className="flex min-h-44 flex-col justify-center rounded-card bg-amber-soft p-4 text-amber min-[22rem]:min-h-38 min-[24rem]:min-h-32 sm:min-h-26 lg:min-h-20">
           <p role="status" className="font-semibold">
@@ -169,7 +163,7 @@ export default function SafetyMap() {
           <ErrorState
             title="The reports did not load"
             message={incidents.error!.message}
-            onRetry={loadReportsAgain}
+            onRetry={() => void incidents.refetch()}
           />
         )}
       </div>

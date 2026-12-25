@@ -2,7 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { expect, onTestFinished, test, vi } from "vitest";
 
 import type { components } from "../../services/api-types";
-import { renderApp, stubMe } from "../../test-utils";
+import { renderApp, stubMe, WAYS_TO_LOAD_AGAIN } from "../../test-utils";
 
 type Insights = components["schemas"]["Insights"];
 type Source = components["schemas"]["DataSource"];
@@ -223,15 +223,15 @@ test.each<[string, Reply, RegExp]>([
   expect(screen.queryByRole("button", { name: "Download the file" })).toBeNull();
 });
 
-test("after another try the focus is at the top, and the finished page is announced one time", async () => {
+test.each(WAYS_TO_LOAD_AGAIN)("the focus is at the top and the finished page is told one time when %s", async (_, loadAgain) => {
   const server = stubServer(broken);
-  const { user } = renderApp("/app/insights");
+  renderApp("/app/insights");
   const again = await screen.findByRole("button", { name: "Try again" }, { timeout: 5000 });
 
   let finish!: (response: Response) => void;
   server.answerWith(() => new Promise((resolve) => (finish = resolve)));
-  await user.click(again);
-  expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 }));
+  await loadAgain(again);
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 })));
   expect(told()).toEqual(["Loading the reports and the data sources"]);
 
   finish(Response.json(MANY));
