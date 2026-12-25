@@ -15,11 +15,21 @@ type NearbyMapProps = {
   selectedId: string | null;
   onPick: (point: Point) => void;
   onSelect: (facility: Facility) => void;
+  className: string;
   ref: Ref<LeafletMap>;
 };
 
 /** In its own file, so that the list does not wait for Leaflet. */
-export default function NearbyMap({ position, zoom, facilities, selectedId, onPick, onSelect, ref }: NearbyMapProps) {
+export default function NearbyMap({
+  position,
+  zoom,
+  facilities,
+  selectedId,
+  onPick,
+  onSelect,
+  className,
+  ref,
+}: NearbyMapProps) {
   return (
     <BaseMap
       ref={ref}
@@ -32,7 +42,7 @@ export default function NearbyMap({ position, zoom, facilities, selectedId, onPi
           The list <span className="lg:hidden">below </span>still works.
         </>
       }
-      className="h-64 sm:h-80 lg:h-[clamp(14rem,calc(100dvh-19rem),32rem)]"
+      className={className}
     >
       {position && <MapPin point={position.point} label={position.label} />}
       <FacilityMarkers facilities={facilities} selectedId={selectedId} onSelect={onSelect} />

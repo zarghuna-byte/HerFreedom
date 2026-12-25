@@ -1,6 +1,7 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { type ComponentProps, createRef, useState } from "react";
 import { expect, onTestFinished, test, vi } from "vitest";
 
 import { changeAccount } from "../../hooks/useMe";
@@ -26,7 +27,10 @@ const TWO_PLACES = [
 ];
 
 /** Answers each search with what `answer` returns for its text. */
-function renderSearch(answer: (q: string) => Place[] | Response | Promise<Place[] | Response> = () => TWO_PLACES) {
+function renderSearch(
+  answer: (q: string) => Place[] | Response | Promise<Place[] | Response> = () => TWO_PLACES,
+  props: Partial<ComponentProps<typeof PlaceSearch>> = {},
+) {
   const fetchMock = vi.fn<typeof fetch>(async (url) => {
     const reply = await answer(new URL(String(url), "http://test").searchParams.get("q")!);
     return reply instanceof Response ? reply : Response.json(reply);
@@ -39,7 +43,7 @@ function renderSearch(answer: (q: string) => Place[] | Response | Promise<Place[
   const onSelect = vi.fn();
   const { unmount } = render(
     <QueryClientProvider client={client}>
-      <PlaceSearch label="Search for a place" onSelect={onSelect} nearHint="Use the types to see what is close." />
+      <PlaceSearch label="Search for a place" onSelect={onSelect} nearHint="Use the types to see what is close." {...props} />
       <button type="button">After the search</button>
     </QueryClientProvider>,
   );
@@ -48,6 +52,47 @@ function renderSearch(answer: (q: string) => Place[] | Response | Promise<Place[
 }
 
 const status = () => screen.getByRole("status").textContent;
+const longerThanThePause = () => act(() => new Promise((resolve) => setTimeout(resolve, 400)));
+
+/** A page that keeps the text itself, with a list of everything it hears from the field. */
+function renderInPage(start = "") {
+  const heard: unknown[] = [];
+  function Page() {
+    const [text, setText] = useState(start);
+    return (
+      <>
+        <PlaceSearch
+          label="From"
+          text={text}
+          onTextChange={(next) => {
+            heard.push(next);
+            setText(next);
+          }}
+          onSelect={({ id }) => heard.push({ id })}
+        />
+        <button type="button" onClick={() => setText("Tehkal")}>
+          Set
+        </button>
+        <button type="button" onClick={() => setText("")}>
+          Clear
+        </button>
+      </>
+    );
+  }
+  const fetchMock = vi.fn<typeof fetch>(async () => Response.json(TWO_PLACES));
+  vi.stubGlobal("fetch", fetchMock);
+  Element.prototype.scrollIntoView = () => {}; // jsdom cannot scroll
+  onTestFinished(() => void vi.unstubAllGlobals());
+  render(
+    <QueryClientProvider client={createQueryClient()}>
+      <Page />
+    </QueryClientProvider>,
+  );
+  const input = screen.getByRole<HTMLInputElement>("combobox", { name: "From" });
+  const press = (name: string) => user.click(screen.getByRole("button", { name }));
+  const user = userEvent.setup();
+  return { fetchMock, heard, input, press, user };
+}
 
 test("a search starts after two letters and a short pause, with the last text only", async () => {
   const { fetchMock, input, user } = renderSearch();
@@ -224,4 +269,64 @@ test("the text stays when all loaded data is forgotten", async () => {
   await act(async () => changeAccount(client, null));
   expect(input.value).toBe("uni");
   expect(within(await screen.findByRole("listbox")).getAllByRole("option")).toHaveLength(2);
+});
+
+test("a page that keeps the text hears every edit, the chosen name before the place, and an edit after it", async () => {
+  const { heard, input, user } = renderInPage();
+  await user.type(input, "un");
+  await user.click((await screen.findAllByRole("option"))[0]!);
+  expect(input.value).toBe("University of Peshawar");
+  expect(heard).toEqual(["u", "un", "University of Peshawar", { id: "way-1" }]);
+  await user.type(input, "!");
+  expect(heard.at(-1)).toBe("University of Peshawar!");
+});
+
+test("a text that the page sets is shown, and it is searched only when she types", async () => {
+  const { fetchMock, input, press, user } = renderInPage("Saddar");
+  expect(input.value).toBe("Saddar");
+  await user.click(input);
+  await user.keyboard("{ArrowDown}");
+  await longerThanThePause();
+  await press("Set");
+  expect(input.value).toBe("Tehkal");
+  await user.click(input);
+  await longerThanThePause();
+  expect(fetchMock).not.toHaveBeenCalled();
+  expect(status()).toBe("");
+
+  await user.type(input, "x");
+  await screen.findAllByRole("option");
+  expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(["/api/places/search?q=Tehkalx"]);
+});
+
+test("a page can clear the field, and the results go away with the text", async () => {
+  const { input, press, user } = renderInPage();
+  await user.type(input, "uni");
+  await screen.findAllByRole("option");
+  await press("Clear");
+  expect(input.value).toBe("");
+  expect(screen.queryByRole("listbox")).toBeNull();
+  expect(status()).toBe("");
+  await press("Set");
+  await longerThanThePause();
+  expect(screen.queryByRole("listbox")).toBeNull();
+});
+
+test("a hint and an error belong to the field, as in a form", async () => {
+  const inputRef = createRef<HTMLInputElement>();
+  const { input } = renderSearch(undefined, {
+    hint: "A bazaar or a road is enough.",
+    error: "Choose a place from the list.",
+    inputRef,
+  });
+  expect(input.getAttribute("aria-invalid")).toBe("true");
+  const description = input.getAttribute("aria-describedby")!.split(" ").map((id) => document.getElementById(id)!.textContent);
+  expect(description).toEqual(["A bazaar or a road is enough.", "Choose a place from the list."]);
+  expect(inputRef.current).toBe(input);
+});
+
+test("without a hint and an error the field has no description", () => {
+  const { input } = renderSearch();
+  expect(input.getAttribute("aria-describedby")).toBeNull();
+  expect(input.getAttribute("aria-invalid")).toBeNull();
 });

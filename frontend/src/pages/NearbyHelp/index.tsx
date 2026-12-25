@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import type { Map as LeafletMap } from "leaflet";
-import { lazy, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { Button } from "../../components/common/Button";
@@ -10,14 +10,15 @@ import { EvidenceDetails } from "../../components/common/EvidenceBadge";
 import { Icon } from "../../components/common/Icon";
 import { Skeleton } from "../../components/common/Skeleton";
 import { FACILITY_TYPE_KEYS, FACILITY_TYPES, FacilitySign, type FacilityType } from "../../components/maps/facility-types";
-import { MapSlot } from "../../components/maps/MapSlot";
+import { LocationMessage } from "../../components/maps/LocationMessage";
+import { lazyMap, MapSlot } from "../../components/maps/MapSlot";
 import { PlaceSearch } from "../../components/maps/PlaceSearch";
-import { type LocationStatus, useLocation } from "../../hooks/useLocation";
+import { useLocation } from "../../hooks/useLocation";
 import { api, type ApiError } from "../../services/api";
-import type { Point } from "../../services/area";
-import { distance, type Facility, FacilityCard, facilityHeadingId } from "./FacilityCard";
+import { distance, type Point } from "../../services/area";
+import { type Facility, FacilityCard, facilityHeadingId } from "./FacilityCard";
 
-const NearbyMap = lazy(() => import("./NearbyMap"));
+const NearbyMap = lazyMap(() => import("./NearbyMap"));
 
 /** Each radius in metres with the zoom of the map that shows it. */
 const RADII = [
@@ -27,18 +28,7 @@ const RADII = [
 ];
 const LIMIT = 30; // the API sends no more than this when the request does not say
 
-const LOCATION_TEXT: Record<Exclude<LocationStatus, "ok">, string> = {
-  idle: "SheRoute asks for your position only when you press this button. It is used for this list and not saved.",
-  asking: "Your browser may ask for your permission. You can also search for a place or press on the map.",
-  denied:
-    "Your browser does not share your position with SheRoute. Search for a place or press on the map instead. " +
-    "To use your position, allow it in the settings of your browser and press the button again.",
-  unavailable:
-    "Your position could not be found. Search for a place or press on the map instead, or press the button to try again.",
-  outside_area:
-    "You seem to be outside Peshawar, and SheRoute only has information for Peshawar. Your position was not kept. " +
-    "Search for a place or press on the map instead.",
-};
+const MAP_HEIGHT = "h-64 sm:h-80 lg:h-[clamp(14rem,calc(100dvh-19rem),32rem)]";
 
 type Position = {
   point: Point;
@@ -57,7 +47,7 @@ export default function NearbyHelp() {
   const [ticked, setTicked] = useState<FacilityType[]>([]);
   const [step, setStep] = useState(0);
   const [selected, setSelected] = useState<Facility | null>(null);
-  const map = useRef<LeafletMap>(null);
+  const [map, setMap] = useState<LeafletMap | null>(null); // null until the file of the map is here
   const mapSection = useRef<HTMLElement>(null);
   const listHeading = useRef<HTMLHeadingElement>(null);
 
@@ -88,8 +78,11 @@ export default function NearbyHelp() {
   }
 
   function askForLocation() {
+    // What is on the screen stays there while the browser is asked, and also when it fails.
+    if (usesLocation && location.point) {
+      setPicked({ point: location.point, label: "Your earlier position", name: "your earlier position" });
+    }
     setUsesLocation(true);
-    setSelected(null);
     location.request();
   }
 
@@ -102,7 +95,7 @@ export default function NearbyHelp() {
   function showOnMap(facility: Facility) {
     // Drawn at once, because the line about it makes this section taller. A later change would move the map away.
     flushSync(() => setSelected(facility));
-    map.current?.panInside([facility.lat, facility.lon], { padding: [60, 60] });
+    map?.panInside([facility.lat, facility.lon], { padding: [60, 60] });
     mapSection.current!.scrollIntoView({ block: "nearest" });
   }
 
@@ -143,7 +136,12 @@ export default function NearbyHelp() {
               </Button>
             )}
           </div>
-          <LocationMessage status={usesLocation ? location.status : "idle"} accuracy={location.accuracy} />
+          <p className="mt-2 text-sm">
+            SheRoute asks for your position only when you press this button. It is used for this list and not saved.
+          </p>
+          <LocationMessage location={usesLocation ? location : { point: null, accuracy: null, status: "idle" }}>
+            {map ? "Search for a place or press on the map instead." : "Search for a place instead."}
+          </LocationMessage>
           <div className="mt-4">
             <PlaceSearch
               label="Or search for a place in Peshawar"
@@ -154,7 +152,7 @@ export default function NearbyHelp() {
               }}
             />
           </div>
-          <p className="mt-3 text-sm">You can also press on the map.</p>
+          <p className={`mt-3 text-sm ${map ? "" : "invisible"}`}>You can also press on the map.</p>
         </section>
 
         <section aria-labelledby="list-heading" className="order-last lg:order-none lg:col-start-1">
@@ -221,9 +219,10 @@ export default function NearbyHelp() {
           <h2 id="map-heading" className="mb-3 text-xl">
             Map
           </h2>
-          <MapSlot>
+          <MapSlot className={MAP_HEIGHT}>
             <NearbyMap
-              ref={map}
+              ref={setMap}
+              className={MAP_HEIGHT}
               position={position}
               zoom={radius.zoom}
               facilities={facilities ?? (marked ? [marked] : [])}
@@ -254,23 +253,6 @@ export default function NearbyHelp() {
           </div>
         </section>
       </div>
-    </div>
-  );
-}
-
-function LocationMessage({ status, accuracy }: { status: LocationStatus; accuracy: number | null }) {
-  const failed = status === "denied" || status === "unavailable" || status === "outside_area";
-  return (
-    <div role="status" className="mt-2 text-sm">
-      {status !== "ok" ? (
-        <p className={failed ? "rounded-control bg-amber-soft px-4 py-3 text-amber" : ""}>{LOCATION_TEXT[status]}</p>
-      ) : accuracy !== null && accuracy > 500 ? (
-        <p className="rounded-control bg-amber-soft px-4 py-3 text-amber">
-          Your device knows your position only to about {distance(accuracy)}. Check the pin on the map.
-        </p>
-      ) : (
-        <p>Your position was found. It is not saved.</p>
-      )}
     </div>
   );
 }

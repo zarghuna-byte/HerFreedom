@@ -4,7 +4,11 @@ import { isInside, PESHAWAR, type Point } from "../services/area";
 
 export type LocationStatus = "idle" | "asking" | "ok" | "denied" | "unavailable" | "outside_area";
 
-type Location = {
+/**
+ * `point` and `accuracy` are null unless `status` is "ok". So they also go away while the browser is asked again,
+ * and a page that wants to keep an earlier position keeps it itself, under its own name.
+ */
+export type Location = {
   /** Kept in memory only. Never put it in an address, in storage or in a log. */
   point: Point | null;
   /** How exact `point` is, in metres. A computer without GPS can be wrong by many kilometres. */
@@ -17,7 +21,8 @@ const LIMIT_MS = 45_000;
 
 /**
  * The position of the user. The browser is asked only when `request` is called, and it can be called again
- * at any time. Not the `useLocation` of React Router, which is about the address of the page.
+ * at any time. `request` returns nothing: wait for the status "ok" before you send `point`.
+ * Not the `useLocation` of React Router, which is about the address of the page.
  */
 export function useLocation(): Location & { request: () => void } {
   const [location, setLocation] = useState<Location>({ point: null, accuracy: null, status: "idle" });
@@ -42,7 +47,7 @@ export function useLocation(): Location & { request: () => void } {
     const timer = setTimeout(() => finish("unavailable"), LIMIT_MS);
 
     if (!navigator.geolocation) return finish("unavailable");
-    setLocation((before) => ({ ...before, status: "asking" }));
+    setLocation({ point: null, accuracy: null, status: "asking" });
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => {
         const point = { lat: coords.latitude, lon: coords.longitude };
@@ -50,7 +55,7 @@ export function useLocation(): Location & { request: () => void } {
         else finish("outside_area"); // checked here, so this position is never sent
       },
       (error) => finish(error.code === error.PERMISSION_DENIED ? "denied" : "unavailable"),
-      { timeout: BROWSER_LIMIT_MS, maximumAge: 60_000 },
+      { enableHighAccuracy: true, timeout: BROWSER_LIMIT_MS, maximumAge: 60_000 },
     );
   }, []);
 
