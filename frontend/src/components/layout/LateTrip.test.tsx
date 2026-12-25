@@ -9,6 +9,23 @@ const { Page } = vi.hoisted(() => ({ Page: () => <h1>A page</h1> }));
 vi.mock("../../pages/NearbyHelp", () => ({ default: Page }));
 vi.mock("../../pages/SafetyMap", () => ({ default: Page }));
 vi.mock("../../pages/LandingPage", () => ({ default: Page }));
+vi.mock("../../pages/Settings", async () => {
+  const { useQueryClient } = await import("@tanstack/react-query");
+  const { changeAccount } = await import("../../hooks/useMe");
+  const { ACCOUNT } = await import("../../test-utils");
+  function Settings() {
+    const client = useQueryClient();
+    return (
+      <>
+        <h1>A page</h1>
+        <button onClick={() => changeAccount(client, ACCOUNT)}>Save a new password</button>
+        <button onClick={() => changeAccount(client, { ...ACCOUNT, id: "account-2" })}>Someone else signs in</button>
+        <button onClick={() => changeAccount(client, null)}>Sign out</button>
+      </>
+    );
+  }
+  return { default: Settings };
+});
 
 /** 18:05 in Peshawar. She wants to arrive at 18:30. */
 const NOW = Date.parse("2026-12-25T13:05:00Z");
@@ -77,6 +94,9 @@ async function later(minutes: number) {
   await act(async () => void fireEvent(document, new Event("visibilitychange", { bubbles: true })));
 }
 
+/** The page hears of a change in the query cache a moment later. */
+const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+
 test("when the arrival time passes, the page says so once and without a request", async () => {
   const { go, line, tripRequests } = await openWithTrip();
   const asked = tripRequests();
@@ -140,6 +160,33 @@ test("the line goes away with the trip", async () => {
   await go("/app/check-in");
   await screen.findByRole("heading", { name: "Start a trip" });
   await go("/app/help");
+  expect(line()).toBeUndefined();
+});
+
+test("the line stays when the same person has a new password, and nobody else gets it", async () => {
+  const { go, line, tripRequests } = await openWithTrip();
+  await later(26);
+  await go("/app/settings");
+  const asked = tripRequests();
+  fireEvent.click(screen.getByRole("button", { name: "Save a new password" }));
+  await settle();
+  expect(line()).toBeDefined();
+  expect(tripRequests()).toBe(asked);
+  fireEvent.click(screen.getByRole("button", { name: "Someone else signs in" }));
+  await waitFor(() => expect(line()).toBeUndefined());
+  fireEvent.click(screen.getByRole("button", { name: "Save a new password" })); // the first person is back
+  await settle();
+  expect(line()).toBeUndefined();
+});
+
+test("after she signs out herself, the line does not come back with her", async () => {
+  const { go, line } = await openWithTrip();
+  await later(26);
+  await go("/app/settings");
+  fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+  await waitFor(() => expect(line()).toBeUndefined());
+  fireEvent.click(screen.getByRole("button", { name: "Save a new password" }));
+  await settle();
   expect(line()).toBeUndefined();
 });
 
