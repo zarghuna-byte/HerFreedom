@@ -1,0 +1,42 @@
+[
+  {
+    "id": "rescue-1122",
+    "name": "Rescue 1122",
+    "number": "1122",
+    "for": "Ambulance, fire and rescue",
+    "hours_note": "The official page does not give hours.",
+    "source_url": "https://rescuekp.gov.pk/",
+    "checked_on": "2026-12-25",
+    "confirmed": true
+  },
+  {
+    "id": "police-15",
+    "name": "Police",
+    "number": "15",
+    "for": "Police emergencies",
+    "hours_note": "A public referral directory says 24 hours a day. The police page does not give hours.",
+    "source_url": "https://www.kppolice.gov.pk/contact.php?pid=56",
+    "checked_on": "2026-12-25",
+    "confirmed": true
+  },
+  {
+    "id": "human-rights-1099",
+    "name": "Human Rights helpline",
+    "number": "1099",
+    "for": "Free legal advice on human rights violations",
+    "hours_note": "The hours are not clear. The ministry's website shows Monday to Friday, 9 am to 5 pm. A public referral directory says every day, 10 am to 10 pm.",
+    "source_url": "https://mohr.gov.pk/Detail/YWRiYjU0NzktMGE2Zi00NDYyLTljNzktMTA2N2M2MjBlZWZl",
+    "checked_on": "2026-12-25",
+    "confirmed": true
+  },
+  {
+    "id": "bolo-helpline",
+    "name": "Bolo helpline for women",
+    "number": "0800-22227",
+    "for": "Support after violence against women: counselling, legal help, shelter and medical help",
+    "hours_note": "The hours are not clear. A public referral directory says 24 hours a day, but the official page does not give hours.",
+    "source_url": "https://swkpk.gov.pk/bolohelpline.php",
+    "checked_on": "2026-12-25",
+    "confirmed": true
+  }
+]
