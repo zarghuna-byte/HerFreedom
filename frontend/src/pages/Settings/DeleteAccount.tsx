@@ -8,24 +8,27 @@ import { changeAccount } from "../../hooks/useMe";
 import { useTextFields, useTexts } from "../../hooks/useTextFields";
 import { typedPasswordError } from "../../services/account-rules";
 import { api, type ApiError, isUnclear, timeLimit } from "../../services/api";
+import { forgetsTrip } from "./open-trip";
 import { RequestDialog } from "./RequestDialog";
 import { Section } from "./Section";
 import { useForgetPassword } from "./useForgetPassword";
 
 /** `onDeleted` runs while the page still knows the account. */
-export function DeleteAccount({ onDeleted }: { onDeleted: () => void }) {
+type DeleteAccountProps = { accountId: string; onDeleted: () => void };
+
+export function DeleteAccount(props: DeleteAccountProps) {
   const [asking, setAsking] = useState(false);
   return (
     <Section title="Delete your account" text={<p>You see what is deleted before you decide.</p>}>
       <Button variant="danger" onClick={() => setAsking(true)}>
         Delete my account
       </Button>
-      {asking && <DeleteAccountDialog onDeleted={onDeleted} onClose={() => setAsking(false)} />}
+      {asking && <DeleteAccountDialog {...props} onClose={() => setAsking(false)} />}
     </Section>
   );
 }
 
-function DeleteAccountDialog({ onDeleted, onClose }: { onDeleted: () => void; onClose: () => void }) {
+function DeleteAccountDialog({ accountId, onDeleted, onClose }: DeleteAccountProps & { onClose: () => void }) {
   const client = useQueryClient();
   const [texts, change] = useTexts({ password: "" });
   const { field, showErrors } = useTextFields(texts, change);
@@ -33,6 +36,7 @@ function DeleteAccountDialog({ onDeleted, onClose }: { onDeleted: () => void; on
 
   const remove = useMutation<void, ApiError>({
     mutationFn: () => api.del("/api/account", texts, { signal: timeLimit() }),
+    ...forgetsTrip(client, accountId),
     onSuccess: () => {
       onDeleted();
       changeAccount(client, null);
@@ -79,7 +83,7 @@ function DeleteAccountDialog({ onDeleted, onClose }: { onDeleted: () => void; on
       </div>
       <FormError error={remove.error?.status === 403 ? null : remove.error}>
         {isUnclear(remove.error) &&
-          "Your account may already be deleted. If you are signed out when you try again, it is deleted."}
+          "Your account may already be deleted. If you can still sign in, it is not deleted."}
       </FormError>
       <PasswordField {...field("password")} label="Password" autoComplete="current-password" />
     </RequestDialog>

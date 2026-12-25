@@ -179,6 +179,59 @@ test("when sharing did not stop, the dialog says so and she can try again", asyn
   expect(await dialog().findByText(STOPPED)).toBeDefined();
 });
 
+/** Stopping fails, and the new check of the trip waits for the returned function. */
+async function failToStop() {
+  const app = await openSharedTrip({
+    "POST /api/trips/stop-sharing": () => failure(429, "rate_limited", "Please wait a little."),
+  });
+  let answer!: (reply: unknown) => void;
+  const late = new Promise((resolve) => (answer = resolve));
+  app.server.answers["GET /api/trips/current"] = () => late;
+  await app.user.click(dialog().getByRole("button", { name: "Stop sharing my trip" }));
+  await waitFor(() =>
+    expect(document.activeElement!.textContent).toBe("Sharing may not have stopped. Please wait a little."),
+  );
+  expect(dialog().getByText("Your trip link may still work")).toBeDefined();
+  return { ...app, check: (reply: unknown) => act(async () => answer(reply)) };
+}
+
+test("the new check changes the sentence to what is known, and it is read out without taking the focus", async () => {
+  const { check } = await failToStop();
+  const sentence = within(document.activeElement as HTMLElement).getByRole("status");
+  expect(sentence.textContent).toBe("Sharing may not have stopped.");
+  const keep = dialog().getByRole("button", { name: "Keep contact" });
+  keep.focus(); // she does not have to wait for the check
+  await check(TRIP);
+  await waitFor(() => expect(sentence.textContent).toBe("Sharing did not stop."));
+  expect(dialog().getAllByRole("status")).toContain(sentence); // the same element, or it would not be read out
+  expect(document.activeElement).toBe(keep);
+  expect(dialog().getByText("Your trip link still works")).toBeDefined();
+});
+
+test("when the new check fails too, the sentence stays, and it is not read out again", async () => {
+  const { check } = await failToStop();
+  const message = document.activeElement!;
+  const changes = new MutationObserver(() => {});
+  changes.observe(message, { childList: true, characterData: true, subtree: true });
+  await check(failure(500, "server_error", "Not now."));
+  await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+  expect(changes.takeRecords()).toEqual([]);
+  expect(document.activeElement).toBe(message);
+  expect(message.textContent).toBe("Sharing may not have stopped. Please wait a little.");
+  expect(dialog().getByText("Your trip link may still work")).toBeDefined();
+});
+
+test("when a second try works, the answer to the check before does not bring the link back", async () => {
+  const { user, server, check } = await failToStop();
+  server.answers["POST /api/trips/stop-sharing"] = () => ({ ...TRIP, share_enabled: false });
+  await user.click(dialog().getByRole("button", { name: "Stop sharing my trip" }));
+  expect(await dialog().findByText(STOPPED)).toBeDefined();
+  await check(TRIP);
+  await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+  expect(dialog().getByText(STOPPED)).toBeDefined();
+  expect(dialog().queryByText(/Your trip link/)).toBeNull();
+});
+
 test("when the new check of the trip fails too, the dialog keeps the button to stop sharing", async () => {
   const { user, server } = await openSharedTrip();
   delete server.answers["GET /api/trips/current"]; // and stopping has no answer either, as with no network
@@ -216,6 +269,8 @@ test("sharing cannot be stopped while the deletion runs, because the dialog woul
   await user.click(dialog().getByRole("button", { name: "Delete contact" }));
   await user.click(dialog().getByRole("button", { name: "Stop sharing my trip" }));
   expect(dialog().getByRole("status").textContent).toBe("Deleting…");
+  const stop = dialog().getByRole<HTMLButtonElement>("button", { name: "Stop sharing my trip" });
+  expect([stop.disabled, stop.getAttribute("aria-busy")]).toEqual([true, null]); // it does not look as if it stops
   expect(server.sent.map(({ request }) => request)).not.toContain("POST /api/trips/stop-sharing");
 });
 
@@ -264,7 +319,7 @@ test("an open trip with a simulated alert for this contact goes on without it", 
   stubContacts([SANA], { "GET /api/trips/current": () => trip });
   const { user } = renderApp("/app/settings");
   await user.click(await screen.findByRole("button", { name: "Delete Sana" }));
-  expect(await dialog().findByText(/Your open trip goes on without its simulated alert/)).toBeDefined();
+  expect(await dialog().findByText("If you delete this contact, your open trip goes on without its simulated alert.")).toBeDefined();
   expect(dialog().queryByText("Your trip link still works")).toBeNull();
 });
 

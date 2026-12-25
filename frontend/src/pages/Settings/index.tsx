@@ -94,7 +94,7 @@ export default function Settings() {
           <RouteHistory account={account} />
           <PasswordForm account={account} />
           <DataExport />
-          <DeleteAccount onDeleted={() => setDeletedAt(key)} />
+          <DeleteAccount accountId={account.id} onDeleted={() => setDeletedAt(key)} />
           {draft && (
             <ContactDialog
               draft={draft}

@@ -96,16 +96,25 @@ export function PrivacySection() {
           <p>
             Map pictures come from OpenStreetMap’s servers. They see your IP address, the area that you are looking at,
             and that the request comes from SheRoute’s address. A directions link opens openstreetmap.org, so that site
-            also sees your destination.
+            also sees your destination. When your trip link shows your last place, its page has a link to
+            openstreetmap.org too. When somebody presses it, that site sees the place.
+          </p>
+        </Part>
+        <Part title="What WhatsApp can see">
+          <p>
+            In Safety Check-in, the WhatsApp button opens wa.me, a site of WhatsApp. Its address then holds your trip
+            link and, if your contact has one, the phone number. WhatsApp sees these and your IP address, also when you
+            do not send the message. The “Text message” button gives the link and the number to the app on this device
+            that sends text messages.
           </p>
         </Part>
         <Part title="On this phone or computer">
           <p>SheRoute keeps the sign-in cookie here and, until you close the tab, how far you scrolled on a page.</p>
           <p className="mt-2">
-            Your browser keeps its own history. It can show that you opened SheRoute, where a directions link goes,
-            and a trip link that you opened. If you let the browser save your email address and password, anyone who
-            uses this phone can sign in as you. A copy of your data that you downloaded stays too. SheRoute cannot
-            delete any of these.
+            Your browser keeps its own history. It can show that you opened SheRoute, where a directions link or a map
+            link went, a trip link that you opened, and the trip link and phone number from the WhatsApp button. If you
+            let the browser save your email address and password, anyone who uses this phone can sign in as you. A copy
+            of your data that you downloaded stays too. SheRoute cannot delete any of these.
           </p>
         </Part>
         <Part title="What we cannot promise">

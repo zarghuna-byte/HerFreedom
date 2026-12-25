@@ -383,13 +383,13 @@ test("one failed check of the account clears the password in the dialog", async 
   expect(dialog.getByLabelText<HTMLInputElement>("Password").value).toBe("");
 });
 
-test("after a lost reply the password is gone, and trying again tells her that she may have deleted it", async () => {
+test("after a lost reply the password is gone, and the dialog says how she can find out if the account is", async () => {
   const server = stubServer(ACCOUNT, EMPTY); // no answer, as with no network
   const { user, dialog } = await openDeleteDialog();
   await user.type(dialog.getByLabelText("Password"), "made-up password{Enter}");
   await waitFor(() =>
     expect(focused()).toContain(
-      "Your account may already be deleted. If you are signed out when you try again, it is deleted.",
+      "Your account may already be deleted. If you can still sign in, it is not deleted.",
     ),
   );
   expect(dialog.getByLabelText<HTMLInputElement>("Password").value).toBe("");

@@ -9,7 +9,7 @@ import { Skeleton } from "../../components/common/Skeleton";
 import { useMe } from "../../hooks/useMe";
 import { isInside, PESHAWAR } from "../../services/area";
 import { CheckIn } from "./CheckIn";
-import { type Destination, forgetKept, keepWhileSigningIn, ownerOfKeptTrip } from "./kept";
+import { type Destination, forgetTrip, keepWhileSigningIn, ownerOfKeptTrip } from "./kept";
 import { Intro } from "./StartForm";
 import { FROM_HERE } from "./trip";
 
@@ -31,7 +31,7 @@ export default function SafetyCheckIn() {
   }
 
   function forget() {
-    forgetKept(client);
+    forgetTrip(client);
     setBrought(null);
     setOwner(null);
   }

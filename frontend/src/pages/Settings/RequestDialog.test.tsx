@@ -152,12 +152,13 @@ test("while sharing is being stopped, nothing closes the dialog, so she cannot m
   await app.user.click(await screen.findByRole("button", { name: "Delete Sana" }));
   await app.user.click(await dialog().findByRole("button", { name: "Stop sharing my trip" }));
   await expectNothingCloses(app, { leave: "Keep contact", running: "Stopping…" });
+  const remove = dialog().getByRole<HTMLButtonElement>("button", { name: "Delete contact" });
+  expect([remove.disabled, remove.getAttribute("aria-busy")]).toEqual([true, null]); // it does not look as if it deletes
 
-  server.answers["GET /api/trips/current"] = () => new Promise(() => {});
-  await act(async () => limits.runOut());
-  await expectNothingCloses(app, { leave: "Keep contact", running: "Stopping…" }); // it checks the trip again
+  server.answers["GET /api/trips/current"] = () => new Promise(() => {}); // the new check does not hold her up
   await act(async () => limits.runOut());
   await waitFor(() => expect(document.activeElement!.textContent).toContain("Sharing may not have stopped."));
+  expect(remove.disabled).toBe(false);
   await app.user.click(dialog().getByRole("button", { name: "Keep contact" }));
   expect(screen.queryByRole("dialog")).toBeNull();
 });

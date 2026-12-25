@@ -4,12 +4,14 @@ import { Button } from "../../components/common/Button";
 import { FormError } from "../../components/common/FormError";
 import { type Account, changeAccount } from "../../hooks/useMe";
 import { api, type ApiError, isUnclear, timeLimit } from "../../services/api";
+import { forgetsTrip } from "./open-trip";
 import { Section } from "./Section";
 
 export function AccountSection({ account }: { account: Account }) {
   const client = useQueryClient();
   const signOut = useMutation<void, ApiError>({
     mutationFn: () => api.post("/api/auth/logout", undefined, { signal: timeLimit() }),
+    ...forgetsTrip(client, account.id),
     onSuccess: () => changeAccount(client, null),
   });
 

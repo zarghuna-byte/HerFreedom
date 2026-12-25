@@ -6,27 +6,27 @@ import { FormError } from "../../components/common/FormError";
 import { Skeleton } from "../../components/common/Skeleton";
 import { type Contact, contactsKey } from "../../hooks/useContacts";
 import { api, type ApiError, isUnclear, timeLimit } from "../../services/api";
-import type { components } from "../../services/api-types";
+import { keepLinkGone, keepStop } from "../SafetyCheckIn/kept";
+import type { Trip } from "../SafetyCheckIn/trip";
+import { openTrip } from "./open-trip";
 import { RequestDialog } from "./RequestDialog";
-
-type Trip = components["schemas"]["CurrentTripOut"];
 
 type DeleteContactDialogProps = { accountId: string; contact: Contact; onDeleted: () => void; onClose: () => void };
 
 export function DeleteContactDialog({ accountId, contact, onDeleted, onClose }: DeleteContactDialogProps) {
   const client = useQueryClient();
-  const tripKey = ["trips", accountId, "current"];
-  const trip = useQuery<Trip | null, ApiError>({
-    queryKey: tripKey,
-    queryFn: () => api.get("/api/trips/current", { signal: timeLimit() }),
-  });
+  const { queryKey } = openTrip(accountId);
+  const trip = useQuery(openTrip(accountId));
   const checking = !trip.isFetchedAfterMount; // an older answer could miss a link that was made since
 
   const stopSharing = useMutation<Trip, ApiError>({
     mutationFn: () => api.post("/api/trips/stop-sharing", undefined, { signal: timeLimit() }),
-    onSuccess: (stopped) => void client.setQueryData(tripKey, stopped),
-    // The trip can have ended, or sharing did stop and only the reply was lost. The dialog waits for this answer.
-    onError: () => trip.refetch(),
+    onSuccess: async (stopped) => {
+      await client.cancelQueries({ queryKey }); // an answer from before must not replace it
+      client.setQueryData(queryKey, stopped);
+    },
+    // The trip can have ended, or sharing did stop and only the reply was lost.
+    onError: () => void trip.refetch(),
   });
   const remove = useMutation<void, ApiError>({
     mutationFn: async () => {
@@ -45,10 +45,14 @@ export function DeleteContactDialog({ accountId, contact, onDeleted, onClose }: 
   const triedToStop = stopSharing.isSuccess || stopSharing.isError;
   const stopped = triedToStop && trip.data !== undefined && !shared;
   const stopError = stopped ? null : stopSharing.error;
+  /** What the server has is not known: the last check failed, or the one after a failed stop still runs. */
+  const unsure = !!trip.error || (!!stopError && trip.isFetching);
 
   const stoppedText = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
-    if (stopped) stoppedText.current?.focus(); // the button is gone
+    if (!stopped) return;
+    stoppedText.current?.focus(); // the button is gone
+    keepLinkGone(client, accountId, trip.data!);
   }, [stopped]);
 
   return (
@@ -58,8 +62,9 @@ export function DeleteContactDialog({ accountId, contact, onDeleted, onClose }: 
       danger
       waiting={checking}
       onSend={() => remove.mutate()}
-      running={remove.isPending || stopSharing.isPending}
-      progress={remove.isPending ? "Deleting…" : "Stopping…"}
+      running={remove.isPending}
+      progress="Deleting…"
+      alsoRunning={stopSharing.isPending && "Stopping…"}
       leave="Keep contact"
       onClose={onClose}
     >
@@ -69,7 +74,8 @@ export function DeleteContactDialog({ accountId, contact, onDeleted, onClose }: 
       </p>
       {remove.isIdle ? (
         <FormError error={stopError}>
-          {trip.error ? "Sharing may not have stopped." : "Sharing did not stop."}
+          {/* Read out again only when the new check changes it. */}
+          <span role="status">{unsure ? "Sharing may not have stopped." : "Sharing did not stop."}</span>
         </FormError>
       ) : (
         <FormError error={remove.error}>
@@ -83,22 +89,24 @@ export function DeleteContactDialog({ accountId, contact, onDeleted, onClose }: 
       )}
       {!checking && shared && (
         <div className="space-y-3 rounded-control bg-blush p-4">
-          <p className="font-semibold">{trip.error ? "Your trip link may still work" : "Your trip link still works"}</p>
+          <p className="font-semibold">{unsure ? "Your trip link may still work" : "Your trip link still works"}</p>
           <p>While it works, everyone who has the link can open it, also after you delete this contact.</p>
           <Button
             variant="secondary"
-            busy={stopSharing.isPending || remove.isPending}
+            busy={stopSharing.isPending}
+            disabled={remove.isPending}
             onClick={() => {
               remove.reset(); // its message is not about this request
+              keepStop(client, accountId, trip.data!.id); // before the request, so Check-in sends no position any more
               stopSharing.mutate();
             }}
           >
-            Stop sharing my trip
+            {stopSharing.isPending ? "Stopping…" : "Stop sharing my trip"}
           </Button>
         </div>
       )}
       {!checking && trip.data?.notify_contact && trip.data.contact_id === contact.id && (
-        <p>Your open trip goes on without its simulated alert.</p>
+        <p>If you delete this contact, your open trip goes on without its simulated alert.</p>
       )}
       {stopped && (
         <p ref={stoppedText} tabIndex={-1} className="font-semibold text-mint outline-none">

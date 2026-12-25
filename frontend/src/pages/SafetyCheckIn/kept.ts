@@ -43,10 +43,11 @@ type Kept = {
   known: { trip: Trip | null; at: number } | null;
   contacts: Contact[] | undefined;
   /**
-   * She pressed "Stop sharing" for this trip. From then on no position is asked for or sent, also when the request
-   * fails, until the link is gone or she makes a new one. Each press is another object.
+   * She pressed "Stop sharing" for this trip, or "Make a new link", which first stops the old one. From then on no
+   * position is asked for or sent, also when the request fails, until the link is gone or she has a new one. Each
+   * press is another object.
    */
-  stopped: { tripId: string } | null;
+  stopped: { tripId: string; forNewLink?: boolean } | null;
   /** From SafeRoute, brought by a guest who is signing in. */
   brought: Destination | null;
 };
@@ -64,7 +65,7 @@ const NOTHING: Kept = {
 /**
  * What only this tab knows. It is in memory and nowhere else, so it outlives a visit to another page and a session
  * that ended, but not the tab. It belongs to one account: it goes when she signs out herself, when the account is
- * deleted and when someone else signs in.
+ * deleted and when someone else signs in. Only a press on "Stop sharing" stays after the first two.
  */
 const kept = new WeakMap<QueryClient, Kept>(); // one client for each app
 const listeners = new Set<() => void>();
@@ -81,12 +82,36 @@ function subscribe(listener: () => void) {
   return () => void listeners.delete(listener);
 }
 
-export const forgetKept = (client: QueryClient) => write(client, NOTHING);
+/** What is kept for this person. A press on "Stop sharing" outlives `forgetTrip`: it is only the id of a trip. */
+const keptOf = (accountId: string, before: Kept): Kept =>
+  before.accountId === accountId ? before : { ...NOTHING, accountId, stopped: before.stopped };
+
+/**
+ * For the moment when she takes her trip off the screen, presses "Sign out" or confirms that her account is deleted.
+ * It does not wait for the reply: when that is lost, the end of the session looks as if it had come by itself, and the
+ * next person at this tab would see her trip. If she is still signed in, Check-in loads the trip again.
+ */
+export function forgetTrip(client: QueryClient) {
+  write(client, { ...NOTHING, stopped: read(client).stopped });
+  void client.resetQueries({ queryKey: ["trips"] });
+}
+
+/** For "Stop sharing" on another page. Call it before the request goes out: it counts like a press in Check-in. */
+export function keepStop(client: QueryClient, accountId: string, tripId: string) {
+  write(client, { ...keptOf(accountId, read(client)), stopped: { tripId } });
+}
+
+/** For another page that has seen that the link is gone. */
+export function keepLinkGone(client: QueryClient, accountId: string, trip: Trip | null) {
+  const before = read(client);
+  if (before.accountId !== accountId) return;
+  write(client, { ...before, stopped: null, known: before.known && { trip, at: Date.now() } });
+}
 
 onPersonChange((client, accountId) => {
   const { accountId: owner, known } = read(client);
   if (owner === null) return;
-  if (owner !== accountId) return forgetKept(client);
+  if (owner !== accountId) return write(client, NOTHING);
   // The same person, for example with a new password. The queries have forgotten everything, and the line about a late
   // trip on the other pages reads the trip there.
   if (known?.trip) client.setQueryData(tripKey(owner), known.trip, { updatedAt: known.at });
@@ -121,10 +146,10 @@ export function useKept(accountId: string, brought: Destination | null) {
 
   useLayoutEffect(() => {
     const before = read(client);
-    const mine = before.accountId === accountId ? before : NOTHING;
+    const mine = keptOf(accountId, before);
     const destination = brought ?? before.brought;
     const draft = destination ? { ...mine.draft, destination, search: destination.name } : mine.draft;
-    write(client, { ...mine, accountId, draft, brought: null });
+    write(client, { ...mine, draft, brought: null });
   }, [client, accountId, brought]);
 
   /** For work that goes on after a wait. Null when this is not the memory of the same person any more. */

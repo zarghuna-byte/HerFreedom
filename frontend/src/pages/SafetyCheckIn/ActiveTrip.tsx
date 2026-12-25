@@ -27,7 +27,9 @@ const ALERT_AFTER = 15 * MINUTE; // as in backend/services/trip_service.py
 const EXACT_ENOUGH = 500;
 
 const NOBODY_SEES = "Nobody else sees this check-in.";
+const ADDED = "Your check-in is saved, and your position is on the link.";
 const NOT_ADDED = `Your check-in is saved. Your position was not added to the link. ${NOBODY_SEES}`;
+const KEPT_BACK = "Your check-in is saved without your position, because the old link may still work.";
 
 const NOT_SAVED = notDone(
   "Your check-in was not saved.",
@@ -86,14 +88,23 @@ export function ActiveTrip({
 
   const { run, clear, results, isBusy } = useActions<Action>(refresh);
 
-  // Once she has pressed "Stop sharing", no position is asked for or sent, whatever comes of the request.
-  const stopped = kept.stopped?.tripId === trip.id;
-  const addsPosition = trip.share_location && !stopped;
+  // Once she has pressed "Stop sharing" or "Make a new link", no position is asked for or sent, whatever comes of the
+  // request. With a new link she may be trying to cut somebody off from the old one.
+  const press = kept.stopped?.tripId === trip.id ? kept.stopped : null;
+  const stopped = press !== null && !press.forNewLink;
+  const wantsNewLink = press !== null && !!press.forNewLink;
+  const addsPosition = trip.share_location && !press;
+  const isKeptBack = trip.share_location && wantsNewLink;
   /** Right now, and not as it was at the last render. Also true once she has signed out or taken the trip away. */
   function hasStopped() {
     const latest = kept.latest();
     return !latest || latest.stopped?.tripId === trip.id;
   }
+
+  // The trip was loaded again and has no link, so the old one is gone. The link that she makes next is a new choice.
+  useEffect(() => {
+    if (wantsNewLink && !trip.share_enabled) kept.change({ stopped: null });
+  }, [trip]);
 
   // The reply with a new link got lost, so there can be a link although the trip on the screen has none.
   const [mayHaveLink, setMayHaveLink] = useState(false);
@@ -115,7 +126,7 @@ export function ActiveTrip({
     run("position", failed, async () => {
       if (hasStopped()) return NOT_ADDED; // while this waited for its turn
       await show(await post<Trip>("/api/trips/checkin", { location: { lat: point.lat, lon: point.lon } }));
-      return "Your check-in is saved, and your position is on the link.";
+      return ADDED;
     });
   }
 
@@ -147,7 +158,8 @@ export function ActiveTrip({
   function savedCheckIn() {
     if (isAdding) return "Your check-in is saved. Adding your position to the link.";
     if (notFound) return NOT_ADDED;
-    return whatWorked(results.position ?? results.ok);
+    const saved = whatWorked(results.position ?? results.ok);
+    return isKeptBack && saved && saved !== ADDED ? KEPT_BACK : saved;
   }
 
   function addTime() {
@@ -184,12 +196,17 @@ export function ActiveTrip({
   }
 
   function makeLink(shareLocation: boolean) {
-    const stop = kept.latest()?.stopped;
+    const replaces = trip.share_enabled || mayHaveLink;
+    // An earlier press on "Stop sharing" stays, because it says more.
+    const stop = press ?? { tripId: trip.id, forNewLink: true };
+    if (replaces) kept.change({ stopped: stop });
     setPosition("not wanted");
     let isAsked = false; // for the new link. Before that, the old one is stopped.
     const failed = (error: ApiError) =>
       notDone(
-        "There is no new link.",
+        isAsked || error.code === "not_found" // when the trip has ended, so has its link
+          ? "There is no new link."
+          : "There is no new link, and the old link may still work.",
         isAsked
           ? "We do not know whether there is a new link. If there is one, nobody has seen its address. " +
               (trip.share_enabled ? "The old link no longer works. " : "") +
@@ -199,7 +216,11 @@ export function ActiveTrip({
       )(error);
     run("link", failed, async () => {
       // The server makes no second link while there is one.
-      if (trip.share_enabled || mayHaveLink) await show(await post<Trip>("/api/trips/stop-sharing"));
+      if (replaces) {
+        await show(await post<Trip>("/api/trips/stop-sharing"));
+        forgetStop(stop);
+        clear("position"); // it was on the old link
+      }
       isAsked = true;
       setMayHaveLink(false);
       const shared = await post<TripWithLink>("/api/trips/share", { share_location: shareLocation }).catch((error) => {
@@ -213,7 +234,7 @@ export function ActiveTrip({
   }
 
   /** Not when she has pressed "Stop sharing" once more in the meantime. */
-  function forgetStop(stop: KeptOfHer["stopped"] | undefined) {
+  function forgetStop(stop: KeptOfHer["stopped"]) {
     if (kept.latest()?.stopped === stop) kept.change({ stopped: null });
   }
 
@@ -221,8 +242,15 @@ export function ActiveTrip({
   const stopFailed = stopped && trip.share_enabled && !isBusy("stop") && {
     failed: true,
     text: signedOut
-      ? "You pressed “Stop sharing” here, but the link may still work. Sign in to stop sharing."
-      : (results.stop?.text ?? "You pressed “Stop sharing” here, but the link may still work. Press it again."),
+      ? "You pressed “Stop sharing”, but the link may still work. Sign in to stop sharing."
+      : (results.stop?.text ?? "You pressed “Stop sharing”, but the link may still work. Press it again."),
+  };
+  const newLinkFailed = wantsNewLink && trip.share_enabled && !isBusy("link") && {
+    failed: true,
+    text: signedOut
+      ? "You asked for a new link, but the old link may still work. Sign in to stop sharing."
+      : (results.link?.text ??
+        "You asked for a new link, but the old link may still work. Press “Make a new link” again, or stop sharing."),
   };
 
   return (
@@ -287,6 +315,8 @@ export function ActiveTrip({
               {stopFailed &&
                 trip.share_location &&
                 "You pressed “Stop sharing”, so your position does not go on the link any more. "}
+              {isKeptBack &&
+                "You asked for a new link, and the old one may still work, so your position does not go on it. "}
               “I'm OK” does not change your arrival time.
             </p>
             <p>“Add 15 minutes” changes it. “I've arrived” ends the trip and its link.</p>
@@ -312,11 +342,12 @@ export function ActiveTrip({
         now={now}
         signedOut={signedOut}
         stopped={stopped}
+        addsPosition={addsPosition}
         mayHaveLink={mayHaveLink}
         outcome={
           <Outcome
             worked={[whatWorked(results.stop), whatWorked(results.link)]}
-            failures={[stopFailed || undefined, results.link]}
+            failures={[stopFailed || undefined, newLinkFailed || results.link]}
           />
         }
         isStopping={isBusy("stop")}

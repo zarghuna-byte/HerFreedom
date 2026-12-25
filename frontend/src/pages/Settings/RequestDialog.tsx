@@ -15,6 +15,8 @@ type RequestDialogProps = {
   running: boolean;
   /** What happens while the request runs, for example "Deleting…". */
   progress: string;
+  /** What a request from another button in the dialog does while it runs. That button shows it too. */
+  alsoRunning?: string | false;
   /** The words on the button that closes the dialog and sends nothing. */
   leave: string;
   onClose: () => void;
@@ -26,10 +28,11 @@ type RequestDialogProps = {
  * look as if it stopped the request, and it cannot. So the request needs a time limit.
  */
 export function RequestDialog(props: RequestDialogProps) {
-  const { title, send, danger, waiting, onSend, running, progress, leave, onClose, children } = props;
-  useBlocker(running); // the Back button
+  const { title, send, danger, waiting, onSend, running, progress, alsoRunning, leave, onClose, children } = props;
+  const locked = running || !!alsoRunning;
+  useBlocker(locked); // the Back button
   const close = () => {
-    if (!running) onClose();
+    if (!locked) onClose();
   };
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -42,19 +45,24 @@ export function RequestDialog(props: RequestDialogProps) {
       <form noValidate onSubmit={submit} className="space-y-4">
         {children}
         <div className="flex flex-wrap gap-3">
-          <Button type="submit" variant={danger ? "danger" : "primary"} busy={waiting || running}>
+          <Button
+            type="submit"
+            variant={danger ? "danger" : "primary"}
+            busy={waiting || running}
+            disabled={!!alsoRunning}
+          >
             {running ? progress : send}
           </Button>
           <Button
             variant="secondary"
-            aria-disabled={running} // and not `disabled`, which would drop the focus
+            aria-disabled={locked} // and not `disabled`, which would drop the focus
             onClick={close}
             className="aria-disabled:cursor-not-allowed aria-disabled:border-dashed aria-disabled:border-berry aria-disabled:bg-blush"
           >
             {leave}
           </Button>
           <p role="status" className="sr-only">
-            {running && progress}
+            {running ? progress : alsoRunning}
           </p>
         </div>
       </form>
