@@ -5,14 +5,16 @@ Nothing here commits. The endpoint does that once, at the end, so a failure chan
 
 import hmac
 import secrets
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from datetime import datetime, timedelta
 from hashlib import sha256
+from threading import BoundedSemaphore
 from typing import Any
 
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -26,15 +28,65 @@ hasher = PasswordHasher()  # Argon2id
 NO_ACCOUNT_HASH = hasher.hash(secrets.token_urlsafe())
 
 
-# Accounts and passwords
+# Password work
+
+
+# Each password takes 64 MB of memory while it is worked on.
+HASHES_AT_ONCE = 4
+# Those who wait each hold one of the server's 40 worker threads. The other half stays free.
+HASHES_WAITING = 16
+
+_running = BoundedSemaphore(HASHES_AT_ONCE)
+_room = BoundedSemaphore(HASHES_AT_ONCE + HASHES_WAITING)
+
+
+class TooBusy(Exception):
+    """Too many passwords are waiting already. The visitor gets 429."""
+
+
+@contextmanager
+def password_turn() -> Iterator[None]:
+    if not _room.acquire(blocking=False):
+        raise TooBusy
+    try:
+        with _running:
+            yield
+    finally:
+        _room.release()
+
+
+def hash_password(password: str) -> str:
+    with password_turn():
+        return hasher.hash(password)
+
+
+def password_matches(user: User | None, password: str) -> bool:
+    try:
+        with password_turn():
+            hasher.verify(user.password_hash if user else NO_ACCOUNT_HASH, password)
+    except VerifyMismatchError:
+        return False
+    return user is not None
+
+
+def attempt_key(secret_key: str, address: str, email: str) -> str:
+    """Names one address trying one email, without keeping either of them."""
+    return hmac.new(secret_key.encode(), f"password attempt\n{address}\n{email}".encode(), sha256).hexdigest()
+
+
+# Accounts
 
 
 class EmailTaken(Exception):
     """Another account has this email."""
 
 
+class AccountChanged(Exception):
+    """The password changed, or the account was deleted, while this request was running. The visitor gets 401."""
+
+
 def create_user(db: Session, email: str, password: str, display_name: str, role: Role = "user") -> User:
-    user = User(email=email, display_name=display_name, password_hash=hasher.hash(password), role=role)
+    user = User(email=email, display_name=display_name, password_hash=hash_password(password), role=role)
     db.add(user)
     try:
         db.flush()
@@ -47,17 +99,14 @@ def find_user(db: Session, email: str) -> User | None:
     return db.scalar(select(User).where(User.email == email))
 
 
-def password_matches(user: User | None, password: str) -> bool:
-    try:
-        hasher.verify(user.password_hash if user else NO_ACCOUNT_HASH, password)
-    except VerifyMismatchError:
-        return False
-    return user is not None
-
-
-def attempt_key(secret_key: str, ip: str, email: str) -> str:
-    """Names one address trying one email, without keeping either of them."""
-    return hmac.new(secret_key.encode(), f"password attempt\n{ip}\n{email}".encode(), sha256).hexdigest()
+def change_password(db: Session, user: User, new_password: str) -> None:
+    """Also ends every session of the user."""
+    new_hash = hash_password(new_password)
+    still_the_same = (User.id == user.id, User.password_hash == user.password_hash)
+    if db.execute(update(User).where(*still_the_same).values(password_hash=new_hash)).rowcount == 0:
+        raise AccountChanged
+    user.password_hash = new_hash
+    end_all_sessions(db, user.id)
 
 
 # Sessions
@@ -70,6 +119,10 @@ def hash_token(token: str) -> str:
 def start_session(db: Session, user: User, now: datetime) -> str:
     """Returns the token for the user's cookie."""
     db.execute(delete(UserSession).where(UserSession.expires_at <= now))
+    # That was a write, so nobody else can write until this request is done. Without this check, a
+    # sign-in with the old password could outlive a password change made at the same moment.
+    if db.scalar(select(User.password_hash).where(User.id == user.id)) != user.password_hash:
+        raise AccountChanged
     token = secrets.token_urlsafe(32)
     db.add(UserSession(token_hash=hash_token(token), user_id=user.id, expires_at=now + SESSION_LENGTH))
     return token
@@ -77,6 +130,10 @@ def start_session(db: Session, user: User, now: datetime) -> str:
 
 def end_session(db: Session, token: str) -> None:
     db.execute(delete(UserSession).where(UserSession.token_hash == hash_token(token)))
+
+
+def end_all_sessions(db: Session, user_id: str) -> None:
+    db.execute(delete(UserSession).where(UserSession.user_id == user_id))
 
 
 def find_session_user(db: Session, token: str, now: datetime) -> User | None:
@@ -138,5 +195,5 @@ def save_preferences(db: Session, user: User, preferences: Preferences) -> None:
 def erase_account(db: Session, user_id: str) -> None:
     for fn in _erasers:
         fn(db, user_id)
-    db.execute(delete(UserSession).where(UserSession.user_id == user_id))
+    end_all_sessions(db, user_id)
     db.execute(delete(User).where(User.id == user_id))

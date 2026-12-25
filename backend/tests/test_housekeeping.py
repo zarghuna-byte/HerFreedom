@@ -10,8 +10,7 @@ from backend.services import housekeeping
 
 # Taken before the `quiet_housekeeping` fixture replaces it.
 from backend.services.housekeeping import running
-from backend.tests.conftest import running_server
-from backend.tests.test_foundation import free_port, server_command
+from backend.tests.conftest import free_port, running_server, server_command
 
 
 @pytest.fixture

@@ -21,8 +21,7 @@ from backend.schemas.common import Point
 from backend.schemas.reports import NewReport
 from backend.services import auth_service, housekeeping, report_service
 from backend.services.report_service import SENSITIVE, public_reports
-from backend.tests.conftest import running_server
-from backend.tests.test_foundation import free_port, server_command
+from backend.tests.conftest import free_port, running_server, server_command
 
 # The clock fixture says 15 January 2026, 12:00 in Peshawar.
 HERE = {"lat": 34.01234, "lon": 71.55678}

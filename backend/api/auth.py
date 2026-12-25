@@ -54,7 +54,7 @@ def register(body: Registration, request: Request, response: Response, db: Datab
 @router.post("/login")
 def login(body: SignIn, request: Request, response: Response, db: Database, now: Now) -> Account:
     user = auth_service.find_user(db, body.email)
-    if not check_password(request, body.email, user, body.password):
+    if not check_password(request, db, body.email, user, body.password):
         raise ApiError(
             401, "sign_in_required", "The email or password is not right. Please check both and try again."
         )
