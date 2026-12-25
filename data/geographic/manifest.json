@@ -9,12 +9,12 @@
     34.07
   ],
   "counts": {
-    "places": 1726,
-    "clinic": 17,
+    "places": 1709,
+    "clinic": 14,
     "fire_station": 1,
-    "hospital": 59,
+    "hospital": 51,
     "pharmacy": 20,
-    "police": 30,
+    "police": 14,
     "transport": 134,
     "walk_nodes": 29433,
     "walk_edges": 79282,

@@ -10,9 +10,10 @@
 | `drive_nodes.parquet`, `drive_edges.parquet` | The driving network (GeoParquet) |
 | `facilities.json` | Hospitals, clinics, police, pharmacies, transport stops and fire stations |
 | `places.json` | Named places and named roads, for search |
+| `exclusions.json` | Map entries that we leave out of the facilities, with the reason for each. Written by hand |
 | `manifest.json` | The date of the map data, the area, the counts and the coverage |
 
-`backend/geo/store.py` loads all of them. The app needs no other map file and no internet for this data.
+`backend/geo/store.py` loads all of them except `exclusions.json`, which only the build reads. The app needs no other map file and no internet for this data.
 
 ## Edges
 
@@ -24,7 +25,7 @@
 | `highway` | The OpenStreetMap road class |
 | `walkway` | `yes` for a mapped sidewalk, a crossing or a pedestrian street. `no` where the map says there is no sidewalk. Otherwise `unknown` |
 | `lit` | `yes` or `no` where the map says so. Otherwise `unknown` |
-| `near_facility` | True when a hospital, clinic, police post or transport stop is within 150 metres |
+| `near_facility` | True when at least half of the edge's length is within 150 metres of a listed hospital, clinic, police station or transport stop |
 | `speed_kph` | Walking: 4.5. Driving: the mapped speed limit, or the average mapped limit for that road class. It does not include traffic |
 
 Most streets have no mapped lighting and no mapped sidewalk. `unknown` means that nobody has mapped it. It does not mean that there is none, and it must never count in a street's favour.
@@ -36,7 +37,19 @@ Most streets have no mapped lighting and no mapped sidewalk. `unknown` means tha
 - Pieces of road between two junctions are joined. When the pieces disagree, `walkway` and `lit` become `unknown`.
 - A facility mapped as an area gets one point inside the area.
 - A real place that is mapped twice appears once.
-- `name` is copied from the map. `name_en` is filled only when the map has an English name. Nothing is translated or guessed, so mistakes on the map appear here too.
+- `name` is copied from the map. `name_en` and `name_ur` are filled only when the map has a separate English or Urdu name. Nothing is translated or guessed, so mistakes on the map appear here too.
+- Entries in `exclusions.json` are not facilities, because nobody can walk in there and get help.
+
+## The exclusions list
+
+The map marks some check points as police and some numbered buildings as hospitals. A person reviewed these and listed them in `exclusions.json`. Each entry has:
+
+- `osm_id`: the entry on the map, such as `node/4481034198`. Its page is `https://www.openstreetmap.org/node/4481034198`.
+- `name`: the name on the map, for the reader.
+- `keep_as_place`: `true` when people may still want to travel there, such as a licence office. It then stays in `places.json` with the kind `office`. `false` leaves it out completely.
+- `reason`: why it is not a facility.
+
+To change the list, edit the file and run `make geo`. To bring an entry back, delete it from the list. At the end the build prints entries that a person should check: ids on the list that are no longer on the map, police entries with "check" or "jail" in the name, and hospitals or clinics with no letters in the name. It never removes an entry on its own.
 
 ## Rebuild
 

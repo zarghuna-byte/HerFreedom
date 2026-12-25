@@ -5,12 +5,13 @@ The app never runs this file. It reads the files that this one writes to data/ge
 
 import json
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass, replace
 from statistics import mode as most_common
 
 import geopandas as gpd
 import networkx as nx
+import numpy as np
 import osmnx as ox
 import pandas as pd
 import shapely
@@ -25,6 +26,7 @@ from backend.schemas.common import Point
 
 DOWNLOADS = REPO_ROOT / "data" / "raw" / "osm"
 SNAPSHOT = REPO_ROOT / "data" / GEO_FOLDER
+EXCLUSIONS_FILE = SNAPSHOT / "exclusions.json"  # written by hand, not by this file
 SVG_FILE = REPO_ROOT / "frontend" / "src" / "content" / "peshawar-streets.svg"
 
 DEGREES = "EPSG:4326"
@@ -33,7 +35,7 @@ METRES = "EPSG:32642"  # UTM zone 42 north, which holds Peshawar
 # OSMnx drops every way tag that is not on its list.
 WAY_TAGS = [
     "lit", "footway", "sidewalk", "sidewalk:left", "sidewalk:right", "sidewalk:both", "foot", "surface",
-    "motor_vehicle", "name:en",
+    "motor_vehicle", "name:en", "name:ur",
 ]
 FEATURE_TAGS = {
     "place": True, "amenity": True, "healthcare": True, "shop": "mall", "leisure": "park",
@@ -131,7 +133,10 @@ def tidy_network(raw: nx.MultiDiGraph, mode: Mode) -> tuple[gpd.GeoDataFrame, gp
     graph = ox.simplify_graph(
         graph,
         edge_attrs_differ=["name", "highway"],  # so that every edge has one name and one class
-        edge_attr_aggs={"length": sum, "walkway": agree, "lit": agree, "osmid": min, "name:en": most_common},
+        edge_attr_aggs={
+            "length": sum, "walkway": agree, "lit": agree, "osmid": min,
+            "name:en": most_common, "name:ur": most_common,
+        },
     )
 
     if mode == "walk":
@@ -140,20 +145,22 @@ def tidy_network(raw: nx.MultiDiGraph, mode: Mode) -> tuple[gpd.GeoDataFrame, gp
         # The mapped speed limit, or the average limit of the same class of road.
         graph = ox.add_edge_speeds(graph)
     nodes, edges = ox.graph_to_gdfs(graph)
-    edges = edges.reset_index().reindex(columns=list(dict.fromkeys([*EDGE_COLUMNS, "osmid", "name:en"])))
-    for column in ("name", "name:en"):
+    edges = edges.reset_index().reindex(columns=[*EDGE_COLUMNS, "osmid", "name:en", "name:ur"])
+    for column in ("name", "name:en", "name:ur"):
         edges[column] = edges[column].astype(object).where(edges[column].notna(), None)
     return nodes, edges
 
 
 def near_facility(edges: gpd.GeoDataFrame, facilities: list[Facility]) -> pd.Series:
-    """True for each edge with a hospital, clinic, police post or transport stop close by."""
+    """True for each edge with at least half of its length close to a hospital, clinic, police or transport."""
     helpful = [facility for facility in facilities if facility.type in NEAR_FACILITY_TYPES]
     spots = gpd.GeoSeries.from_xy([f.lon for f in helpful], [f.lat for f in helpful], crs=DEGREES).to_crs(METRES)
-    _, close = edges.to_crs(METRES).sindex.query(spots, predicate="dwithin", distance=NEAR_FACILITY_METRES)
-    result = pd.Series(False, index=edges.index)
-    result.iloc[close] = True
-    return result
+    # Overlapping circles become one zone, so that no part of an edge counts twice.
+    zones = shapely.get_parts(spots.buffer(NEAR_FACILITY_METRES, quad_segs=32).union_all())
+    lines = edges.geometry.to_crs(METRES)
+    zone, edge = lines.sindex.query(zones, predicate="intersects")
+    metres_inside = shapely.length(shapely.intersection(lines.values[edge], zones[zone]))
+    return np.bincount(edge, weights=metres_inside, minlength=len(lines)) / lines.length >= 0.5
 
 
 def known_share(edges: gpd.GeoDataFrame, column: str) -> float:
@@ -227,10 +234,11 @@ def each_place_once(features: Iterable[Feature]) -> list[Feature]:
     return kept
 
 
-def find_facilities(frame: gpd.GeoDataFrame) -> list[Facility]:
+def find_facilities(frame: gpd.GeoDataFrame, excluded: Collection[str] = ()) -> list[Facility]:
     by_type: dict[FacilityType, list[Feature]] = {}
     for feature in read_features(frame):
-        if kind := facility_type(feature.tags):
+        kind = facility_type(feature.tags)
+        if kind and feature.id not in excluded:
             by_type.setdefault(kind, []).append(feature)
     return [
         Facility(
@@ -238,6 +246,7 @@ def find_facilities(frame: gpd.GeoDataFrame) -> list[Facility]:
             type=kind,
             name=feature.name,
             name_en=feature.tags.get("name:en"),
+            name_ur=feature.tags.get("name:ur"),
             lat=feature.lat,
             lon=feature.lon,
             phone=next(filter(None, map(feature.tags.get, ("phone", "contact:phone", "mobile"))), None),
@@ -249,10 +258,13 @@ def find_facilities(frame: gpd.GeoDataFrame) -> list[Facility]:
     ]
 
 
-def find_places(frame: gpd.GeoDataFrame) -> list[Place]:
+def find_places(frame: gpd.GeoDataFrame, excluded: Mapping[str, bool] = {}) -> list[Place]:
+    """Named places. `excluded` says for each id on the list whether it stays, as an office."""
     by_kind: dict[str, list[Feature]] = {}
     for feature in read_features(frame):
         kind = place_kind(feature.tags)
+        if feature.id in excluded:
+            kind = "office" if excluded[feature.id] else None
         if kind and is_name(feature.name):
             by_kind.setdefault(kind, []).append(feature)
     return [
@@ -261,6 +273,7 @@ def find_places(frame: gpd.GeoDataFrame) -> list[Place]:
             kind=kind,
             name=feature.name,
             name_en=feature.tags.get("name:en"),
+            name_ur=feature.tags.get("name:ur"),
             lat=feature.lat,
             lon=feature.lon,
         )
@@ -274,6 +287,22 @@ def is_name(text: str | None) -> bool:
     return text is not None and any(character.isalpha() for character in text)
 
 
+def review_notes(frame: gpd.GeoDataFrame, facilities: list[Facility], excluded: Collection[str]) -> list[str]:
+    """What a person should check after a rebuild. The build removes nothing on its own."""
+    on_the_map = {f"{element}-{osm_id}" for element, osm_id in frame.index}
+    notes = [
+        f"In {EXCLUSIONS_FILE.name} but no longer on the map: {osm_id.replace('-', '/')}"
+        for osm_id in sorted(set(excluded) - on_the_map)
+    ]
+    for facility in facilities:
+        names = f"{facility.name} {facility.name_en}".casefold()
+        if facility.type == "police" and ("check" in names or "jail" in names):
+            notes.append(f"Police entry that may not be a police station: {facility.name}, {facility.osm_url}")
+        if facility.type in ("hospital", "clinic") and facility.name and not is_name(facility.name):
+            notes.append(f"Hospital or clinic with no letters in its name: {facility.name}, {facility.osm_url}")
+    return notes
+
+
 def find_roads(edges: gpd.GeoDataFrame) -> list[Place]:
     """One place for each named road, at a point on the road near its middle."""
     roads = []
@@ -285,13 +314,14 @@ def find_roads(edges: gpd.GeoDataFrame) -> list[Place]:
             road = pieces[pieces.intersects(zone)]
             line = road.union_all()
             middle = gpd.GeoSeries([nearest_points(line, line.centroid)[0]], crs=METRES).to_crs(DEGREES).iloc[0]
-            english = road["name:en"].dropna()
+            english, urdu = road["name:en"].dropna(), road["name:ur"].dropna()
             roads.append(
                 Place(
                     id=f"road-{road['osmid'].min()}",
                     kind="road",
                     name=name,
                     name_en=most_common(english) if len(english) else None,
+                    name_ur=most_common(urdu) if len(urdu) else None,
                     lat=round(middle.y, 6),
                     lon=round(middle.x, 6),
                 )
@@ -344,6 +374,12 @@ def read_osm_timestamp() -> str:
     return min(answer["osm3s"]["timestamp_osm_base"] for answer in answers)
 
 
+def read_exclusions() -> dict[str, bool]:
+    """The ids that are not facilities, and for each one whether it stays as a place."""
+    entries = json.loads(EXCLUSIONS_FILE.read_text(encoding="utf-8"))
+    return {entry["osm_id"].replace("/", "-"): entry["keep_as_place"] for entry in entries}
+
+
 def write_rows(filename: str, rows: list[BaseModel]) -> None:
     lines = ",\n".join(json.dumps(row.model_dump(), ensure_ascii=False) for row in rows)
     (SNAPSHOT / filename).write_text(f"[\n{lines}\n]\n", encoding="utf-8")
@@ -362,9 +398,10 @@ def main() -> None:
     osm_timestamp = read_osm_timestamp()
 
     networks = {mode: tidy_network(graph, mode) for mode, graph in raw.items()}
-    facilities = find_facilities(features)
+    excluded = read_exclusions()
+    facilities = find_facilities(features, excluded)
     all_edges = pd.concat([edges for _, edges in networks.values()], ignore_index=True)
-    places = find_places(features) + find_roads(all_edges)
+    places = find_places(features, excluded) + find_roads(all_edges)
 
     SNAPSHOT.mkdir(parents=True, exist_ok=True)
     counts = {"places": len(places)}
@@ -394,6 +431,8 @@ def main() -> None:
     SVG_FILE.parent.mkdir(parents=True, exist_ok=True)
     SVG_FILE.write_text(street_svg(networks["drive"][1]), encoding="utf-8")
     print(manifest.model_dump_json(indent=2))
+    for note in review_notes(features, facilities, excluded):
+        print("Please review.", note)
 
 
 if __name__ == "__main__":

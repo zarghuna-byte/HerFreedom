@@ -1,5 +1,6 @@
 """The committed Peshawar snapshot, and the rules that build it. Nothing here uses the network."""
 
+import json
 import math
 import re
 import shutil
@@ -9,11 +10,13 @@ import xml.etree.ElementTree as ET
 import geopandas as gpd
 import networkx as nx
 import pytest
+import shapely
 from shapely.geometry import LineString, Point as Spot, box
 
 from backend.config import REPO_ROOT
 from backend.geo.area import PESHAWAR_BBOX, in_peshawar
 from backend.geo.build_peshawar import (
+    EXCLUSIONS_FILE,
     SVG_FILE,
     agree,
     find_facilities,
@@ -21,6 +24,7 @@ from backend.geo.build_peshawar import (
     find_roads,
     lit_status,
     near_facility,
+    review_notes,
     street_svg,
     tidy_network,
     walkway_status,
@@ -66,7 +70,7 @@ def test_the_walk_network_is_large(store):
 def test_there_are_enough_facilities(store):
     types = [facility.type for facility in store.facilities]
     assert types.count("hospital") + types.count("clinic") >= 60
-    assert types.count("police") >= 20
+    assert types.count("police") >= 12
     assert set(types) == {"hospital", "clinic", "police", "pharmacy", "transport", "fire_station"}
 
 
@@ -137,17 +141,18 @@ def test_walking_has_one_speed(store):
 
 
 def test_near_facility_agrees_with_the_listed_facilities(store):
+    # A second way to measure: the share of evenly spaced points on the edge that are close enough.
+    scale = 111_195 * math.cos(math.radians(34)), 111_195
     helpful = [f for f in store.facilities if f.type in ("hospital", "clinic", "police", "transport")]
-    metres = 111_195
-    squash = math.cos(math.radians(34))
-    spots = [Spot(f.lon * squash * metres, f.lat * metres) for f in helpful]
+    spots = shapely.MultiPoint([(f.lon * scale[0], f.lat * scale[1]) for f in helpful])
     edges = edges_of(store, "walk")
     seen = set()
-    for edge in edges[:: len(edges) // 500]:
-        line = LineString((x * squash * metres, y * metres) for x, y in edge["geometry"].coords)
-        distance = min(line.distance(spot) for spot in spots)
-        if abs(distance - 150) > 3:  # this check measures a little less exactly than the build
-            assert edge["near_facility"] == (distance < 150)
+    for edge in edges[:: len(edges) // 1500]:
+        line = LineString((x * scale[0], y * scale[1]) for x, y in edge["geometry"].coords)
+        points = shapely.line_interpolate_point(line, [(i + 0.5) / 100 for i in range(100)], normalized=True)
+        share = (shapely.distance(points, spots) < 150).mean()
+        if abs(share - 0.5) > 0.05:  # this check measures a little less exactly than the build
+            assert edge["near_facility"] == (share > 0.5)
             seen.add(edge["near_facility"])
     assert seen == {True, False}
 
@@ -181,6 +186,23 @@ def test_ids_are_unique_and_fit_in_a_web_address(store):
         assert facility.osm_url == f"https://www.openstreetmap.org/{facility.id.replace('-', '/')}"
 
 
+def test_places_that_cannot_help_are_left_out(store):
+    entries = json.loads(EXCLUSIONS_FILE.read_text(encoding="utf-8"))
+    assert all(entry["name"] and entry["reason"] for entry in entries)
+    keep_as_place = {entry["osm_id"].replace("/", "-"): entry["keep_as_place"] for entry in entries}
+    assert len(keep_as_place) == len(entries) >= 27
+
+    assert [facility for facility in store.facilities if facility.id in keep_as_place] == []
+    listed = [place for place in store.places if place.id in keep_as_place]
+    assert {place.id for place in listed} == {osm_id for osm_id, keep in keep_as_place.items() if keep}
+    assert {place.kind for place in listed} == {"office"}
+
+
+def test_good_entries_next_to_an_excluded_one_stay(store):
+    # A police station and a clinic, each within 60 m of an excluded entry.
+    assert {"node-4515365490", "node-6450693687"} <= {facility.id for facility in store.facilities}
+
+
 def test_a_place_that_is_a_facility_has_the_same_id(store):
     facilities = {facility.id for facility in store.facilities}
     kinds = {"hospital", "clinic", "police", "pharmacy", "fire_station", "bus_station", "railway_station"}
@@ -199,10 +221,16 @@ def test_places_have_names_and_cover_every_group(store):
 
 def test_urdu_names_are_kept_and_missing_details_stay_empty(store):
     assert any(re.search(r"[\u0600-\u06ff]", f.name or "") for f in store.facilities)
-    for key in ("name", "name_en", "phone", "opening_hours"):
+    for key in ("name", "name_en", "name_ur", "phone", "opening_hours"):
         values = [getattr(facility, key) for facility in store.facilities]
         assert None in values
         assert "" not in values and "nan" not in values
+
+
+def test_the_largest_hospital_has_its_urdu_name(store):
+    for items in (store.facilities, store.places):
+        [hospital] = [item for item in items if item.name == "Lady Reading Hospital"]
+        assert hospital.name_ur == "لیڈی ریڈنگ ہسپتال"
 
 
 def test_large_hospitals_appear_once(store):
@@ -385,7 +413,7 @@ def test_facility_details_are_copied_and_never_guessed():
         features(("node/7", spot(0, 0), {**HOSPITAL, "name": " لیڈی ریڈنگ ہسپتال ", "phone": "091 123"}))
     )
     assert facility == Facility(
-        id="node-7", type="hospital", name="لیڈی ریڈنگ ہسپتال", name_en=None, lat=34.0, lon=71.5,
+        id="node-7", type="hospital", name="لیڈی ریڈنگ ہسپتال", name_en=None, name_ur=None, lat=34.0, lon=71.5,
         phone="091 123", opening_hours=None, osm_url="https://www.openstreetmap.org/node/7",
     )
 
@@ -466,6 +494,46 @@ def test_a_second_mapping_fills_missing_details():
     assert (facility.name_en, facility.phone, facility.opening_hours) == ("Mission", "1", "24/7")
 
 
+def test_an_excluded_entry_never_replaces_or_hides_a_good_one():
+    # Without the list, the point would join the larger area of the same name.
+    frame = features(
+        ("way/1", area(0, 0), {**HOSPITAL, "name": "Mission", "phone": "1"}),
+        ("node/2", spot(0.001, 0.001), {**HOSPITAL, "name": "Mission"}),
+    )
+    assert [facility.id for facility in find_facilities(frame)] == ["way-1"]
+    excluded = {"way-1": False}
+    [facility] = find_facilities(frame, excluded)
+    assert (facility.id, facility.phone) == ("node-2", None)
+    assert [place.id for place in find_places(frame, excluded)] == ["node-2"]
+
+
+def test_an_excluded_entry_can_stay_as_a_place_that_is_not_police():
+    frame = features(
+        ("node/1", spot(0, 0), {"amenity": "police", "name": "Central Jail"}),
+        ("node/2", spot(0.01, 0), {"amenity": "police", "name": "Check Post"}),
+    )
+    excluded = {"node-1": True, "node-2": False}
+    assert find_facilities(frame, excluded) == []
+    assert [(place.id, place.kind) for place in find_places(frame, excluded)] == [("node-1", "office")]
+
+
+def test_the_build_lists_entries_for_a_person_to_review():
+    police = {"amenity": "police"}
+    frame = features(
+        ("node/1", spot(0, 0), {**police, "name": "Army Check Point"}),
+        ("node/2", spot(0.01, 0), {**police, "name": "جیل", "name:en": "City Jail"}),
+        ("node/3", spot(0.02, 0), {**police, "name": "Town Police Station"}),
+        ("way/4", area(0.03, 0), {**HOSPITAL, "name": "34"}),
+        ("way/5", area(0.04, 0), HOSPITAL),
+        ("way/6", area(0.05, 0), {**HOSPITAL, "name": "Mission Hospital"}),
+        ("node/7", spot(0.06, 0), {**police, "name": "Old check post"}),
+    )
+    excluded = {"node-7": False, "node-99": False}
+    notes = review_notes(frame, find_facilities(frame, excluded), excluded)
+    assert [re.search(r"(node|way)/\d+", note).group() for note in notes] == ["node/99", "way/4", "node/1", "node/2"]
+    assert "node-1" in {facility.id for facility in find_facilities(frame, excluded)}  # listed, not removed
+
+
 def test_two_named_hospitals_in_one_unnamed_area_both_stay():
     found = find_facilities(features(
         ("way/1", area(0, 0), HOSPITAL),
@@ -489,8 +557,11 @@ def test_two_named_hospitals_in_one_unnamed_area_both_stay():
     ],
 )
 def test_place_kind_rule(tags, expected):
-    found = find_places(features(("node/1", spot(0, 0), {**tags, "name": "نام", "name:en": "Name"})))
-    assert [(p.kind, p.name, p.name_en) for p in found] == ([(expected, "نام", "Name")] if expected else [])
+    names = {"name": "Naam", "name:en": "Name", "name:ur": "نام"}
+    found = find_places(features(("node/1", spot(0, 0), {**tags, **names})))
+    assert [(p.kind, p.name, p.name_en, p.name_ur) for p in found] == (
+        [(expected, "Naam", "Name", "نام")] if expected else []
+    )
 
 
 @pytest.mark.parametrize("name", [None, "100", "۳۴"])
@@ -506,7 +577,10 @@ def test_an_english_name_is_used_when_it_is_the_only_one():
 
 def roads(*rows: tuple[int, str | None, str | None, LineString]) -> gpd.GeoDataFrame:
     return gpd.GeoDataFrame(
-        [{"osmid": i, "name": name, "name:en": english, "geometry": line} for i, name, english, line in rows],
+        [
+            {"osmid": i, "name": name, "name:en": english, "name:ur": None, "geometry": line}
+            for i, name, english, line in rows
+        ],
         crs="EPSG:4326",
     )
 
@@ -522,26 +596,52 @@ def test_a_road_is_one_place_on_the_road():
     assert line.distance(Spot(road.lon, road.lat)) < 1e-5
 
 
+def test_a_road_keeps_its_urdu_name():
+    ways = ([1, 2], {"name": "Railway Road", "name:ur": "ریلوے روڈ"}), ([2, 3], {"name": "Railway Road"})
+    _, edges = tidy_network(raw_graph(*ways), "walk")
+    [road] = find_roads(edges)
+    assert (road.name, road.name_en, road.name_ur) == ("Railway Road", None, "ریلوے روڈ")
+
+
 def test_streets_that_share_a_name_in_two_places_stay_apart():
     near = LineString([(71.50, 34.0), (71.501, 34.0)])
     far = LineString([(71.52, 34.0), (71.521, 34.0)])
     assert len(find_roads(roads((1, "Street 3", None, near), (2, "Street 3", None, far)))) == 2
 
 
+def facility_at(kind: str, metres_east: float, metres_north: float) -> Facility:
+    return Facility(
+        id="node-1", type=kind, name=None, name_en=None, name_ur=None,
+        lat=34.0 + metres_north / 110_920, lon=71.5 + metres_east / 92_400,
+        phone=None, opening_hours=None, osm_url="",
+    )
+
+
+def street(metres: float) -> gpd.GeoDataFrame:
+    """A straight street that starts at 71.5, 34.0 and runs east."""
+    return roads((1, "A", None, LineString([(71.5, 34.0), (71.5 + metres / 92_400, 34.0)])))
+
+
 def test_near_facility_needs_the_right_type_within_150_metres():
-    edges = roads((1, "A", None, LineString([(71.500, 34.0), (71.505, 34.0)])))
-
-    def place(kind: str, metres_north: float) -> Facility:
-        return Facility(
-            id="node-1", type=kind, name=None, name_en=None, lat=34.0 + metres_north / 110_920, lon=71.502,
-            phone=None, opening_hours=None, osm_url="",
-        )
-
     for kind, expected in {"hospital": True, "clinic": True, "police": True, "transport": True,
                            "pharmacy": False, "fire_station": False}.items():
-        assert near_facility(edges, [place(kind, 145)]).tolist() == [expected]
-    assert near_facility(edges, [place("hospital", 155)]).tolist() == [False]
-    assert near_facility(edges, []).tolist() == [False]
+        assert near_facility(street(20), [facility_at(kind, 10, 145)]).tolist() == [expected]
+    assert near_facility(street(20), [facility_at("hospital", 10, 155)]).tolist() == [False]
+    assert near_facility(street(20), []).tolist() == [False]
+
+
+@pytest.mark.parametrize(
+    ("metres", "facilities", "expected"),
+    [
+        (1000, [facility_at("hospital", 0, 0)], False),  # 150 of 1000 metres
+        (310, [facility_at("hospital", 0, 0)], False),  # 150 of 310 metres
+        (290, [facility_at("hospital", 0, 0)], True),  # 150 of 290 metres
+        (1000, [facility_at("hospital", 200, 0), facility_at("police", 800, 0)], True),  # 300 at each end
+        (1000, [facility_at("hospital", 200, 0), facility_at("police", 210, 0)], False),  # the same 310 metres
+    ],
+)
+def test_near_facility_needs_half_of_the_edge(metres, facilities, expected):
+    assert near_facility(street(metres), facilities).tolist() == [expected]
 
 
 def test_the_street_picture_shows_main_streets_only():

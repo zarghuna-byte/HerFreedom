@@ -23,6 +23,7 @@ class Facility(BaseModel):
     type: FacilityType
     name: str | None  # as the map writes it, often in Urdu
     name_en: str | None  # only when the map has an English name
+    name_ur: str | None  # only when the map has a separate Urdu name
     lat: float
     lon: float
     phone: str | None
@@ -37,6 +38,7 @@ class Place(BaseModel):
     kind: str
     name: str
     name_en: str | None
+    name_ur: str | None
     lat: float
     lon: float
 
