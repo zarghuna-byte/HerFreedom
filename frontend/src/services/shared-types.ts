@@ -1,20 +1,13 @@
-/**
- * Written by hand to match `backend/schemas/common.py`, because no endpoint returns these yet.
- * Once `npm run gen:api` puts them in `api-types.ts`, point these names there.
- */
-
-export type EvidenceLevel = "high" | "partial" | "low" | "none";
+import type { components } from "./api-types";
 
 /** Where a result comes from and how complete its data is. */
-export type Evidence = {
-  source: string;
-  collected_on: string | null; // YYYY-MM-DD
-  coverage: number | null; // 0 to 1
-  level: EvidenceLevel;
-  note: string;
-};
+export type Evidence = components["schemas"]["Evidence"];
+export type EvidenceLevel = Evidence["level"];
 
-/** One result with its meaning, its reason and its evidence. */
+/**
+ * One result with its meaning, its reason and its evidence. Written by hand to match `backend/schemas/common.py`,
+ * because no endpoint returns it yet. Once `npm run gen:api` puts it in `api-types.ts`, point this name there.
+ */
 export type Indicator = {
   key: string;
   label: string;
