@@ -197,9 +197,15 @@ def test_places_that_cannot_help_are_left_out(store):
     assert {place.kind for place in listed} == {"office"}
 
 
-def test_special_clinics_are_not_listed_as_hospitals(store):
+def test_small_health_centres_are_not_listed_as_hospitals(store):
+    small = r"clinic|dispensary|(health|medical|rehabilitation) cent(re|er)|maternity home|r\.h\.c"
+    names = [facility.name or "" for facility in store.facilities if facility.type == "hospital"]
+    assert [name for name in names if re.search(small, name, re.IGNORECASE)] == []
+
+
+def test_entries_shown_as_another_type_have_it_in_both_files(store):
     shown_as = {osm_id: entry.show_as for osm_id, entry in read_reviewed_entries().items() if entry.show_as}
-    assert {"node-6370499888", "way-1234550242", "way-1595508489"} <= set(shown_as)
+    assert len(shown_as) >= 10
     assert {f.id: f.type for f in store.facilities if f.id in shown_as} == shown_as
     assert {place.id: place.kind for place in store.places if place.id in shown_as} == shown_as
 
