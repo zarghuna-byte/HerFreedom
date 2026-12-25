@@ -139,10 +139,15 @@ test("file returns the bytes as the server sent them", async () => {
   expect(init).toMatchObject({ method: "GET", credentials: "same-origin" });
 });
 
+test("the type of a file can have capitals", async () => {
+  answerWith(csvReply({ headers: { "Content-Type": "Text/CSV; Charset=UTF-8" } }));
+  expect((await api.file("/api/insights/reports.csv", "text/csv")).size).toBeGreaterThan(0);
+});
+
 test.each([
   ["a web page", "text/html", "<html>Sign in to this Wi-Fi</html>"],
   ["JSON", "application/json", '{"status":"ok"}'],
-  ["an empty body", "text/plain", ""],
+  ["an empty body", "text/csv", ""],
 ])("file does not take %s for the file", async (_name, type, body) => {
   answerWith(new Response(body, { headers: { "Content-Type": type } }));
   const error = await errorFrom(api.file("/api/insights/reports.csv", "text/csv"));

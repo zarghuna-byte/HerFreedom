@@ -51,6 +51,9 @@ export function onSignInRequired(listener: (sentAt: number) => void): () => void
 /** Here the same code means a wrong password, or is the answer that `useMe` asked for. */
 const EXPECT_SIGN_IN_REQUIRED = ["/api/auth/login", "/api/auth/me"];
 
+/** For a page that has its own time limit. Not the words for a lost connection. */
+export const TOO_LATE = "SheRoute did not answer in time. Please try again.";
+
 type Options = {
   signal?: AbortSignal;
   /** Sends the request without the session cookie, so nothing in it tells who is signed in. */
@@ -76,10 +79,11 @@ async function request<T>(method: string, path: string, body: unknown, options: 
   try {
     response = await fetch(path, init);
     noteServerTime(response.headers);
-    if (fileType && response.ok && response.headers.get("Content-Type")?.startsWith(fileType)) {
-      return (await response.blob()) as T;
-    }
-    text = await response.text();
+    if (fileType && response.ok && response.headers.get("Content-Type")?.toLowerCase().startsWith(fileType)) {
+      const file = await response.blob();
+      if (file.size > 0) return file as T;
+      text = "";
+    } else text = await response.text();
   } catch (error) {
     // The page cancelled the request itself. Running out of time is a failure like any other.
     if (signal?.aborted && signal.reason?.name !== "TimeoutError") throw error;

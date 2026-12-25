@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { expect, onTestFinished, test, vi } from "vitest";
 
 import type { components } from "../../services/api-types";
@@ -129,7 +129,7 @@ const MANY = insights(
   ],
 );
 
-type Reply = () => Response | Promise<Response>;
+type Reply = (init: RequestInit) => Response | Promise<Response>;
 const ok = (reply: Insights) => () => Response.json(reply);
 const csv = () => new Response(CSV_FILE, { headers: { "Content-Type": "text/csv; charset=utf-8" } });
 const broken = () =>
@@ -145,7 +145,7 @@ const wifiPage = () => new Response("<html>Sign in to this Wi-Fi</html>", { head
 function stubServer(page: Reply, file: Reply = csv) {
   const replies: Record<string, Reply> = { "/api/insights": page, "/api/insights/reports.csv": file };
   const others = stubMe("guest");
-  const asked = vi.fn<typeof fetch>(async (url) => replies[url as string]!());
+  const asked = vi.fn<typeof fetch>(async (url, init) => replies[url as string]!(init!));
   vi.stubGlobal(
     "fetch",
     vi.fn<typeof fetch>((url, init) => ((url as string) in replies ? asked(url, init) : others(url, init))),
@@ -174,6 +174,9 @@ function stubSaving() {
   });
   return files;
 }
+
+/** She leaves the tab and comes back, so TanStack Query asks again. */
+const comeBack = () => act(async () => void fireEvent(window, new Event("visibilitychange")));
 
 async function openPage(reply: Insights, file?: Reply) {
   const server = stubServer(ok(reply), file);
@@ -275,6 +278,54 @@ test("when the newest numbers do not arrive, the page says from when the old one
   finish(Response.json(MANY));
   await waitFor(() => expect(told()).toEqual([expect.stringMatching(/^Checked for new reports at/)]));
   expect(screen.queryByText("12 public reports.")).toBeNull();
+});
+
+test("new numbers are told, also within one minute, and an answer with the same ones is not", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-25T10:00:00Z") });
+  onTestFinished(() => void vi.useRealTimers());
+  const at = (time: string) => vi.setSystemTime(new Date(`2026-12-25T${time}Z`));
+  const { answerWith, router } = await openPage(FEW);
+  expect(told()).toEqual(["Checked for new reports at 15:00."]);
+
+  at("10:01:00");
+  await router.navigate("/app/settings");
+  await screen.findByRole("heading", { level: 1, name: "Settings & Privacy" }, { timeout: 5000 });
+  await router.navigate("/app/insights");
+  expect(await screen.findByText("Checked for new reports at 15:01.")).toBeDefined(); // in sight, but not told
+  expect(told()).toEqual([]);
+
+  const changed = ["Checked for new reports at 15:01. The numbers have changed."];
+  at("10:01:10");
+  answerWith(ok(MANY));
+  await comeBack();
+  await waitFor(() => expect(told()).toEqual(changed));
+  expect(screen.getAllByText(/^Checked for new reports/)).toHaveLength(1);
+
+  // The same words are told again only when they were away in between.
+  at("10:01:20");
+  let finish!: (response: Response) => void;
+  answerWith(() => new Promise((resolve) => (finish = resolve)));
+  await comeBack();
+  await waitFor(() => expect(told()).toEqual([]));
+  expect(screen.getByText("Checked for new reports at 15:01.")).toBeDefined();
+  finish(Response.json(FEW));
+  await waitFor(() => expect(told()).toEqual(changed));
+
+  at("10:02:00");
+  answerWith(ok(FEW));
+  await comeBack();
+  expect(await screen.findByText("Checked for new reports at 15:02.")).toBeDefined();
+  expect(told()).toEqual([]);
+});
+
+test("after a failure the next answer is told, also when the numbers are the same", async () => {
+  const { answerWith, user } = await openPage(FEW);
+  answerWith(offline);
+  await comeBack();
+  await screen.findByRole("alert");
+  answerWith(ok(FEW));
+  await user.click(screen.getByRole("button", { name: "Try again" }));
+  await waitFor(() => expect(told()).toEqual([expect.stringMatching(/^Checked for new reports at \d\d:\d\d\.$/)]));
 });
 
 // A screen reader says nothing about an element that stays with the same words. So each failure has a new one.
@@ -416,6 +467,15 @@ test("months have a chart and a table that say the same, and the present month i
   ]);
 });
 
+test("the axis has a short name for each month, which cannot break into two lines", async () => {
+  await openPage(MANY);
+  const names = () =>
+    [...main().querySelectorAll(".recharts-xAxis-tick-labels text")].map((name) => name.textContent);
+  await waitFor(() => expect(names()).not.toHaveLength(0), { timeout: 5000 });
+  // With a no-break space. At a usual one the year would go to a second line, for which there is no room.
+  for (const name of names()) expect(name).toMatch(/^(Sep|Oct|Nov|Dec)\u00a026$/);
+});
+
 test("what can make the months misleading is one press away", async () => {
   const { user } = await openPage(MANY);
   await user.click(screen.getByRole("button", { name: "Why am I seeing this? Reports by month" }));
@@ -513,6 +573,13 @@ test("the download asks for the file, saves it and says so, and the focus stays"
   expect(told().filter((words) => words.includes("file"))).toHaveLength(1);
 });
 
+test("the names of categories in the file that differ from the page are explained beside the download", async () => {
+  await openPage(MANY);
+  const words = textOf(screen.getByRole("region", { name: "Download the public reports" }));
+  expect(words).toContain("pedestrian_infrastructure for “Walkways and crossings”");
+  expect(words).toContain("concerning_conditions for “Worrying conditions”");
+});
+
 test("while the file is on its way, the page says so and a second press does nothing", async () => {
   const files = stubSaving();
   let finish!: (response: Response) => void;
@@ -542,6 +609,43 @@ test.each<[string, Reply, RegExp]>([
   expect(told().filter((words) => words.includes("file"))).toHaveLength(1);
   // The page itself stays as it is.
   expect(screen.getByRole("figure", { name: "Reports by month" })).toBeDefined();
+
+  fileIs(csv);
+  await user.click(downloadButton());
+  await waitFor(() => expect(files).toHaveLength(1));
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+const inSilence: Reply = ({ signal }) =>
+  new Promise((_, reject) => signal?.addEventListener("abort", () => reject(signal.reason)));
+const halfAFile: Reply = ({ signal }) => {
+  const body = new ReadableStream({
+    start: (stream) => {
+      stream.enqueue(new TextEncoder().encode(CSV_FILE));
+      signal?.addEventListener("abort", () => stream.error(signal.reason));
+    },
+  });
+  return new Response(body, { headers: { "Content-Type": "text/csv" } });
+};
+
+test.each<[string, Reply]>([
+  ["never answers", inSilence],
+  ["stops in the middle of the file", halfAFile],
+])("when the server %s, the wait ends after 3 minutes and the button works again", async (_, reply) => {
+  const files = stubSaving();
+  const { fileIs, user } = await openPage(MANY, reply);
+  const limit = new AbortController();
+  const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValueOnce(limit.signal);
+  onTestFinished(() => timeout.mockRestore());
+  await user.click(downloadButton());
+  expect(timeout).toHaveBeenCalledExactlyOnceWith(180_000);
+  expect(told()).toContain("Getting the file.");
+
+  await act(async () => limit.abort(new DOMException("The time is over.", "TimeoutError")));
+  const alert = await region("Download the public reports").findByRole("alert");
+  expect(textOf(alert)).toBe("The file was not downloadedSheRoute did not answer in time. Please try again.");
+  expect(told().filter((words) => /file|in time/.test(words))).toHaveLength(1);
+  expect(files).toEqual([]);
 
   fileIs(csv);
   await user.click(downloadButton());
