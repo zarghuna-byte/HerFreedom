@@ -29,6 +29,14 @@ test.each([
   expect(await privacyText()).toMatch(fact);
 });
 
+test("a saved route holds the exact start, so the page does not say that her location is never stored", async () => {
+  const text = await privacyText();
+  expect(text).toMatch(/last 10 routes.*exact start and destination.*where you were/);
+  const notStored = text.slice(text.indexOf("Not stored"), text.indexOf("Kept in memory"));
+  expect(notStored).toMatch(/Your location when you look for help near you/);
+  expect(notStored).not.toMatch(/plan a route/);
+});
+
 test("no page here makes a promise in one word", async () => {
   stubServer(null);
   const { router } = renderApp("/app/settings");

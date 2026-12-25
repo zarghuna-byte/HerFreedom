@@ -36,7 +36,7 @@ const STORED: Entry[] = [
   },
   {
     title: "Route history",
-    what: "Your last 10 routes, and only while route history is on.",
+    what: "Only while route history is on: your last 10 routes, each with the exact start and destination, how you travel, what matters most to you, and the time. The start can be the place where you were.",
     why: "So that you can open them again.",
     until: "Until you turn route history off or delete the account.",
   },
@@ -52,7 +52,7 @@ const STORED: Entry[] = [
 const NOT_STORED = [
   "What you write to Rumi. It is used for the answer and then forgotten.",
   "Places that you search for, and routes that you compare while route history is off.",
-  "Your location when you look for help near you or plan a route.",
+  "Your location when you look for help near you.",
 ];
 
 /** What this site stores about its visitors, for how long, and what others can see. */
