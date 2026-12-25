@@ -1,3 +1,4 @@
+import json
 import re
 import urllib.error
 import urllib.request
@@ -351,7 +352,12 @@ def test_a_request_writes_no_ip_or_path_to_the_logs(tmp_path):
         assert error.value.code == 404
         error.value.close()
         # Nearby Help sends the position of the user like this.
-        with urllib.request.urlopen(f"{base}/api/facilities/nearby?lat=34.0123&lon=71.5432") as response:
+        search = urllib.request.Request(
+            f"{base}/api/facilities/nearby",
+            data=json.dumps({"point": {"lat": 34.0123, "lon": 71.5432}}).encode(),
+            headers={"Content-Type": "application/json"},
+        )
+        with urllib.request.urlopen(search) as response:
             assert response.status == 200
     # The first line after start-up names the server's own address. Nothing after it may name a visitor's.
     started, _, after_start = log_path.read_text().partition("Uvicorn running on")
