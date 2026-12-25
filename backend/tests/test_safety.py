@@ -382,12 +382,17 @@ def test_the_summary_covers_reports_facilities_walkways_and_lighting():
 
 
 def test_an_area_without_reports_is_not_shown_as_zero():
-    for reports in ([], [report(*FAR_AWAY)]):
+    # "No local reports yet" would be false when there are reports in another part of the city.
+    elsewhere = "No public report within 1 km. That does not mean lower risk."
+    for reports, plain in (([], NO_REPORTS), ([report(*FAR_AWAY)], elsewhere)):
         found = summary(reports=reports)["reports"]
         assert (found.available, found.value, found.unit) == (False, None, None)
-        assert found.plain == NO_REPORTS
+        assert found.plain == plain
         assert found.why
         assert not re.search(r"\b0\b", found.model_dump_json())
+    assert summary(reports=[report(500, 0)], radius_m=300)["reports"].plain == (
+        "No public report within 300 m. That does not mean lower risk."
+    )
 
 
 def test_what_is_not_known_is_never_a_number():
@@ -490,6 +495,37 @@ def test_walkways_and_lighting_are_unavailable_where_nothing_is_mapped(streets):
         assert found[key].plain.startswith("We do not know")
         assert found[key].evidence.level == "none"
     assert "does not mean that they are dark" in found["lighting"].plain
+
+
+@pytest.mark.parametrize(
+    "key, unknown, known",
+    [
+        ("walkways", "We do not know whether the streets here have walkways.", "is mapped without one."),
+        (
+            "lighting",
+            "We do not know how the streets here are lit. "
+            "That does not mean that they are dark, or that they are lit.",
+            "is mapped as not lit.",
+        ),
+    ],
+)
+def test_no_zero_where_most_streets_are_not_mapped(key, unknown, known):
+    mostly_unknown = [street((0, 0), (490, 0), "no", "no"), street((0, 100), (510, 100))]
+    found = summary(small_map(*mostly_unknown))[key]
+    assert (found.available, found.value, found.unit) == (False, None, None)
+    # What is known stays in the text.
+    assert found.plain == (
+        f"{unknown} 490 m of the 1 km of streets within 1 km {known} For the rest, nobody has mapped it."
+    )
+    assert "most of the streets within 1 km" in found.why
+    assert found.evidence.coverage == pytest.approx(0.49, abs=0.001)
+
+    half_known = [street((0, 0), (510, 0), "no", "no"), street((0, 100), (490, 100))]
+    found = summary(small_map(*half_known))[key]
+    assert (found.available, found.value, found.unit) == (True, 0, "m")
+    # A street that is mapped as "yes" is never hidden.
+    found = summary(small_map(*mostly_unknown, street((0, 200), (20, 200), "yes", "yes")))[key]
+    assert (found.available, found.value) == (True, 20)
 
 
 def test_a_little_lighting_is_never_rounded_to_nothing():
@@ -1052,13 +1088,13 @@ def test_the_streets_are_prepared_once_for_many_visitors(monkeypatch):
 
 def test_the_map_names_every_facility_as_the_list_around_a_point_does(ask, client, use_map):
     named = facility("hospital", 100).model_copy(
-        update={"name": "ہسپتال", "name_en": "City Hospital", "phone": "091 1", "opening_hours": "24/7"}
+        update={"name": "روغتون", "name_en": "City Hospital", "name_ur": "ہسپتال", "phone": "1", "opening_hours": "24/7"}
     )
     use_map(small_map(facilities=[named, facility("transport", 200)]))
     found = ask("facilities")["facilities"]
     assert found == [
-        {"id": named.id, "type": "hospital", "name": "ہسپتال", "name_en": "City Hospital", "label": "City Hospital",
-         "lat": named.lat, "lon": named.lon},
+        {"id": named.id, "type": "hospital", "name": "روغتون", "name_en": "City Hospital", "name_ur": "ہسپتال",
+         "label": "City Hospital", "lat": named.lat, "lon": named.lon},
         {**found[1], "type": "transport", "name": None, "label": "Transport stop (no name on the map)"},
     ]
     for place in found:

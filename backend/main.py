@@ -1,5 +1,6 @@
 """Builds the SheRoute web app. Run it with `make dev` or `make start`."""
 
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -27,11 +28,24 @@ from backend.api.origin_check import OriginCheckMiddleware
 from backend.api.security_headers import SecurityHeadersMiddleware
 from backend.config import REPO_ROOT, Settings
 from backend.db import Base, make_engine
+from backend.geo.store import GeoStore
 from backend.services import housekeeping, route_service
 from backend.services.rate_limit import RateLimiter
 from backend.services.report_service import ReportLimit
 
 FRONTEND_DIST = REPO_ROOT / "frontend" / "dist"
+
+logger = logging.getLogger(__name__)
+
+
+def prepare_streets(store: GeoStore) -> None:
+    """The slow work for the routes and for the Safety Map. If one fails, the other still gets ready."""
+    for prepare in (route_service.prepare_networks, map.get_street_map):
+        try:
+            prepare(store)
+        except Exception:
+            # The log leaves out the error's message. See backend/api/crash_log.py.
+            logger.exception("Some of the streets could not be prepared. The next visitor who needs them tries again.")
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -45,7 +59,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         hide_background_error_messages()
         Base.metadata.create_all(engine)
         if is_real_server:
-            load_in_background(settings.data_dir, route_service.prepare_networks)
+            load_in_background(settings.data_dir, prepare_streets)
         async with housekeeping.running(app.state.session_factory):
             yield
         engine.dispose()

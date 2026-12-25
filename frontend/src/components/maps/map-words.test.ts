@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 
 import type { PublicReport } from "../../services/reports";
-import { groupInWords, metresBetween, squareInWords, squaresOf, whereIs } from "./map-words";
+import { groupInWords, metresBetween, squareInWords, squaresOf, whereIs, whichPlace } from "./map-words";
 
 const report = (id: string, lat: number, values: Partial<PublicReport> = {}): PublicReport => ({
   id,
@@ -39,12 +39,26 @@ test("distances are right in both directions", () => {
   expect(metresBetween(here, { lat: 34.0, lon: 71.51 })).toBeCloseTo(923, -1);
 });
 
-test("a group names its number and its months", () => {
+test("a place says where it is only when its name does not tell which one it is", () => {
+  const one = place("City Hospital", 34.0);
+  const other = { ...place("City Hospital", 34.02), id: "other" };
+  const nameless = place("Hospital (no name on the map)", 34.001, null);
+  const market = place("Market", 34.003);
+  const all = [one, other, nameless, market];
+  expect(whichPlace(market, all)).toBeNull();
+  // Never "about 2 km from City Hospital", which is its own name.
+  expect(whichPlace(one, all)).toBe("about 300 m from Market");
+  expect(whichPlace(other, all)).toBe("about 1.9 km from Market");
+  expect(whichPlace(nameless, all)).toBe("about 100 m from City Hospital");
+});
+
+test("a group names its place, its number and its months", () => {
   const group = { centre: { lat: 34, lon: 71.5 }, radius_m: 300, count: 40, categories: {}, time_bands: {} };
-  expect(groupInWords({ ...group, first_month: "2026-01", last_month: "2026-11" }, 0)).toBe(
-    "Group A: 40 reports, January 2026 to November 2026",
+  const near = [place("Near Hospital", 34.003)];
+  expect(groupInWords({ ...group, first_month: "2026-01", last_month: "2026-11" }, 0, near)).toBe(
+    "Group A, about 400 m from Near Hospital: 40 reports, January 2026 to November 2026",
   );
-  expect(groupInWords({ ...group, first_month: "2026-09", last_month: "2026-09" }, 1)).toBe(
-    "Group B: 40 reports, September 2026",
+  expect(groupInWords({ ...group, first_month: "2026-09", last_month: "2026-09" }, 1, [])).toBe(
+    "Group B, at latitude 34.00000, longitude 71.50000: 40 reports, September 2026",
   );
 });

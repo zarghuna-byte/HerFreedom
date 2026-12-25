@@ -85,6 +85,7 @@ class MapFacility(BaseModel):
     type: FacilityType
     name: str | None
     name_en: str | None
+    name_ur: str | None
     label: str  # the name to show, also when the map has none
     lat: float
     lon: float

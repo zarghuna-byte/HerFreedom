@@ -24,6 +24,8 @@ type BaseMapProps = {
   onPick?: (point: Point) => void;
   /** Pins and layers: `MapPin`, `FacilityMarkers`, or anything from `react-leaflet`. */
   children?: ReactNode;
+  /** Stands directly under the map and above its notes, so that the answer to a press is on the same screen. */
+  answer?: ReactNode;
   /** Follows "The map pictures could not be loaded." Say what still works. */
   picturesFailedHint?: ReactNode;
   /** Sets the height. Give the same one to `MapSlot`. */
@@ -44,6 +46,7 @@ export function BaseMap({
   zoom = 13,
   onPick,
   children,
+  answer,
   picturesFailedHint,
   className = "h-72",
   ref,
@@ -137,6 +140,7 @@ export function BaseMap({
         </div>
       </div>
 
+      {answer}
       <MapNotes hintId={hintId} />
     </div>
   );

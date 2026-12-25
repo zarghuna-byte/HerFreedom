@@ -371,7 +371,10 @@ def reports_indicator(p: Point, reports: list[PublicReport], radius_m: float) ->
         plain = f"{len(near)} report{'' if len(near) == 1 else 's'} within {in_words(radius_m)}, {when}: {about}."
         why = "Counted from the public reports. Each report counts at the centre of its 250 m map square."
     else:
+        # "No local reports yet" would be false when there are some in another part of the city.
         plain = NO_REPORTS
+        if reports:
+            plain = f"No public report within {in_words(radius_m)}. That does not mean lower risk."
         why = f"There is no public report within {in_words(radius_m)} of this point, so there is nothing to count."
     return Indicator(
         key="reports", label="Community reports", available=bool(near), value=len(near) or None,
@@ -411,7 +414,15 @@ def street_indicator(
     """The street length that is mapped as "yes", next to how much is mapped at all."""
     total, known = sum(metres.values()), metres["yes"] + metres["no"]
     where = f"within {in_words(radius_m)}"
-    if known:
+    # Next to mostly unknown streets, a 0 would read as a fact.
+    unclear = not metres["yes"] and metres["unknown"] > total / 2
+    if known and unclear:
+        plain = (
+            f"{unknown} {in_words(known)} of the {in_words(total)} of streets {where} is mapped {no}. "
+            "For the rest, nobody has mapped it."
+        )
+        why = f"Nobody has mapped {what} for most of the streets {where} of this point."
+    elif known:
         length = in_words(metres["yes"]) if metres["yes"] else "None"
         plain = f"{length} of the {in_words(total)} of streets {where} is mapped {yes}"
         plain += f", and {in_words(metres['no'])} is mapped {no}." if metres["no"] else "."
@@ -423,7 +434,8 @@ def street_indicator(
         missing = f"Nobody has mapped {what}" if total else "There is no street on the map"
         why = f"{missing} {where} of this point."
     return Indicator(
-        key=key, label=f"Mapped {what}", available=known > 0,
-        value=whole_metres(metres["yes"]) if known else None, unit="m" if known else None,
+        key=key, label=f"Mapped {what}", available=known > 0 and not unclear,
+        value=None if unclear or not known else whole_metres(metres["yes"]),
+        unit=None if unclear or not known else "m",
         plain=plain, why=why, evidence=map_evidence(store, known / total if total else None, note),
     )

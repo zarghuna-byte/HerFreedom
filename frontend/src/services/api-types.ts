@@ -1295,6 +1295,8 @@ export interface components {
             name: string | null;
             /** Name En */
             name_en: string | null;
+            /** Name Ur */
+            name_ur: string | null;
             /** Label */
             label: string;
             /** Lat */

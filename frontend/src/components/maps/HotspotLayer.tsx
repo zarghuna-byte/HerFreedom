@@ -3,6 +3,7 @@ import { useRef } from "react";
 import { Circle, Pane } from "react-leaflet";
 
 import { PESHAWAR, type Point } from "../../services/area";
+import type { MapFacility } from "./FacilityMarkers";
 import { GROUP_CLASS } from "./layer-signs";
 import { groupFacts, groupInWords, groupLetter, type Hotspot, samePoint } from "./map-words";
 import { MapPin } from "./MapPin";
@@ -11,6 +12,8 @@ import { useShapeName } from "./shape";
 type HotspotLayerProps = {
   /** The `clusters` of the API. Their letters are A, B and so on, in this order, also in a list. */
   groups: Hotspot[];
+  /** The places of the map. The closest one with a name says where a group is. */
+  facilities: MapFacility[];
   /** The centre of the chosen group. */
   selected: Point | null;
   onSelect: (group: Hotspot) => void;
@@ -20,12 +23,12 @@ type HotspotLayerProps = {
  * Groups of reports, for use inside `BaseMap`. Each has its number of reports and its dates on the map. Write
  * `PATTERN_NOTE` next to the map. The circles are empty and not red, because they are no warning about a place.
  */
-export function HotspotLayer({ groups, selected, onSelect }: HotspotLayerProps) {
+export function HotspotLayer({ groups, facilities, selected, onSelect }: HotspotLayerProps) {
   const marks = groups.map((group, index) => ({
     group,
     letter: groupLetter(index),
     key: `${group.centre.lat},${group.centre.lon}`,
-    label: groupInWords(group, index),
+    label: groupInWords(group, index, facilities),
     selected: !!selected && samePoint(group.centre, selected),
     onPress: () => onSelect(group),
   }));

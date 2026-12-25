@@ -33,8 +33,9 @@ export const countOfReports = (count: number) => `${count} ${count === 1 ? "repo
 export const squareInWords = ({ cell, reports }: Square, facilities: MapFacility[]) =>
   `${countOfReports(reports.length)} in a square ${whereIs(cell, facilities)}`;
 
-/** "Group A: 22 reports, January 2026 to November 2026". The letter is on the map too. */
-export const groupInWords = (group: Hotspot, index: number) => `Group ${groupLetter(index)}: ${groupFacts(group)}`;
+/** "Group A, about 300 m from City Hospital: 22 reports, January 2026 to May 2026". The letter is on the map too. */
+export const groupInWords = (group: Hotspot, index: number, facilities: MapFacility[]) =>
+  `Group ${groupLetter(index)}, ${whereIs(group.centre, facilities)}: ${groupFacts(group)}`;
 
 export const groupLetter = (index: number) => String.fromCharCode(65 + index);
 
@@ -63,6 +64,12 @@ export function whereIs(point: Point, facilities: MapFacility[]): string {
   // The two marks keep a name in Urdu from mixing up the order of the words around it.
   const name = /[\u0590-\u08ff]/.test(nearest.label) ? `\u2068${nearest.label}\u2069` : nearest.label;
   return `about ${distance(Math.max(100, Math.round(metres / 100) * 100))} from ${name}`;
+}
+
+/** Where a place is, when its name does not tell which one it is: it has none, or another place has the same. */
+export function whichPlace(place: MapFacility, facilities: MapFacility[]): string | null {
+  const others = facilities.filter(({ label }) => label !== place.label);
+  return place.name && others.length === facilities.length - 1 ? null : whereIs(place, others);
 }
 
 /** Exact enough inside one city. */

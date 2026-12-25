@@ -1,23 +1,35 @@
+import { PlaceName } from "../../components/common/PlaceName";
 import type { MapFacility } from "../../components/maps/FacilityMarkers";
 import { FACILITY_TYPES } from "../../components/maps/facility-types";
 import type { Street } from "../../components/maps/InfrastructureLayer";
 import { STREET_WORDS, StreetSign, type StreetTopic } from "../../components/maps/layer-signs";
-import { groupInWords, type Hotspot, PATTERN_NOTE, type Square, squareInWords } from "../../components/maps/map-words";
+import {
+  groupInWords,
+  type Hotspot,
+  PATTERN_NOTE,
+  type Square,
+  squareInWords,
+  whichPlace,
+} from "../../components/maps/map-words";
+import type { components } from "../../services/api-types";
 import { distance } from "../../services/area";
 import { CATEGORIES, keysOf, monthInWords, TIME_BANDS, VERIFICATION } from "../../services/reports";
 
 /** One thing on the map in words. The list and the line under the map use the same words. */
 
+export type PublicPlace = components["schemas"]["MapFacility"];
+
 export type Selected =
   | { kind: "square"; square: Square }
   | { kind: "group"; group: Hotspot; index: number }
-  | { kind: "facility"; facility: MapFacility }
+  | { kind: "facility"; facility: PublicPlace }
   | { kind: "street"; street: Street };
 
-export function SquareDetails({ square, facilities }: { square: Square; facilities: MapFacility[] }) {
+/** `words` are those of `squareInWords`. */
+export function SquareDetails({ square, words }: { square: Square; words: string }) {
   return (
     <>
-      <p className="font-semibold">{squareInWords(square, facilities)}</p>
+      <p className="font-semibold">{words}</p>
       <ul className="list-disc pl-5">
         {square.reports.map(({ id, category, month, time_band, verification }) => (
           <li key={id}>
@@ -30,11 +42,13 @@ export function SquareDetails({ square, facilities }: { square: Square; faciliti
   );
 }
 
-export function GroupDetails({ group, index }: { group: Hotspot; index: number }) {
+type GroupDetailsProps = { group: Hotspot; index: number; facilities: MapFacility[] };
+
+export function GroupDetails({ group, index, facilities }: GroupDetailsProps) {
   const { radius_m, categories, time_bands } = group;
   return (
     <>
-      <p className="font-semibold">{groupInWords(group, index)}</p>
+      <p className="font-semibold">{groupInWords(group, index, facilities)}</p>
       <p>All inside a circle that reaches {distance(radius_m)} from its middle.</p>
       <p>Types: {countsInWords(categories, CATEGORIES)}.</p>
       <p>Times of day: {countsInWords(time_bands, TIME_BANDS)}.</p>
@@ -50,6 +64,27 @@ const countsInWords = <Key extends string>(
   keysOf(counts as Record<Key, number>)
     .map((key) => `${words[key].label} (${counts[key]})`)
     .join(", ");
+
+/** The names of a place as Nearby Help shows them, and where it is when they do not tell which one it is. */
+export function PlaceNames({ place, facilities }: { place: PublicPlace; facilities: MapFacility[] }) {
+  const { name, name_en, name_ur, label } = place;
+  const where = whichPlace(place, facilities);
+  return (
+    <>
+      <p>
+        <PlaceName name={name ?? label} nameEn={name_en} />
+        {where && `, ${where}`}
+      </p>
+      {name_ur && name_ur !== name && (
+        <p>
+          <span dir="auto" lang="ur">
+            {name_ur}
+          </span>
+        </p>
+      )}
+    </>
+  );
+}
 
 export function StreetDetails({ street }: { street: Street }) {
   return (
@@ -73,20 +108,20 @@ export function StreetDetails({ street }: { street: Street }) {
 export function SelectedDetails({ selected, facilities }: { selected: Selected; facilities: MapFacility[] }) {
   switch (selected.kind) {
     case "square":
-      return <SquareDetails square={selected.square} facilities={facilities} />;
+      return <SquareDetails square={selected.square} words={squareInWords(selected.square, facilities)} />;
     case "group":
       return (
         <>
-          <GroupDetails group={selected.group} index={selected.index} />
+          <GroupDetails group={selected.group} index={selected.index} facilities={facilities} />
           <p>{PATTERN_NOTE}</p>
         </>
       );
     case "facility":
       return (
         <>
-          <p dir="auto" className="font-semibold">
-            {selected.facility.label}
-          </p>
+          <div className="font-semibold">
+            <PlaceNames place={selected.facility} facilities={facilities} />
+          </div>
           <p>{FACILITY_TYPES[selected.facility.type].label}. A listed place is not a confirmed refuge.</p>
         </>
       );

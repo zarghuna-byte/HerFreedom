@@ -37,6 +37,7 @@ test("without the file of the map, the lists and the summary have everything", a
   const everythingWithoutMap = async () => {
     expect(await main.findByText(/^2 reports in a square/)).toBeDefined();
     expect(main.getByText(/^Group A/)).toBeDefined();
+    expect(main.getByText(/^2 groups of reports are in the list\./)).toBeDefined();
     expect(main.getByText("Tehkal Police Station")).toBeDefined();
     // Nothing here leads to a map that is not there.
     expect(main.queryByRole("button", { name: /on the map|middle of the map/ })).toBeNull();

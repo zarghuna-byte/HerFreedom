@@ -1,12 +1,11 @@
 import type { UseQueryResult } from "@tanstack/react-query";
-import { type ReactNode, useId, useMemo } from "react";
+import { memo, type ReactNode, useId, useMemo, useRef } from "react";
 import { Link } from "react-router";
 
 import { Button } from "../../components/common/Button";
 import { ErrorState } from "../../components/common/ErrorState";
 import { EvidenceDetails } from "../../components/common/EvidenceBadge";
 import { Field } from "../../components/common/Field";
-import { Skeleton } from "../../components/common/Skeleton";
 import type { MapFacility } from "../../components/maps/FacilityMarkers";
 import { FACILITY_TYPE_KEYS, FACILITY_TYPES, FacilitySign, type FacilityType } from "../../components/maps/facility-types";
 import type { StreetFeature } from "../../components/maps/InfrastructureLayer";
@@ -18,15 +17,16 @@ import {
   type Square,
   squareInWords,
   whereIs,
+  whichPlace,
 } from "../../components/maps/map-words";
 import type { ApiError } from "../../services/api";
 import type { components } from "../../services/api-types";
-import { GroupDetails, type Selected, SquareDetails } from "./details";
+import { GroupDetails, PlaceNames, type PublicPlace, type Selected, SquareDetails } from "./details";
 
 type Schemas = components["schemas"];
 type Query<Data> = UseQueryResult<Data, ApiError>;
 
-/** Marks something on the map. It is null while there is no map. */
+/** Marks something on the map. It is null while there is no map. The same function each time, or all is drawn again. */
 export type ShowOnMap = ((selected: Selected) => void) | null;
 
 type LayerProps = {
@@ -57,16 +57,28 @@ function Layer({ name, toggle, children }: LayerProps) {
   );
 }
 
+type LoadedProps<Data> = { query: Query<Data>; what: string; children: (data: Data) => ReactNode };
+
 /** Loading, failed or loaded. Neither of the first two may read as "there is nothing". */
-function Loaded<Data>({ query, what, children }: { query: Query<Data>; what: string; children: (data: Data) => ReactNode }) {
-  if (query.data !== undefined) return children(query.data);
-  if (!query.error) return <Skeleton label={`Loading the ${what}`} />;
+function Loaded<Data>({ query, what, children }: LoadedProps<Data>) {
+  const box = useRef<HTMLDivElement>(null);
+
+  function tryAgain() {
+    box.current!.focus({ preventScroll: true }); // the button goes away
+    void query.refetch();
+  }
+
   return (
-    <ErrorState
-      title={`The ${what} did not load`}
-      message={query.error.message}
-      onRetry={() => void query.refetch()}
-    />
+    <div ref={box} tabIndex={-1} className="space-y-3">
+      {query.data !== undefined ? (
+        children(query.data)
+      ) : query.error ? (
+        <ErrorState title={`The ${what} did not load`} message={query.error.message} onRetry={tryAgain} />
+      ) : (
+        // No `role="status"`: the line above the map already tells a screen reader.
+        <p>Loading the {what}.</p>
+      )}
+    </div>
   );
 }
 
@@ -113,17 +125,7 @@ export function ReportsInList({ query, squares, facilities, shown, onChange, onS
               {squares.length > 0 && (
                 <LongList title={`${squares.length === 1 ? "1 square" : `${squares.length} squares`} with reports, the newest first`}>
                   {squares.map((square) => (
-                    <li key={square.reports[0]!.id}>
-                      <article className="rounded-control border border-rose bg-white p-3">
-                        <SquareDetails square={square} facilities={facilities} />
-                        {onShow && (
-                          <ShowButton
-                            what={squareInWords(square, facilities)}
-                            onClick={() => onShow({ kind: "square", square })}
-                          />
-                        )}
-                      </article>
-                    </li>
+                    <SquareInList key={square.reports[0]!.id} square={square} facilities={facilities} onShow={onShow} />
                   ))}
                 </LongList>
               )}
@@ -136,14 +138,31 @@ export function ReportsInList({ query, squares, facilities, shown, onChange, onS
   );
 }
 
+type SquareInListProps = Pick<ReportsProps, "facilities" | "onShow"> & { square: Square };
+
+/** There can be hundreds of squares and places. `memo` keeps a press from drawing all of them again. */
+const SquareInList = memo(function SquareInList({ square, facilities, onShow }: SquareInListProps) {
+  const words = useMemo(() => squareInWords(square, facilities), [square, facilities]);
+  return (
+    <li>
+      <article className="rounded-control border border-rose bg-white p-3">
+        <SquareDetails square={square} words={words} />
+        {onShow && <ShowButton what={words} onClick={() => onShow({ kind: "square", square })} />}
+      </article>
+    </li>
+  );
+});
+
 type GroupsProps = {
   query: Query<Schemas["HotspotResult"]>;
+  /** To say where a group is. */
+  facilities: MapFacility[];
   shown: boolean;
   onChange: (shown: boolean) => void;
   onShow: ShowOnMap;
 };
 
-export function GroupsInList({ query, shown, onChange, onShow }: GroupsProps) {
+export function GroupsInList({ query, facilities, shown, onChange, onShow }: GroupsProps) {
   return (
     <Layer name="Groups of reports (hotspots)" toggle={{ label: "Show groups of reports", shown, onChange }}>
       <Loaded query={query} what="groups of reports">
@@ -161,10 +180,10 @@ export function GroupsInList({ query, shown, onChange, onShow }: GroupsProps) {
                   {clusters.map((group, index) => (
                     <li key={`${group.centre.lat},${group.centre.lon}`}>
                       <article className="rounded-control border border-rose bg-white p-3">
-                        <GroupDetails group={group} index={index} />
+                        <GroupDetails group={group} index={index} facilities={facilities} />
                         {onShow && (
                           <ShowButton
-                            what={groupInWords(group, index)}
+                            what={groupInWords(group, index, facilities)}
                             onClick={() => onShow({ kind: "group", group, index })}
                           />
                         )}
@@ -223,19 +242,14 @@ export function PlacesInList({ query, ticked, onTick, onShow }: PlacesProps) {
         .
       </p>
       <Loaded query={query} what="public places">
-        {({ evidence }) => (
+        {({ facilities, evidence }) => (
           <>
             {ticked.length === 0 && <p>Nothing is ticked, so the map shows no public places.</p>}
             <div>
               {ticked.map((type) => (
                 <LongList key={type} title={`${FACILITY_TYPES[type].label}: ${countOfPlaces(ofType(type).length)}`}>
                   {ofType(type).map((facility) => (
-                    <li key={facility.id} className="flex flex-wrap items-center gap-x-6 border-b border-blush">
-                      <span dir="auto">{facility.label}</span>
-                      {onShow && (
-                        <ShowButton what={facility.label} onClick={() => onShow({ kind: "facility", facility })} />
-                      )}
-                    </li>
+                    <PlaceInList key={facility.id} place={facility} facilities={facilities} onShow={onShow} />
                   ))}
                 </LongList>
               ))}
@@ -247,6 +261,20 @@ export function PlacesInList({ query, ticked, onTick, onShow }: PlacesProps) {
     </Layer>
   );
 }
+
+type PlaceInListProps = { place: PublicPlace; facilities: PublicPlace[]; onShow: ShowOnMap };
+
+const PlaceInList = memo(function PlaceInList({ place, facilities, onShow }: PlaceInListProps) {
+  const what = [place.label, whichPlace(place, facilities)].filter(Boolean).join(", ");
+  return (
+    <li className="flex flex-wrap items-center gap-x-6 border-b border-blush">
+      <div>
+        <PlaceNames place={place} facilities={facilities} />
+      </div>
+      {onShow && <ShowButton what={what} onClick={() => onShow({ kind: "facility", facility: place })} />}
+    </li>
+  );
+});
 
 const countOfPlaces = (count: number) => (count === 1 ? "1 place" : `${count} places`);
 
@@ -307,8 +335,10 @@ function StreetTotals({ topic, features }: { topic: StreetTopic; features: Stree
   );
 }
 
+type FewStreetsProps = Pick<StreetsProps, "topic" | "facilities" | "onShow"> & { features: StreetFeature[] };
+
 /** A handful of short streets in a whole city cannot be found by looking at the map, so each has its own entry. */
-function FewStreets({ topic, features, facilities, onShow }: Pick<StreetsProps, "topic" | "facilities" | "onShow"> & { features: StreetFeature[] }) {
+const FewStreets = memo(function FewStreets({ topic, features, facilities, onShow }: FewStreetsProps) {
   const lines = linesOf(topic, features).filter(({ status }) => status !== "unknown");
   if (lines.length > FEW_LINES) return null;
   return (
@@ -327,7 +357,7 @@ function FewStreets({ topic, features, facilities, onShow }: Pick<StreetsProps, 
       })}
     </ul>
   );
-}
+});
 
 const linesOf = (topic: StreetTopic, features: StreetFeature[]) =>
   features.flatMap(({ properties, geometry }) =>
@@ -338,4 +368,7 @@ const linesOf = (topic: StreetTopic, features: StreetFeature[]) =>
     })),
   );
 
-const kilometres = (metres: number) => (metres < 1000 ? "less than 1 km" : `about ${Math.round(metres / 1000)} km`);
+function kilometres(metres: number): string {
+  if (metres === 0) return "none is mapped";
+  return metres < 1000 ? "less than 1 km" : `about ${Math.round(metres / 1000)} km`;
+}

@@ -1,27 +1,27 @@
 import type { Map as LeafletMap } from "leaflet";
-import type { Ref } from "react";
+import { memo, type ReactNode, type Ref, useCallback } from "react";
 import { Circle, Pane } from "react-leaflet";
 
 import { AREA_RADIUS_M } from "../../components/maps/AreaSummary";
 import { BaseMap } from "../../components/maps/BaseMap";
-import { FacilityMarkers, type MapFacility } from "../../components/maps/FacilityMarkers";
+import { FacilityMarkers } from "../../components/maps/FacilityMarkers";
 import { HotspotLayer } from "../../components/maps/HotspotLayer";
 import { InfrastructureLayer, type StreetFeature } from "../../components/maps/InfrastructureLayer";
 import type { Hotspot, Square } from "../../components/maps/map-words";
 import { MapPin } from "../../components/maps/MapPin";
 import { ReportLayer } from "../../components/maps/ReportLayer";
 import type { Point } from "../../services/area";
-import type { Selected } from "./details";
+import type { PublicPlace, Selected } from "./details";
 
 type SafetyMapViewProps = {
   /** What is drawn. A layer that is turned off or did not load is empty. */
   squares: Square[];
   groups: Hotspot[];
-  facilities: MapFacility[];
+  facilities: PublicPlace[];
   walkways: StreetFeature[];
   lighting: StreetFeature[];
-  /** All places, also those that are not drawn. They say where a square is. */
-  landmarks: MapFacility[];
+  /** All places, also those that are not drawn. They say where a square or a group is. */
+  landmarks: PublicPlace[];
   selected: Selected | null;
   /** The place with the summary, and the name of its pin. */
   place: { point: Point; label: string } | null;
@@ -29,6 +29,8 @@ type SafetyMapViewProps = {
   center: Point | undefined;
   onSelect: (selected: Selected) => void;
   onPick: (point: Point) => void;
+  /** What she chose, in words. It stands directly under the map. */
+  answer: ReactNode;
   className: string;
   ref: Ref<LeafletMap>;
 };
@@ -38,6 +40,9 @@ const AREA_LINES = [
   { weight: 5, className: "fill-none stroke-white" },
   { weight: 2, className: "fill-none stroke-berry-strong" },
 ];
+
+/** There are up to 232, and a press on one thing does not change the others. */
+const PlaceMarkers = memo(FacilityMarkers<PublicPlace>);
 
 /** In its own file, so that the lists do not wait for Leaflet. */
 export default function SafetyMapView({
@@ -52,15 +57,19 @@ export default function SafetyMapView({
   center,
   onSelect,
   onPick,
+  answer,
   className,
   ref,
 }: SafetyMapViewProps) {
+  const onPlace = useCallback((facility: PublicPlace) => onSelect({ kind: "facility", facility }), [onSelect]);
+  const onSquare = useCallback((square: Square) => onSelect({ kind: "square", square }), [onSelect]);
   return (
     <BaseMap
       ref={ref}
       label="Safety map of Peshawar"
       center={center}
       onPick={onPick}
+      answer={answer}
       picturesFailedHint="The marks on the map and the lists still work."
       className={className}
     >
@@ -74,19 +83,20 @@ export default function SafetyMapView({
         features={walkways}
         onPress={(street) => onSelect({ kind: "street", street })}
       />
-      <FacilityMarkers
+      <PlaceMarkers
         facilities={facilities}
         selectedId={selected?.kind === "facility" ? selected.facility.id : null}
-        onSelect={(facility) => onSelect({ kind: "facility", facility })}
+        onSelect={onPlace}
       />
       <ReportLayer
         squares={squares}
         facilities={landmarks}
         selected={selected?.kind === "square" ? selected.square.cell : null}
-        onSelect={(square) => onSelect({ kind: "square", square })}
+        onSelect={onSquare}
       />
       <HotspotLayer
         groups={groups}
+        facilities={landmarks}
         selected={selected?.kind === "group" ? selected.group.centre : null}
         onSelect={(group) => onSelect({ kind: "group", group, index: groups.indexOf(group) })}
       />

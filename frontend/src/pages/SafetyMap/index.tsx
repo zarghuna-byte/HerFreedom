@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import type { Map as LeafletMap } from "leaflet";
-import { useMemo, useRef, useState } from "react";
+import { type ComponentProps, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Link } from "react-router";
 
@@ -16,16 +16,19 @@ import { PlaceSearch } from "../../components/maps/PlaceSearch";
 import { api, type ApiError } from "../../services/api";
 import type { components } from "../../services/api-types";
 import type { Point } from "../../services/area";
-import { type Selected, SelectedDetails } from "./details";
+import { type PublicPlace, type Selected, SelectedDetails } from "./details";
 import { type Filters, NO_FILTERS, reportsQuery } from "./filters";
-import { GroupsInList, PlacesInList, ReportsInList, StreetsInList } from "./LayerList";
+import { GroupsInList, PlacesInList, ReportsInList, type ShowOnMap, StreetsInList } from "./LayerList";
 import { ReportFilters } from "./ReportFilters";
 
 const SafetyMapView = lazyMap(() => import("./SafetyMapView"));
 
 type Schemas = components["schemas"];
 
-const MAP_HEIGHT = "h-[clamp(14rem,50dvh,24rem)] lg:h-[clamp(14rem,calc(100dvh-26rem),34rem)]";
+const NO_PLACES: PublicPlace[] = []; // always the same one, so that nothing is drawn again because of it
+
+// On a laptop, a short answer to a press fits on the screen under the map.
+const MAP_HEIGHT = "h-[clamp(14rem,50dvh,24rem)] lg:h-[clamp(14rem,calc(100dvh-28rem),34rem)]";
 
 type Place = {
   point: Point;
@@ -33,6 +36,8 @@ type Place = {
   label: string;
   /** The name inside a sentence. */
   name: string;
+  /** What the search field shows for it. A place that she did not search for has none. */
+  searched?: string;
 };
 
 export default function SafetyMap() {
@@ -44,9 +49,9 @@ export default function SafetyMap() {
   const [ticked, setTicked] = useState<FacilityType[]>(FACILITY_TYPE_KEYS.filter((type) => type !== "transport"));
   const [selected, setSelected] = useState<Selected | null>(null);
   const [place, setPlace] = useState<Place | null>(null);
-  const [searchText, setSearchText] = useState("");
   const [center, setCenter] = useState<Point>(); // changes only for a place that can be out of view
   const [map, setMap] = useState<LeafletMap | null>(null); // null until the file of the map is here
+  const topOfPage = useRef<HTMLDivElement>(null);
   const placeHeading = useRef<HTMLHeadingElement>(null);
   const summaryHeading = useRef<HTMLHeadingElement>(null);
   const listHeading = useRef<HTMLHeadingElement>(null);
@@ -78,18 +83,23 @@ export default function SafetyMap() {
   });
 
   const squares = useMemo(() => (incidents.data ? squaresOf(incidents.data.reports) : []), [incidents.data]);
-  const allFacilities = places.data?.facilities ?? [];
+  const allFacilities = places.data?.facilities ?? NO_PLACES;
+  const tickedPlaces = useMemo(
+    () => allFacilities.filter(({ type }) => ticked.includes(type)),
+    [allFacilities, ticked],
+  );
   const groups = (shown.groups && hotspots.data?.clusters) || [];
   const features = streets.data?.features ?? [];
 
-  const failed = (query: { data: unknown; isError: boolean }) => query.isError && query.data === undefined;
-  const missing = [
-    shown.reports && failed(incidents) && "reports",
-    shown.groups && failed(hotspots) && "groups of reports",
-    ticked.length > 0 && failed(places) && "public places",
-    shown.walkways && failed(streets) && "walkways",
-    shown.lighting && failed(streets) && "lighting",
-  ].filter(Boolean);
+  const notOnMap = [
+    { name: "reports", isOn: shown.reports, query: incidents },
+    { name: "groups of reports", isOn: shown.groups, query: hotspots },
+    { name: "public places", isOn: ticked.length > 0, query: places },
+    { name: "walkways", isOn: shown.walkways, query: streets },
+    { name: "lighting", isOn: shown.lighting, query: streets },
+  ].filter(({ isOn, query }) => isOn && query.data === undefined);
+  const loading = notOnMap.filter(({ query }) => !query.isError).map(({ name }) => name);
+  const missing = notOnMap.filter(({ query }) => query.isError).map(({ name }) => name);
 
   // What she chose can be gone after each of these three.
   function changeFilters(next: Filters) {
@@ -109,41 +119,49 @@ export default function SafetyMap() {
     setSelected(null);
   }
 
-  function choosePlace(next: Place, text = "") {
+  function choosePlace(next: Place) {
     setPlace(next);
-    setSearchText(text); // the name of an earlier place does not belong to this one
     setSelected(null);
   }
 
   function removePlace() {
     setPlace(null);
-    setSearchText("");
     placeHeading.current!.focus(); // the button goes away
   }
 
-  function showOnMap(map: LeafletMap, next: Selected) {
-    // Drawn at once, because the lines about it make the page longer. A later change would move the map away.
-    flushSync(() => setSelected(next));
-    const { lat, lon } = pointOf(next);
-    if (next.kind === "street") map.setView([lat, lon], 17); // a short street cannot be seen from further away
-    else map.panInside([lat, lon], { padding: [60, 60] });
-    map.getContainer().scrollIntoView({ block: "nearest" });
+  const onShow = useMemo<ShowOnMap>(
+    () =>
+      map &&
+      ((next) => {
+        // Drawn at once, because the lines about it make the page longer. A later change would move the map away.
+        flushSync(() => setSelected(next));
+        const { lat, lon } = pointOf(next);
+        if (next.kind === "street") map.setView([lat, lon], 17); // a short street cannot be seen from further away
+        else map.panInside([lat, lon], { padding: [60, 60] });
+        map.getContainer().scrollIntoView({ block: "nearest" });
+      }),
+    [map],
+  );
+
+  function loadReportsAgain() {
+    topOfPage.current!.focus({ preventScroll: true }); // the button goes away
+    void incidents.refetch();
   }
-  const onShow = map && ((next: Selected) => showOnMap(map, next));
 
   return (
     // With large text on a small phone, a long word breaks instead of making the page wider than the screen.
     <div className="space-y-6 wrap-anywhere">
       <h1 className="text-3xl">Safety Map</h1>
 
-      <div className="space-y-2">
+      <div ref={topOfPage} tabIndex={-1} className="space-y-2">
         <div className="rounded-card bg-amber-soft p-4 text-amber">
-          <p role="status" className="font-semibold empty:hidden">
-            {!shown.reports
-              ? "You turned the reports off, so the map does not show them."
-              : (incidents.data?.plain ??
-                (incidents.error ? "" : "The reports are loading. The map does not show them yet."))}
+          <p role="status" className="font-semibold">
+            {shown.reports ? incidents.data?.plain : "You turned the reports off, so the map does not show them."}
           </p>
+          {/* No `role="status"`: the line above the map already tells a screen reader. */}
+          {loading.includes("reports") && (
+            <p className="font-semibold">The reports are loading. The map does not show them yet.</p>
+          )}
           <p>An empty part of the map does not mean lower risk. Many events are never reported.</p>
           {incidents.data?.reports.length === 0 && !filterQuery && (
             <p className="mt-1">
@@ -154,11 +172,11 @@ export default function SafetyMap() {
             </p>
           )}
         </div>
-        {shown.reports && failed(incidents) && (
+        {missing.includes("reports") && (
           <ErrorState
             title="The reports did not load"
             message={incidents.error!.message}
-            onRetry={() => void incidents.refetch()}
+            onRetry={loadReportsAgain}
           />
         )}
       </div>
@@ -176,21 +194,34 @@ export default function SafetyMap() {
               Go to the lists
             </Button>
           </div>
-          {groups.length > 0 && (
-            <p className="mb-2">
-              A circle with a letter is a group of reports. <strong>{PATTERN_NOTE}</strong>
-            </p>
-          )}
-          <p role="status" className="mb-2 rounded-control bg-amber-soft px-3 py-2 text-amber empty:hidden">
-            {missing.length > 0 && `Not on the map, because it did not load: ${missing.join(", ")}.`}
-          </p>
+          {/* It always has room for the words about groups, so that the map does not move when they arrive. */}
+          <div
+            role="status"
+            className={`mb-2 flex min-h-22 flex-col justify-center rounded-control px-3 py-2 sm:min-h-16 ${
+              notOnMap.length > 0 ? "bg-amber-soft text-amber" : "bg-blush"
+            }`}
+          >
+            {loading.length > 0 && <p>{`Still loading: ${loading.join(", ")}. Not on the map yet.`}</p>}
+            {missing.length > 0 && <p>{`Not on the map, because it did not load: ${missing.join(", ")}.`}</p>}
+            {!shown.groups ? (
+              <p>You turned the groups of reports off, so the map does not show them.</p>
+            ) : groups.length > 0 ? (
+              <p>
+                {groups.length === 1 ? "1 group of reports is" : `${groups.length} groups of reports are`}{" "}
+                {map ? "on the map, marked with a letter." : "in the list."}{" "}
+                <strong>{PATTERN_NOTE}</strong>
+              </p>
+            ) : hotspots.data ? (
+              <p>The map shows no group of reports. The list says why.</p>
+            ) : null}
+          </div>
           <MapSlot className={MAP_HEIGHT}>
             <SafetyMapView
               ref={setMap}
               className={MAP_HEIGHT}
               squares={shown.reports ? squares : []}
               groups={groups}
-              facilities={allFacilities.filter(({ type }) => ticked.includes(type))}
+              facilities={tickedPlaces}
               walkways={shown.walkways ? features : []}
               lighting={shown.lighting ? features : []}
               landmarks={allFacilities}
@@ -201,37 +232,40 @@ export default function SafetyMap() {
               onPick={(point) =>
                 choosePlace({ point, label: "The point you pressed", name: "the point you pressed" })
               }
+              answer={
+                <div
+                  role="status"
+                  aria-label="Chosen on the map"
+                  className="mt-3 space-y-1 rounded-control border-2 border-plum bg-white p-3 empty:hidden"
+                >
+                  {selected ? (
+                    <SelectedDetails selected={selected} facilities={allFacilities} />
+                  ) : place ? (
+                    <div className="flex flex-wrap items-center gap-x-4">
+                      <span>
+                        Marked on the map: <strong dir="auto">{place.label}</strong>
+                      </span>
+                      <Button variant="quiet" className="-mx-4" onClick={() => summaryHeading.current!.focus()}>
+                        Go to the summary
+                      </Button>
+                    </div>
+                  ) : null}
+                </div>
+              }
             />
           </MapSlot>
-          <div
-            role="status"
-            aria-label="Chosen on the map"
-            className="mt-3 space-y-1 rounded-control border-2 border-plum bg-white p-3 empty:hidden"
-          >
-            {selected ? (
-              <SelectedDetails selected={selected} facilities={allFacilities} />
-            ) : place ? (
-              <div className="flex flex-wrap items-center gap-x-4">
-                <span>
-                  Marked on the map: <strong dir="auto">{place.label}</strong>
-                </span>
-                <Button variant="quiet" className="-mx-4" onClick={() => summaryHeading.current!.focus()}>
-                  Go to the summary
-                </Button>
-              </div>
-            ) : null}
-          </div>
           <div className="mt-3">
             <Legend
               items={[
                 ...(shown.reports ? [SQUARE_LEGEND] : []),
                 ...(groups.length > 0 ? [GROUP_LEGEND] : []),
                 ...facilityLegend(ticked),
-                ...(shown.walkways ? streetLegend("walkway") : []),
-                ...(shown.lighting ? streetLegend("lit") : []),
+                ...(shown.walkways && streets.data ? streetLegend("walkway") : []),
+                ...(shown.lighting && streets.data ? streetLegend("lit") : []),
                 ...(place ? [AREA_LEGEND] : []),
               ]}
             />
+            <p className="mt-2 text-sm empty:hidden">{leftOut(ticked)}</p>
           </div>
         </section>
 
@@ -244,13 +278,11 @@ export default function SafetyMap() {
               Read what the data says about the area around it. SheRoute uses the place for this answer only and does
               not save it.
             </p>
-            <PlaceSearch
-              label="Search for a place in Peshawar"
-              text={searchText}
-              onTextChange={setSearchText}
+            <SearchField
+              place={place}
               onSelect={({ lat, lon, name, name_en }) => {
                 const label = name_en ?? name;
-                choosePlace({ point: { lat, lon }, label, name: label }, label);
+                choosePlace({ point: { lat, lon }, label, name: label, searched: label });
                 setCenter({ lat, lon });
                 map?.setView([lat, lon]); // also when she moved the map away from the same place
               }}
@@ -272,7 +304,12 @@ export default function SafetyMap() {
             </div>
             {place && (
               <div className="mt-5">
-                <AreaSummary point={place.point} name={place.name} headingRef={summaryHeading} />
+                <AreaSummary
+                  point={place.point}
+                  name={place.name}
+                  headingRef={summaryHeading}
+                  note={filterQuery && "The filters do not change this summary. It counts all public reports."}
+                />
                 <Button variant="secondary" className="mt-4" onClick={removePlace}>
                   Remove this place
                 </Button>
@@ -297,7 +334,13 @@ export default function SafetyMap() {
               onChange={show("reports")}
               onShow={onShow}
             />
-            <GroupsInList query={hotspots} shown={shown.groups} onChange={show("groups")} onShow={onShow} />
+            <GroupsInList
+              query={hotspots}
+              facilities={allFacilities}
+              shown={shown.groups}
+              onChange={show("groups")}
+              onShow={onShow}
+            />
             <PlacesInList query={places} ticked={ticked} onTick={tick} onShow={onShow} />
             <StreetsInList
               topic="walkway"
@@ -320,6 +363,37 @@ export default function SafetyMap() {
       </div>
     </div>
   );
+}
+
+type SearchFieldProps = { place: Place | null; onSelect: ComponentProps<typeof PlaceSearch>["onSelect"] };
+
+/** The text is kept here and not in the page, so that a letter does not draw the map and all lists again. */
+function SearchField({ place, onSelect }: SearchFieldProps) {
+  const [text, setText] = useState("");
+  const [lastPlace, setLastPlace] = useState(place);
+  if (place !== lastPlace) {
+    setLastPlace(place);
+    setText(place?.searched ?? ""); // the name of an earlier place does not belong to this one
+  }
+  return <PlaceSearch label="Search for a place in Peshawar" text={text} onTextChange={setText} onSelect={onSelect} />;
+}
+
+const MANY: Record<FacilityType, string> = {
+  hospital: "hospitals",
+  clinic: "clinics",
+  pharmacy: "pharmacies",
+  police: "police stations",
+  fire_station: "fire stations",
+  transport: "transport stops",
+};
+const listed = new Intl.ListFormat("en-GB"); // "hospitals, clinics and police stations"
+
+/** Which places the map does not show, or she would take an empty part of it for a part without them. */
+function leftOut(ticked: FacilityType[]): string {
+  const off = FACILITY_TYPE_KEYS.filter((type) => !ticked.includes(type)).map((type) => MANY[type]);
+  if (off.length === 0) return "";
+  const names = ticked.length === 0 ? "public places" : listed.format(off);
+  return `${names.charAt(0).toUpperCase()}${names.slice(1)} are not shown. Turn them on in the list.`;
 }
 
 function pointOf(selected: Selected): Point {

@@ -63,6 +63,7 @@ const place = (id: string, values: Partial<Schemas["MapFacility"]>): Schemas["Ma
   type: "hospital",
   name: null,
   name_en: null,
+  name_ur: null,
   label: values.name ?? "Hospital (no name on the map)",
   lat: 34.0,
   lon: 71.5,

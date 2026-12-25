@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import type { Ref } from "react";
+import { type ReactNode, type Ref, useRef } from "react";
 
 import { api, type ApiError } from "../../services/api";
 import type { Point } from "../../services/area";
@@ -19,13 +19,15 @@ type AreaSummaryProps = {
   name: string;
   /** To lead to the summary from a press on the map. */
   headingRef?: Ref<HTMLHeadingElement>;
+  /** A line under the heading, for what the page around it could make her think. */
+  note?: ReactNode;
 };
 
 /**
  * What the data says about the area around one point: reports, places, walkways and lighting, each in words with its
  * reason. Her point goes to the server in the body of the request and is forgotten when this leaves the screen.
  */
-export function AreaSummary({ point, name, headingRef }: AreaSummaryProps) {
+export function AreaSummary({ point, name, headingRef, note }: AreaSummaryProps) {
   const summary = useQuery<Indicator[], ApiError>({
     queryKey: ["area-summary", point],
     queryFn: ({ signal }) => api.post("/api/map/area-summary", { point, radius_m: AREA_RADIUS_M }, { signal }),
@@ -34,21 +36,28 @@ export function AreaSummary({ point, name, headingRef }: AreaSummaryProps) {
     meta: { public: true },
   });
   const { data: indicators, error } = summary;
+  const answer = useRef<HTMLDivElement>(null);
+
+  function tryAgain() {
+    answer.current!.focus({ preventScroll: true }); // the button goes away
+    void summary.refetch();
+  }
 
   return (
     <div>
       <h3 ref={headingRef} tabIndex={-1} className="scroll-mt-6 text-lg">
         Within 1 km of <span dir="auto">{name}</span>
       </h3>
+      {note && <p className="mt-1">{note}</p>}
       <p role="status" className="sr-only">
         {indicators && "The summary is ready."}
       </p>
-      <div className="mt-3">
+      <div ref={answer} tabIndex={-1} className="mt-3">
         {error ? (
           <ErrorState
             title="The summary did not load"
             message={error.message}
-            onRetry={error.status === 422 ? undefined : () => void summary.refetch()}
+            onRetry={error.status === 422 ? undefined : tryAgain}
           />
         ) : !indicators ? (
           <Skeleton label="Loading the summary" lines={6} />

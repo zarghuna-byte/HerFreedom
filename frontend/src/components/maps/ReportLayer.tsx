@@ -1,5 +1,5 @@
 import type { Rectangle as LeafletRectangle } from "leaflet";
-import { useMemo, useRef } from "react";
+import { memo, useMemo, useRef } from "react";
 import { Pane, Rectangle } from "react-leaflet";
 
 import { cellBounds, type Point } from "../../services/area";
@@ -15,6 +15,7 @@ type ReportLayerProps = {
   facilities: MapFacility[];
   /** The cell of the chosen square. */
   selected: Point | null;
+  /** The same function each time, or all squares are drawn again. */
   onSelect: (square: Square) => void;
 };
 
@@ -30,20 +31,22 @@ export function ReportLayer({ squares, facilities, selected, onSelect }: ReportL
         <ReportSquare
           key={`${square.cell.lat},${square.cell.lon}`}
           square={square}
-          label={squareInWords(square, facilities)}
+          facilities={facilities}
           selected={!!selected && samePoint(square.cell, selected)}
-          onPress={() => onSelect(square)}
+          onSelect={onSelect}
         />
       ))}
     </Pane>
   );
 }
 
-type ReportSquareProps = { square: Square; label: string; selected: boolean; onPress: () => void };
+type ReportSquareProps = Pick<ReportLayerProps, "facilities" | "onSelect"> & { square: Square; selected: boolean };
 
-function ReportSquare({ square: { cell }, label, selected, onPress }: ReportSquareProps) {
+/** There can be hundreds, so one press must not find the words and draw the lines of all of them again. */
+const ReportSquare = memo(function ReportSquare({ square, facilities, selected, onSelect }: ReportSquareProps) {
   const shape = useRef<LeafletRectangle>(null);
-  const bounds = useMemo(() => cellBounds(cell), [cell]);
+  const bounds = useMemo(() => cellBounds(square.cell), [square]);
+  const label = useMemo(() => squareInWords(square, facilities), [square, facilities]);
   useShapeName(shape, { label, selected });
   return (
     <Rectangle
@@ -52,10 +55,10 @@ function ReportSquare({ square: { cell }, label, selected, onPress }: ReportSqua
       bubblingMouseEvents={false} // or the map would count the press too, and ask about the area
       className={SQUARE_CLASS}
       pathOptions={selected ? CHOSEN : USUAL}
-      eventHandlers={{ click: onPress }}
+      eventHandlers={{ click: () => onSelect(square) }}
     />
   );
-}
+});
 
 const USUAL = { weight: 2, fillOpacity: 0.45 };
 const CHOSEN = { weight: 5, fillOpacity: 0.45 };
