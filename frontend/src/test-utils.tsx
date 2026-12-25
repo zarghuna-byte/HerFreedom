@@ -41,6 +41,25 @@ export function stubMe(me: Partial<Account> | "guest" | "offline") {
   return fetchMock;
 }
 
+/** A browser that waits with its answer about the position. `call` picks the request, the last one by default. */
+export function stubGeolocation() {
+  const asked = vi.fn<Geolocation["getCurrentPosition"]>();
+  // jsdom has no geolocation, so there is nothing to put back afterwards.
+  Object.defineProperty(navigator, "geolocation", { configurable: true, value: { getCurrentPosition: asked } });
+  onTestFinished(() => void Reflect.deleteProperty(navigator, "geolocation"));
+  return {
+    asked,
+    answer({ lat, lon }: { lat: number; lon: number }, accuracy = 20, call = -1) {
+      const coords = { latitude: lat, longitude: lon, accuracy } as GeolocationCoordinates;
+      asked.mock.calls.at(call)![0]({ coords, timestamp: Date.now() } as GeolocationPosition);
+    },
+    /** 1 is denied, 2 is unavailable, 3 is out of time. */
+    fail(code: number, call = -1) {
+      asked.mock.calls.at(call)![1]!({ code, message: "", PERMISSION_DENIED: 1 } as GeolocationPositionError);
+    },
+  };
+}
+
 type AppOptions = {
   width?: "phone" | "wide";
   /** For tests of the Back button: `window.history.back()` then works as in a browser. */

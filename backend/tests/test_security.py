@@ -31,12 +31,17 @@ PUBLIC_ROUTES = {
     ("POST", "/api/auth/login"),
     ("POST", "/api/auth/logout"),
     ("GET", "/api/places/search"),
-    ("GET", "/api/facilities/nearby"),
+    ("POST", "/api/facilities/nearby"),  # a search: the position is in the body, not in the address
     ("GET", "/api/facilities/{facility_id}"),
     ("GET", "/api/emergency-contacts"),
     ("GET", "/api/models/metrics"),
     ("POST", "/api/reports"),
     ("GET", "/api/reports"),
+    ("POST", "/api/routes/compare"),
+    ("GET", "/api/map/incidents"),
+    ("GET", "/api/map/hotspots"),
+    ("GET", "/api/map/layers"),
+    ("POST", "/api/map/area-summary"),  # a POST, so that the point is not in the address
     ("GET", "/api/shared-trips/{token:path}"),  # the token in the link is the permission
     # Unknown API paths. They answer 404.
     *((method, "/api/{path:path}") for method in ("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")),

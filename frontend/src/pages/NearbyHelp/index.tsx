@@ -1,5 +1,355 @@
-import { ComingSoon } from "../../components/common/ComingSoon";
+import { useQuery } from "@tanstack/react-query";
+import type { Map as LeafletMap } from "leaflet";
+import { useRef, useState, useSyncExternalStore } from "react";
+
+import { Button } from "../../components/common/Button";
+import { EmptyState } from "../../components/common/EmptyState";
+import { ErrorState } from "../../components/common/ErrorState";
+import { EvidenceDetails } from "../../components/common/EvidenceBadge";
+import { Icon } from "../../components/common/Icon";
+import { Skeleton } from "../../components/common/Skeleton";
+import { FACILITY_TYPE_KEYS, FACILITY_TYPES, FacilitySign, type FacilityType } from "../../components/maps/facility-types";
+import { isRough, LocationMessage } from "../../components/maps/LocationMessage";
+import { lazyMap, MapSlot } from "../../components/maps/MapSlot";
+import { PlaceSearch } from "../../components/maps/PlaceSearch";
+import { useLocation } from "../../hooks/useLocation";
+import { api, type ApiError } from "../../services/api";
+import type { components } from "../../services/api-types";
+import { distance, type Point } from "../../services/area";
+import { type Facility, FacilityCard, facilityHeadingId } from "./FacilityCard";
+
+const NearbyMap = lazyMap(() => import("./NearbyMap"));
+
+/** Each radius in metres with the zoom of the map that shows it. */
+const RADII = [
+  { metres: 2_000, zoom: 13 },
+  { metres: 5_000, zoom: 12 },
+  { metres: 10_000, zoom: 11 },
+];
+const LIMIT = 30;
+
+/** More than half of the places on the map are stops. Together with them, a hospital did not reach the list. */
+const TYPES_AT_FIRST = FACILITY_TYPE_KEYS.filter((type) => type !== "transport");
+
+// On a phone held sideways the whole map is above the Emergency button.
+const MAP_HEIGHT =
+  "h-64 sm:h-[clamp(11rem,calc(100svh-10.5rem),20rem)] lg:h-[clamp(14rem,calc(100dvh-19rem),32rem)]";
+
+type Position = {
+  point: Point;
+  /** The name of its pin. */
+  label: string;
+  /** The name inside a sentence. */
+  name: string;
+  /** In metres, when her device found it. */
+  accuracy: number | null;
+};
 
 export default function NearbyHelp() {
-  return <ComingSoon title="Nearby Help" />;
+  // What she typed, chose and moved to lives here and in the parts that stay on the screen. None of it comes from
+  // a query, so it is still there after her session ends or the data loads again.
+  const location = useLocation();
+  const [picked, setPicked] = useState<Position | null>(null);
+  const [usesLocation, setUsesLocation] = useState(false);
+  const [ticked, setTicked] = useState<FacilityType[]>([]);
+  const [step, setStep] = useState(0);
+  const [selected, setSelected] = useState<Facility | null>(null);
+  const [last, setLast] = useState<{ point: Point; facilities: Facility[] } | null>(null);
+  const [map, setMap] = useState<LeafletMap | null>(null); // null until the file of the map is here
+  const mapSection = useRef<HTMLElement>(null);
+  const listHeading = useRef<HTMLHeadingElement>(null);
+  const isWide = useIsWide();
+
+  // The last thing she did counts. So a late answer of the browser does not replace a place that she chose meanwhile.
+  const position: Position | null =
+    usesLocation && location.point
+      ? { point: location.point, accuracy: location.accuracy, label: "Your position", name: "your position" }
+      : picked;
+  const types = ticked.length ? ticked : TYPES_AT_FIRST;
+  const radius = RADII[step]!;
+  const wider = RADII[step + 1];
+  const within = `within ${distance(radius.metres)}`;
+
+  const nearby = useQuery<Facility[], ApiError>({
+    queryKey: ["nearby", position?.point, types, radius.metres],
+    queryFn: ({ signal }) => {
+      const search: components["schemas"]["NearbySearch"] = {
+        point: position!.point,
+        types,
+        radius_m: radius.metres,
+        limit: LIMIT + 1, // one more than the list shows, to know whether there are more
+      };
+      return api.post("/api/facilities/nearby", search, { signal });
+    },
+    enabled: position !== null,
+    staleTime: Infinity, // her position is not sent again each time she comes back to this tab
+    gcTime: 0, // and it is forgotten when she leaves the page
+    meta: { public: true },
+  });
+  const loaded = position ? nearby.data : undefined;
+  if (position && loaded && (loaded !== last?.facilities || position.point !== last.point)) {
+    setLast({ point: position.point, facilities: loaded });
+  }
+  // While a new choice of types loads, and when it cannot load, the last list for the same position still helps.
+  const kept =
+    !loaded && last && last.point === position?.point ? last.facilities.filter(({ type }) => types.includes(type)) : [];
+  const facilities = loaded?.slice(0, LIMIT) ?? (kept.length > 0 ? kept.slice(0, LIMIT) : undefined);
+  const hasMore = !!loaded && loaded.length > LIMIT;
+  // The list can change after she marked an entry. While a new list loads, her entry stays on the map.
+  const marked = !facilities || facilities.some(({ id }) => id === selected?.id) ? selected : null;
+
+  function choosePosition(point: Point, label: string, name = label) {
+    setPicked({ point, label, name, accuracy: null });
+    setUsesLocation(false);
+    setSelected(null);
+  }
+
+  function askForLocation() {
+    // What is on the screen stays there while the browser is asked, and also when it fails.
+    if (usesLocation && location.point) {
+      setPicked({ ...position!, label: "Your earlier position", name: "your earlier position" });
+    }
+    setUsesLocation(true);
+    location.request();
+  }
+
+  function tick(type: FacilityType) {
+    // Always in the order of the list, so the same choice is the same question.
+    setTicked(FACILITY_TYPE_KEYS.filter((key) => (key === type ? !ticked.includes(key) : ticked.includes(key))));
+    setSelected(null);
+  }
+
+  function showOnMap(facility: Facility) {
+    setSelected(facility);
+    // With space for the zoom buttons on the right.
+    map?.panInside([facility.lat, facility.lon], { paddingTopLeft: [60, 60], paddingBottomRight: [80, 60] });
+    // Without a map, its section says why and has a button to load it again.
+    (map?.getContainer() ?? mapSection.current!).scrollIntoView({ block: "nearest" });
+  }
+
+  function lookFurther() {
+    setStep(step + 1);
+    listHeading.current!.focus(); // the button goes away, and the new list starts there
+  }
+
+  const lookWider = wider && (
+    <Button variant="secondary" onClick={lookFurther}>
+      Look within {distance(wider.metres)}
+    </Button>
+  );
+  const only = ticked.length > 0 && `. Only: ${labelsOf(ticked)}`;
+
+  const list = (
+    <section key="list" aria-labelledby="list-heading" className="lg:col-start-1">
+      <h2 id="list-heading" ref={listHeading} tabIndex={-1} className="scroll-mt-6 text-xl">
+        Listed places
+      </h2>
+      <p className="mt-3 rounded-control bg-amber-soft px-4 py-3 font-semibold text-amber">
+        A listed place is not a confirmed refuge. Call ahead when you can.
+      </p>
+      <p className="mt-2 text-sm">
+        Not every hospital or clinic has emergency care. Distances are in a straight line, not along the streets.
+      </p>
+      <TypeFilter ticked={ticked} onTick={tick} />
+
+      <div role="status" className="mt-5">
+        {position && loaded?.length === 0 && (
+          <EmptyState title={`Nothing is on the map ${within} for: ${labelsOf(types)}`} action={lookWider}>
+            The map is not complete, so there can still be places that it does not show.
+          </EmptyState>
+        )}
+        {position && !!facilities?.length && (
+          <p className="font-semibold">
+            {loaded ? (
+              <>
+                {hasMore ? `The ${LIMIT} closest places` : countOf(facilities)} {within} of{" "}
+                <span dir="auto">{position.name}</span>, closest first
+              </>
+            ) : (
+              `${countOf(facilities)} from the last list. There can be more`
+            )}
+            {only}
+          </p>
+        )}
+      </div>
+      <div className="mt-3 space-y-4">
+        {!position && <p>Choose a position first. Then the closest places are listed here.</p>}
+        {nearby.error && (
+          <ErrorState
+            message={nearby.error.message}
+            onRetry={nearby.error.status === 422 ? undefined : () => void nearby.refetch()}
+          />
+        )}
+        {position && nearby.isPending && <Skeleton label="Loading nearby places" lines={facilities ? 1 : 6} />}
+        {position && !!facilities?.length && (
+          <>
+            {isRough(position.accuracy) && (
+              <p className="rounded-control bg-amber-soft px-4 py-3 text-amber">
+                Your position is not exact, so these distances can be wrong by about {distance(position.accuracy!)}.
+                {map && " The map shows the area where you can be."}
+              </p>
+            )}
+            <ul className="space-y-3">
+              {facilities.map((facility) => (
+                <li key={facility.id}>
+                  <FacilityCard
+                    facility={facility}
+                    selected={facility.id === marked?.id}
+                    onShow={() => showOnMap(facility)}
+                  />
+                </li>
+              ))}
+            </ul>
+            {hasMore ? <p>{howToSeeMore(ticked, within)}</p> : loaded && lookWider}
+            <div className="wrap-anywhere">
+              <EvidenceDetails evidence={facilities[0]!.evidence} />
+            </div>
+          </>
+        )}
+      </div>
+    </section>
+  );
+
+  const mapPart = (
+    <section
+      key="map"
+      ref={mapSection}
+      aria-labelledby="map-heading"
+      className="scroll-mt-4 lg:sticky lg:top-6 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-start"
+    >
+      <h2 id="map-heading" className="mb-3 text-xl">
+        Map
+      </h2>
+      <MapSlot className={MAP_HEIGHT}>
+        <NearbyMap
+          ref={setMap}
+          className={MAP_HEIGHT}
+          position={position}
+          zoom={radius.zoom}
+          facilities={facilities ?? (marked ? [marked] : [])}
+          selectedId={marked?.id ?? null}
+          onPick={(point) => choosePosition(point, "The point you pressed", "the point you pressed")}
+          onSelect={setSelected}
+        />
+      </MapSlot>
+      <div className="mt-2 flex flex-wrap items-center gap-x-3">
+        <p role="status">
+          {map && marked && (
+            <>
+              Marked on the map: <strong dir="auto">{marked.label}</strong>
+            </>
+          )}
+        </p>
+        {map && marked && facilities && (
+          <Button
+            variant="quiet"
+            className="-ml-4"
+            onClick={() => document.getElementById(facilityHeadingId(marked.id))?.focus()}
+          >
+            Go to it in the list
+          </Button>
+        )}
+      </div>
+    </section>
+  );
+
+  return (
+    <div className="space-y-6">
+      <h1 className="text-3xl">Nearby Help</h1>
+
+      <p className="flex gap-3 rounded-card bg-red-soft p-4 font-semibold text-red">
+        <Icon name="phone" className="mt-0.5" />
+        In danger now? Press the red Emergency button at the bottom left of the screen. It shows numbers to call.
+      </p>
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:grid-rows-[auto_1fr] lg:gap-8">
+        <section key="position" aria-labelledby="position-heading">
+          <h2 id="position-heading" className="text-xl">
+            Choose a position
+          </h2>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button aria-describedby="location-use" onClick={askForLocation}>
+              <Icon name="locate" />
+              Use my location
+            </Button>
+            {!!facilities?.length && (
+              <Button variant="secondary" className="lg:hidden" onClick={() => listHeading.current!.focus()}>
+                Go to the list
+              </Button>
+            )}
+          </div>
+          <p id="location-use" className="mt-2 text-sm">
+            SheRoute asks for your position only when you press this button. It is used to list places and to move the
+            map. Then the server of the map pictures can see which area you look at. SheRoute does not save your position.
+          </p>
+          <LocationMessage location={usesLocation ? location : { point: null, accuracy: null, status: "idle" }}>
+            {map ? "Search for a place or press on the map instead." : "Search for a place instead."}
+          </LocationMessage>
+          <div className="mt-4">
+            <PlaceSearch
+              label="Or search for a place in Peshawar"
+              nearHint="This search finds places by name. To see what is close to you, choose a position first. Then use “Show only” to choose a type."
+              onSelect={({ lat, lon, name, name_en }) => choosePosition({ lat, lon }, name_en ?? name)}
+            />
+          </div>
+          <p className={`mt-3 text-sm ${map ? "" : "invisible"}`}>You can also press on the map.</p>
+        </section>
+
+        {/* The order of the Tab key is the order on the screen. With their keys, both parts move and stay as they are. */}
+        {isWide ? [list, mapPart] : [mapPart, list]}
+      </div>
+    </div>
+  );
+}
+
+function TypeFilter({ ticked, onTick }: { ticked: FacilityType[]; onTick: (type: FacilityType) => void }) {
+  return (
+    <fieldset className="mt-5 min-w-0">
+      <legend className="font-semibold">Show only</legend>
+      <p className="text-sm">
+        With nothing ticked, the list has every type except transport stops. The signs are the same as on the map.
+      </p>
+      {/* Two columns, or one when the text is large. */}
+      <div className="mt-2 grid grid-cols-[repeat(auto-fit,minmax(min(100%,8.5rem),1fr))] gap-2 sm:grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))]">
+        {FACILITY_TYPE_KEYS.map((type) => (
+          <label
+            key={type}
+            className="flex min-h-12 cursor-pointer items-center gap-2 rounded-control border border-rose bg-white p-1.5 text-sm font-semibold text-plum has-checked:border-plum has-checked:bg-blush"
+          >
+            <input
+              type="checkbox"
+              checked={ticked.includes(type)}
+              onChange={() => onTick(type)}
+              className="size-5 shrink-0 cursor-pointer accent-berry-strong"
+            />
+            <FacilitySign type={type} />
+            {FACILITY_TYPES[type].label}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+const labelsOf = (types: FacilityType[]) => types.map((type) => FACILITY_TYPES[type].label).join(", ");
+
+const countOf = ({ length }: Facility[]) => (length === 1 ? "1 place" : `${length} places`);
+
+/** For a full list. A wider search would find the same places. */
+function howToSeeMore({ length }: FacilityType[], within: string): string {
+  if (length === 1) return `There are more places of this type ${within}. Choose another position to see the ones around it.`;
+  return `There are more places ${within}. Tick ${length ? "fewer types" : "a type"} to see them.`;
+}
+
+const WIDE = "(min-width: 64rem)"; // `lg` in Tailwind: the map is beside the list
+
+function useIsWide(): boolean {
+  return useSyncExternalStore(
+    (onChange) => {
+      const query = window.matchMedia?.(WIDE);
+      query?.addEventListener("change", onChange);
+      return () => query?.removeEventListener("change", onChange);
+    },
+    () => window.matchMedia?.(WIDE).matches ?? true,
+  );
 }

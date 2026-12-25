@@ -7,7 +7,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 def security_headers(tile_host: str) -> dict[str, str]:
     policy = [
         "default-src 'self'",
-        f"img-src 'self' {tile_host}",
+        f"img-src 'self' data: {tile_host}",  # Leaflet empties a cancelled map picture with a tiny data: image
         "style-src 'self' 'unsafe-inline'",  # Leaflet places the map with inline styles
         "object-src 'none'",
         "base-uri 'self'",
@@ -36,6 +36,10 @@ class SecurityHeadersMiddleware:
                     # Trips, contacts and accounts must not stay on a shared device. A route with
                     # public data can set its own Cache-Control.
                     headers.setdefault("Cache-Control", "no-store")
+                elif scope["path"].startswith("/t/"):
+                    # The address of a shared trip is its key. No search engine may list it, and no request
+                    # that the page makes may carry it.
+                    headers.update({"X-Robots-Tag": "noindex", "Referrer-Policy": "strict-origin"})
             await send(message)
 
         await self.app(scope, receive, send_with_headers)
