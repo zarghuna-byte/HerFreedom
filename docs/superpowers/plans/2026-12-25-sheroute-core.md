@@ -61,7 +61,7 @@ The controller puts this section in every task brief, plus the **Produces** bloc
 
 **Layout:** `backend/{main,config,db,cli}.py`, `backend/{api,services,schemas,database,geo,ml,content,tests}/`; `frontend/src/{pages,components,services,hooks,layouts,styles,content}/`; `data/{raw,processed,geographic}/`; `notebooks/`; `documentation/`.
 
-**Commands:** `make setup`, `make dev` (API on 8000, Vite on 5173 with `/api` proxy), `make start` (built app from FastAPI on 8000), `make test` (pytest, Vitest, `tsc --noEmit`), `make e2e`, `make geo`, `make ml`, `make notebooks`.
+**Commands:** `make setup`, `make dev` (API on 8010, Vite on 5183 with `/api` proxy), `make start` (built app from FastAPI on 8010); ports come from `API_PORT` and `WEB_PORT`, `make test` (pytest, Vitest, `tsc --noEmit`), `make e2e`, `make geo`, `make ml`, `make notebooks`.
 
 **Shared Python** (`backend/schemas/common.py`, `backend/geo/area.py`, `backend/db.py`, `backend/services/rate_limit.py`):
 
