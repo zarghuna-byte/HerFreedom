@@ -1,11 +1,12 @@
-import { type FormEvent, lazy, useRef, useState } from "react";
+import type { Map as LeafletMap } from "leaflet";
+import { type FormEvent, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { Button } from "../../components/common/Button";
 import { EmergencyContactList } from "../../components/common/EmergencyPanel";
 import { Field } from "../../components/common/Field";
 import { Icon } from "../../components/common/Icon";
-import { MapSlot } from "../../components/maps/MapSlot";
+import { lazyMap, MapSlot } from "../../components/maps/MapSlot";
 import { PlaceSearch } from "../../components/maps/PlaceSearch";
 import { api, type ApiError } from "../../services/api";
 import type { components } from "../../services/api-types";
@@ -15,7 +16,7 @@ import { Choice } from "./Choice";
 
 type NewReport = components["schemas"]["NewReport"];
 
-const CellMap = lazy(() => import("../../components/maps/CellMap"));
+const CellMap = lazyMap(() => import("../../components/maps/CellMap"));
 
 const NO_NAMES = "Do not include names, phone numbers or number plates.";
 const MAX_DESCRIPTION = 1000;
@@ -64,6 +65,7 @@ export function ReportForm({ onSent }: { onSent: (message: string, category: Cat
   const [checked, setChecked] = useState(false);
   const [sending, setSending] = useState(false);
   const [failure, setFailure] = useState<ApiError | null>(null);
+  const [map, setMap] = useState<LeafletMap | null>(null); // null until the file of the map is here
   const sendButton = useRef<HTMLButtonElement>(null);
   const change = (changes: Partial<Answers>) => setAnswers((before) => ({ ...before, ...changes }));
   const problems = checked ? problemsOf(answers) : {};
@@ -149,15 +151,16 @@ export function ReportForm({ onSent }: { onSent: (message: string, category: Cat
           <p className="mb-3 text-sm">Choose where it happened, not where you are now.</p>
           <PlaceSearch
             label="Search for a place in Peshawar"
-            nearHint="This search finds places by name. You can also press the place on the map."
+            nearHint={`This search finds places by name.${map ? " You can also press the place on the map." : ""}`}
             text={answers.placeText}
             onTextChange={changePlaceText}
             onSelect={({ lat, lon, name, name_en }) => choosePlace({ lat, lon }, name_en ?? name)}
-            error={problems.place}
+            error={problems.place && `Choose a place from the search${map ? ", or press on the map" : ""}.`}
           />
-          <p className="mt-3 mb-2 text-sm">You can also press on the map.</p>
+          <p className={`mt-3 mb-2 text-sm ${map ? "" : "invisible"}`}>You can also press on the map.</p>
           <MapSlot>
             <CellMap
+              ref={setMap}
               label="Map to choose the place"
               cell={answers.place?.cell ?? null}
               onPick={(point) => choosePlace(point, null)}
@@ -178,8 +181,8 @@ export function ReportForm({ onSent }: { onSent: (message: string, category: Cat
                   )}
                 </p>
                 <p className="text-sm">
-                  It is about 250 m on each side. Only this square is sent with your report, not the exact point. Look at
-                  the map to see if it is the right one.
+                  It is about 250 m on each side. Only this square is sent with your report, not the exact point.
+                  {map && " Look at the map to see if it is the right one."}
                 </p>
               </div>
             )}
@@ -299,7 +302,7 @@ function FailureText({ failure }: { failure: ApiError }) {
 function problemsOf(answers: Answers): Partial<Record<keyof Answers, string>> {
   const problems = {
     category: answers.category ? null : "Choose what the report is about.",
-    place: answers.place ? null : "Choose a place from the search, or press on the map.",
+    place: answers.place ? null : "Choose a place.",
     day: answers.day ? null : "Choose the day.",
     timeBand: answers.timeBand ? null : "Choose the part of the day.",
     description: tooLong(answers.description, MAX_DESCRIPTION),

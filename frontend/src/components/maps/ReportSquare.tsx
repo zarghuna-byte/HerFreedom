@@ -1,10 +1,10 @@
-import { lazy } from "react";
-
 import type { Point } from "../../services/area";
 import { Button } from "../common/Button";
-import { MapSlot } from "./MapSlot";
+import { lazyMap, MapSlot } from "./MapSlot";
 
-const CellMap = lazy(() => import("./CellMap"));
+const CellMap = lazyMap(() => import("./CellMap"));
+
+const HEIGHT = "h-56";
 
 type ReportSquareProps = {
   cell: Point;
@@ -24,8 +24,8 @@ export function ReportSquare({ cell, onMap, onToggle }: ReportSquareProps) {
         {onMap ? "Hide the map" : "Show the square on a map"}
       </Button>
       {onMap && (
-        <MapSlot>
-          <CellMap label="Map of the square of this report" cell={cell} className="h-56" />
+        <MapSlot className={HEIGHT}>
+          <CellMap label="Map of the square of this report" cell={cell} className={HEIGHT} />
         </MapSlot>
       )}
     </div>
