@@ -23,7 +23,7 @@ From the project folder, after `make setup`:
 .venv/bin/python -m backend.ml.download
 ```
 
-The files go to `data/raw/`, which is not in the repository. Files that are already there are not downloaded again. To get a fresh copy, delete the file first. The Department sometimes corrects older years, so a later download can differ a little.
+`make ml` does this too, before it runs the study. The files go to `data/raw/`, which is not in the repository. Files that are already there are not downloaded again. To get a fresh copy, delete the file first. The Department sometimes corrects older years, so a later download can differ a little.
 
 ### Limits
 
@@ -82,3 +82,17 @@ Two codes are kept because they still say something: `light_conditions` 7 (dark,
 | `*_imd_decile` | Personal data: how deprived the person's home area is. |
 | `lsoa_of_driver` | Personal data: the person's home area. |
 | `lsoa_of_casualty` | Personal data: the person's home area. |
+
+### Severity models
+
+```sh
+make ml
+```
+
+This gets the files that are missing, cleans them, trains the models and writes `data/processed/ml_results.json`. The app only reads that file. The trained models go to `models/`, which is not in the repository.
+
+The question is which severity the police recorded: fatal, serious or slight. It is not about how risky a place or a person is.
+
+- **Years.** The models learn from 2021 to 2023. The scores on 2024 choose the settings of the random forest. 2025 is used once, to score the finished models. They are not trained again with 2024.
+- **Comparison.** The random forest stands beside two simple methods that read the same inputs: logistic regression, and always giving the most common severity.
+- **Missing values.** The main models fill a missing value with the most common value from 2021 to 2023, so that a blank is not a clue. A side check keeps "missing" as a category of its own. Its result is saved under `blanks_kept` and never replaces the main one.

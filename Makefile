@@ -38,3 +38,9 @@ test:
 	.venv/bin/python -m pytest backend
 	cd frontend && npm test
 	cd frontend && npm run typecheck
+
+# The UK road-collision study: get the files that are missing (about 250 MB), train, score and write
+# data/processed/ml_results.json. One thread for the maths library keeps the numbers the same in every run.
+.PHONY: ml
+ml:
+	env OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 .venv/bin/python -m backend.ml.evaluate
