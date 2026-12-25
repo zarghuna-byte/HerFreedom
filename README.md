@@ -23,6 +23,10 @@ make dev     # live reload: open http://localhost:5183, API on port 8010
 
 To use other ports: `make dev API_PORT=9000 WEB_PORT=9001`.
 
+### Behind a proxy
+
+`make start` ignores the address that a proxy reports, because without a proxy any visitor could invent one and get around the login limit. If you put SheRoute behind a proxy, start uvicorn yourself with the options from the `Makefile`, but replace `--no-proxy-headers` with `--proxy-headers --forwarded-allow-ips <address of the proxy>`. The proxy must set `X-Forwarded-For` and `X-Forwarded-Proto` itself and drop any values that the visitor sent. List the public address, such as `https://example.org`, in `SHEROUTE_ALLOWED_ORIGINS`.
+
 ## Test
 
 ```sh

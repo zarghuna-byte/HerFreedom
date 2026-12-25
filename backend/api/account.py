@@ -1,13 +1,13 @@
-"""The signed-in user's preferences, data export and account deletion."""
+"""The signed-in user's preferences, password, data export and account deletion."""
 
 from typing import Any
 
 from fastapi import APIRouter, Request, Response
 
-from backend.api.auth import remove_session_cookie
-from backend.api.deps import CurrentUser, Database, check_password
+from backend.api.auth import open_session, remove_session_cookie
+from backend.api.deps import CurrentUser, Database, Now, check_password
 from backend.api.errors import ApiError
-from backend.schemas.accounts import Account, PasswordCheck, Preferences
+from backend.schemas.accounts import Account, PasswordChange, PasswordCheck, Preferences
 from backend.services import auth_service
 
 router = APIRouter(prefix="/api/account", tags=["account"])
@@ -21,6 +21,17 @@ def change_preferences(body: Preferences, user: CurrentUser, db: Database) -> Ac
     return account
 
 
+@router.post("/password", status_code=204)
+def change_password(
+    body: PasswordChange, request: Request, response: Response, user: CurrentUser, db: Database, now: Now
+) -> None:
+    """Signs out every other device. This one gets a new session."""
+    if not check_password(request, db, user.email, user, body.current_password):
+        raise ApiError(403, "not_allowed", "The current password is not right. Your password was not changed.")
+    auth_service.change_password(db, user, body.new_password)
+    open_session(request, response, db, user, now)
+
+
 @router.get("/export")
 def export(user: CurrentUser, db: Database) -> dict[str, Any]:
     return auth_service.export_account(db, user.id)
@@ -30,7 +41,7 @@ def export(user: CurrentUser, db: Database) -> dict[str, Any]:
 def delete_account(
     body: PasswordCheck, request: Request, response: Response, user: CurrentUser, db: Database
 ) -> None:
-    if not check_password(request, user.email, user, body.password):
+    if not check_password(request, db, user.email, user, body.password):
         raise ApiError(403, "not_allowed", "That password is not right. Your account was not deleted.")
     auth_service.erase_account(db, user.id)
     db.commit()

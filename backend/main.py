@@ -7,7 +7,7 @@ from fastapi import FastAPI
 from sqlalchemy.orm import sessionmaker
 
 from backend.api import account, auth
-from backend.api.crash_log import hide_error_messages
+from backend.api.crash_log import hide_background_error_messages, hide_error_messages
 from backend.api.errors import BY_STATUS, ApiError, add_error_handlers
 from backend.api.origin_check import OriginCheckMiddleware
 from backend.api.security_headers import SecurityHeadersMiddleware
@@ -25,6 +25,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        hide_background_error_messages()
         Base.metadata.create_all(engine)
         yield
         engine.dispose()
