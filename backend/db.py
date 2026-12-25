@@ -4,8 +4,9 @@ from collections.abc import Iterator
 from datetime import UTC, datetime
 
 from fastapi import Request
-from sqlalchemy import DateTime, Dialect, Engine, create_engine, event
+from sqlalchemy import DateTime, Dialect, Engine, create_engine, event, make_url
 from sqlalchemy.orm import DeclarativeBase, Session
+from sqlalchemy.pool import QueuePool
 from sqlalchemy.types import TypeDecorator
 
 
@@ -30,9 +31,18 @@ class UTCDateTime(TypeDecorator[datetime]):
         return None if value is None else value.replace(tzinfo=UTC)
 
 
+# The server answers in 40 threads, but a request also keeps its connection while it waits for a thread.
+# With a limit, all threads could wait for a connection and all connections for a thread, and every page
+# would stand still. So 40 stay open, and there is no limit (-1) for more at a busy moment.
+CONNECTIONS = {"pool_size": 40, "max_overflow": -1}
+
+
 def make_engine(database_url: str) -> Engine:
+    url = make_url(database_url)
+    # A database in memory has another kind of pool, without these settings.
+    pool = CONNECTIONS if issubclass(url.get_dialect().get_pool_class(url), QueuePool) else {}
     # hide_parameters keeps report and trip details out of error logs.
-    engine = create_engine(database_url, hide_parameters=True)
+    engine = create_engine(url, hide_parameters=True, **pool)
     if engine.dialect.name == "sqlite":
         # SQLite ignores foreign keys unless each connection asks for them. It also leaves deleted
         # text readable in the database file unless it is told to overwrite it.

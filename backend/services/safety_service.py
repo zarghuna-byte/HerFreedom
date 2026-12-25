@@ -6,6 +6,8 @@ Missing data is never good news here. What is not known has no number, only word
 from collections import Counter
 from collections.abc import Iterable
 from datetime import date
+from gzip import compress
+from hashlib import sha256
 from math import ceil
 from statistics import median
 
@@ -14,7 +16,7 @@ import shapely
 from pyproj import Transformer
 
 from backend.api.errors import ApiError
-from backend.geo.area import MIN_LOCAL_REPORTS, in_peshawar, snap_to_cell
+from backend.geo.area import MIN_LOCAL_REPORTS, PESHAWAR_BBOX, in_peshawar, snap_to_cell
 from backend.geo.store import GeoStore
 from backend.schemas.common import Evidence, Indicator, Point, evidence_level
 from backend.schemas.reports import PublicReport
@@ -31,6 +33,7 @@ from backend.schemas.safety import (
 from backend.services.facility_service import FacilityService
 
 NO_REPORTS = "No local reports yet. That does not mean lower risk."
+PARTLY_OUTSIDE = "Part of this circle is outside the area that SheRoute covers. Nothing there is counted."
 
 # Distances are in metres in UTM zone 42 north, which holds Peshawar.
 TO_METRES = Transformer.from_crs("EPSG:4326", "EPSG:32642", always_xy=True)
@@ -38,13 +41,14 @@ TO_METRES = Transformer.from_crs("EPSG:4326", "EPSG:32642", always_xy=True)
 CELL_DIAGONAL_M = 361  # a cell is about 231 by 277 m in Peshawar
 
 MIN_CLUSTER_REPORTS = 5
-MAX_CLUSTERS = 8
+MAX_CLUSTERS = 20  # to look for. With fewer, K-Means would join groups that are far apart, and both would be lost
+MAX_SHOWN = 8
 MIN_SILHOUETTE = 0.70  # evenly scattered reports stay below this, real groups are above
 MIN_RADIUS_M = 250  # one cell. The place of a report is not known better than that
-MAX_RADIUS_M = 1000
-# The part of a group that must be inside its circle. The rest may be strays that are far from it.
-MIN_SHARE_OF_CLUSTER = 0.8
-MIN_SHARE_OF_ALL = 0.9  # stricter, because no silhouette says that all reports together are one group
+# A road of 1.5 km or more that is used evenly must not become a hotspot. So a circle is small, and of
+# the reports in its group that are up to twice as far from its centre, nearly all must be inside.
+MAX_RADIUS_M = 650
+MIN_SHARE_INSIDE = 0.9
 
 CATEGORY_WORDS = {
     "poor_lighting": "poor lighting",
@@ -89,7 +93,8 @@ def report_evidence(note: str) -> Evidence:
         note=(
             f"{note} Reports come from people who chose to send one, and a moderator approved each of them. Many "
             "events are never reported, so few or no reports do not mean lower risk. Reports about harassment or "
-            "worrying conditions appear only when there are several in the same area."
+            "worrying conditions appear in the next month at the earliest, and only when there are several in the "
+            "same area."
         ),
     )
 
@@ -125,7 +130,8 @@ def hotspots(reports: list[PublicReport], total: int | None = None) -> HotspotRe
     total = len(reports) if total is None else total
     # Few reports often look like groups by chance, so a filter does not lower the minimum.
     available = min(total, len(reports)) >= MIN_LOCAL_REPORTS
-    clusters = find_groups(reports) if available else []
+    groups = find_groups(reports) if available else []
+    shown = groups[:MAX_SHOWN]
     if total < MIN_LOCAL_REPORTS:
         so_far = f"Public reports so far: {total}." if total else "No local reports yet."
         reason = f"{so_far} SheRoute looks for hotspots when there are at least {MIN_LOCAL_REPORTS}."
@@ -134,24 +140,34 @@ def hotspots(reports: list[PublicReport], total: int | None = None) -> HotspotRe
             f"{matching_in_words(len(reports), total)} That is too few to look for hotspots, "
             f"which takes at least {MIN_LOCAL_REPORTS}. Try fewer filters."
         )
+    elif not groups:
+        reason = "No clear concentration in the reports. That does not mean lower risk."
     else:
-        reason = "These circles hold clear groups of reports." if clusters else "No clear concentration in the reports."
+        found = "There is one clear group" if len(groups) == 1 else f"There are {len(groups)} clear groups"
+        limit = f", and only the {MAX_SHOWN} largest are shown" if len(groups) > MAX_SHOWN else ""
+        inside = sum(group.count for group in shown)
+        where = "this circle" if len(shown) == 1 else "these circles"
+        reason = f"{found} in the reports{limit}. {inside} of the {len(reports)} reports are in {where}."
     return HotspotResult(
         available=available,
         reason=reason,
-        clusters=clusters,
-        evidence=report_evidence("A hotspot is a pattern in the reports, not proof about a place."),
+        clusters=shown,
+        evidence=report_evidence(
+            "A hotspot is a pattern in the reports, not proof about a place. Busy places get more reports because "
+            "more people pass there."
+        ),
     )
 
 
 def find_groups(reports: list[PublicReport]) -> list[Hotspot]:
+    """The clear groups, the largest first."""
     spots = in_metres(report.cell for report in reports)
     labels = best_clusters(spots)
     groups = [np.flatnonzero(labels == label) for label in np.unique(labels)]
-    found = [describe_group([reports[i] for i in group], spots[group], MIN_SHARE_OF_CLUSTER) for group in groups]
+    found = [describe_group([reports[i] for i in group], spots[group]) for group in groups]
     if not any(found):
         # K-Means starts at two clusters, so it cannot say that nearly all reports are in one place.
-        found = [describe_group(reports, spots, MIN_SHARE_OF_ALL)]
+        found = [describe_group(reports, spots)]
     return sorted(filter(None, found), key=lambda hotspot: (-hotspot.count, hotspot.centre.lat, hotspot.centre.lon))
 
 
@@ -179,18 +195,19 @@ def best_clusters(spots: np.ndarray) -> np.ndarray:
     return best
 
 
-def describe_group(reports: list[PublicReport], spots: np.ndarray, min_share: float) -> Hotspot | None:
-    """The circle around these reports, or None when they are too few or too far apart."""
+def describe_group(reports: list[PublicReport], spots: np.ndarray) -> Hotspot | None:
+    """The circle around these reports, or None when they are too few or not close together."""
     # The middle report in each direction, because a stray one can pull an average far away.
     centre = snap_to_cell(
         Point(lat=median(report.cell.lat for report in reports), lon=median(report.cell.lon for report in reports))
     )
     # Up to the far corner of each report's cell, because the report can be anywhere inside.
     reach = metres_from(centre, spots) + CELL_DIAGONAL_M / 2
-    # K-Means puts every report in some cluster, also one that is far from everything. A few such
-    # strays must not hide a real group. They are left out of the circle and of its numbers.
+    # K-Means puts every report in some cluster, also one that is far from everything. Such strays
+    # must not hide a real group. They are left out of the circle and of its numbers.
     inside = reach <= MAX_RADIUS_M
-    if inside.sum() < max(MIN_CLUSTER_REPORTS, min_share * len(reports)):
+    around = reach <= 2 * MAX_RADIUS_M
+    if inside.sum() < max(MIN_CLUSTER_REPORTS, MIN_SHARE_INSIDE * around.sum()):
         return None
     members = [report for report, is_inside in zip(reports, inside) if is_inside]
     months = [report.month for report in members]
@@ -241,6 +258,8 @@ class StreetMap:
         self._walkway, self._lit = np.array(list(streets.values()), dtype=str).reshape(-1, 2).T
         self._shapes = shapely.STRtree(shapely.transform(list(streets), to_metres))
         self.layers_json = self._layers(streets).model_dump_json().encode()
+        self.layers_gzip = compress(self.layers_json, mtime=0)
+        self.layers_tag = f'"{sha256(self.layers_json).hexdigest()[:32]}"'  # another map gives another tag
 
     def metres_near(self, p: Point, radius_m: float) -> dict[str, dict[str, float]]:
         """The length of the streets in the circle, for each value of `walkway` and of `lit`."""
@@ -299,7 +318,7 @@ def area_summary(
             422, "outside_area", "This point is outside Peshawar. SheRoute only has information for Peshawar."
         )
     metres = streets.metres_near(p, radius_m)
-    return [
+    indicators = [
         reports_indicator(p, reports, radius_m),
         *facility_indicators(p, facilities, radius_m),
         street_indicator(
@@ -315,6 +334,17 @@ def area_summary(
             note="A street without a mark is not a dark street. We do not know its lighting.",
         ),
     ]
+    if reaches_outside(p, radius_m):
+        for indicator in indicators:
+            indicator.plain += f" {PARTLY_OUTSIDE}"
+    return indicators
+
+
+def reaches_outside(p: Point, radius_m: float) -> bool:
+    """Whether a part of the circle lies outside the area that SheRoute covers."""
+    left, bottom, right, top = PESHAWAR_BBOX
+    sides = [(p.lat, left), (p.lat, right), (bottom, p.lon), (top, p.lon)]
+    return bool(metres_from(p, in_metres(Point(lat=lat, lon=lon) for lat, lon in sides)).min() < radius_m)
 
 
 def whole_metres(metres: float) -> int:

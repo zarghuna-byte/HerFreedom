@@ -4,11 +4,14 @@ import json
 import logging
 import random
 import re
+import threading
 import time
+from collections import OrderedDict
 from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date
+from datetime import UTC, date, datetime
 from itertools import count, product
+from math import cos, pi, sin
 
 import networkx as nx
 import pytest
@@ -24,7 +27,16 @@ from backend.schemas.common import Indicator, Point
 from backend.schemas.reports import PublicReport
 from backend.schemas.safety import Hotspot
 from backend.services.facility_service import FacilityService, metres_between
-from backend.services.safety_service import CELL_DIAGONAL_M, StreetMap, area_summary, hotspots
+from backend.services.safety_service import (
+    CELL_DIAGONAL_M,
+    StreetMap,
+    area_summary,
+    describe_group,
+    hotspots,
+    in_metres,
+)
+
+OUTSIDE = "Part of this circle is outside the area that SheRoute covers. Nothing there is counted."
 
 HERE = Point(lat=34.0, lon=71.5)
 FAR_AWAY = (9000, 5000)  # metres east and north of HERE, still in Peshawar
@@ -48,6 +60,13 @@ def group(size: int, east: float, north: float, spread: float = 120, seed: int =
     """Reports around one point, most of them within `spread` metres."""
     dice = random.Random(seed)
     return [report(dice.gauss(east, spread), dice.gauss(north, spread), **values) for _ in range(size)]
+
+
+def road(size: int, length: float, dice: random.Random, east: float = 0, north: float = 0) -> list[PublicReport]:
+    """Reports at random places along a straight road with this middle. No place on it has more than another."""
+    angle = dice.uniform(0, pi)
+    steps = [dice.uniform(-length / 2, length / 2) for _ in range(size)]
+    return [report(east + step * cos(angle), north + step * sin(angle)) for step in steps]
 
 
 def covers_the_cells(hotspot: Hotspot, reports: Iterable[PublicReport]) -> bool:
@@ -96,6 +115,21 @@ def test_the_minimum_counts_all_public_reports_before_the_filters():
     assert "29" in reason and "filters" not in reason
 
 
+def test_the_reason_says_how_many_reports_are_in_the_circles():
+    strays = [report(*FAR_AWAY), report(-8000, 3000), report(2000, -5000)]
+    several = hotspots([*group(20, -3000, 0, 80), *group(15, 3000, 0, 80), *strays])
+    assert len(several.clusters) == 2
+    assert several.reason == "There are 2 clear groups in the reports. 35 of the 38 reports are in these circles."
+    one = hotspots([*group(40, 0, 0, 80), *strays])
+    assert one.reason == "There is one clear group in the reports. 40 of the 43 reports are in this circle."
+
+
+def test_the_note_explains_busy_places_and_when_sensitive_reports_appear():
+    note = hotspots(group(30, 0, 0)).evidence.note
+    assert "Busy places get more reports because more people pass there." in note
+    assert "Reports about harassment or worrying conditions appear in the next month at the earliest" in note
+
+
 # Hotspots: finding real groups
 
 
@@ -141,12 +175,25 @@ def test_the_largest_hotspot_comes_first():
     assert [hotspot.count for hotspot in result.clusters] == [25, 15, 10]
 
 
+@pytest.mark.parametrize("groups, reason", [
+    (8, "There are 8 clear groups in the reports. 124 of the 124 reports are in these circles."),
+    (10, "There are 10 clear groups in the reports, and only the 8 largest are shown. "
+         "140 of the 165 reports are in these circles."),
+])
+def test_the_eight_largest_groups_are_shown(groups, reason):
+    # The groups have 12, 13, 14 and so on reports.
+    places = [(east, north) for north in (-3000, 3000) for east in range(-8000, 8001, 4000)][:groups]
+    result = hotspots([r for n, place in enumerate(places) for r in group(12 + n, *place, 80, seed=n)])
+    assert [hotspot.count for hotspot in result.clusters] == [12 + n for n in reversed(range(groups))][:8]
+    assert result.reason == reason
+
+
 def test_reports_all_in_one_cell_are_one_hotspot():
     [hotspot] = hotspots([report() for _ in range(40)]).clusters
     assert (hotspot.centre, hotspot.count, hotspot.radius_m) == (snap_to_cell(HERE), 40, 250)
 
 
-@pytest.mark.parametrize("spread", [60, 120, 200])
+@pytest.mark.parametrize("spread", [40, 60, 80])
 def test_one_tight_group_is_one_hotspot(spread):
     # K-Means starts at two clusters, so it cannot say this by itself.
     reports = group(60, 0, 0, spread)
@@ -157,7 +204,7 @@ def test_one_tight_group_is_one_hotspot(spread):
 
 
 def test_a_group_and_a_few_strays():
-    near = group(40, 0, 0)
+    near = group(40, 0, 0, 80)
     strays = [report(*FAR_AWAY), report(-8000, 3000), report(2000, -5000)]
     [hotspot] = hotspots([*near, *strays]).clusters
     assert hotspot.count == 40
@@ -166,12 +213,14 @@ def test_a_group_and_a_few_strays():
 
 def test_a_circle_holds_every_report_it_counts():
     for seed in range(5):
-        reports = [*group(25, -2500, 0, 200, seed), *group(25, 2500, 0, 200, seed + 50)]
-        for hotspot in hotspots(reports).clusters:
+        reports = [*group(25, -2500, 0, 80, seed), *group(25, 2500, 0, 80, seed + 50)]
+        found = hotspots(reports).clusters
+        assert len(found) == 2
+        for hotspot in found:
             side = [r for r in reports if metres_between(hotspot.centre, r.cell) < 2000]
             assert hotspot.count == len(side)
             assert covers_the_cells(hotspot, side)
-            assert 250 <= hotspot.radius_m <= 1000
+            assert 250 <= hotspot.radius_m <= 650
 
 
 def test_a_hotspot_is_no_finer_than_the_public_list():
@@ -184,8 +233,9 @@ def test_a_hotspot_is_no_finer_than_the_public_list():
 
 
 def test_the_order_of_the_reports_does_not_matter():
-    reports = [*group(20, -1500, 0, 250), *group(20, 1500, 0, 250), *group(9, 0, 4000, 900)]
+    reports = [*group(20, -1500, 0), *group(20, 1500, 0), *group(9, 0, 4000, 900)]
     expected = hotspots(reports)
+    assert expected.clusters
     for seed in range(5):
         random.Random(seed).shuffle(reports)
         assert hotspots(reports) == expected
@@ -197,7 +247,7 @@ def test_the_order_of_the_reports_does_not_matter():
 def assert_no_concentration(reports: list[PublicReport]) -> None:
     result = hotspots(reports)
     assert (result.available, result.clusters) == (True, [])
-    assert result.reason == "No clear concentration in the reports."
+    assert result.reason == "No clear concentration in the reports. That does not mean lower risk."
 
 
 def test_reports_spread_evenly_over_an_area_are_no_hotspot():
@@ -216,10 +266,33 @@ def test_reports_along_one_road_are_no_hotspot(east, north):
     assert_no_concentration([report(east * step, north * step) for step in steps])
 
 
-@pytest.mark.parametrize("east, north", [(1800, 0), (1900, 0), (0, 1700)])
-def test_reports_spread_evenly_along_a_short_road_are_no_hotspot(east, north):
-    # A circle of 1 km holds over 80% of these, but they do not point to one spot.
-    assert_no_concentration([report(east * (n / 59 - 0.5), north * (n / 59 - 0.5)) for n in range(60)])
+@pytest.mark.parametrize("length", [1500, 2000])
+@pytest.mark.parametrize("middles", [[(0, 0)], [(-2500, 0), (2500, 1000)], [(-3000, 0), (0, 3500), (3000, -1500)]])
+def test_busy_roads_that_are_used_evenly_are_hardly_ever_hotspots(middles, length):
+    # Chance can still put most reports of one road close together. Without the rule about what lies
+    # around a circle, nearly every one of these sets had a hotspot.
+    dice = random.Random(6)
+    size = 30 if len(middles) == 1 else 20
+    sets = [[r for middle in middles for r in road(size, length, dice, *middle)] for _ in range(20)]
+    assert sum(bool(hotspots(reports).clusters) for reports in sets) <= 2
+
+
+def test_a_group_with_over_a_tenth_just_outside_its_circle_is_no_hotspot():
+    just_outside = [report(800, 0), report(-800, 0), report(0, 800), report(0, -800)]
+    far = [report(*FAR_AWAY) for _ in range(9)]
+
+    def describe(reports: list[PublicReport]) -> Hotspot | None:
+        return describe_group(reports, in_metres(r.cell for r in reports))
+
+    assert describe([*(report() for _ in range(36)), *just_outside]).count == 36
+    assert describe([*(report() for _ in range(35)), *just_outside]) is None
+    assert describe([*(report() for _ in range(35)), *far]).count == 35
+
+
+def test_two_groups_that_are_near_each_other_are_two_hotspots():
+    # The other group is not "just outside". It has its own circle.
+    result = hotspots([*group(20, -600, 0, 60, seed=1), *group(20, 600, 0, 60, seed=2)])
+    assert [hotspot.count for hotspot in result.clusters] == [20, 20]
 
 
 @pytest.mark.parametrize("cells", [6, 7, 8])
@@ -425,6 +498,23 @@ def test_the_summary_refuses_points_outside_peshawar(p):
     assert (error.value.status_code, error.value.code) == (422, "outside_area")
 
 
+@pytest.mark.parametrize(
+    "p, radius_m, outside",
+    [
+        (Point(lat=33.93, lon=71.38), 1000, True),
+        (Point(lat=34.0, lon=71.65), 1000, True),  # about 920 m from the eastern side
+        (Point(lat=34.0, lon=71.65), 900, False),
+        (Point(lat=34.06, lon=71.5), 1200, True),  # about 1110 m from the northern side
+        (Point(lat=34.06, lon=71.5), 1000, False),
+        (HERE, 2000, False),
+    ],
+)
+def test_the_summary_says_when_part_of_the_circle_is_outside_peshawar(p, radius_m, outside):
+    for indicator in summary(p=p, radius_m=radius_m).values():
+        assert indicator.plain.endswith(f" {OUTSIDE}") == outside
+        assert (OUTSIDE in indicator.plain) == outside
+
+
 # The endpoints
 
 
@@ -437,7 +527,7 @@ def publish(db):
         usual = {
             "category": "poor_lighting", "happened_on": date(2026, 1, 14), "time_band": "evening",
             "submitted_on": date(2025, 1, 1), "moderated_on": date(2025, 1, 1), "status": "approved",
-            "verification": "unverified",
+            "verification": "unverified", "public_from": date(2025, 2, 1),
         }
         db.add_all(Report(cell_lat=cell.lat, cell_lon=cell.lon, **usual | values) for _ in range(size))
         db.commit()
@@ -552,6 +642,120 @@ def test_hidden_reports_change_no_answer(client, publish):
     assert [client.get(url).content for url in urls] == before
 
 
+def test_nobody_can_ask_for_reports_that_still_wait_for_their_month(client, publish, clock, use_map):
+    use_map(small_map())
+    publish(30)
+    publish(4, category="street_harassment", public_from=date(2026, 2, 1))
+    paths = ["incidents?", "incidents?category=street_harassment", "hotspots?", "hotspots?time_band=evening",
+             "area-summary?lat=34&lon=71.5", "layers?"]
+    for path in paths:
+        plain, later = (client.get(f"/api/map/{path}{more}") for more in ("", "&today=2030-01-01"))
+        assert plain.status_code == 200 and later.content == plain.content, path
+    before = client.get("/api/map/incidents").json()
+    clock.now = datetime(2026, 1, 31, 19, 0, tzinfo=UTC)  # midnight of 1 February in Peshawar
+    after = client.get("/api/map/incidents").json()
+    assert (len(before["reports"]), len(after["reports"])) == (30, 34)
+    assert client.get("/api/map/hotspots").json()["clusters"][0]["count"] == 34
+    assert client.get("/api/map/area-summary?lat=34&lon=71.5").json()[0]["value"] == 34
+
+
+def test_a_decision_between_two_queries_never_gives_more_matches_than_reports(ask, monkeypatch):
+    lists = []
+
+    def one_more_each_time(*_args, **_options):
+        lists.append([*(lists[-1] if lists else [report() for _ in range(29)]), report()])
+        return lists[-1]
+
+    monkeypatch.setattr(map_api, "public_reports", one_more_each_time)
+    assert ask("incidents")["plain"] == "30 public reports."
+    assert len(lists) == 1
+    found = ask("incidents", category="poor_lighting")  # the first query finds 31, the second one 32
+    assert (len(found["reports"]), found["plain"]) == (31, "31 public reports.")
+
+
+# Many visitors at once
+
+
+@pytest.fixture
+def kept(monkeypatch) -> OrderedDict:
+    """The kept hotspots, without those of other tests."""
+    empty = OrderedDict()
+    monkeypatch.setattr(map_api, "_latest_hotspots", empty, raising=False)
+    return empty
+
+
+@pytest.fixture
+def calculations(monkeypatch, kept) -> list[int]:
+    """The number of reports in each calculation that was really made."""
+    made = []
+
+    def counted(reports, total):
+        made.append(len(reports))
+        return hotspots(reports, total)
+
+    monkeypatch.setattr(map_api.safety_service, "hotspots", counted)
+    return made
+
+
+def test_hotspots_are_calculated_once_until_a_report_changes(ask, db, publish, calculations):
+    publish(30)
+    first = ask("hotspots")
+    assert ask("hotspots") == first and ask("hotspots", category="poor_lighting") == first
+    assert calculations == [30]
+
+    publish(1)
+    assert ask("hotspots")["clusters"][0]["count"] == 31
+    assert ask("hotspots", time_band="night")["reason"].startswith("None of the 31 ")
+
+    db.query(Report).first().status = "rejected"
+    db.commit()
+    assert ask("hotspots")["clusters"][0]["count"] == 30
+    assert ask("hotspots", time_band="night")["reason"].startswith("None of the 30 ")
+
+    # The same number of reports, but one says something else.
+    db.query(Report).filter_by(status="approved").first().time_band = "night"
+    db.commit()
+    assert ask("hotspots")["clusters"][0]["time_bands"] == {"evening": 29, "night": 1}
+
+
+def test_only_the_last_few_hotspots_are_kept(ask, publish, calculations, kept):
+    publish(30)
+    for n in range(40):
+        publish(1)
+        ask("hotspots")
+    assert len(calculations) == 40
+    assert 1 <= len(kept) <= 20
+    ask("hotspots")
+    assert len(calculations) == 40
+
+
+def test_other_pages_still_answer_while_many_wait_for_hotspots(client, publish, use_map, monkeypatch, kept):
+    use_map(small_map())
+    publish(30)
+    started, may_finish, calculated = threading.Event(), threading.Event(), []
+
+    def slow(reports, total):
+        calculated.append(total)
+        started.set()
+        assert may_finish.wait(30)
+        return hotspots(reports, total)
+
+    monkeypatch.setattr(map_api.safety_service, "hotspots", slow)
+    # More visitors than the server has threads and database connections.
+    with ThreadPoolExecutor(110) as visitors:
+        try:
+            waiting = [visitors.submit(client.get, "/api/map/hotspots") for _ in range(100)]
+            assert started.wait(10)
+            time.sleep(0.5)  # so that the others are waiting too
+            for path in ("health", "reports", "map/incidents", "map/area-summary?lat=34&lon=71.5"):
+                assert visitors.submit(client.get, f"/api/{path}").result(timeout=5).status_code == 200
+            assert not any(visitor.done() for visitor in waiting)
+        finally:
+            may_finish.set()
+        assert {visitor.result(timeout=30).status_code for visitor in waiting} == {200}
+    assert calculated == [30]
+
+
 def test_the_area_summary_answer(ask, publish, use_map):
     use_map(small_map(street((-500, 0), (500, 0), "yes"), facilities=[facility("police", 100)]))
     publish(2)
@@ -637,11 +841,44 @@ def test_lighting_is_not_called_nearly_nothing_when_much_is_mapped(ask, use_map)
 def test_only_the_layers_may_be_kept_by_the_browser(client, use_map):
     use_map(small_map(street((0, 0), (100, 0), "yes")))
     layers = client.get("/api/map/layers")
-    assert layers.headers["Cache-Control"] == "public, max-age=86400"
+    assert layers.headers["Cache-Control"] == "public, max-age=600"
     assert layers.headers["Content-Type"] == "application/json"
     assert "set-cookie" not in layers.headers
     for path in ("incidents", "hotspots", "area-summary?lat=34&lon=71.5", "area-summary?lat=1&lon=1"):
-        assert client.get(f"/api/map/{path}").headers.get("Cache-Control", "no-store") == "no-store"
+        assert client.get(f"/api/map/{path}").headers["Cache-Control"] == "no-store"
+
+
+def test_only_the_layers_are_compressed(client, use_map, publish):
+    use_map(small_map(*(street((n, 0), (n, 100), "yes") for n in range(100))))
+    publish(40)
+    plain = client.get("/api/map/layers", headers={"Accept-Encoding": "identity"})
+    small = client.get("/api/map/layers", headers={"Accept-Encoding": "gzip, br"})
+    assert "Content-Encoding" not in plain.headers and small.headers["Content-Encoding"] == "gzip"
+    assert small.json() == plain.json()
+    assert int(small.headers["Content-Length"]) < int(plain.headers["Content-Length"]) / 3
+    assert plain.headers["Vary"] == small.headers["Vary"] == "Accept-Encoding"
+    # The length of a compressed answer can give away what is in it, so nothing private is compressed.
+    for path in ("incidents", "hotspots", "area-summary?lat=34&lon=71.5"):
+        answer = client.get(f"/api/map/{path}", headers={"Accept-Encoding": "gzip"})
+        assert answer.status_code == 200 and "Content-Encoding" not in answer.headers
+
+
+def test_a_browser_asks_again_and_gets_new_layers_only_when_the_map_changed(client, use_map):
+    use_map(small_map(street((0, 0), (100, 0), "yes")))
+    first = client.get("/api/map/layers")
+    known = {"If-None-Match": first.headers["ETag"]}
+    same = client.get("/api/map/layers", headers=known)
+    assert (same.status_code, same.content) == (304, b"")
+    for name in ("ETag", "Cache-Control", "Vary"):
+        assert same.headers[name] == first.headers[name]
+    # A proxy may send several, or drop the mark for "weak".
+    several = f'"other", {first.headers["ETag"].removeprefix("W/")}'
+    assert client.get("/api/map/layers", headers={"If-None-Match": several}).status_code == 304
+
+    use_map(small_map(street((0, 0), (100, 0), "no")))
+    new = client.get("/api/map/layers", headers=known)
+    assert new.status_code == 200 and new.headers["ETag"] != first.headers["ETag"]
+    assert new.json()["features"][0]["properties"]["walkway"] == "no"
 
 
 def test_the_streets_are_prepared_once_for_many_visitors(monkeypatch):
@@ -697,6 +934,7 @@ def test_points_and_filters_are_not_logged(client, publish, use_map, caplog, cap
 def test_the_real_layers_are_small_and_correct(client):
     response = client.get("/api/map/layers")
     assert len(response.content) < 500_000
+    assert int(response.headers["Content-Length"]) < 100_000  # compressed
     found = response.json()
     kinds = {(feature["properties"]["walkway"], feature["properties"]["lit"]) for feature in found["features"]}
     assert len(kinds) == len(found["features"]) and ("unknown", "unknown") not in kinds

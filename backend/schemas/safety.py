@@ -33,7 +33,7 @@ class HotspotResult(BaseModel):
 
     available: bool
     reason: str
-    clusters: list[Hotspot]  # the one with the most reports first
+    clusters: list[Hotspot]  # at most 8, the one with the most reports first
     evidence: Evidence
 
 
