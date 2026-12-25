@@ -159,6 +159,10 @@ register_job(delete_extra_marked_reports)
 
 # The public view
 
+# The public reports are read by one thread at a time. SQLite saves nothing while anyone reads, and reads that
+# overlap take many times as long. With many visitors, a check-in then waited until it failed.
+_reading = Lock()
+
 
 def public_reports(
     db: Session,
@@ -210,6 +214,9 @@ def public_reports(
     if date_to:
         last_day = monthrange(date_to.year, date_to.month)[1]
         query = query.where(Report.happened_on <= date_to.replace(day=last_day))
+    db.connection()  # opened before the lock, so that nobody waits for a connection while others wait for the lock
+    with _reading:
+        rows = db.execute(query).all()  # all of them, because SQLite's own lock stays until the last row
     found = [
         PublicReport(
             id=report.id,
@@ -219,7 +226,7 @@ def public_reports(
             time_band=report.time_band,
             verification=report.verification,
         )
-        for report in db.execute(query)
+        for report in rows
     ]
     # Newest month first. Inside a month the random ids decide, so the order says nothing about
     # the day of a report or when it arrived.

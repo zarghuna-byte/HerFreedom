@@ -9,9 +9,10 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
 from datetime import UTC, date, datetime, time, timedelta
 from hashlib import sha256
-from itertools import count
+from itertools import count, groupby
 from pathlib import Path
-from threading import BrokenBarrierError, Barrier, Event
+from threading import BrokenBarrierError, Barrier, Event, Lock
+from time import sleep
 
 import pytest
 from fastapi.testclient import TestClient
@@ -866,6 +867,78 @@ def test_the_public_list_does_not_read_the_texts(add, db):
     assert set(re.findall(r"reports\.(\w+)", query.partition("FROM")[0])) == {
         "id", "category", "cell_lat", "cell_lon", "happened_on", "time_band", "verification",
     }
+
+
+@pytest.fixture
+def many_public_reports(db):
+    day = date(2026, 1, 14)
+    db.add_all(
+        Report(
+            cell_lat=CELL["lat"], cell_lon=CELL["lon"], category="other", happened_on=day, time_band="night",
+            description="", submitted_on=day, moderated_on=day, status="approved", verification="unverified",
+        )
+        for _ in range(100)
+    )
+    db.commit()
+
+
+def test_reports_are_read_one_at_a_time_and_a_save_gets_through(app, send, rows, many_public_reports):
+    steps, reads, everyone = [], count(1), Barrier(9)
+
+    def watch(connection, _cursor, statement, *_):
+        """SQLite calls `step` again and again until the last row of a read is there."""
+        read = next(reads)
+
+        def step():
+            steps.append(read)
+            sleep(0.0005)  # lets the other threads go on
+
+        is_public_list = statement.startswith("SELECT reports.id, reports.category")
+        connection.connection.driver_connection.set_progress_handler(step if is_public_list else None, 100)
+
+    def read_twice(browser):
+        everyone.wait()
+        return [browser.get("/api/reports") for _ in range(2)]
+
+    event.listen(app.state.session_factory.kw["bind"], "before_cursor_execute", watch)
+    with ThreadPoolExecutor(8) as threads:
+        reading = [threads.submit(read_twice, TestClient(app)) for _ in range(8)]
+        everyone.wait()
+        assert send().status_code == 201
+        replies = [reply for visitor in reading for reply in visitor.result()]
+    turns = [read for read, _ in groupby(steps)]
+    assert len(steps) > len(turns) == len(set(turns)) == 16  # each read came to its end before the next one began
+    assert [len(reply.json()) for reply in replies] == [100] * 16
+    assert len(rows()) == 101
+
+
+def test_when_the_next_read_may_start_the_database_is_free_for_a_save(settings, many_public_reports, db, monkeypatch):
+    saved = []
+
+    class LockThatSavesAfterwards:
+        def __enter__(self):
+            assert db.in_transaction()  # nobody waits for a connection in here
+
+        def __exit__(self, *_):
+            with sqlite3.connect(settings.database_url.removeprefix("sqlite:///"), timeout=0) as other:
+                saved.append(other.execute("UPDATE reports SET description = 'changed'").rowcount)
+
+    monkeypatch.setattr(report_service, "_reading", LockThatSavesAfterwards())
+    assert len(public_reports(db)) == 100
+    assert saved == [100]
+
+
+def test_a_read_that_fails_lets_the_next_one_start(many_public_reports, db, monkeypatch):
+    monkeypatch.setattr(report_service, "_reading", Lock())  # so that a failure here stays in this test
+    def fail(*_):
+        raise RuntimeError
+
+    event.listen(db.get_bind(), "before_cursor_execute", fail)
+    with pytest.raises(RuntimeError):
+        public_reports(db)
+    event.remove(db.get_bind(), "before_cursor_execute", fail)
+    assert not report_service._reading.locked()
+    assert len(public_reports(db)) == 100
 
 
 def test_public_reports_can_be_called_by_other_features(add, client, db):
