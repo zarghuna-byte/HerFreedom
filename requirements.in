@@ -1,0 +1,15 @@
+# The packages SheRoute uses directly. requirements.txt is made from this file.
+# After a change here, run:
+#   uv pip compile --universal --python-version 3.13 requirements.in -o requirements.txt
+fastapi==0.168.4
+geopandas==1.2.1
+networkx==3.7
+numpy==2.5.5
+osmnx==2.2.0
+pandas==3.1.2
+pyarrow==27.0.0
+pydantic==2.14.4
+pydantic-settings==2.16.4
+shapely==2.2.0
+sqlalchemy==2.1.10
+uvicorn==0.58.0

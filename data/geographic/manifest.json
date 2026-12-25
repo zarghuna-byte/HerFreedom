@@ -1,0 +1,28 @@
+{
+  "source": "© OpenStreetMap contributors",
+  "licence": "Open Database License (ODbL) 1.0",
+  "osm_timestamp": "2026-12-25T16:18:21Z",
+  "bbox": [
+    71.38,
+    33.93,
+    71.66,
+    34.07
+  ],
+  "counts": {
+    "places": 1726,
+    "clinic": 17,
+    "fire_station": 1,
+    "hospital": 59,
+    "pharmacy": 20,
+    "police": 30,
+    "transport": 134,
+    "walk_nodes": 29433,
+    "walk_edges": 79282,
+    "drive_nodes": 23970,
+    "drive_edges": 60777
+  },
+  "coverage": {
+    "walkway": 0.14953,
+    "lit": 0.00023
+  }
+}

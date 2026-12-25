@@ -7,7 +7,7 @@ SHEROUTE_ALLOWED_ORIGINS ?= http://localhost:$(API_PORT),http://127.0.0.1:$(API_
 # Keep the access log off. It would record visitors' IP addresses and the pages they open.
 SERVER = exec env SHEROUTE_ALLOWED_ORIGINS="$(SHEROUTE_ALLOWED_ORIGINS)" .venv/bin/uvicorn backend.main:create_app --factory --no-access-log --host 127.0.0.1 --port $(API_PORT)
 
-.PHONY: setup dev dev-api dev-web start test
+.PHONY: setup dev dev-api dev-web start test geo
 
 # Install everything the app needs.
 setup: .env
@@ -38,3 +38,7 @@ test:
 	.venv/bin/python -m pytest backend
 	cd frontend && npm test
 	cd frontend && npm run typecheck
+
+# Rebuild the map snapshot in data/geographic from OpenStreetMap. Only this needs the map server.
+geo:
+	.venv/bin/python -m backend.geo.build_peshawar

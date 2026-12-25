@@ -36,6 +36,14 @@ def test_snap_is_coarse_and_stable(): p = snap_to_cell(Point(lat=34.01234, lon=7
 def test_error_shape(client): assert set(client.get("/api/nope").json()["detail"]) == {"code", "message"}
 
 
+# Evidence
+
+
+@pytest.mark.parametrize("coverage", [float("nan"), -0.01, -1.0, float("-inf")])
+def test_a_coverage_that_makes_no_sense_is_no_evidence(coverage):
+    assert evidence_level(coverage) == "none"
+
+
 # Area and cells
 
 
