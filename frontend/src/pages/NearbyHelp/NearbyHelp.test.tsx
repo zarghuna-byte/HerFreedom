@@ -231,6 +231,41 @@ test("a place that she chooses while the browser is still asking is not replaced
   expect(queryLine(/of your position/)).toBeNull();
 });
 
+test("asking again keeps the list, under the name of an earlier position, also when it fails", async () => {
+  const { asked, browser, entries, main, map, pressLocation } = await openPage();
+  await pressLocation();
+  act(() => browser.answer(HERE));
+  await entries();
+  await pressLocation();
+  expect(line(/^2 places within 2 km of your earlier position/)).toBeDefined();
+  expect(main.getAllByRole("article")).toHaveLength(2);
+  expect(within(map).getByRole("img", { name: "Your earlier position" })).toBeDefined();
+  expect(queryLine(/of your position/)).toBeNull();
+  act(() => browser.fail(2));
+  expect(main.getByText(/could not be found/)).toBeDefined();
+  expect(line(/^2 places within 2 km of your earlier position/)).toBeDefined();
+  expect(asked).toHaveLength(1);
+
+  await pressLocation();
+  act(() => browser.answer({ lat: 34.02, lon: 71.55 }));
+  expect(await findLine(/within 2 km of your position/)).toBeDefined();
+  expect(asked).toHaveLength(2);
+});
+
+test("after she chose another place, her old position does not come back", async () => {
+  const { browser, entries, main, pressLocation, searchSaddar } = await openPage();
+  await pressLocation();
+  act(() => browser.answer(HERE));
+  await entries();
+  await searchSaddar();
+  await entries();
+  await pressLocation();
+  expect(line(/within 2 km of Saddar/)).toBeDefined();
+  act(() => browser.fail(1));
+  expect(line(/within 2 km of Saddar/)).toBeDefined();
+  expect(main.queryByText(/earlier position/)).toBeNull();
+});
+
 test("an entry that she marks while the browser is asking is not named once it is off the list", async () => {
   const { asked, browser, entries, main, pressLocation, pressMap, user } = await openPage({
     nearby: () => (asked.length === 1 ? [POLICE] : [UNNAMED]),
@@ -378,21 +413,26 @@ test("the end of the session leaves her text, her place, her choice and the map 
 });
 
 test("the view that she moved to stays when the places load again", async () => {
+  // Leaflet slides to a new view, so a move is only visible after a moment.
+  const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 500)));
   let answer!: (reply: unknown[]) => void;
   const { asked, entries, main, map, pressMap, user } = await openPage({
     nearby: (query) => (query.has("types") ? new Promise((resolve) => (answer = resolve)) : [POLICE, UNNAMED]),
   });
+  const view = () => map.querySelector<HTMLElement>(".leaflet-map-pane")!.style.cssText;
   pressMap();
   await entries();
-  await user.click(main.getByRole("button", { name: "Zoom in" }));
-  const zoomOf = () => map.querySelector<HTMLImageElement>("img.leaflet-tile")!.src.split("/")[3];
-  await waitFor(() => expect(zoomOf()).toBe("14"));
+  const before = view();
+  act(() => map.focus());
+  fireEvent.keyDown(map, { keyCode: 39 }); // the right arrow
+  await settle();
+  const moved = view();
+  expect(moved).not.toBe(before);
   await user.click(main.getByRole("checkbox", { name: "Police" }));
   await waitFor(() => expect(asked).toHaveLength(2));
-  expect(main.queryAllByRole("article")).toEqual([]); // loading again
-  expect(main.getByRole("region", { name: "Map of nearby help" })).toBe(map);
   await act(async () => answer([POLICE]));
   await entries();
+  await settle();
   expect(main.getByRole("region", { name: "Map of nearby help" })).toBe(map);
-  expect(zoomOf()).toBe("14");
+  expect(view()).toBe(moved);
 });

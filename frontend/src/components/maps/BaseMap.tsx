@@ -3,24 +3,20 @@ import "leaflet/dist/leaflet.css";
 import { type LatLngBoundsLiteral, Map as LeafletMap, type TileLayer as LeafletTileLayer } from "leaflet";
 import { type ReactNode, type Ref, useEffect, useId, useImperativeHandle, useRef, useState } from "react";
 import { MapContainer, TileLayer, useMap, useMapEvents } from "react-leaflet";
-import { Link } from "react-router";
 
 import { type Bounds, isInside, PESHAWAR, type Point } from "../../services/area";
 import { Button } from "../common/Button";
 import { Icon } from "../common/Icon";
+import { MapNotes, TILE_URL } from "./MapNotes";
 
-// The server allows pictures from this host only: SHEROUTE_TILE_HOST. See `.env.example`.
-const TILE_URL: string = import.meta.env.VITE_TILE_URL || "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
-const TILE_HOST = new URL(TILE_URL).host;
 const PICTURES_LIMIT_MS = 10_000;
-
-const LINK = "font-semibold underline decoration-berry underline-offset-4";
 
 type BaseMapProps = {
   /** What the map shows, for screen readers. */
   label: string;
   /** The map moves here when these numbers change, and at no other time. So new data never moves it. */
   center?: Point;
+  /** Used at the start and when this number changes. A new `center` alone keeps the zoom that the user chose. */
   zoom?: number;
   /** The area that has data. The map stays close to it, and a press outside gives no point. */
   bounds?: Bounds;
@@ -30,7 +26,7 @@ type BaseMapProps = {
   children?: ReactNode;
   /** Follows "The map pictures could not be loaded." Say what still works. */
   picturesFailedHint?: ReactNode;
-  /** Sets the height. */
+  /** Sets the height. Give the same one to `MapSlot`. */
   className?: string;
   /** For a move that the user asks for with a press, such as "show this on the map". */
   ref?: Ref<LeafletMap>;
@@ -39,7 +35,7 @@ type BaseMapProps = {
 /**
  * A map that never holds the page: one finger and the mouse wheel scroll the page, two fingers move the map.
  * Keep it mounted while its data loads, or the user loses the view she moved to. It loads Leaflet, so import it
- * only from a file that a page loads with `lazy`, inside `MapSlot`.
+ * only from a file that a page loads with `lazyMap`, inside `MapSlot`.
  */
 export function BaseMap({
   label,
@@ -141,24 +137,7 @@ export function BaseMap({
         </div>
       </div>
 
-      <div className="mt-2 space-y-1 text-sm">
-        <p id={hintId}>
-          <span className="hidden pointer-coarse:inline">Move the map with two fingers.</span>
-          <span className="pointer-coarse:hidden">Drag the map to move it, or use the arrow keys and + or - on it.</span>
-        </p>
-        <p>
-          ©{" "}
-          <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className={LINK}>
-            OpenStreetMap contributors <span className="sr-only">(opens in a new tab)</span>
-          </a>
-        </p>
-        <p>
-          The map pictures come from {TILE_HOST}. It can see your IP address and the area you look at.{" "}
-          <Link to="/app/settings#privacy" className={LINK}>
-            Privacy settings
-          </Link>
-        </p>
-      </div>
+      <MapNotes hintId={hintId} />
     </div>
   );
 }
@@ -173,7 +152,11 @@ function ZoomButton({ icon, label, onClick }: { icon: "plus" | "minus"; label: s
 
 function MoveTo({ center: { lat, lon }, zoom }: { center: Point; zoom: number }) {
   const map = useMap();
-  useEffect(() => void map.setView([lat, lon], zoom), [map, lat, lon, zoom]);
+  const lastZoom = useRef(zoom);
+  useEffect(() => {
+    map.setView([lat, lon], zoom === lastZoom.current ? map.getZoom() : zoom);
+    lastZoom.current = zoom;
+  }, [map, lat, lon, zoom]);
   return null;
 }
 
