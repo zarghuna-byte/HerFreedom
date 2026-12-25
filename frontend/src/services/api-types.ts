@@ -228,6 +228,61 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Reports */
+        get: operations["list_reports_api_reports_get"];
+        put?: never;
+        /**
+         * Send Report
+         * @description Never reads the session, so a signed-in person stays as anonymous as a guest.
+         */
+        post: operations["send_report_api_reports_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/moderation/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Reports */
+        get: operations["list_reports_api_moderation_reports_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/moderation/reports/{report_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Decide */
+        post: operations["decide_api_moderation_reports__report_id__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/contacts": {
         parameters: {
             query?: never;
@@ -677,6 +732,16 @@ export interface components {
             collisions: number;
             evidence: components["schemas"]["Evidence"];
         };
+        /** Decision */
+        Decision: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "approve_unverified" | "approve_verified" | "reject";
+            /** Category */
+            category?: ("poor_lighting" | "pedestrian_infrastructure" | "street_harassment" | "concerning_conditions" | "broken_facility" | "other") | null;
+        };
         /** DemoNotificationOut */
         DemoNotificationOut: {
             /** Message */
@@ -870,6 +935,89 @@ export interface components {
             /** Confusion Matrix */
             confusion_matrix: number[][];
         };
+        /**
+         * ModeratorReport
+         * @description A report as moderators see it.
+         *
+         *     When its texts are erased, `submitted_on` and `moderated_on` become empty and `happened_on`
+         *     becomes the first of the month.
+         */
+        ModeratorReport: {
+            /** Id */
+            id: string;
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "poor_lighting" | "pedestrian_infrastructure" | "street_harassment" | "concerning_conditions" | "broken_facility" | "other";
+            cell: components["schemas"]["Point"];
+            /**
+             * Happened On
+             * Format: date
+             */
+            happened_on: string;
+            /**
+             * Time Band
+             * @enum {string}
+             */
+            time_band: "morning" | "afternoon" | "evening" | "night";
+            /** Description */
+            description: string | null;
+            /** Supporting Text */
+            supporting_text: string | null;
+            /** Text Removed */
+            text_removed: boolean;
+            /** Submitted On */
+            submitted_on: string | null;
+            /** Over Limit */
+            over_limit: boolean;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "approved" | "rejected";
+            /** Verification */
+            verification: ("verified" | "unverified") | null;
+            /** Moderated On */
+            moderated_on: string | null;
+            /** Public From */
+            public_from: string | null;
+            /**
+             * Same Cell
+             * @default []
+             */
+            same_cell: components["schemas"]["SameCell"][];
+        };
+        /**
+         * NewReport
+         * @description A report as it arrives. Its exact point and time are never stored.
+         */
+        NewReport: {
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "poor_lighting" | "pedestrian_infrastructure" | "street_harassment" | "concerning_conditions" | "broken_facility" | "other";
+            point: components["schemas"]["Point"];
+            /**
+             * Happened On
+             * Format: date
+             */
+            happened_on: string;
+            /** Time */
+            time?: string | null;
+            /** Time Band */
+            time_band?: ("morning" | "afternoon" | "evening" | "night") | null;
+            /** Description */
+            description?: string | null;
+            /** Supporting Text */
+            supporting_text?: string | null;
+            /**
+             * Extra Notes
+             * @default
+             */
+            extra_notes: string;
+        };
         /** PasswordChange */
         PasswordChange: {
             /** Current Password */
@@ -950,6 +1098,32 @@ export interface components {
             /** Route History */
             route_history: boolean;
         };
+        /**
+         * PublicReport
+         * @description All that the public may know about a report.
+         */
+        PublicReport: {
+            /** Id */
+            id: string;
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "poor_lighting" | "pedestrian_infrastructure" | "street_harassment" | "concerning_conditions" | "broken_facility" | "other";
+            cell: components["schemas"]["Point"];
+            /** Month */
+            month: string;
+            /**
+             * Time Band
+             * @enum {string}
+             */
+            time_band: "morning" | "afternoon" | "evening" | "night";
+            /**
+             * Verification
+             * @enum {string}
+             */
+            verification: "verified" | "unverified";
+        };
         /** Registration */
         Registration: {
             /** Email */
@@ -958,6 +1132,45 @@ export interface components {
             password: string;
             /** Display Name */
             display_name: string;
+        };
+        /** ReportQueue */
+        ReportQueue: {
+            /** Total */
+            total: number;
+            /** Reports */
+            reports: components["schemas"]["ModeratorReport"][];
+        };
+        /** ReportReceived */
+        ReportReceived: {
+            /** Message */
+            message: string;
+        };
+        /**
+         * SameCell
+         * @description Other sensitive reports of one cell that are alike in all of this.
+         */
+        SameCell: {
+            /** Submitted On */
+            submitted_on: string | null;
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "poor_lighting" | "pedestrian_infrastructure" | "street_harassment" | "concerning_conditions" | "broken_facility" | "other";
+            /** Month */
+            month: string;
+            /**
+             * Time Band
+             * @enum {string}
+             */
+            time_band: "morning" | "afternoon" | "evening" | "night";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "approved" | "rejected";
+            /** Count */
+            count: number;
         };
         /** ShareStart */
         ShareStart: {
@@ -1500,6 +1713,141 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EmergencyContact"][];
+                };
+            };
+        };
+    };
+    list_reports_api_reports_get: {
+        parameters: {
+            query?: {
+                category?: ("poor_lighting" | "pedestrian_infrastructure" | "street_harassment" | "concerning_conditions" | "broken_facility" | "other") | null;
+                date_from?: string | null;
+                date_to?: string | null;
+                time_band?: ("morning" | "afternoon" | "evening" | "night") | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicReport"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    send_report_api_reports_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewReport"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportReceived"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_reports_api_moderation_reports_get: {
+        parameters: {
+            query?: {
+                status?: "pending" | "approved" | "rejected";
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportQueue"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    decide_api_moderation_reports__report_id__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Decision"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModeratorReport"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
