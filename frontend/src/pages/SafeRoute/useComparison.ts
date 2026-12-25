@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
-import { api, type ApiError } from "../../services/api";
+import { api, ApiError } from "../../services/api";
 import type { Answer, Question } from "./trip";
 
 type Comparison =
@@ -17,6 +17,7 @@ type Comparison =
  * answer has 100 kB, which is up to 27 seconds more on the slowest mobile networks.
  */
 const LIMIT_MS = 45_000;
+const TOO_LATE = "SheRoute did not answer in time. Please try again."; // not the words for a lost connection
 
 /**
  * The comparison for `question`, asked for only by `compare`. An answer belongs to one question: as soon as that
@@ -39,14 +40,15 @@ export function useComparison(question: Question | null): Comparison & { compare
     if (!question) return;
     stop();
     const mine = (request.current = new AbortController());
-    // With this name, `api` reports it as a failure. Any other end of `mine` means that nobody waits for the answer.
-    const timer = setTimeout(() => mine.abort(new DOMException("No answer in time", "TimeoutError")), LIMIT_MS);
+    const timer = setTimeout(() => mine.abort(), LIMIT_MS);
     setComparison({ status: "running", key });
     try {
       const answer = await api.post<Answer>("/api/routes/compare", question, { signal: mine.signal });
       if (request.current === mine) setComparison({ status: "done", key, answer });
     } catch (error) {
-      if (request.current === mine) setComparison({ status: "failed", key, error: error as ApiError });
+      // Only the limit stops `mine` while it is still the present request.
+      const failure = mine.signal.aborted ? new ApiError("offline", TOO_LATE, 0) : (error as ApiError);
+      if (request.current === mine) setComparison({ status: "failed", key, error: failure });
     }
     clearTimeout(timer);
   }

@@ -79,8 +79,8 @@ export const PREFERENCES: Record<Preference, PreferenceText> = {
   infrastructure: {
     label: "Infrastructure",
     hint: {
-      walk: `More mapped walkways, and more ${HELPFUL_PLACES} close by. It can be longer.`,
-      drive: `More ${HELPFUL_PLACES} close by. It can be longer.`,
+      walk: `Looks for more mapped walkways, and more ${HELPFUL_PLACES} close by. It can be longer.`,
+      drive: `Looks for more ${HELPFUL_PLACES} close by. It can be longer.`,
     },
     looksFor: {
       walk: `mapped walkways and nearby ${HELPFUL_PLACES}, even when that way is longer`,

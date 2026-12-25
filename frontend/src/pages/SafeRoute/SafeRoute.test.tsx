@@ -241,6 +241,17 @@ test("lower exposure can be seen, cannot be chosen, and the page says why", asyn
   expect(main.getByRole<HTMLInputElement>("radio", { name: "Balanced" }).checked).toBe(true);
 });
 
+test("the hint for Infrastructure says what the search looks for, not what every trip has", async () => {
+  const { main, user } = await openPage();
+  for (const [mode, hint] of [
+    ["Walk", "Looks for more mapped walkways, and more hospitals, clinics, police stations and transport stops close by."],
+    ["Drive", "Looks for more hospitals, clinics, police stations and transport stops close by."],
+  ] as const) {
+    await user.click(main.getByRole("radio", { name: mode }));
+    expect(main.getByText(`${hint} It can be longer.`)).toBeDefined();
+  }
+});
+
 test("the search gives both ends, with their names", async () => {
   const { asked, cards, compare, field, main, search, user } = await openPage();
   await search("Start", "saddar");
@@ -742,7 +753,7 @@ test.each(ERRORS)("%s: its message is there and the form keeps every value", asy
   expect(asked[1]!.question).toEqual(asked[0]!.question);
 });
 
-test("an answer that never comes ends with a message, and she can try again", async () => {
+test("an answer that never comes ends with a message that does not blame her connection, and she can try again", async () => {
   let works = false;
   const page = await openPage({
     // As the browser does: the request ends when the page stops it, and not before.
@@ -763,7 +774,8 @@ test("an answer that never comes ends with a message, and she can try again", as
   expect(page.main.queryByRole("alert")).toBeNull();
   await act(() => vi.advanceTimersByTimeAsync(30_000));
   expect(page.main.queryByText(/^Comparing routes/)).toBeNull();
-  expect(page.main.getByRole("alert").textContent).toContain(OFFLINE);
+  expect(page.main.getByRole("alert").textContent).toContain("SheRoute did not answer in time. Please try again.");
+  expect(page.main.getByRole("alert").textContent).not.toContain("internet");
   vi.useRealTimers();
 
   works = true;
@@ -848,6 +860,18 @@ test("“Show on the map” and “See this street on the map” bring the map i
   expect(broughtIntoView().slice(before)).toEqual([map]);
 });
 
+test.each([
+  ["phone", "start"], // the map can be higher than the room above the bar, and "nearest" then shows its lower edge
+  ["wide", "nearest"], // the map is beside the cards already
+] as const)("on a %s screen, “Show on the map” goes to the %s edge of the map", async (width, block) => {
+  vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(min-width: 64rem)" && width === "wide" }));
+  onTestFinished(() => void vi.unstubAllGlobals());
+  const { map, press } = await openWithAnswer({}, { width });
+  await press("Show option B on the map");
+  expect(broughtIntoView().at(-1)).toBe(map);
+  expect(Element.prototype.scrollIntoView).toHaveBeenLastCalledWith({ block });
+});
+
 test("the page says in words which line is which route", async () => {
   const { main } = await openWithAnswer();
   const legend = within(main.getByRole("list", { name: "Lines on the map" }));
@@ -917,6 +941,13 @@ test("the signs of places lie under the letters of the routes", async () => {
 });
 
 // What leaves the page
+
+test("beside the button that takes her away, the page says that the results are not kept", async () => {
+  const { main } = await openWithAnswer();
+  const words = main.getByText(/^These results go away when you leave this page, even if route history is on\.$/);
+  expect(isBefore(card("C").getByRole("heading", { name: "Option C" }), words)).toBe(true);
+  expect(isBefore(words, main.getByRole("button", { name: "Start a check-in for this trip" }))).toBe(true);
+});
 
 test("her start, her destination and her choices are not in the address, the history, the storage or a query", async () => {
   const kept = vi.spyOn(QueryCache.prototype, "build");
