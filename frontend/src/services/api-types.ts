@@ -228,6 +228,61 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Reports */
+        get: operations["list_reports_api_reports_get"];
+        put?: never;
+        /**
+         * Send Report
+         * @description Never reads the session, so a signed-in person stays as anonymous as a guest.
+         */
+        post: operations["send_report_api_reports_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/moderation/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Reports */
+        get: operations["list_reports_api_moderation_reports_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/moderation/reports/{report_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Decide */
+        post: operations["decide_api_moderation_reports__report_id__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/contacts": {
         parameters: {
             query?: never;
@@ -420,61 +475,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/reports": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List Reports */
-        get: operations["list_reports_api_reports_get"];
-        put?: never;
-        /**
-         * Send Report
-         * @description Never reads the session, so a signed-in person stays as anonymous as a guest.
-         */
-        post: operations["send_report_api_reports_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/moderation/reports": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List Reports */
-        get: operations["list_reports_api_moderation_reports_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/moderation/reports/{report_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Decide */
-        post: operations["decide_api_moderation_reports__report_id__post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/routes/compare": {
         parameters: {
             query?: never;
@@ -510,6 +510,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/models/metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Metrics */
+        get: operations["metrics_api_models_metrics_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -533,6 +550,25 @@ export interface components {
             /** Route History */
             route_history: boolean;
         };
+        /**
+         * BlanksKept
+         * @description A side check: the same forest when a missing value is its own category. Never the main result.
+         */
+        BlanksKept: {
+            scores: components["schemas"]["ModelScores"];
+            /** Plain */
+            plain: string;
+        };
+        /**
+         * Category
+         * @description A number in the files and its meaning in the official data guide.
+         */
+        Category: {
+            /** Code */
+            code: number;
+            /** Label */
+            label: string;
+        };
         /** CheckIn */
         CheckIn: {
             location?: components["schemas"]["CheckInPoint"] | null;
@@ -548,6 +584,40 @@ export interface components {
             lat: number;
             /** Lon */
             lon: number;
+        };
+        /** ClassScore */
+        ClassScore: {
+            /** Code */
+            code: number;
+            /** Label */
+            label: string;
+            /** Precision */
+            precision: number;
+            /** Recall */
+            recall: number;
+            /** F1 */
+            f1: number;
+            /** Support */
+            support: number;
+        };
+        /** Classifier */
+        Classifier: {
+            /** Question */
+            question: string;
+            /** Classes */
+            classes: components["schemas"]["Category"][];
+            /** Features */
+            features: components["schemas"]["Feature"][];
+            /** Year Sets */
+            year_sets: components["schemas"]["YearSet"][];
+            tuning: components["schemas"]["Tuning"];
+            models: components["schemas"]["ModelComparison"];
+            importance: components["schemas"]["Importance"];
+            blanks_kept: components["schemas"]["BlanksKept"];
+            /** Plain Summary */
+            plain_summary: string;
+            /** Limitations */
+            limitations: string[];
         };
         /** ContactIn */
         ContactIn: {
@@ -597,6 +667,106 @@ export interface components {
             last_checkin_at: string | null;
             last_location: components["schemas"]["LastLocation"] | null;
         };
+        /**
+         * DataQuality
+         * @description The report of the cleaning step, and what stands out in it. Shares go from 0 to 1.
+         */
+        DataQuality: {
+            /** Rows Read */
+            rows_read: {
+                [key: string]: number;
+            };
+            /** Duplicates Removed */
+            duplicates_removed: {
+                [key: string]: number;
+            };
+            /** Rows Without Coordinates Removed */
+            rows_without_coordinates_removed: {
+                [key: string]: number;
+            };
+            /** Rows Kept */
+            rows_kept: {
+                [key: string]: number;
+            };
+            /** Rows Without District */
+            rows_without_district: {
+                [key: string]: number;
+            };
+            /** Missing Share */
+            missing_share: {
+                [key: string]: number;
+            };
+            /** Missing Share Per Year */
+            missing_share_per_year: {
+                [key: string]: {
+                    [key: string]: number;
+                };
+            };
+            /** Any Missing Share Per Year */
+            any_missing_share_per_year: {
+                [key: string]: number;
+            };
+            /** Injury Based Share Per Year */
+            injury_based_share_per_year: {
+                [key: string]: number;
+            };
+            /** Serious Share Per Year */
+            serious_share_per_year: {
+                [key: string]: {
+                    [key: string]: number;
+                };
+            };
+            /** Codes Per Year */
+            codes_per_year: {
+                [key: string]: {
+                    [key: string]: {
+                        [key: string]: number;
+                    };
+                };
+            };
+            /** Dropped Features */
+            dropped_features: {
+                [key: string]: string;
+            };
+            /** Unseen 2024 Codes */
+            unseen_2024_codes: {
+                [key: string]: number;
+            };
+            /** Unseen 2025 Codes */
+            unseen_2025_codes: {
+                [key: string]: number;
+            };
+            /** Unseen Vehicle And Casualty Codes */
+            unseen_vehicle_and_casualty_codes: {
+                [key: string]: {
+                    [key: string]: number;
+                };
+            };
+            /** Notes */
+            notes: string[];
+        };
+        /** Dataset */
+        Dataset: {
+            /** Name */
+            name: string;
+            /** Publisher */
+            publisher: string;
+            /** Url */
+            url: string;
+            /** Licence */
+            licence: string;
+            /** Licence Url */
+            licence_url: string;
+            /** Attribution */
+            attribution: string;
+            /** Area */
+            area: string;
+            /** Years */
+            years: number[];
+            /** Collisions */
+            collisions: number;
+            evidence: components["schemas"]["Evidence"];
+        };
         /** Decision */
         Decision: {
             /**
@@ -604,6 +774,8 @@ export interface components {
              * @enum {string}
              */
             action: "approve_unverified" | "approve_verified" | "reject";
+            /** Category */
+            category?: ("poor_lighting" | "pedestrian_infrastructure" | "street_harassment" | "concerning_conditions" | "broken_facility" | "other") | null;
         };
         /** DemoNotificationOut */
         DemoNotificationOut: {
@@ -625,6 +797,8 @@ export interface components {
             number: string;
             /** For */
             for: string;
+            /** Hours Label */
+            hours_label: string | null;
             /** Hours Note */
             hours_note: string;
             /** Hours Source Url */
@@ -694,10 +868,52 @@ export interface components {
             directions_url: string;
             evidence: components["schemas"]["Evidence"];
         };
+        /** Feature */
+        Feature: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+        };
+        /** FeatureImportance */
+        FeatureImportance: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Mean */
+            mean: number;
+            /** Spread */
+            spread: number;
+        };
+        /** ForestSettings */
+        ForestSettings: {
+            /** Max Depth */
+            max_depth: number | null;
+            /** N Estimators */
+            n_estimators: number;
+            /** Max Features */
+            max_features: number | "sqrt";
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /** Importance */
+        Importance: {
+            /** Year */
+            year: number;
+            /** Sample Size */
+            sample_size: number;
+            /** Repeats */
+            repeats: number;
+            /** Score Before */
+            score_before: number;
+            /** Features */
+            features: components["schemas"]["FeatureImportance"][];
+            /** Plain */
+            plain: string;
         };
         /**
          * Indicator
@@ -732,9 +948,57 @@ export interface components {
              */
             at: string;
         };
+        /** MlResults */
+        MlResults: {
+            /**
+             * Study Label
+             * @constant
+             */
+            study_label: "UK road-collision study. Not about Peshawar and not about harassment.";
+            /**
+             * Generated On
+             * Format: date
+             */
+            generated_on: string;
+            dataset: components["schemas"]["Dataset"];
+            data_quality: components["schemas"]["DataQuality"];
+            patterns: components["schemas"]["Patterns"];
+            classifier: components["schemas"]["Classifier"];
+            /** Hotspots */
+            hotspots?: null;
+            /** Anomalies */
+            anomalies?: null;
+        };
+        /**
+         * ModelComparison
+         * @description The baselines always stand beside the forest.
+         */
+        ModelComparison: {
+            random_forest: components["schemas"]["ModelScores"];
+            logistic_regression: components["schemas"]["ModelScores"];
+            majority_class: components["schemas"]["ModelScores"];
+        };
+        /** ModelScores */
+        ModelScores: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Macro F1 */
+            macro_f1: number;
+            /** Balanced Accuracy */
+            balanced_accuracy: number;
+            /** Per Class */
+            per_class: components["schemas"]["ClassScore"][];
+            /** Confusion Matrix */
+            confusion_matrix: number[][];
+        };
         /**
          * ModeratorReport
          * @description A report as moderators see it.
+         *
+         *     When its texts are erased, `submitted_on` and `moderated_on` become empty and `happened_on`
+         *     becomes the first of the month.
          */
         ModeratorReport: {
             /** Id */
@@ -761,11 +1025,10 @@ export interface components {
             supporting_text: string | null;
             /** Text Removed */
             text_removed: boolean;
-            /**
-             * Submitted On
-             * Format: date
-             */
-            submitted_on: string;
+            /** Submitted On */
+            submitted_on: string | null;
+            /** Over Limit */
+            over_limit: boolean;
             /**
              * Status
              * @enum {string}
@@ -775,6 +1038,13 @@ export interface components {
             verification: ("verified" | "unverified") | null;
             /** Moderated On */
             moderated_on: string | null;
+            /** Public From */
+            public_from: string | null;
+            /**
+             * Same Cell
+             * @default []
+             */
+            same_cell: components["schemas"]["SameCell"][];
         };
         /**
          * NewReport
@@ -817,6 +1087,38 @@ export interface components {
         PasswordCheck: {
             /** Password */
             password: string;
+        };
+        /** Pattern */
+        Pattern: {
+            /** Title */
+            title: string;
+            /** Counts */
+            counts: components["schemas"]["PatternCount"][];
+            /** No Value */
+            no_value: number;
+            /** Plain */
+            plain: string;
+        };
+        /** PatternCount */
+        PatternCount: {
+            /** Code */
+            code: number;
+            /** Label */
+            label: string;
+            /** Count */
+            count: number;
+        };
+        /** Patterns */
+        Patterns: {
+            /** Years */
+            years: number[];
+            hour: components["schemas"]["Pattern"];
+            month: components["schemas"]["Pattern"];
+            light: components["schemas"]["Pattern"];
+            weather: components["schemas"]["Pattern"];
+            severity: components["schemas"]["Pattern"];
+            /** Note */
+            note: string;
         };
         /**
          * PlaceOut
@@ -1004,6 +1306,33 @@ export interface components {
             /** Geometry */
             geometry: components["schemas"]["Point"][];
         };
+        /**
+         * SameCell
+         * @description Other sensitive reports of one cell that are alike in all of this.
+         */
+        SameCell: {
+            /** Submitted On */
+            submitted_on: string | null;
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "poor_lighting" | "pedestrian_infrastructure" | "street_harassment" | "concerning_conditions" | "broken_facility" | "other";
+            /** Month */
+            month: string;
+            /**
+             * Time Band
+             * @enum {string}
+             */
+            time_band: "morning" | "afternoon" | "evening" | "night";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "approved" | "rejected";
+            /** Count */
+            count: number;
+        };
         /** ShareStart */
         ShareStart: {
             /**
@@ -1131,6 +1460,29 @@ export interface components {
             /** Share Url */
             share_url: string | null;
         };
+        /** Tuning */
+        Tuning: {
+            /** Year */
+            year: number;
+            /** Candidates */
+            candidates: components["schemas"]["TuningScore"][];
+            chosen: components["schemas"]["ForestSettings"];
+            /** Fixed */
+            fixed: {
+                [key: string]: string | number;
+            };
+        };
+        /** TuningScore */
+        TuningScore: {
+            /** Max Depth */
+            max_depth: number | null;
+            /** N Estimators */
+            n_estimators: number;
+            /** Max Features */
+            max_features: number | "sqrt";
+            /** Macro F1 */
+            macro_f1: number;
+        };
         /** UnavailablePreference */
         UnavailablePreference: {
             /** Preference */
@@ -1150,6 +1502,18 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /** YearSet */
+        YearSet: {
+            /**
+             * Use
+             * @enum {string}
+             */
+            use: "train" | "tune" | "test";
+            /** Years */
+            years: number[];
+            /** Collisions */
+            collisions: number;
         };
     };
     responses: never;
@@ -1521,6 +1885,141 @@ export interface operations {
             };
         };
     };
+    list_reports_api_reports_get: {
+        parameters: {
+            query?: {
+                category?: ("poor_lighting" | "pedestrian_infrastructure" | "street_harassment" | "concerning_conditions" | "broken_facility" | "other") | null;
+                date_from?: string | null;
+                date_to?: string | null;
+                time_band?: ("morning" | "afternoon" | "evening" | "night") | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicReport"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    send_report_api_reports_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewReport"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportReceived"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_reports_api_moderation_reports_get: {
+        parameters: {
+            query?: {
+                status?: "pending" | "approved" | "rejected";
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportQueue"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    decide_api_moderation_reports__report_id__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Decision"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModeratorReport"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_contacts_api_contacts_get: {
         parameters: {
             query?: never;
@@ -1877,141 +2376,6 @@ export interface operations {
             };
         };
     };
-    list_reports_api_reports_get: {
-        parameters: {
-            query?: {
-                category?: ("poor_lighting" | "pedestrian_infrastructure" | "street_harassment" | "concerning_conditions" | "broken_facility" | "other") | null;
-                date_from?: string | null;
-                date_to?: string | null;
-                time_band?: ("morning" | "afternoon" | "evening" | "night") | null;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PublicReport"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    send_report_api_reports_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["NewReport"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ReportReceived"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_reports_api_moderation_reports_get: {
-        parameters: {
-            query?: {
-                status?: "pending" | "approved" | "rejected";
-                limit?: number;
-                offset?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ReportQueue"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    decide_api_moderation_reports__report_id__post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                report_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["Decision"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ModeratorReport"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     compare_routes_api_routes_compare_post: {
         parameters: {
             query?: never;
@@ -2080,6 +2444,26 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    metrics_api_models_metrics_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MlResults"];
+                };
             };
         };
     };

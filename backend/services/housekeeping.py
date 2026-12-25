@@ -42,7 +42,8 @@ def run_jobs(session_factory: sessionmaker[Session], now: datetime) -> None:
                 db.commit()
         except Exception:
             # The log leaves out the error's message. See backend/api/crash_log.py.
-            logger.exception("A housekeeping job failed: %s.%s", job.__module__, job.__qualname__)
+            module, name = getattr(job, "__module__", "?"), getattr(job, "__qualname__", "?")
+            logger.exception("A housekeeping job failed: %s.%s", module, name)
 
 
 @asynccontextmanager

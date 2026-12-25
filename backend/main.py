@@ -11,6 +11,7 @@ from backend.api import (
     auth,
     contacts,
     facilities,
+    models,
     moderation,
     places,
     reports,
@@ -76,12 +77,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(account.router)
     app.include_router(places.router)
     app.include_router(facilities.router)
+    app.include_router(reports.router)
+    app.include_router(moderation.router)
     app.include_router(contacts.router)
     app.include_router(trips.router)
     app.include_router(shared_trips.router)
-    app.include_router(reports.router)
-    app.include_router(moderation.router)
     app.include_router(routes.router)
+    app.include_router(models.router)
 
     # Add API routers above this line. This route answers every /api path that is left,
     # so that an unknown one gets a JSON error and never the frontend's index.html.

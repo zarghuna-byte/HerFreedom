@@ -30,12 +30,13 @@ PUBLIC_ROUTES = {
     ("POST", "/api/auth/register"),
     ("POST", "/api/auth/login"),
     ("POST", "/api/auth/logout"),
-    ("POST", "/api/reports"),
-    ("GET", "/api/reports"),
     ("GET", "/api/places/search"),
     ("GET", "/api/facilities/nearby"),
     ("GET", "/api/facilities/{facility_id}"),
     ("GET", "/api/emergency-contacts"),
+    ("GET", "/api/models/metrics"),
+    ("POST", "/api/reports"),
+    ("GET", "/api/reports"),
     ("POST", "/api/routes/compare"),
     ("GET", "/api/shared-trips/{token:path}"),  # the token in the link is the permission
     # Unknown API paths. They answer 404.
@@ -84,6 +85,17 @@ def test_every_route_is_public_on_purpose_or_needs_an_account(full_app):
 def test_the_route_check_sees_routes_from_routers(full_app):
     # If FastAPI changes how it stores routes, the check above must not pass by seeing none.
     assert {("DELETE", "/api/account"), ("POST", "/api/auth/login"), ("GET", "/")} <= set(registered_routes(full_app))
+
+
+def test_a_signed_in_user_is_refused_on_every_moderation_route(full_app):
+    routes = {(method, path) for method, path in registered_routes(full_app) if path.startswith("/api/moderation")}
+    assert {("GET", "/api/moderation/reports"), ("POST", "/api/moderation/reports/{report_id}")} <= routes
+    with TestClient(full_app) as user:
+        user.post("/api/auth/register", json=ACCOUNT)
+        answers = {
+            (method, path): user.request(method, re.sub(r"{[^}]*}", "1", path)).status_code for method, path in routes
+        }
+    assert {route: status for route, status in answers.items() if status != 403} == {}
 
 
 @pytest.fixture

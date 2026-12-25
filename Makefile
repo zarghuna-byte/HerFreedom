@@ -43,3 +43,9 @@ test:
 # Rebuild the map snapshot in data/geographic from OpenStreetMap. Only this needs the map server.
 geo:
 	.venv/bin/python -m backend.geo.build_peshawar
+
+# The UK road-collision study: get the files that are missing (about 250 MB), train, score and write
+# data/processed/ml_results.json. One thread for the maths library keeps the numbers the same in every run.
+.PHONY: ml
+ml:
+	env OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 .venv/bin/python -m backend.ml.evaluate
