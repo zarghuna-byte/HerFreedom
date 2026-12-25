@@ -3,8 +3,15 @@ import { Outlet } from "react-router";
 
 import { buttonClass } from "../common/Button";
 
+type MainProps = {
+  children: ReactNode;
+  className: string;
+  /** Shown above every page. */
+  top?: ReactNode;
+};
+
 /** The skip link, then the navigation, then the page. */
-export function Main({ children, className }: { children: ReactNode; className: string }) {
+export function Main({ children, className, top }: MainProps) {
   const mainRef = useRef<HTMLElement>(null);
   return (
     <>
@@ -20,6 +27,7 @@ export function Main({ children, className }: { children: ReactNode; className: 
       </a>
       {children}
       <main ref={mainRef} id="main" tabIndex={-1} className={`outline-none ${className}`}>
+        {top}
         <Outlet />
       </main>
     </>

@@ -1,27 +1,18 @@
 """Facilities on the map, and the emergency contacts."""
 
-from typing import Annotated
-
-from fastapi import APIRouter, Query
+from fastapi import APIRouter
 
 from backend.api.geo_deps import Facilities
-from backend.schemas.common import Point
-from backend.schemas.facilities import EmergencyContact, FacilityOut
+from backend.schemas.facilities import EmergencyContact, FacilityOut, NearbySearch
 from backend.services import facility_service
 
 router = APIRouter(prefix="/api")
 
 
-@router.get("/facilities/nearby")
-def nearby(
-    service: Facilities,
-    lat: float,
-    lon: float,
-    types: Annotated[list[str] | None, Query()] = None,
-    radius_m: Annotated[float, Query(gt=0, le=10_000)] = 2000,
-    limit: Annotated[int, Query(ge=1, le=100)] = 30,
-) -> list[FacilityOut]:
-    return service.nearby(Point(lat=lat, lon=lon), types, radius_m, limit)
+# It only reads. It is a POST because servers on the way log addresses, and the position must not be in one.
+@router.post("/facilities/nearby")
+def nearby(service: Facilities, search: NearbySearch) -> list[FacilityOut]:
+    return service.nearby(search.point, search.types, search.radius_m, search.limit)
 
 
 @router.get("/facilities/{facility_id}")

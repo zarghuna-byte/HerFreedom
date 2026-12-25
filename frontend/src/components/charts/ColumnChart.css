@@ -1,0 +1,5 @@
+/* The same lines as over a column without a value, for the words that explain them. */
+.no-value {
+  background: repeating-linear-gradient(-45deg, var(--color-berry) 0 1px, transparent 1px 6px);
+  border: 1px solid var(--color-berry);
+}

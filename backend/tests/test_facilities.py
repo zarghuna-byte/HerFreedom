@@ -5,6 +5,7 @@ import logging
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
+from functools import partial
 from threading import Event
 from types import SimpleNamespace
 from urllib.parse import parse_qs, urlsplit
@@ -63,6 +64,10 @@ def use_store(app):
     return replace
 
 
+def ask_nearby(client, lat=HERE["lat"], lon=HERE["lon"], **options):
+    return client.post("/api/facilities/nearby", json={"point": {"lat": lat, "lon": lon}} | options)
+
+
 @pytest.fixture
 def nearby(client, use_store):
     """Asks for the facilities near HERE on a small map."""
@@ -73,7 +78,7 @@ def nearby(client, use_store):
         make_facility("node-4", "pharmacy", "دواخانہ", 1999, name_en="Pharmacy One"),
         make_facility("node-5", "clinic", "Too Far Clinic", 2001),
     ]))
-    return lambda **params: client.get("/api/facilities/nearby", params=HERE | params)
+    return partial(ask_nearby, client)
 
 
 def error_message(response, status: int, code: str) -> str:
@@ -381,17 +386,18 @@ def test_results_are_sorted_by_distance_and_inside_the_radius(nearby):
 def test_distance_to_the_east(client, use_store):
     clinic = make_facility("node-1", "clinic", "East").model_copy(update={"lon": 71.51})
     use_store(make_store(facilities=[clinic]))
-    [found] = client.get("/api/facilities/nearby", params=HERE).json()
+    [found] = ask_nearby(client).json()
     assert found["distance_m"] == pytest.approx(922, abs=2)  # a degree of longitude is shorter here
 
 
 def test_type_filter(nearby):
-    assert [facility["id"] for facility in nearby(types="hospital").json()] == ["way-3", "node-1"]
+    assert [facility["id"] for facility in nearby(types=["hospital"]).json()] == ["way-3", "node-1"]
     assert [facility["id"] for facility in nearby(types=["police", "pharmacy"]).json()] == ["node-2", "node-4"]
-    assert nearby(types="fire_station").json() == []
+    assert nearby(types=["fire_station"]).json() == []
+    assert nearby(types=None).json() == nearby().json()
 
 
-@pytest.mark.parametrize("types", ["school", "", ["police", "typed-by-user"]])
+@pytest.mark.parametrize("types", [["school"], [""], ["police", "typed-by-user"]])
 def test_an_unknown_type_names_the_allowed_ones(nearby, types):
     message = error_message(nearby(types=types), 422, "invalid_input")
     for allowed in ("hospital", "clinic", "police", "pharmacy", "transport", "fire_station"):
@@ -404,9 +410,29 @@ def test_a_point_outside_peshawar(nearby, point):
     assert "Peshawar" in error_message(nearby(**point), 422, "outside_area")
 
 
-@pytest.mark.parametrize("params", [{"radius_m": 0}, {"radius_m": 10_001}, {"limit": 0}, {"limit": 101}, {"lat": "x"}])
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"radius_m": 0},
+        {"radius_m": 10_001},
+        {"limit": 0},
+        {"limit": 101},
+        {"lat": "x"},
+        {"point": None},
+        {"types": []},  # an empty answer would look as if there were nothing around her
+        {"types": "hospital"},
+    ],
+)
 def test_nearby_limits(nearby, params):
     error_message(nearby(**params), 422, "invalid_input")
+
+
+def test_the_position_is_not_in_the_address_and_the_answer_is_not_stored(client, nearby):
+    answer = nearby()
+    assert answer.status_code == 200
+    assert answer.headers.get_list("Cache-Control") == ["no-store"]
+    # The servers on the way write addresses to their logs, so there is no way to send a position in one.
+    error_message(client.get("/api/facilities/nearby", params=HERE), 404, "not_found")
 
 
 def test_missing_phone_and_hours_stay_empty(nearby):
@@ -426,7 +452,7 @@ def test_a_facility_with_no_name_is_labelled_by_type(nearby):
 
 def test_directions_carry_the_destination_only(client, use_store):
     use_store(make_store(facilities=[make_facility("node-1", "clinic", "Clinic", 500)]))
-    response = client.get("/api/facilities/nearby", params={"lat": 34.00123, "lon": 71.50456})
+    response = ask_nearby(client, lat=34.00123, lon=71.50456)
     [found] = response.json()
     link = urlsplit(found["directions_url"])
     assert (link.scheme, link.netloc, link.path) == ("https", "www.openstreetmap.org", "/directions")
@@ -544,6 +570,27 @@ def test_the_real_server_loads_the_map_before_the_first_visitor(slow_map):
         slow_map.finish.set()
         assert client.get("/api/places/search", params={"q": "cafe"}).json()[0]["name"] == "Cafe"
     assert slow_map.loads == 1
+
+
+@pytest.mark.parametrize("broken", [None, "routes", "streets"])
+def test_the_start_prepares_routes_and_streets_and_no_failure_stops_the_rest(slow_map, monkeypatch, caplog, broken):
+    started = {"routes": Event(), "streets": Event()}
+
+    def step(name):
+        def prepare(store):
+            started[name].set()
+            if name == broken:
+                raise RuntimeError("private-words")
+
+        return prepare
+
+    monkeypatch.setattr("backend.services.route_service.prepare_networks", step("routes"))
+    monkeypatch.setattr("backend.api.map.get_street_map", step("streets"))
+    slow_map.finish.set()
+    with TestClient(create_app()) as client:
+        assert all(event.wait(20) for event in started.values())
+        assert client.get("/api/places/search", params={"q": "cafe"}).json()[0]["name"] == "Cafe"
+    assert "The map could not be loaded" not in caplog.text
 
 
 def test_an_app_made_for_a_test_does_not_load_the_map(slow_map, client):
@@ -721,7 +768,7 @@ def test_a_bus_stop_that_is_only_in_the_facilities_is_found(client, q):
 
 
 def test_help_near_the_old_city(client):
-    found = client.get("/api/facilities/nearby", params={"lat": 34.0095, "lon": 71.5695}).json()
+    found = ask_nearby(client, lat=34.0095, lon=71.5695).json()
     distances = [facility["distance_m"] for facility in found]
     assert distances == sorted(distances) and distances[-1] <= 2000
     hospital = next(facility for facility in found if facility["name"] == "Lady Reading Hospital")

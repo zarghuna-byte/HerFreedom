@@ -86,7 +86,9 @@ pydantic-settings==2.16.4
 pyogrio==0.13.0
     # via geopandas
 pyproj==3.8.0
-    # via geopandas
+    # via
+    #   -r requirements.in
+    #   geopandas
 python-dateutil==4.0.0
     # via pandas
 python-dotenv==1.2.4
@@ -107,7 +109,9 @@ sqlalchemy==2.1.10
 starlette==1.11.2
     # via fastapi
 threadpoolctl==3.8.0
-    # via scikit-learn
+    # via
+    #   -r requirements.in
+    #   scikit-learn
 typing-extensions==4.16.0
     # via
     #   anyio

@@ -27,23 +27,50 @@ export function stubMe(me: Partial<Account> | "guest" | "offline") {
   return fetchMock;
 }
 
+/** A browser that waits with its answer about the position. `call` picks the request, the last one by default. */
+export function stubGeolocation() {
+  const asked = vi.fn<Geolocation["getCurrentPosition"]>();
+  // jsdom has no geolocation, so there is nothing to put back afterwards.
+  Object.defineProperty(navigator, "geolocation", { configurable: true, value: { getCurrentPosition: asked } });
+  onTestFinished(() => void Reflect.deleteProperty(navigator, "geolocation"));
+  return {
+    asked,
+    answer({ lat, lon }: { lat: number; lon: number }, accuracy = 20, call = -1) {
+      const coords = { latitude: lat, longitude: lon, accuracy } as GeolocationCoordinates;
+      asked.mock.calls.at(call)![0]({ coords, timestamp: Date.now() } as GeolocationPosition);
+    },
+    /** 1 is denied, 2 is unavailable, 3 is out of time. */
+    fail(code: number, call = -1) {
+      asked.mock.calls.at(call)![1]!({ code, message: "", PERMISSION_DENIED: 1 } as GeolocationPositionError);
+    },
+  };
+}
+
 type AppOptions = {
   width?: "phone" | "wide";
   /** The user points with a finger, not with a mouse. */
   touch?: boolean;
+  /** The user has asked the device for less movement. */
+  reducedMotion?: boolean;
   /** For tests of the Back button: `window.history.back()` then works as in a browser. */
   browserHistory?: boolean;
 };
 
 /** Shows the whole app at `path`. Call `stubMe` first. */
-export function renderApp(path: string, { width = "wide", touch = false, browserHistory = false }: AppOptions = {}) {
+export function renderApp(
+  path: string,
+  { width = "wide", touch = false, reducedMotion = false, browserHistory = false }: AppOptions = {},
+) {
   // jsdom has no Tailwind, so this hides what the real style sheet hides at that width.
   const style = document.createElement("style");
   document.head.append(style);
   onTestFinished(() => style.remove());
 
-  // jsdom has no `matchMedia`. The app asks about the width below 1024 px and about touch screens.
-  const answers: Record<string, boolean> = { "(pointer: coarse)": touch };
+  // jsdom has no `matchMedia`. This answers each question that the app asks, and an unknown one fails the test.
+  const answers: Record<string, boolean> = {
+    "(pointer: coarse)": touch,
+    "(prefers-reduced-motion: reduce)": reducedMotion,
+  };
   const screenTurns = new EventTarget();
   window.matchMedia = (query) => {
     if (!(query in answers)) throw new Error(`test-utils.tsx has no answer to ${query}`);
@@ -54,7 +81,10 @@ export function renderApp(path: string, { width = "wide", touch = false, browser
   /** As when someone turns a tablet. */
   function setWidth(width: "phone" | "wide") {
     style.textContent = width === "wide" ? ".lg\\:hidden { display: none }" : ".hidden { display: none }";
+    // All of them together, so no page is told that it is narrow and wide at once.
     answers["(width < 64rem)"] = width === "phone";
+    answers["(min-width: 64rem)"] = width === "wide";
+    answers["(min-width: 1024px) and (min-height: 680px)"] = width === "wide";
     screenTurns.dispatchEvent(new Event("change"));
   }
   setWidth(width);

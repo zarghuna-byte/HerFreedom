@@ -184,10 +184,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Nearby */
-        get: operations["nearby_api_facilities_nearby_get"];
+        get?: never;
         put?: never;
-        post?: never;
+        /** Nearby */
+        post: operations["nearby_api_facilities_nearby_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -277,6 +277,97 @@ export interface paths {
         put?: never;
         /** Decide */
         post: operations["decide_api_moderation_reports__report_id__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/map/incidents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Incidents */
+        get: operations["incidents_api_map_incidents_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/map/hotspots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Hotspots */
+        get: operations["hotspots_api_map_hotspots_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/map/layers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Layers */
+        get: operations["layers_api_map_layers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/map/facilities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Map Facilities
+         * @description All of them, because a list around one point would leave some out without a word.
+         */
+        get: operations["map_facilities_api_map_facilities_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/map/area-summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Area Summary
+         * @description It only reads. It is a POST, so that the point is not in the address, and no browser or proxy keeps it.
+         */
+        post: operations["area_summary_api_map_area_summary_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -475,6 +566,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/routes/compare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Compare Routes */
+        post: operations["compare_routes_api_routes_compare_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/routes/recent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Recent Routes */
+        get: operations["recent_routes_api_routes_recent_get"];
+        put?: never;
+        post?: never;
+        /** Delete Recent Routes */
+        delete: operations["delete_recent_routes_api_routes_recent_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/models/metrics": {
         parameters: {
             query?: never;
@@ -509,6 +635,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/dashboard/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Summary */
+        get: operations["summary_api_dashboard_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/insights": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Insights */
+        get: operations["insights_api_insights_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/insights/reports.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Reports As Csv */
+        get: operations["reports_as_csv_api_insights_reports_csv_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -531,6 +708,48 @@ export interface components {
             role: "user" | "moderator";
             /** Route History */
             route_history: boolean;
+        };
+        /** Anomalies */
+        Anomalies: {
+            /**
+             * Meaning
+             * @constant
+             */
+            meaning: "Unusual means rare in the records. It does not mean dangerous.";
+            /** Method */
+            method: string;
+            /** Years */
+            years: number[];
+            /** Records */
+            records: number;
+            /** Flagged */
+            flagged: number;
+            /** Contamination */
+            contamination: number;
+            /** Conditions */
+            conditions: components["schemas"]["Condition"][];
+            /** Minimum Flagged */
+            minimum_flagged: number;
+            /** Minimum Times */
+            minimum_times: number;
+            repeat_check: components["schemas"]["RepeatCheck"];
+            missing: components["schemas"]["MissingDetails"];
+            /** Plain Summary */
+            plain_summary: string;
+            /** Limitations */
+            limitations: string[];
+        };
+        /**
+         * AreaQuestion
+         * @description A point that someone chose. It comes in a body, because servers often write addresses into a log.
+         */
+        AreaQuestion: {
+            point: components["schemas"]["Point"];
+            /**
+             * Radius M
+             * @default 1000
+             */
+            radius_m: number;
         };
         /**
          * BlanksKept
@@ -633,6 +852,42 @@ export interface components {
             /** Limitations */
             limitations: string[];
         };
+        /** CollisionGroup */
+        CollisionGroup: {
+            /** Number */
+            number: number;
+            /** Latitude */
+            latitude: number;
+            /** Longitude */
+            longitude: number;
+            /** Radius M */
+            radius_m: number;
+            /** Collisions */
+            collisions: number;
+            /** Severity */
+            severity: components["schemas"]["SeverityCount"][];
+        };
+        /** Condition */
+        Condition: {
+            /** Flagged */
+            flagged: number;
+            /** Flagged Share */
+            flagged_share: number;
+            /** All Records */
+            all_records: number;
+            /** All Share */
+            all_share: number;
+            /** Key */
+            key: string;
+            /** Code */
+            code: number;
+            /** Detail */
+            detail: string;
+            /** Value */
+            value: string;
+            /** Times */
+            times: number;
+        };
         /** ContactIn */
         ContactIn: {
             /** Name */
@@ -648,6 +903,20 @@ export interface components {
             name: string;
             /** Phone */
             phone: string | null;
+        };
+        /**
+         * CountShare
+         * @description How common something is among the unusual records and among all records.
+         */
+        CountShare: {
+            /** Flagged */
+            flagged: number;
+            /** Flagged Share */
+            flagged_share: number;
+            /** All Records */
+            all_records: number;
+            /** All Share */
+            all_share: number;
         };
         /** CurrentTripOut */
         CurrentTripOut: {
@@ -680,6 +949,19 @@ export interface components {
             /** Last Checkin At */
             last_checkin_at: string | null;
             last_location: components["schemas"]["LastLocation"] | null;
+        };
+        /**
+         * DashboardSummary
+         * @description What everyone gets: counts of public reports, and what the map snapshot holds.
+         *
+         *     For a signed-in user one indicator is personal: `route_options` counts what her own saved routes hold.
+         */
+        DashboardSummary: {
+            /** Indicators */
+            indicators: components["schemas"]["Indicator"][];
+            /** Recent Reports */
+            recent_reports: components["schemas"]["PublicReport"][];
+            trend: components["schemas"]["ReportsByMonth"];
         };
         /**
          * DataQuality
@@ -758,6 +1040,35 @@ export interface components {
             };
             /** Notes */
             notes: string[];
+        };
+        /**
+         * DataSource
+         * @description Where numbers in SheRoute come from. All of it is read from the data itself.
+         */
+        DataSource: {
+            /**
+             * Key
+             * @enum {string}
+             */
+            key: "openstreetmap" | "reports" | "uk_study";
+            /** Name */
+            name: string;
+            /** Label */
+            label: "UK road-collision study. Not about Peshawar and not about harassment." | null;
+            /** Available */
+            available: boolean;
+            /** Holds */
+            holds: string;
+            /** Dates */
+            dates: string | null;
+            /** Credit */
+            credit: string | null;
+            /** Licence */
+            licence: string | null;
+            /** Licence Note */
+            licence_note: string | null;
+            /** Coverage */
+            coverage: components["schemas"]["SourceCoverage"][];
         };
         /** Dataset */
         Dataset: {
@@ -920,10 +1231,98 @@ export interface components {
             /** Max Features */
             max_features: number | "sqrt";
         };
+        /**
+         * GroupChoice
+         * @description How many groups K-Means should make. The best silhouette wins, and a tie goes to fewer groups.
+         */
+        GroupChoice: {
+            /** Scores */
+            scores: components["schemas"]["GroupCountScore"][];
+            /** Chosen */
+            chosen: number;
+            /** At Edge */
+            at_edge: boolean;
+            /** Collisions Scored */
+            collisions_scored: number;
+            /** Plain */
+            plain: string;
+        };
+        /** GroupCountScore */
+        GroupCountScore: {
+            /** Groups */
+            groups: number;
+            /** Silhouette */
+            silhouette: number;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /**
+         * Hotspot
+         * @description A circle that holds a group of reports. Like the public list, it shows cells and months only.
+         */
+        Hotspot: {
+            centre: components["schemas"]["Point"];
+            /** Radius M */
+            radius_m: number;
+            /** Count */
+            count: number;
+            /** Categories */
+            categories: {
+                [key: string]: number;
+            };
+            /** Time Bands */
+            time_bands: {
+                [key: string]: number;
+            };
+            /** First Month */
+            first_month: string;
+            /** Last Month */
+            last_month: string;
+        };
+        /**
+         * HotspotResult
+         * @description `available` is False when there are too few reports to look. With no clusters, we looked and found none.
+         */
+        HotspotResult: {
+            /** Available */
+            available: boolean;
+            /** Reason */
+            reason: string;
+            /** Clusters */
+            clusters: components["schemas"]["Hotspot"][];
+            evidence: components["schemas"]["Evidence"];
+        };
+        /**
+         * Hotspots
+         * @description Groups of collisions in one city. A centre is the middle of a large area, not a spot.
+         */
+        Hotspots: {
+            /** Method */
+            method: string;
+            /** Area */
+            area: string;
+            /** Area Code */
+            area_code: string;
+            /** Years */
+            years: number[];
+            /** Collisions */
+            collisions: number;
+            choice: components["schemas"]["GroupChoice"];
+            stability: components["schemas"]["Stability"];
+            nearby_check: components["schemas"]["NearbyCheck"];
+            /** Groups */
+            groups: components["schemas"]["CollisionGroup"][];
+            /** Radius Note */
+            radius_note: string;
+            /** Severity Note */
+            severity_note: string;
+            /** Plain Summary */
+            plain_summary: string;
+            /** Limitations */
+            limitations: string[];
         };
         /** Importance */
         Importance: {
@@ -940,6 +1339,53 @@ export interface components {
             /** Plain */
             plain: string;
         };
+        /** Incidents */
+        Incidents: {
+            /** Reports */
+            reports: components["schemas"]["PublicReport"][];
+            /** Plain */
+            plain: string;
+            evidence: components["schemas"]["Evidence"];
+        };
+        /**
+         * Indicator
+         * @description One result with its meaning, its reason and its evidence.
+         */
+        Indicator: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Available */
+            available: boolean;
+            /** Value */
+            value: number | null;
+            /** Unit */
+            unit: string | null;
+            /** Plain */
+            plain: string;
+            /** Why */
+            why: string;
+            evidence: components["schemas"]["Evidence"];
+        };
+        /**
+         * Insights
+         * @description The same for everyone. The counts leave out what has no report, because that is no sign of lower risk.
+         */
+        Insights: {
+            reports: components["schemas"]["Indicator"];
+            /** By Category */
+            by_category: {
+                [key: string]: number;
+            };
+            /** By Time Band */
+            by_time_band: {
+                [key: string]: number;
+            };
+            by_month: components["schemas"]["ReportsByMonth"];
+            /** Sources */
+            sources: components["schemas"]["DataSource"][];
+        };
         /** LastLocation */
         LastLocation: {
             /** Lat */
@@ -951,6 +1397,52 @@ export interface components {
              * Format: date-time
              */
             at: string;
+        };
+        /** LayerEvidence */
+        LayerEvidence: {
+            walkway: components["schemas"]["Evidence"];
+            lit: components["schemas"]["Evidence"];
+        };
+        /**
+         * LayerFeature
+         * @description All streets that share these two values.
+         */
+        LayerFeature: {
+            /**
+             * Type
+             * @default Feature
+             * @constant
+             */
+            type: "Feature";
+            properties: components["schemas"]["LayerProperties"];
+            geometry: components["schemas"]["LayerGeometry"];
+        };
+        /** LayerGeometry */
+        LayerGeometry: {
+            /**
+             * Type
+             * @default MultiLineString
+             * @constant
+             */
+            type: "MultiLineString";
+            /** Coordinates */
+            coordinates: [
+                number,
+                number
+            ][][];
+        };
+        /** LayerProperties */
+        LayerProperties: {
+            /**
+             * Walkway
+             * @enum {string}
+             */
+            walkway: "yes" | "no" | "unknown";
+            /**
+             * Lit
+             * @enum {string}
+             */
+            lit: "yes" | "no" | "unknown";
         };
         /**
          * LocalLine
@@ -964,6 +1456,63 @@ export interface components {
             lang: "ur" | "ur-Latn" | "ps";
             /** Text */
             text: string;
+        };
+        /** MapFacilities */
+        MapFacilities: {
+            /** Facilities */
+            facilities: components["schemas"]["MapFacility"][];
+            evidence: components["schemas"]["Evidence"];
+        };
+        /**
+         * MapFacility
+         * @description A facility as the map shows it. Phone numbers and opening hours are on the page for nearby help.
+         */
+        MapFacility: {
+            /** Id */
+            id: string;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "hospital" | "clinic" | "police" | "pharmacy" | "transport" | "fire_station";
+            /** Name */
+            name: string | null;
+            /** Name En */
+            name_en: string | null;
+            /** Name Ur */
+            name_ur: string | null;
+            /** Label */
+            label: string;
+            /** Lat */
+            lat: number;
+            /** Lon */
+            lon: number;
+        };
+        /**
+         * MapLayers
+         * @description GeoJSON, with one more field for the evidence.
+         */
+        MapLayers: {
+            /**
+             * Type
+             * @default FeatureCollection
+             * @constant
+             */
+            type: "FeatureCollection";
+            /** Features */
+            features: components["schemas"]["LayerFeature"][];
+            evidence: components["schemas"]["LayerEvidence"];
+        };
+        /**
+         * MissingDetails
+         * @description What the form does not say. It is reported apart, because it is not a condition on the road.
+         */
+        MissingDetails: {
+            blank: components["schemas"]["CountShare"];
+            unclear: components["schemas"]["CountShare"];
+            blanks_kept: components["schemas"]["CountShare"];
+            /** Plain */
+            plain: string;
         };
         /** MlResults */
         MlResults: {
@@ -981,10 +1530,8 @@ export interface components {
             data_quality: components["schemas"]["DataQuality"];
             patterns: components["schemas"]["Patterns"];
             classifier: components["schemas"]["Classifier"];
-            /** Hotspots */
-            hotspots?: null;
-            /** Anomalies */
-            anomalies?: null;
+            hotspots: components["schemas"]["Hotspots"];
+            anomalies: components["schemas"]["Anomalies"];
         };
         /**
          * ModelComparison
@@ -1063,6 +1610,60 @@ export interface components {
              */
             same_cell: components["schemas"]["SameCell"][];
         };
+        /** MonthCount */
+        MonthCount: {
+            /** Month */
+            month: string;
+            /** Count */
+            count: number;
+        };
+        /**
+         * MyDashboardSummary
+         * @description With what belongs to the signed-in user. A guest's summary does not have these keys at all.
+         */
+        MyDashboardSummary: {
+            /** Indicators */
+            indicators: components["schemas"]["Indicator"][];
+            /** Recent Reports */
+            recent_reports: components["schemas"]["PublicReport"][];
+            trend: components["schemas"]["ReportsByMonth"];
+            current_trip: components["schemas"]["OpenTrip"] | null;
+            /** Recent Routes */
+            recent_routes: components["schemas"]["RecentRouteOut"][] | null;
+        };
+        /**
+         * NearbyCheck
+         * @description How many collisions of a later year were close to a centre. No other part of the section uses that year.
+         */
+        NearbyCheck: {
+            /** Year */
+            year: number;
+            /** Collisions */
+            collisions: number;
+            /** Distance M */
+            distance_m: number;
+            /** Share */
+            share: number;
+            random_points: components["schemas"]["RandomPoints"];
+            /** Plain */
+            plain: string;
+        };
+        /** NearbySearch */
+        NearbySearch: {
+            point: components["schemas"]["Point"];
+            /** Types */
+            types?: string[] | null;
+            /**
+             * Radius M
+             * @default 2000
+             */
+            radius_m: number;
+            /**
+             * Limit
+             * @default 30
+             */
+            limit: number;
+        };
         /**
          * NewReport
          * @description A report as it arrives. Its exact point and time are never stored.
@@ -1092,6 +1693,26 @@ export interface components {
              * @default
              */
             extra_notes: string;
+        };
+        /**
+         * OpenTrip
+         * @description Her trip in a few words. Never add its link, its contact or a check-in point: this page needs none.
+         */
+        OpenTrip: {
+            /** Destination Name */
+            destination_name: string;
+            /**
+             * Expected Arrival
+             * Format: date-time
+             */
+            expected_arrival: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "active" | "overdue" | "completed" | "closed";
+            /** Late */
+            late: boolean;
         };
         /** PasswordChange */
         PasswordChange: {
@@ -1199,6 +1820,55 @@ export interface components {
              */
             verification: "verified" | "unverified";
         };
+        /**
+         * RandomPoints
+         * @description The baseline of the check: earlier collisions picked at random stand in for the centres.
+         */
+        RandomPoints: {
+            /** Draws */
+            draws: number;
+            /** Points */
+            points: number;
+            /** Mean Share */
+            mean_share: number;
+            /** Spread */
+            spread: number;
+            /** Lowest Share */
+            lowest_share: number;
+            /** Highest Share */
+            highest_share: number;
+            /** Draws At Least As Good */
+            draws_at_least_as_good: number;
+        };
+        /**
+         * RecentRouteOut
+         * @description One comparison that a signed-in user made. It has all that is needed to repeat it.
+         */
+        RecentRouteOut: {
+            origin: components["schemas"]["Point"];
+            destination: components["schemas"]["Point"];
+            /** Origin Name */
+            origin_name: string | null;
+            /** Destination Name */
+            destination_name: string | null;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "walk" | "drive";
+            /**
+             * Preference
+             * @enum {string}
+             */
+            preference: "shortest" | "lower_exposure" | "infrastructure" | "balanced";
+            /** Option Count */
+            option_count: number;
+            /**
+             * Compared At
+             * Format: date-time
+             */
+            compared_at: string;
+        };
         /** Registration */
         Registration: {
             /** Email */
@@ -1207,6 +1877,15 @@ export interface components {
             password: string;
             /** Display Name */
             display_name: string;
+        };
+        /** RepeatCheck */
+        RepeatCheck: {
+            /** Seeds */
+            seeds: number[];
+            /** Mean Overlap */
+            mean_overlap: number;
+            /** Plain */
+            plain: string;
         };
         /** ReportQueue */
         ReportQueue: {
@@ -1219,6 +1898,95 @@ export interface components {
         ReportReceived: {
             /** Message */
             message: string;
+        };
+        /**
+         * ReportsByMonth
+         * @description Public reports by the month of the event. `reason` says why there are no months, or how to read them.
+         */
+        ReportsByMonth: {
+            /** Available */
+            available: boolean;
+            /** Reason */
+            reason: string;
+            /** Months */
+            months: components["schemas"]["MonthCount"][];
+            /** This Month */
+            this_month: string;
+            evidence: components["schemas"]["Evidence"];
+        };
+        /** RouteCompareRequest */
+        RouteCompareRequest: {
+            origin: components["schemas"]["Point"];
+            destination: components["schemas"]["Point"];
+            /**
+             * Mode
+             * @default walk
+             * @enum {string}
+             */
+            mode: "walk" | "drive";
+            /**
+             * Preference
+             * @default balanced
+             * @enum {string}
+             */
+            preference: "shortest" | "lower_exposure" | "infrastructure" | "balanced";
+            /** Origin Name */
+            origin_name?: string | null;
+            /** Destination Name */
+            destination_name?: string | null;
+        };
+        /** RouteCompareResponse */
+        RouteCompareResponse: {
+            /** Options */
+            options: components["schemas"]["RouteOption"][];
+            /** Recommended Id */
+            recommended_id: string;
+            /** Unavailable Preferences */
+            unavailable_preferences: components["schemas"]["UnavailablePreference"][];
+            /** Disclaimer */
+            disclaimer: string;
+        };
+        /** RouteOption */
+        RouteOption: {
+            /**
+             * Id
+             * @enum {string}
+             */
+            id: "A" | "B" | "C";
+            /** Matched Preferences */
+            matched_preferences: ("shortest" | "lower_exposure" | "infrastructure" | "balanced")[];
+            /** Distance M */
+            distance_m: number;
+            /** Duration S */
+            duration_s: number;
+            /** Indicators */
+            indicators: components["schemas"]["Indicator"][];
+            /** Why */
+            why: string[];
+            /** Limitations */
+            limitations: string[];
+            /** Segments */
+            segments: components["schemas"]["RouteSegment"][];
+            /** Facilities */
+            facilities: components["schemas"]["FacilityOut"][];
+        };
+        /**
+         * RouteSegment
+         * @description A part of a route where the street and its details stay the same.
+         */
+        RouteSegment: {
+            /** Name */
+            name: string | null;
+            /** Length M */
+            length_m: number;
+            /** Highway */
+            highway: string;
+            /** Walkway */
+            walkway: string;
+            /** Lit */
+            lit: string;
+            /** Geometry */
+            geometry: components["schemas"]["Point"][];
         };
         /**
          * SameCell
@@ -1246,6 +2014,15 @@ export interface components {
             status: "pending" | "approved" | "rejected";
             /** Count */
             count: number;
+        };
+        /** SeverityCount */
+        SeverityCount: {
+            /** Label */
+            label: string;
+            /** Count */
+            count: number;
+            /** Share */
+            share: number;
         };
         /** ShareStart */
         ShareStart: {
@@ -1281,6 +2058,26 @@ export interface components {
             email: string;
             /** Password */
             password: string;
+        };
+        /** SourceCoverage */
+        SourceCoverage: {
+            /** What */
+            what: string;
+            evidence: components["schemas"]["Evidence"];
+        };
+        /**
+         * Stability
+         * @description The same groups from other random starts, compared in pairs. 1 means equal, 0 means no more than luck.
+         */
+        Stability: {
+            /** Seeds */
+            seeds: number[];
+            /** Mean Adjusted Rand */
+            mean_adjusted_rand: number;
+            /** Lowest Adjusted Rand */
+            lowest_adjusted_rand: number;
+            /** Plain */
+            plain: string;
         };
         /**
          * TripOut
@@ -1396,6 +2193,13 @@ export interface components {
             max_features: number | "sqrt";
             /** Macro F1 */
             macro_f1: number;
+        };
+        /** UnavailablePreference */
+        UnavailablePreference: {
+            /** Preference */
+            preference: string;
+            /** Reason */
+            reason: string;
         };
         /** ValidationError */
         ValidationError: {
@@ -1706,20 +2510,18 @@ export interface operations {
             };
         };
     };
-    nearby_api_facilities_nearby_get: {
+    nearby_api_facilities_nearby_post: {
         parameters: {
-            query: {
-                lat: number;
-                lon: number;
-                types?: string[] | null;
-                radius_m?: number;
-                limit?: number;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NearbySearch"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -1914,6 +2716,147 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ModeratorReport"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    incidents_api_map_incidents_get: {
+        parameters: {
+            query?: {
+                category?: ("poor_lighting" | "pedestrian_infrastructure" | "street_harassment" | "concerning_conditions" | "broken_facility" | "other") | null;
+                date_from?: string | null;
+                date_to?: string | null;
+                time_band?: ("morning" | "afternoon" | "evening" | "night") | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Incidents"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    hotspots_api_map_hotspots_get: {
+        parameters: {
+            query?: {
+                category?: ("poor_lighting" | "pedestrian_infrastructure" | "street_harassment" | "concerning_conditions" | "broken_facility" | "other") | null;
+                date_from?: string | null;
+                date_to?: string | null;
+                time_band?: ("morning" | "afternoon" | "evening" | "night") | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HotspotResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    layers_api_map_layers_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MapLayers"];
+                };
+            };
+        };
+    };
+    map_facilities_api_map_facilities_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MapFacilities"];
+                };
+            };
+        };
+    };
+    area_summary_api_map_area_summary_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AreaQuestion"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Indicator"][];
                 };
             };
             /** @description Validation Error */
@@ -2283,6 +3226,77 @@ export interface operations {
             };
         };
     };
+    compare_routes_api_routes_compare_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RouteCompareRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RouteCompareResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    recent_routes_api_routes_recent_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecentRouteOut"][];
+                };
+            };
+        };
+    };
+    delete_recent_routes_api_routes_recent_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     metrics_api_models_metrics_get: {
         parameters: {
             query?: never;
@@ -2332,6 +3346,66 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    summary_api_dashboard_summary_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyDashboardSummary"] | components["schemas"]["DashboardSummary"];
+                };
+            };
+        };
+    };
+    insights_api_insights_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Insights"];
+                };
+            };
+        };
+    };
+    reports_as_csv_api_insights_reports_csv_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": unknown;
                 };
             };
         };

@@ -1,9 +1,14 @@
+import json
+import re
+import subprocess
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Annotated
 
+import anyio
 import pytest
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.testclient import TestClient
@@ -14,11 +19,12 @@ from sqlalchemy.orm import Session
 
 from backend.api.errors import ApiError
 from backend.config import REPO_ROOT, Settings
-from backend.db import UTCDateTime, get_db, get_now
+from backend.db import UTCDateTime, get_db, get_now, make_engine
 from backend.geo.area import PESHAWAR_BBOX, cell_key, in_peshawar, snap_to_cell
 from backend.main import create_app
 from backend.schemas.common import Point, evidence_level
 from backend.services.rate_limit import RateLimiter
+from backend.services.report_service import SENSITIVE
 from backend.tests.conftest import TEST_SECRET, free_port, run_make, running_server, server_command
 
 BROWSER = {"Accept": "text/html,application/xhtml+xml,*/*;q=0.8"}
@@ -59,6 +65,27 @@ def test_snap_keeps_the_cell_everywhere_in_the_area():
         assert abs(centre.lon - point.lon) <= 0.00126
 
 
+def test_the_frontend_has_the_same_area():
+    source = (REPO_ROOT / "frontend" / "src" / "services" / "area.ts").read_text(encoding="utf-8")
+    values = re.search(r"PESHAWAR: Bounds = { west: (.+), south: (.+), east: (.+), north: (.+) };", source)
+    assert tuple(map(float, values.groups())) == PESHAWAR_BBOX
+
+
+def test_the_frontend_is_tested_with_the_real_cells():
+    """The browser snaps a point before it sends it. Its tests use this file."""
+    vectors = json.loads((REPO_ROOT / "frontend" / "src" / "content" / "cell-vectors.json").read_text(encoding="utf-8"))
+    assert len(vectors) >= 10
+    for vector in vectors:
+        assert snap_to_cell(Point(**vector["point"])).model_dump() == vector["centre"]
+
+
+def test_the_frontend_knows_the_sensitive_categories():
+    """The form explains when these reports become public."""
+    code = (REPO_ROOT / "frontend" / "src" / "services" / "reports.ts").read_text(encoding="utf-8")
+    listed = re.search(r"const SENSITIVE: Category\[\] = \[(.*?)\]", code)[1]
+    assert set(re.findall(r'"(\w+)"', listed)) == SENSITIVE
+
+
 def test_points_in_one_cell_become_the_same_point():
     assert snap_to_cell(Point(lat=34.0101, lon=71.5501)) == snap_to_cell(Point(lat=34.0124, lon=71.5524))
     assert cell_key(Point(lat=34.0101, lon=71.5501)) != cell_key(Point(lat=34.0126, lon=71.5501))
@@ -97,6 +124,34 @@ def test_utc_datetime_allows_an_empty_value(moments):
     connection, table = moments
     connection.execute(insert(table).values(at=None))
     assert connection.execute(select(table.c.at)).scalar_one() is None
+
+
+async def threads_of_the_server() -> int:
+    return int(anyio.to_thread.current_default_thread_limiter().total_tokens)
+
+
+def test_no_request_has_to_wait_for_a_database_connection(tmp_path):
+    engine = make_engine(f"sqlite:///{tmp_path / 'many.db'}")
+    threads = anyio.run(threads_of_the_server)
+    assert engine.pool.size() >= threads
+    with ThreadPoolExecutor(1) as opener:
+        # More than threads, because a request keeps its connection while it waits for a thread.
+        connections = [opener.submit(engine.connect).result(timeout=5) for _ in range(3 * threads)]
+        for connection in connections:
+            assert connection.scalar(text("PRAGMA foreign_keys")) == 1
+            connection.close()
+    engine.dispose()
+
+
+def test_a_database_in_memory_still_works():
+    engine = make_engine("sqlite://")
+    with engine.begin() as connection:
+        connection.execute(text("CREATE TABLE words (word TEXT)"))
+        connection.execute(text("INSERT INTO words VALUES ('kept')"))
+    with engine.connect() as connection:
+        assert connection.scalar(text("SELECT word FROM words")) == "kept"
+        assert connection.scalar(text("PRAGMA foreign_keys")) == 1
+    engine.dispose()
 
 
 def test_now_is_in_utc():
@@ -243,7 +298,7 @@ def test_security_headers(client):
         policy = dict(part.strip().split(" ", 1) for part in headers["Content-Security-Policy"].split(";"))
         assert policy == {
             "default-src": "'self'",
-            "img-src": "'self' https://tile.openstreetmap.org",
+            "img-src": "'self' data: https://tile.openstreetmap.org",
             "style-src": "'self' 'unsafe-inline'",
             "object-src": "'none'",
             "base-uri": "'self'",
@@ -310,6 +365,14 @@ def test_pages_get_the_built_app(built_client, path):
     assert "Content-Security-Policy" in response.headers
 
 
+def test_the_page_of_a_shared_trip_is_not_for_search_engines(built_client):
+    headers = built_client.get("/t/some-token").headers
+    assert headers["X-Robots-Tag"] == "noindex"
+    assert headers["Referrer-Policy"] == "strict-origin"  # no request carries its address
+    for path in ("/", "/app/check-in", "/tips"):
+        assert "X-Robots-Tag" not in built_client.get(path).headers
+
+
 def test_built_files_are_served(built_client):
     assert built_client.get("/assets/app.js").text == "export {}"
     assert_error(built_client.get("/assets/old.js", headers={"Accept": "*/*"}), 404, "not_found")
@@ -335,6 +398,22 @@ def test_make_runs_the_server_without_an_access_log(target):
     assert "http://localhost:9999" in command
 
 
+@pytest.mark.parametrize("target", ["dev", "start"])
+@pytest.mark.parametrize(
+    "before, after",
+    [
+        ("ulimit -S -n 256", "4096"),  # as on a Mac
+        ("ulimit -S -n 10000", "10000"),  # never lower than it was
+        ("ulimit -S -n 256; ulimit -H -n 512", "256"),  # it cannot be raised, and the server starts all the same
+    ],
+)
+def test_make_lets_the_server_open_enough_files(target, before, after):
+    first, server, _ = server_command(target, 9999).partition("exec env ")
+    assert server  # `exec`, so that Ctrl+C reaches the server itself
+    shell = subprocess.run(f"{before}; {first} ulimit -S -n", shell=True, capture_output=True, text=True)
+    assert (shell.stdout.strip(), shell.stderr) == (after, "")
+
+
 def test_a_request_writes_no_ip_or_path_to_the_logs(tmp_path):
     port = free_port()
     base = f"http://127.0.0.1:{port}"
@@ -343,6 +422,14 @@ def test_a_request_writes_no_ip_or_path_to_the_logs(tmp_path):
             urllib.request.urlopen(f"{base}/api/private-marker?q=private-query")
         assert error.value.code == 404
         error.value.close()
+        # Nearby Help sends the position of the user like this.
+        search = urllib.request.Request(
+            f"{base}/api/facilities/nearby",
+            data=json.dumps({"point": {"lat": 34.0123, "lon": 71.5432}}).encode(),
+            headers={"Content-Type": "application/json"},
+        )
+        with urllib.request.urlopen(search) as response:
+            assert response.status == 200
     # The first line after start-up names the server's own address. Nothing after it may name a visitor's.
     started, _, after_start = log_path.read_text().partition("Uvicorn running on")
     assert "Application startup complete" in started
@@ -350,6 +437,7 @@ def test_a_request_writes_no_ip_or_path_to_the_logs(tmp_path):
     assert "Shutting down" in after_start
     assert "127.0.0.1" not in after_start
     assert "private-" not in after_start
+    assert "34.0123" not in after_start and "71.5432" not in after_start
 
 
 def test_env_file_is_created_once(tmp_path):
