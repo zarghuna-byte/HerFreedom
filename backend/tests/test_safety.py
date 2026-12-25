@@ -831,7 +831,7 @@ def test_a_point_is_never_part_of_an_address(client, use_map):
         parameter["name"] for methods in paths.values() for method in methods.values()
         for parameter in method.get("parameters", [])
     }
-    assert len(paths) == 4 and names == {"category", "date_from", "date_to", "time_band"}
+    assert len(paths) == 5 and names == {"category", "date_from", "date_to", "time_band"}
 
 
 # The layers
@@ -943,6 +943,46 @@ def test_the_streets_are_prepared_once_for_many_visitors(monkeypatch):
     assert map_api.get_street_map(second) is not maps[0]
 
 
+# The facilities
+
+
+def test_the_map_names_every_facility_as_the_list_around_a_point_does(ask, client, use_map):
+    named = facility("hospital", 100).model_copy(
+        update={"name": "ہسپتال", "name_en": "City Hospital", "phone": "091 1", "opening_hours": "24/7"}
+    )
+    use_map(small_map(facilities=[named, facility("transport", 200)]))
+    found = ask("facilities")["facilities"]
+    assert found == [
+        {"id": named.id, "type": "hospital", "name": "ہسپتال", "name_en": "City Hospital", "label": "City Hospital",
+         "lat": named.lat, "lon": named.lon},
+        {**found[1], "type": "transport", "name": None, "label": "Transport stop (no name on the map)"},
+    ]
+    for place in found:
+        other = client.get(f"/api/facilities/{place['id']}").json()
+        assert place == {key: other[key] for key in place}
+
+
+def test_the_facilities_say_that_a_missing_place_proves_nothing(ask, use_map):
+    use_map(small_map())
+    evidence = ask("facilities")["evidence"]
+    assert (evidence["source"], evidence["collected_on"]) == ("OpenStreetMap", "2026-11-30")
+    assert (evidence["coverage"], evidence["level"]) == (None, "none")
+    assert "holds what OpenStreetMap has" in evidence["note"]
+    assert "a missing place is not proof that there is none" in evidence["note"]
+
+
+def test_no_real_facility_is_left_out(ask):
+    # The list around a point ends at 10 km and at 100 places. The map must not lose any that way.
+    kinds = [place["type"] for place in ask("facilities")["facilities"]]
+    assert len(kinds) > 200 and kinds.count("transport") > 100
+
+
+def test_the_browser_may_keep_the_facilities_as_long_as_the_layers(client, use_map):
+    use_map(small_map())
+    kept = [client.get(f"/api/map/{what}").headers["Cache-Control"] for what in ("facilities", "layers")]
+    assert kept == ["public, max-age=600"] * 2
+
+
 # Words and privacy
 
 
@@ -950,7 +990,7 @@ def test_no_text_judges_a_place(client, publish, use_map):
     use_map(small_map(street((0, 0), (100, 0), "yes", "no")))
     places = [(34, 71.5), (34.03, 71.6), (33.93, 71.38), (1, 1)]
     areas = [{"point": {"lat": lat, "lon": lon}} for lat, lon in places]
-    questions = [("incidents",), ("incidents?category=other",), ("hotspots",), ("layers",)]
+    questions = [("incidents",), ("incidents?category=other",), ("hotspots",), ("layers",), ("facilities",)]
     questions += [("area-summary", area) for area in areas]
     for size in (0, 12, 30):
         publish(size)

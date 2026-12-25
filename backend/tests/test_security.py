@@ -41,6 +41,7 @@ PUBLIC_ROUTES = {
     ("GET", "/api/map/incidents"),
     ("GET", "/api/map/hotspots"),
     ("GET", "/api/map/layers"),
+    ("GET", "/api/map/facilities"),
     ("POST", "/api/map/area-summary"),  # a POST, so that the point is not in the address
     ("GET", "/api/shared-trips/{token:path}"),  # the token in the link is the permission
     # Unknown API paths. They answer 404.

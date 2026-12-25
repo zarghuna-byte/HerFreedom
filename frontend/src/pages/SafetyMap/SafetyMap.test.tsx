@@ -1,0 +1,475 @@
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
+
+import { api } from "../../services/api";
+import { ACCOUNT, renderApp, stubMe } from "../../test-utils";
+import { FACILITIES, GROUPS, hotspots, incidents, SADDAR, STREETS, SUMMARY } from "./fixtures";
+
+type Reply = object | Promise<object>;
+type Answers = Partial<Record<"incidents" | "hotspots" | "facilities" | "layers" | "area-summary", () => Reply>>;
+
+const failure = (status: number, code: string, message: string) => Response.json({ detail: { code, message } }, { status });
+const failed = () => failure(500, "server_error", "The server has a problem.");
+const signInRequired = () => failure(401, "sign_in_required", "Please sign in first.");
+
+/** Answers the page. Without other answers it is a new installation with places and no reports. */
+function stubApi(answers: Answers, me: "guest" | "signed-in") {
+  let who: typeof me | "offline" = me;
+  const usual: Required<Answers> = {
+    incidents: () => incidents([]),
+    hotspots: () => hotspots(),
+    facilities: () => FACILITIES,
+    layers: () => STREETS,
+    "area-summary": () => SUMMARY,
+  };
+  stubMe("guest"); // removes the stub after the test
+  const fetchMock = vi.fn<typeof fetch>(async (input) => {
+    const { pathname } = new URL(String(input), "http://test");
+    if (pathname === "/api/auth/me") {
+      if (who === "offline") throw new TypeError("Failed to fetch");
+      return who === "signed-in" ? Response.json(ACCOUNT) : signInRequired();
+    }
+    if (pathname === "/api/places/search") return Response.json([SADDAR]);
+    const what = pathname.replace("/api/map/", "") as keyof Answers;
+    if (!(what in usual)) return signInRequired();
+    const reply = await (answers[what] ?? usual[what])();
+    return reply instanceof Response ? reply : Response.json(reply);
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  /** The addresses of all requests to one endpoint of the map. */
+  const asked = (what: keyof Answers) =>
+    fetchMock.mock.calls.map(([url]) => String(url)).filter((url) => url.startsWith(`/api/map/${what}`));
+  return { asked, fetchMock, setMe: (next: typeof who) => (who = next) };
+}
+
+beforeEach(() => {
+  // jsdom has no layout, and Leaflet needs the size of the map.
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(400);
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(300);
+  Element.prototype.scrollIntoView = vi.fn();
+  return () => vi.restoreAllMocks();
+});
+
+const MANY_REPORTS: Answers = { incidents: () => incidents(), hotspots: () => hotspots(GROUPS) };
+const HOTSPOTS = "Groups of reports (hotspots)";
+const LAYERS = ["Reports", HOTSPOTS, "Public places", "Walkways", "Lighting"];
+const PATTERN = "A pattern in reports, not proof that a place is dangerous.";
+const EMPTY_IS_NOT_LOW = /An empty part of the map does not mean lower risk\./;
+
+async function openPage(answers: Answers = {}, me: "guest" | "signed-in" = "guest") {
+  const server = stubApi(answers, me);
+  const app = renderApp("/app/map");
+  await screen.findByRole("heading", { level: 1, name: "Safety Map" });
+  const map = await screen.findByRole("region", { name: "Safety map of Peshawar" }, { timeout: 5000 });
+  const main = within(screen.getByRole("main"));
+  const layer = (name: string) => within(main.getByRole("region", { name }));
+  await layer("Public places").findByText("The API explains the places.");
+  return {
+    ...app,
+    ...server,
+    map,
+    main,
+    layer,
+    onMap: within(map),
+    mapSection: within(main.getByRole("region", { name: "Map" })),
+    chosen: () => main.getByRole("status", { name: "Chosen on the map" }),
+    legend: () => main.getByRole("list", { name: "Signs on the map" }).textContent,
+    pressMap: () => fireEvent.click(map, { clientX: 200, clientY: 150 }),
+    /** Opens every closed list, as she would to read them all. */
+    openLists: async () => {
+      for (const summary of document.querySelectorAll("main summary")) await app.user.click(summary);
+    },
+    /** What the page sent about a point. */
+    questions: () =>
+      server.fetchMock.mock.calls
+        .filter(([url]) => url === "/api/map/area-summary")
+        .map(([, init]) => JSON.parse(String(init!.body))),
+  };
+}
+
+// No reports, few reports, and reports that did not come
+
+test("an empty map says that no reports does not mean lower risk", async () => {
+  const { layer, main, onMap } = await openPage({ incidents: () => incidents([], "The API has no reports.") });
+  expect((await main.findAllByText("The API has no reports.")).length).toBeGreaterThan(0);
+  expect(main.getByText(EMPTY_IS_NOT_LOW)).toBeDefined();
+  expect(layer("Reports").getByText("The API explains the reports.")).toBeDefined();
+  expect(onMap.queryByRole("button", { name: /report/ })).toBeNull();
+  expect(main.getByRole("link", { name: "Report a problem" }).getAttribute("href")).toBe("/app/reports");
+});
+
+test("with fewer than 30 reports, the page shows the reason and the note of the API and no group", async () => {
+  const { layer, legend, main, onMap } = await openPage({ incidents: () => incidents() });
+  const reason = await layer(HOTSPOTS).findByText("The API has too few reports to look.");
+  expect(onMap.queryByRole("button", { name: /^Group/ })).toBeNull();
+  expect(main.queryByText(PATTERN)).toBeNull();
+  expect(legend()).not.toContain("Group");
+  expect(main.getByText(EMPTY_IS_NOT_LOW)).toBeDefined(); // also when there are some reports
+  // The reason alone could read as "nothing is here". Only the note says what the search can miss.
+  expect(reason.nextElementSibling!.textContent).toBe("The API explains the groups.");
+  expect(main.getAllByText("The API has too few reports to look.")).toHaveLength(1);
+});
+
+test("while the reports load, nothing reads as if there were none", async () => {
+  let answer!: (reply: object) => void;
+  const { main } = await openPage({ incidents: () => new Promise((resolve) => (answer = resolve)) });
+  expect(main.getByText("The reports are loading. The map does not show them yet.")).toBeDefined();
+  expect(main.queryByText(/^No |None/)).toBeNull();
+  await act(async () => answer(incidents([], "The API has no reports.")));
+  expect((await main.findAllByText("The API has no reports.")).length).toBeGreaterThan(0);
+});
+
+test("reports that did not load are never an empty map, and she can try again", async () => {
+  let works = false;
+  const { layer, main, onMap, user } = await openPage({ incidents: () => (works ? incidents() : failed()) });
+  const alert = await main.findByRole("alert");
+  expect(alert.textContent).toContain("The reports did not load");
+  expect(alert.textContent).toContain("The server has a problem.");
+  expect(layer("Reports").getByText(/did not load/)).toBeDefined();
+  expect(main.queryByText("The API counts the reports.")).toBeNull();
+  works = true;
+  await user.click(main.getByRole("button", { name: "Try again" }));
+  expect(await onMap.findByRole("button", { name: /^2 reports/ })).toBeDefined();
+});
+
+test("reports that she turned off are not an empty map", async () => {
+  const { layer, main, onMap, user } = await openPage(MANY_REPORTS);
+  await onMap.findByRole("button", { name: /^2 reports/ });
+  await user.click(layer("Reports").getByRole("checkbox", { name: "Show reports" }));
+  expect(onMap.queryByRole("button", { name: /^\d reports?/ })).toBeNull();
+  expect(main.getByText("You turned the reports off, so the map does not show them.")).toBeDefined();
+  expect(layer("Reports").queryByRole("list")).toBeNull();
+});
+
+test("a server that is too busy to look for groups is not “no groups”", async () => {
+  let busy = true;
+  const { layer, main, mapSection, onMap, user } = await openPage({
+    ...MANY_REPORTS,
+    hotspots: () => (busy ? failure(503, "too_busy", "The API is too busy.") : hotspots(GROUPS)),
+  });
+  await user.selectOptions(main.getByRole("combobox", { name: "Time of day" }), "night");
+  const alert = await layer(HOTSPOTS).findByRole("alert");
+  expect(alert.textContent).toContain("The groups of reports did not load");
+  expect(alert.textContent).toContain("The API is too busy.");
+  expect(mapSection.getByText("Not on the map, because it did not load: groups of reports.")).toBeDefined();
+  expect(onMap.getByRole("button", { name: /^2 reports/ })).toBeDefined();
+  expect(onMap.getByRole("button", { name: "City Hospital, Hospital" })).toBeDefined();
+
+  busy = false;
+  await user.click(layer(HOTSPOTS).getByRole("button", { name: "Try again" }));
+  expect((await onMap.findAllByRole("button", { name: /^Group A/ })).length).toBeGreaterThan(0);
+  expect(mapSection.queryByText(/did not load/)).toBeNull();
+  expect(main.getByRole<HTMLSelectElement>("combobox", { name: "Time of day" }).value).toBe("night");
+});
+
+// Filters
+
+test("the filters change what the page asks for, for the reports and for the groups", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-05T12:00:00Z") });
+  onTestFinished(() => void vi.useRealTimers());
+  const { asked, main, user } = await openPage(MANY_REPORTS);
+  expect(asked("incidents")).toEqual(["/api/map/incidents"]);
+  expect(asked("hotspots")).toEqual(["/api/map/hotspots"]);
+
+  await user.selectOptions(main.getByRole("combobox", { name: "Type of report" }), "Poor lighting");
+  await user.selectOptions(main.getByRole("combobox", { name: "From" }), "January 2026");
+  await user.selectOptions(main.getByRole("combobox", { name: "To" }), "March 2026");
+  await user.selectOptions(main.getByRole("combobox", { name: "Time of day" }), "evening");
+  const query = "?category=poor_lighting&date_from=2026-01-01&date_to=2026-03-01&time_band=evening";
+  await waitFor(() => expect(asked("incidents").at(-1)).toBe(`/api/map/incidents${query}`));
+  expect(asked("hotspots").at(-1)).toBe(`/api/map/hotspots${query}`);
+  expect(asked("facilities")).toHaveLength(1);
+
+  const before = asked("incidents").length;
+  await user.click(main.getByRole("button", { name: "Clear the filters" }));
+  expect(main.getByRole<HTMLSelectElement>("combobox", { name: "From" }).value).toBe("");
+  await waitFor(() => expect(asked("incidents").slice(before)).toEqual(["/api/map/incidents"]));
+});
+
+test("she cannot choose months that end before they start", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-31T22:00:00Z") }); // the new year began in Peshawar
+  onTestFinished(() => void vi.useRealTimers());
+  const { main, user } = await openPage();
+  const from = main.getByRole("combobox", { name: "From" });
+  const to = main.getByRole("combobox", { name: "To" });
+  const option = (select: HTMLElement, name: string) => within(select).getByRole<HTMLOptionElement>("option", { name });
+  const months = within(from).getAllByRole("option").map((one) => one.textContent);
+  expect(months.slice(0, 3)).toEqual(["Any month", "January 2027", "December 2026"]);
+  await user.selectOptions(from, "October 2026");
+  expect(option(to, "September 2026").disabled).toBe(true);
+  expect(option(to, "October 2026").disabled).toBe(false);
+  await user.selectOptions(to, "November 2026");
+  expect(option(from, "December 2026").disabled).toBe(true);
+  expect(option(from, "November 2026").disabled).toBe(false);
+});
+
+// The map and the list
+
+test("the list has the same as the map, in the same order of layers", async () => {
+  const { layer, legend, main, onMap, openLists, user } = await openPage(MANY_REPORTS);
+  await user.click(layer("Walkways").getByRole("checkbox", { name: "Show walkways" }));
+  await user.click(layer("Lighting").getByRole("checkbox", { name: "Show lighting" }));
+  await layer("Lighting").findByText("The API says how much lighting is mapped.");
+  await openLists();
+  const names = main.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent);
+  expect(names.filter((name) => LAYERS.includes(name))).toEqual(LAYERS);
+
+  // Squares
+  const squares = layer("Reports").getAllByRole("article");
+  expect(squares).toHaveLength(2);
+  expect(onMap.getAllByRole("button", { name: /^\d reports? in a square/ })).toHaveLength(2);
+  expect(squares[0]!.textContent).toMatch(/2 reports in a square about \d+ m from City Hospital/);
+  for (const words of ["Poor lighting", "November 2026", "evening", "Verified", "Something broken", "August 2026"])
+    expect(squares[0]!.textContent).toContain(words);
+
+  // Groups
+  const groups = layer(HOTSPOTS).getAllByRole("article");
+  expect(groups).toHaveLength(2);
+  expect(onMap.getAllByRole("button", { name: /^Group A/ }).length).toBeGreaterThan(0);
+  expect(onMap.getAllByRole("button", { name: /^Group B/ }).length).toBeGreaterThan(0);
+  expect(groups[0]!.textContent).toContain("Group A: 22 reports, January 2026 to November 2026");
+  expect(groups[0]!.textContent).toContain("Poor lighting (20)");
+  expect(groups[1]!.textContent).toContain("Group B: 12 reports, October 2026");
+
+  // Places
+  const places = layer("Public places").getAllByRole("listitem").map((item) => item.textContent);
+  for (const [name, type] of [["City Hospital", "Hospital"], ["Tehkal Police Station", "Police"]] as const) {
+    expect(onMap.getByRole("button", { name: `${name}, ${type}` })).toBeDefined();
+    expect(places.some((text) => text.includes(name))).toBe(true);
+  }
+  expect(places.some((text) => text.includes("Hospital (no name on the map)"))).toBe(true);
+
+  // Streets: a walkway, none, and not mapped are three different things, also in the list and under the map.
+  for (const [name, words] of [
+    ["Walkways", ["Mapped with a walkway", "Mapped without a walkway", "Not mapped, so it may have a walkway or not"]],
+    ["Lighting", ["Mapped as lit", "Mapped as not lit", "Not mapped, so it may be lit or not"]],
+  ] as const)
+    for (const text of words) {
+      expect(layer(name).getAllByText(text, { exact: false }).length).toBeGreaterThan(0);
+      expect(legend()).toContain(text);
+    }
+});
+
+test("a press on a square shows its reports and asks nothing about the area", async () => {
+  const { chosen, onMap, questions } = await openPage(MANY_REPORTS);
+  const square = await onMap.findByRole("button", { name: /^2 reports in a square/ });
+  fireEvent.click(square);
+  expect(square.getAttribute("aria-pressed")).toBe("true");
+  expect(chosen().textContent).toMatch(/Poor lighting.*November 2026.*evening.*Verified/);
+  expect(chosen().textContent).toMatch(/Something broken.*August 2026.*night.*Unverified/);
+  fireEvent.click(onMap.getByRole("button", { name: "Tehkal Police Station, Police" }));
+  expect(square.getAttribute("aria-pressed")).toBe("false");
+  expect(chosen().textContent).toContain("Tehkal Police Station");
+  expect(questions()).toEqual([]);
+});
+
+test("a group has its number, its dates and the sentence about patterns wherever it is shown", async () => {
+  const { chosen, layer, legend, map, mapSection, onMap, questions } = await openPage(MANY_REPORTS);
+  const shapes = await onMap.findAllByRole("button", { name: "Group A: 22 reports, January 2026 to November 2026" });
+  expect(shapes).toHaveLength(2); // the circle and its letter
+  // A press between two dashes of a line goes through it to the map.
+  expect(shapes.filter((shape) => shape.hasAttribute("stroke-dasharray"))).toEqual([]);
+  expect(map.textContent).toContain("22 reports, Jan 2026 to Nov 2026"); // without a press
+  expect(map.textContent).toContain("12 reports, Oct 2026");
+  expect(legend()).toContain("Group of reports");
+  expect(mapSection.getByText(PATTERN)).toBeDefined();
+  expect(layer(HOTSPOTS).getByText(PATTERN)).toBeDefined();
+  for (const shape of shapes) {
+    fireEvent.click(shape);
+    expect(chosen().textContent).toContain("22 reports, January 2026 to November 2026");
+    expect(chosen().textContent).toContain(PATTERN);
+  }
+  expect(questions()).toEqual([]);
+});
+
+test("a change of the filters forgets what was chosen in the old reports", async () => {
+  const { chosen, main, onMap, user } = await openPage(MANY_REPORTS);
+  fireEvent.click(await onMap.findByRole("button", { name: /^2 reports/ }));
+  expect(chosen().textContent).not.toBe("");
+  await user.selectOptions(main.getByRole("combobox", { name: "Time of day" }), "night");
+  expect(chosen().textContent).toBe("");
+});
+
+test("“Show on the map” in the list marks the same thing on the map", async () => {
+  const { chosen, layer, onMap, openLists, user } = await openPage(MANY_REPORTS);
+  await onMap.findByRole("button", { name: /^2 reports/ });
+  await openLists();
+  await user.click(layer("Reports").getAllByRole("button", { name: /^Show on the map/ })[0]!);
+  expect(onMap.getByRole("button", { name: /^2 reports/ }).getAttribute("aria-pressed")).toBe("true");
+  expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+  await user.click(layer("Public places").getByRole("button", { name: "Show on the map: Tehkal Police Station" }));
+  expect(chosen().textContent).toContain("Tehkal Police Station");
+});
+
+test("transport stops are left out until she ticks them", async () => {
+  const { layer, legend, onMap, openLists, user } = await openPage();
+  const places = layer("Public places");
+  const stops = places.getByRole<HTMLInputElement>("checkbox", { name: /^Transport stop/ });
+  expect(stops.checked).toBe(false);
+  expect(places.getByRole<HTMLInputElement>("checkbox", { name: /^Hospital/ }).checked).toBe(true);
+  expect(onMap.queryByRole("button", { name: "Board Bazaar Stop, Transport stop" })).toBeNull();
+  expect(legend()).not.toContain("Transport stop");
+  await user.click(stops);
+  await openLists();
+  expect(onMap.getByRole("button", { name: "Board Bazaar Stop, Transport stop" })).toBeDefined();
+  expect(places.getByText("Board Bazaar Stop")).toBeDefined();
+  expect(legend()).toContain("Transport stop");
+});
+
+test("walkways and lighting load when she turns them on, and say how much is mapped", async () => {
+  const { asked, chosen, layer, legend, onMap, questions, user } = await openPage();
+  expect(asked("layers")).toEqual([]);
+  expect(legend()).not.toContain("walkway");
+  await user.click(layer("Lighting").getByRole("checkbox", { name: "Show lighting" }));
+  expect(await layer("Lighting").findByText("The API says how much lighting is mapped.")).toBeDefined();
+  expect(layer("Lighting").getByText(/under 1%/)).toBeDefined();
+  expect(legend()).not.toContain("walkway");
+
+  const lit = onMap.getAllByRole("img", { name: "Mapped as lit" });
+  expect(onMap.queryByRole("img", { name: /walkway/ })).toBeNull();
+  fireEvent.click(lit[0]!);
+  expect(chosen().textContent).toContain("Mapped as lit");
+  expect(chosen().textContent).toContain("Not mapped, so it may have a walkway or not");
+  expect(questions()).toEqual([]);
+
+  // So few are mapped that she would not find them on the map by herself.
+  await user.click(layer("Lighting").getAllByRole("button", { name: /^Show on the map: Mapped as not lit/ })[0]!);
+  expect(chosen().textContent).toContain("Mapped as not lit");
+  await user.click(layer("Walkways").getByRole("checkbox", { name: "Show walkways" }));
+  expect(onMap.getAllByRole("img", { name: "Mapped without a walkway" }).length).toBeGreaterThan(0);
+  expect(asked("layers")).toHaveLength(1);
+});
+
+test("streets that did not load are not streets without a walkway", async () => {
+  const { layer, mapSection, user } = await openPage({ layers: failed });
+  await user.click(layer("Walkways").getByRole("checkbox", { name: "Show walkways" }));
+  expect((await layer("Walkways").findByRole("alert")).textContent).toContain("The walkways did not load");
+  expect(layer("Walkways").queryByText(/Not mapped|Mapped without/)).toBeNull();
+  expect(mapSection.getByText("Not on the map, because it did not load: walkways.")).toBeDefined();
+});
+
+// The summary of an area
+
+test("a press on the map asks about that point, and the point goes nowhere else", async () => {
+  const { fetchMock, main, map, onMap, pressMap, questions, router, user } = await openPage();
+  pressMap();
+  expect(await main.findByText("The API found 2 medical places.")).toBeDefined();
+  expect(questions()).toEqual([{ point: { lat: expect.any(Number), lon: expect.any(Number) }, radius_m: 1000 }]);
+  expect(onMap.getByRole("img", { name: "The point you pressed" })).toBeDefined();
+
+  const { lat, lon } = questions()[0].point;
+  for (const [url] of fetchMock.mock.calls) {
+    expect(String(url)).not.toContain(String(lat));
+    expect(String(url)).not.toContain(String(lon));
+  }
+  expect(router.state.location).toMatchObject({ pathname: "/app/map", search: "", hash: "" });
+  expect(localStorage.length + sessionStorage.length).toBe(0);
+
+  // The line under the map leads to the answer, which can be below the screen of a phone.
+  await user.click(main.getByRole("button", { name: "Go to the summary" }));
+  expect(document.activeElement).toBe(main.getByRole("heading", { name: "Within 1 km of the point you pressed" }));
+
+  // After she leaves the page, the same press asks again, because nothing was kept.
+  await act(() => router.navigate("/app/help"));
+  await screen.findByRole("heading", { level: 1, name: "Nearby Help" });
+  await act(() => router.navigate("/app/map"));
+  const again = await screen.findByRole("region", { name: "Safety map of Peshawar" });
+  expect(again).not.toBe(map);
+  expect(screen.queryByText("The API found 2 medical places.")).toBeNull();
+  expect(questions()).toHaveLength(1);
+  fireEvent.click(again, { clientX: 200, clientY: 150 });
+  await screen.findByText("The API found 2 medical places.");
+  expect(questions()).toHaveLength(2);
+});
+
+test("the summary shows every answer with its reason, and “Not available” is no number", async () => {
+  const { main, pressMap, user } = await openPage();
+  pressMap();
+  await main.findByText("The API found 2 medical places.");
+  const summary = within(main.getByRole("list", { name: "Summary of the area" }));
+  const answers = summary.getAllByRole("listitem");
+  expect(answers.map((answer) => within(answer).getByRole("heading").textContent)).toEqual([
+    "Community reports",
+    "Medical places",
+    "Walkways",
+  ]);
+  expect(answers[0]!.textContent).toContain("Not available");
+  expect(answers[0]!.textContent).toContain("The API found no reports here.");
+  expect(answers[0]!.textContent).not.toMatch(/\d/);
+  await user.click(within(answers[1]!).getByRole("button", { name: /Why am I seeing this/ }));
+  const dialog = within(screen.getByRole("dialog", { name: "Medical places" }));
+  expect(dialog.getByText("The API says why medical is here.")).toBeDefined();
+  expect(dialog.getByText("The API explains medical.")).toBeDefined();
+});
+
+test("without a mouse: a place by its name, or the middle of the map", async () => {
+  const { main, map, onMap, questions, user } = await openPage();
+  await user.type(main.getByRole("combobox", { name: /Search for a place/ }), "saddar");
+  await user.click(await main.findByRole("option", { name: /^Saddar/ }));
+  expect(await main.findByRole("heading", { name: "Within 1 km of Saddar" })).toBeDefined();
+  expect(questions()).toEqual([{ point: { lat: 34.002, lon: 71.54 }, radius_m: 1000 }]);
+  expect(onMap.getByRole("img", { name: "Saddar" })).toBeDefined();
+
+  act(() => map.focus());
+  fireEvent.keyDown(map, { keyCode: 39 }); // the right arrow
+  await act(() => new Promise((resolve) => setTimeout(resolve, 500)));
+  await user.click(main.getByRole("button", { name: "Use the middle of the map" }));
+  expect(await main.findByRole("heading", { name: "Within 1 km of the middle of the map" })).toBeDefined();
+  await waitFor(() => expect(questions()).toHaveLength(2));
+  expect(questions()[1].point.lon).toBeGreaterThan(71.54);
+  // The old name would not belong to the new place.
+  expect(main.getByRole<HTMLInputElement>("combobox", { name: /Search for a place/ }).value).toBe("");
+
+  await user.click(main.getByRole("button", { name: "Remove this place" }));
+  expect(main.queryByRole("heading", { name: /^Within/ })).toBeNull();
+  expect(onMap.queryByRole("img", { name: "The middle of the map" })).toBeNull();
+  expect(document.activeElement).toBe(main.getByRole("heading", { name: "Look at one place" }));
+});
+
+test("a summary that did not load says so and keeps the place", async () => {
+  let works = false;
+  const { main, onMap, pressMap, user } = await openPage({ "area-summary": () => (works ? SUMMARY : failed()) });
+  pressMap();
+  expect((await main.findByRole("alert")).textContent).toContain("The server has a problem.");
+  expect(onMap.getByRole("img", { name: "The point you pressed" })).toBeDefined();
+  works = true;
+  await user.click(main.getByRole("button", { name: "Try again" }));
+  expect(await main.findByText("The API found 2 medical places.")).toBeDefined();
+});
+
+// The whole page
+
+test("the end of the session leaves her filters, her text and her place as they were", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  onTestFinished(() => void vi.useRealTimers());
+  const { fetchMock, main, map, setMe, user } = await openPage(MANY_REPORTS, "signed-in");
+  await user.selectOptions(main.getByRole("combobox", { name: "Time of day" }), "night");
+  await user.type(main.getByRole("combobox", { name: /Search for a place/ }), "saddar");
+  await user.click(await main.findByRole("option", { name: /^Saddar/ }));
+  await main.findByText("The API found 2 medical places.");
+
+  // Another request finds that the session is over. Later, the check who is signed in fails.
+  await act(() => api.get("/api/trips").catch(() => {}));
+  setMe("offline");
+  const checks = () => fetchMock.mock.calls.filter(([url]) => url === "/api/auth/me").length;
+  const before = checks();
+  vi.setSystemTime(Date.now() + 120_000);
+  fireEvent(window, new Event("visibilitychange"));
+  await waitFor(() => expect(checks()).toBe(before + 1));
+
+  expect(main.getByRole<HTMLSelectElement>("combobox", { name: "Time of day" }).value).toBe("night");
+  expect(main.getByRole<HTMLInputElement>("combobox", { name: /Search for a place/ }).value).toBe("Saddar");
+  expect(main.getByRole("region", { name: "Safety map of Peshawar" })).toBe(map);
+  expect(main.getByText("The API found 2 medical places.")).toBeDefined();
+});
+
+test("the page judges no place, with everything turned on", async () => {
+  const { layer, main, pressMap, user } = await openPage(MANY_REPORTS);
+  await user.click(layer("Walkways").getByRole("checkbox", { name: "Show walkways" }));
+  await user.click(layer("Lighting").getByRole("checkbox", { name: "Show lighting" }));
+  await layer("Lighting").findByText("The API says how much lighting is mapped.");
+  pressMap();
+  await main.findByText("The API found 2 medical places.");
+  const words = screen.getByRole("main").textContent.replaceAll(PATTERN, "").replaceAll("Safety Map", "");
+  expect(words).not.toMatch(/\b(un)?safe(st|r)?\b|danger|risky|guarantee|coming in this build/i);
+});

@@ -334,6 +334,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/map/facilities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Map Facilities
+         * @description All of them, because a list around one point would leave some out without a word.
+         */
+        get: operations["map_facilities_api_map_facilities_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/map/area-summary": {
         parameters: {
             query?: never;
@@ -1120,6 +1140,35 @@ export interface components {
              * @enum {string}
              */
             lit: "yes" | "no" | "unknown";
+        };
+        /** MapFacilities */
+        MapFacilities: {
+            /** Facilities */
+            facilities: components["schemas"]["MapFacility"][];
+            evidence: components["schemas"]["Evidence"];
+        };
+        /**
+         * MapFacility
+         * @description A facility as the map shows it. Phone numbers and opening hours are on the page for nearby help.
+         */
+        MapFacility: {
+            /** Id */
+            id: string;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "hospital" | "clinic" | "police" | "pharmacy" | "transport" | "fire_station";
+            /** Name */
+            name: string | null;
+            /** Name En */
+            name_en: string | null;
+            /** Label */
+            label: string;
+            /** Lat */
+            lat: number;
+            /** Lon */
+            lon: number;
         };
         /**
          * MapLayers
@@ -2292,6 +2341,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MapLayers"];
+                };
+            };
+        };
+    };
+    map_facilities_api_map_facilities_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MapFacilities"];
                 };
             };
         };

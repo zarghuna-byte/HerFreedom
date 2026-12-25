@@ -14,7 +14,7 @@ from backend.api.geo_deps import Facilities, Store
 from backend.database.reports import Category, TimeBand
 from backend.schemas.common import Indicator
 from backend.schemas.reports import PublicReport
-from backend.schemas.safety import AreaQuestion, HotspotResult, Incidents, MapLayers
+from backend.schemas.safety import AreaQuestion, HotspotResult, Incidents, MapFacilities, MapFacility, MapLayers
 from backend.services import safety_service
 from backend.services.report_service import day_in_peshawar, public_reports
 from backend.services.safety_service import StreetMap
@@ -123,6 +123,14 @@ def layers(request: Request, streets: Streets) -> Response:
         headers["Content-Encoding"] = "gzip"
         return Response(streets.layers_gzip, media_type="application/json", headers=headers)
     return Response(streets.layers_json, media_type="application/json", headers=headers)
+
+
+@router.get("/facilities")
+def map_facilities(facilities: Facilities, response: Response) -> MapFacilities:
+    """All of them, because a list around one point would leave some out without a word."""
+    response.headers["Cache-Control"] = "public, max-age=600"  # as for the layers
+    every = [MapFacility.model_validate(facility) for facility in facilities.every_facility()]
+    return MapFacilities(facilities=every, evidence=facilities.evidence_for_all())
 
 
 @router.post("/area-summary")
