@@ -11,6 +11,7 @@ from backend.api import (
     auth,
     contacts,
     facilities,
+    map,
     models,
     moderation,
     places,
@@ -79,6 +80,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(facilities.router)
     app.include_router(reports.router)
     app.include_router(moderation.router)
+    app.include_router(map.router)
     app.include_router(contacts.router)
     app.include_router(trips.router)
     app.include_router(shared_trips.router)

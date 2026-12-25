@@ -1,9 +1,11 @@
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Annotated
 
+import anyio
 import pytest
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.testclient import TestClient
@@ -14,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from backend.api.errors import ApiError
 from backend.config import REPO_ROOT, Settings
-from backend.db import UTCDateTime, get_db, get_now
+from backend.db import UTCDateTime, get_db, get_now, make_engine
 from backend.geo.area import PESHAWAR_BBOX, cell_key, in_peshawar, snap_to_cell
 from backend.main import create_app
 from backend.schemas.common import Point, evidence_level
@@ -97,6 +99,34 @@ def test_utc_datetime_allows_an_empty_value(moments):
     connection, table = moments
     connection.execute(insert(table).values(at=None))
     assert connection.execute(select(table.c.at)).scalar_one() is None
+
+
+async def threads_of_the_server() -> int:
+    return int(anyio.to_thread.current_default_thread_limiter().total_tokens)
+
+
+def test_no_request_has_to_wait_for_a_database_connection(tmp_path):
+    engine = make_engine(f"sqlite:///{tmp_path / 'many.db'}")
+    threads = anyio.run(threads_of_the_server)
+    assert engine.pool.size() >= threads
+    with ThreadPoolExecutor(1) as opener:
+        # More than threads, because a request keeps its connection while it waits for a thread.
+        connections = [opener.submit(engine.connect).result(timeout=5) for _ in range(3 * threads)]
+        for connection in connections:
+            assert connection.scalar(text("PRAGMA foreign_keys")) == 1
+            connection.close()
+    engine.dispose()
+
+
+def test_a_database_in_memory_still_works():
+    engine = make_engine("sqlite://")
+    with engine.begin() as connection:
+        connection.execute(text("CREATE TABLE words (word TEXT)"))
+        connection.execute(text("INSERT INTO words VALUES ('kept')"))
+    with engine.connect() as connection:
+        assert connection.scalar(text("SELECT word FROM words")) == "kept"
+        assert connection.scalar(text("PRAGMA foreign_keys")) == 1
+    engine.dispose()
 
 
 def test_now_is_in_utc():
