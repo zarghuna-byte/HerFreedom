@@ -598,6 +598,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/dashboard/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Summary */
+        get: operations["summary_api_dashboard_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/insights": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Insights */
+        get: operations["insights_api_insights_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/insights/reports.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Reports As Csv */
+        get: operations["reports_as_csv_api_insights_reports_csv_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -831,6 +882,19 @@ export interface components {
             last_location: components["schemas"]["LastLocation"] | null;
         };
         /**
+         * DashboardSummary
+         * @description What everyone gets: counts of public reports, and what the map snapshot holds.
+         *
+         *     For a signed-in user one indicator is personal: `route_options` counts what her own saved routes hold.
+         */
+        DashboardSummary: {
+            /** Indicators */
+            indicators: components["schemas"]["Indicator"][];
+            /** Recent Reports */
+            recent_reports: components["schemas"]["PublicReport"][];
+            trend: components["schemas"]["ReportsByMonth"];
+        };
+        /**
          * DataQuality
          * @description The report of the cleaning step, and what stands out in it. Shares go from 0 to 1.
          */
@@ -907,6 +971,35 @@ export interface components {
             };
             /** Notes */
             notes: string[];
+        };
+        /**
+         * DataSource
+         * @description Where numbers in SheRoute come from. All of it is read from the data itself.
+         */
+        DataSource: {
+            /**
+             * Key
+             * @enum {string}
+             */
+            key: "openstreetmap" | "reports" | "uk_study";
+            /** Name */
+            name: string;
+            /** Label */
+            label: "UK road-collision study. Not about Peshawar and not about harassment." | null;
+            /** Available */
+            available: boolean;
+            /** Holds */
+            holds: string;
+            /** Dates */
+            dates: string | null;
+            /** Credit */
+            credit: string | null;
+            /** Licence */
+            licence: string | null;
+            /** Licence Note */
+            licence_note: string | null;
+            /** Coverage */
+            coverage: components["schemas"]["SourceCoverage"][];
         };
         /** Dataset */
         Dataset: {
@@ -1195,6 +1288,24 @@ export interface components {
             why: string;
             evidence: components["schemas"]["Evidence"];
         };
+        /**
+         * Insights
+         * @description The same for everyone. The counts leave out what has no report, because that is no sign of lower risk.
+         */
+        Insights: {
+            reports: components["schemas"]["Indicator"];
+            /** By Category */
+            by_category: {
+                [key: string]: number;
+            };
+            /** By Time Band */
+            by_time_band: {
+                [key: string]: number;
+            };
+            by_month: components["schemas"]["ReportsByMonth"];
+            /** Sources */
+            sources: components["schemas"]["DataSource"][];
+        };
         /** LastLocation */
         LastLocation: {
             /** Lat */
@@ -1375,6 +1486,27 @@ export interface components {
              */
             same_cell: components["schemas"]["SameCell"][];
         };
+        /** MonthCount */
+        MonthCount: {
+            /** Month */
+            month: string;
+            /** Count */
+            count: number;
+        };
+        /**
+         * MyDashboardSummary
+         * @description With what belongs to the signed-in user. A guest's summary does not have these keys at all.
+         */
+        MyDashboardSummary: {
+            /** Indicators */
+            indicators: components["schemas"]["Indicator"][];
+            /** Recent Reports */
+            recent_reports: components["schemas"]["PublicReport"][];
+            trend: components["schemas"]["ReportsByMonth"];
+            current_trip: components["schemas"]["OpenTrip"] | null;
+            /** Recent Routes */
+            recent_routes: components["schemas"]["RecentRouteOut"][] | null;
+        };
         /**
          * NearbyCheck
          * @description How many collisions of a later year were close to a centre. No other part of the section uses that year.
@@ -1437,6 +1569,26 @@ export interface components {
              * @default
              */
             extra_notes: string;
+        };
+        /**
+         * OpenTrip
+         * @description Her trip in a few words. Never add its link, its contact or a check-in point: this page needs none.
+         */
+        OpenTrip: {
+            /** Destination Name */
+            destination_name: string;
+            /**
+             * Expected Arrival
+             * Format: date-time
+             */
+            expected_arrival: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "active" | "overdue" | "completed" | "closed";
+            /** Late */
+            late: boolean;
         };
         /** PasswordChange */
         PasswordChange: {
@@ -1623,6 +1775,21 @@ export interface components {
             /** Message */
             message: string;
         };
+        /**
+         * ReportsByMonth
+         * @description Public reports by the month of the event. `reason` says why there are no months, or how to read them.
+         */
+        ReportsByMonth: {
+            /** Available */
+            available: boolean;
+            /** Reason */
+            reason: string;
+            /** Months */
+            months: components["schemas"]["MonthCount"][];
+            /** This Month */
+            this_month: string;
+            evidence: components["schemas"]["Evidence"];
+        };
         /** RouteCompareRequest */
         RouteCompareRequest: {
             origin: components["schemas"]["Point"];
@@ -1767,6 +1934,12 @@ export interface components {
             email: string;
             /** Password */
             password: string;
+        };
+        /** SourceCoverage */
+        SourceCoverage: {
+            /** What */
+            what: string;
+            evidence: components["schemas"]["Evidence"];
         };
         /**
          * Stability
@@ -2996,6 +3169,66 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MlResults"];
+                };
+            };
+        };
+    };
+    summary_api_dashboard_summary_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyDashboardSummary"] | components["schemas"]["DashboardSummary"];
+                };
+            };
+        };
+    };
+    insights_api_insights_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Insights"];
+                };
+            };
+        };
+    };
+    reports_as_csv_api_insights_reports_csv_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": unknown;
                 };
             };
         };

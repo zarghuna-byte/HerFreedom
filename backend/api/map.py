@@ -1,10 +1,13 @@
 """What the Safety Map shows: public reports, hotspots, mapped walkways and lighting, and a summary for one point."""
 
+import logging
 import re
+from asyncio import Future as AsyncFuture
 from asyncio import shield, wrap_future
 from collections import OrderedDict
 from concurrent.futures import Future, ThreadPoolExecutor
 from datetime import date
+from functools import partial
 from hashlib import sha256
 from threading import BoundedSemaphore, Lock
 from typing import Annotated, NamedTuple
@@ -23,6 +26,7 @@ from backend.services.report_service import day_in_peshawar, public_reports
 from backend.services.safety_service import StreetMap
 
 router = APIRouter(prefix="/api/map", tags=["map"])
+logger = logging.getLogger(__name__)
 
 _preparing = Lock()
 _latest_street_map: StreetMap | None = None
@@ -104,6 +108,15 @@ def hash_of_facts(chosen: ChosenReports) -> bytes:
     return sha256(repr((chosen.total, facts)).encode()).digest()
 
 
+def forget_if_failed(facts: bytes, calculation: Future[HotspotResult], waiting: AsyncFuture[HotspotResult]) -> None:
+    """Every visitor's wait ends with this, also when she has left. So a failure never stays."""
+    error = None if waiting.cancelled() else waiting.exception()
+    # Another visitor may have started a new one already, and that one must stay.
+    if error is not None and _latest_hotspots.get(facts) is calculation:
+        del _latest_hotspots[facts]
+        logger.error("The search for hotspots failed (%s).", type(error).__name__)
+
+
 @router.get("/hotspots")
 async def hotspots(chosen: ChosenReports, facts: Annotated[bytes, Depends(hash_of_facts)]) -> HotspotResult:
     # No lock is needed here: between two `await`s, no other request can change what is kept.
@@ -113,18 +126,20 @@ async def hotspots(chosen: ChosenReports, facts: Annotated[bytes, Depends(hash_o
             raise ApiError(
                 503, "too_busy", "Many people are using the map right now. Please try again in a few seconds."
             )
-        calculation = _calculator.submit(safety_service.hotspots, chosen.reports, chosen.total)
+        try:
+            calculation = _calculator.submit(safety_service.hotspots, chosen.reports, chosen.total)
+        except Exception:
+            _places.release()
+            raise
         calculation.add_done_callback(lambda _: _places.release())
         _latest_hotspots[facts] = calculation
     _latest_hotspots.move_to_end(facts)
     if len(_latest_hotspots) > KEPT_HOTSPOTS:
         _latest_hotspots.popitem(last=False)
-    try:
-        # Without the shield, a visitor who leaves would stop the calculation for the others too.
-        return await shield(wrap_future(calculation))
-    except Exception:
-        _latest_hotspots.pop(facts, None)
-        raise
+    waiting = wrap_future(calculation)
+    waiting.add_done_callback(partial(forget_if_failed, facts, calculation))
+    # Without the shield, a visitor who leaves would stop the calculation for the others too.
+    return await shield(waiting)
 
 
 @router.get("/layers", response_model=MapLayers)
