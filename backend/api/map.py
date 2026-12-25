@@ -1,15 +1,18 @@
 """What the Safety Map shows: public reports, hotspots, mapped walkways and lighting, and a summary for one point."""
 
-from asyncio import get_running_loop
+import re
+from asyncio import shield, wrap_future
 from collections import OrderedDict
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from datetime import date
-from threading import Lock
+from hashlib import sha256
+from threading import BoundedSemaphore, Lock
 from typing import Annotated, NamedTuple
 
 from fastapi import APIRouter, Depends, Request, Response
 
 from backend.api.deps import Database, Now
+from backend.api.errors import ApiError
 from backend.api.geo_deps import Facilities, Store
 from backend.database.reports import Category, TimeBand
 from backend.schemas.common import Indicator
@@ -27,8 +30,13 @@ _latest_street_map: StreetMap | None = None
 # Hotspots are calculated in this one thread, one after another. In the threads that all pages share,
 # many visitors at once would leave none for the emergency contacts.
 _calculator = ThreadPoolExecutor(1, thread_name_prefix="hotspots")
-_latest_hotspots: OrderedDict[tuple, HotspotResult] = OrderedDict()
-KEPT_HOTSPOTS = 20
+# Calculations that run or wait. Visitors who need the same one share it, so only different ones count.
+# With more of them, the last visitor would wait too long.
+CALCULATIONS_AT_MOST = 20
+_places = BoundedSemaphore(CALCULATIONS_AT_MOST)
+# The last results, and those on their way. The key is a hash, so that no report stays in memory as a key.
+KEPT_HOTSPOTS = 200
+_latest_hotspots: OrderedDict[bytes, Future[HotspotResult]] = OrderedDict()
 
 
 def get_street_map(store: Store) -> StreetMap:
@@ -90,22 +98,33 @@ def incidents(chosen: ChosenReports) -> Incidents:
     return safety_service.incidents(chosen.reports, chosen.total)
 
 
-def get_hotspots(chosen: Chosen) -> HotspotResult:
-    """The hotspots in these reports. The last few results are kept. Only `_calculator` may call this."""
-    # All that a result depends on, so a new, changed or withdrawn report never gets an old one.
-    facts = tuple((r.category, r.cell.lat, r.cell.lon, r.month, r.time_band) for r in chosen.reports)
-    key = (chosen.total, facts)
-    if key not in _latest_hotspots:
-        _latest_hotspots[key] = safety_service.hotspots(chosen.reports, chosen.total)
-    _latest_hotspots.move_to_end(key)
-    if len(_latest_hotspots) > KEPT_HOTSPOTS:
-        _latest_hotspots.popitem(last=False)
-    return _latest_hotspots[key]
+def hash_of_facts(chosen: ChosenReports) -> bytes:
+    """Names all that the hotspots depend on, so a new, changed or withdrawn report never gets an old result."""
+    facts = [(r.category, r.cell.lat, r.cell.lon, r.month, r.time_band) for r in chosen.reports]
+    return sha256(repr((chosen.total, facts)).encode()).digest()
 
 
 @router.get("/hotspots")
-async def hotspots(chosen: ChosenReports) -> HotspotResult:
-    return await get_running_loop().run_in_executor(_calculator, get_hotspots, chosen)
+async def hotspots(chosen: ChosenReports, facts: Annotated[bytes, Depends(hash_of_facts)]) -> HotspotResult:
+    # No lock is needed here: between two `await`s, no other request can change what is kept.
+    calculation = _latest_hotspots.get(facts)
+    if calculation is None:
+        if not _places.acquire(blocking=False):
+            raise ApiError(
+                503, "too_busy", "Many people are using the map right now. Please try again in a few seconds."
+            )
+        calculation = _calculator.submit(safety_service.hotspots, chosen.reports, chosen.total)
+        calculation.add_done_callback(lambda _: _places.release())
+        _latest_hotspots[facts] = calculation
+    _latest_hotspots.move_to_end(facts)
+    if len(_latest_hotspots) > KEPT_HOTSPOTS:
+        _latest_hotspots.popitem(last=False)
+    try:
+        # Without the shield, a visitor who leaves would stop the calculation for the others too.
+        return await shield(wrap_future(calculation))
+    except Exception:
+        _latest_hotspots.pop(facts, None)
+        raise
 
 
 @router.get("/layers", response_model=MapLayers)
@@ -119,7 +138,7 @@ def layers(request: Request, streets: Streets) -> Response:
     }
     if streets.layers_tag in request.headers.get("If-None-Match", ""):
         return Response(status_code=304, headers=headers)
-    if "gzip" in request.headers.get("Accept-Encoding", ""):
+    if re.search(r"gzip(?!\s*;\s*q=0(\.0*)?\s*(,|$))", request.headers.get("Accept-Encoding", "")):  # q=0 means no
         headers["Content-Encoding"] = "gzip"
         return Response(streets.layers_gzip, media_type="application/json", headers=headers)
     return Response(streets.layers_json, media_type="application/json", headers=headers)

@@ -5,9 +5,9 @@
 
 from datetime import date
 from pathlib import Path
-from typing import Literal, get_args
+from typing import Annotated, Literal, get_args
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from backend.schemas.common import Evidence
 
@@ -16,7 +16,12 @@ StudyLabel = Literal["UK road-collision study. Not about Peshawar and not about 
 # Inside the data folder.
 RESULTS_FILE = Path("processed") / "ml_results.json"
 
+UnusualMeaning = Literal["Unusual means rare in the records. It does not mean dangerous."]
+[UNUSUAL_MEANING] = get_args(UnusualMeaning)
+
 PerYear = dict[str, int]  # {"2021": 101070, ...}
+# A smaller number for one part of a city could point to a single collision.
+CountInArea = Annotated[int, Field(ge=10)]
 
 
 class StudyModel(BaseModel):
@@ -173,6 +178,134 @@ class Patterns(StudyModel):
     note: str
 
 
+class GroupCountScore(StudyModel):
+    groups: int
+    silhouette: float  # from -1 to 1
+
+
+class GroupChoice(StudyModel):
+    """How many groups K-Means should make. The best silhouette wins, and a tie goes to fewer groups."""
+
+    scores: list[GroupCountScore]
+    chosen: int
+    at_edge: bool  # the best number is the lowest or the highest that was tried
+    collisions_scored: int
+    plain: str
+
+
+class Stability(StudyModel):
+    """The same groups from other random starts, compared in pairs. 1 means equal, 0 means no more than luck."""
+
+    seeds: list[int]  # the groups shown come from the first one
+    mean_adjusted_rand: float
+    lowest_adjusted_rand: float
+    plain: str
+
+
+class RandomPoints(StudyModel):
+    """The baseline of the check: earlier collisions picked at random stand in for the centres."""
+
+    draws: int
+    points: int  # in each draw, as many as there are groups
+    mean_share: float
+    spread: float  # standard deviation over the draws
+    lowest_share: float
+    highest_share: float
+    draws_at_least_as_good: int  # draws with the same share as the centres, or a higher one
+
+
+class NearbyCheck(StudyModel):
+    """How many collisions of a later year were close to a centre. No other part of the section uses that year."""
+
+    year: int
+    collisions: int
+    distance_m: int
+    share: float
+    random_points: RandomPoints
+    plain: str
+
+
+class SeverityCount(StudyModel):
+    label: str
+    count: CountInArea
+    share: float
+
+
+class CollisionGroup(StudyModel):
+    number: int  # 1 is the group with the most collisions
+    latitude: float  # of the centre
+    longitude: float
+    radius_m: int  # `radius_note` says how it was computed
+    collisions: CountInArea
+    severity: list[SeverityCount]
+
+
+class Hotspots(StudyModel):
+    """Groups of collisions in one city. A centre is the middle of a large area, not a spot."""
+
+    method: str
+    area: str
+    area_code: str
+    years: list[int]
+    collisions: int
+    choice: GroupChoice
+    stability: Stability
+    nearby_check: NearbyCheck
+    groups: list[CollisionGroup]
+    radius_note: str
+    severity_note: str
+    plain_summary: str
+    limitations: list[str]
+
+
+class CountShare(StudyModel):
+    """How common something is among the unusual records and among all records."""
+
+    flagged: int
+    flagged_share: float
+    all_records: int
+    all_share: float
+
+
+class Condition(CountShare):
+    key: str
+    code: int  # in the files. For the number of vehicles, 4 means 4 or more.
+    detail: str
+    value: str
+    times: float  # flagged_share divided by all_share
+
+
+class RepeatCheck(StudyModel):
+    seeds: list[int]  # the results shown come from the first one
+    mean_overlap: float  # share of the unusual records that two starts have in common
+    plain: str
+
+
+class MissingDetails(StudyModel):
+    """What the form does not say. It is reported apart, because it is not a condition on the road."""
+
+    blank: CountShare  # records with at least one blank detail
+    unclear: CountShare  # records with at least one "other" or "unknown" answer
+    blanks_kept: CountShare  # a side check: `blank` when a blank may make a record unusual
+    plain: str
+
+
+class Anomalies(StudyModel):
+    meaning: UnusualMeaning  # shown wherever these results are shown
+    method: str
+    years: list[int]
+    records: int
+    flagged: int
+    contamination: float  # the share of records to flag. It is a setting.
+    conditions: list[Condition]  # the condition that stands out most comes first
+    minimum_flagged: int  # a condition with fewer flagged records is not listed
+    minimum_times: float
+    repeat_check: RepeatCheck
+    missing: MissingDetails
+    plain_summary: str
+    limitations: list[str]
+
+
 class MlResults(StudyModel):
     study_label: StudyLabel  # shown wherever a result is shown
     generated_on: date
@@ -180,6 +313,5 @@ class MlResults(StudyModel):
     data_quality: DataQuality
     patterns: Patterns
     classifier: Classifier
-    # Not built yet. Collision clusters and unusual records each get a typed, required section here.
-    hotspots: None = None
-    anomalies: None = None
+    hotspots: Hotspots
+    anomalies: Anomalies

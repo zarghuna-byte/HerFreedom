@@ -36,6 +36,10 @@ class SecurityHeadersMiddleware:
                     # Trips, contacts and accounts must not stay on a shared device. A route with
                     # public data can set its own Cache-Control.
                     headers.setdefault("Cache-Control", "no-store")
+                elif scope["path"].startswith("/t/"):
+                    # The address of a shared trip is its key. No search engine may list it, and no request
+                    # that the page makes may carry it.
+                    headers.update({"X-Robots-Tag": "noindex", "Referrer-Policy": "strict-origin"})
             await send(message)
 
         await self.app(scope, receive, send_with_headers)

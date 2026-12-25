@@ -1,5 +1,7 @@
 /** Every call to the backend goes through here, so every failure is an `ApiError`. */
 
+import { noteServerTime } from "./clock";
+
 const SERVER_CODES = [
   "invalid_input",
   "not_found",
@@ -63,6 +65,7 @@ async function request<T>(method: string, path: string, body: unknown, { signal 
   let text: string;
   try {
     response = await fetch(path, init);
+    noteServerTime(response.headers);
     text = await response.text();
   } catch (error) {
     // The page cancelled the request itself. Running out of time is a failure like any other.

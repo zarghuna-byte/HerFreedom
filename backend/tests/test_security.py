@@ -31,7 +31,7 @@ PUBLIC_ROUTES = {
     ("POST", "/api/auth/login"),
     ("POST", "/api/auth/logout"),
     ("GET", "/api/places/search"),
-    ("GET", "/api/facilities/nearby"),
+    ("POST", "/api/facilities/nearby"),  # a search: the position is in the body, not in the address
     ("GET", "/api/facilities/{facility_id}"),
     ("GET", "/api/emergency-contacts"),
     ("GET", "/api/models/metrics"),
