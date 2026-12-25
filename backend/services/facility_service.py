@@ -5,14 +5,14 @@ import re
 import unicodedata
 from functools import cache
 from math import asin, cos, radians, sin, sqrt
-from typing import get_args
+from typing import NamedTuple, get_args
 from urllib.parse import urlencode
 
 from backend.api.errors import BY_STATUS, ApiError
 from backend.config import REPO_ROOT
 from backend.geo.area import in_peshawar
 from backend.geo.store import Facility, FacilityType, GeoStore, Place
-from backend.schemas.common import Evidence, Point
+from backend.schemas.common import Evidence, Point, evidence_level
 from backend.schemas.facilities import EmergencyContact, FacilityOut, PlaceOut
 
 CONTACTS_FILE = REPO_ROOT / "frontend" / "src" / "content" / "emergency-contacts.json"
@@ -32,16 +32,24 @@ TYPE_LABELS: dict[FacilityType, str] = {
     "fire_station": "Fire station",
 }
 
-# Letters that look the same to a reader but differ between an Arabic and an Urdu keyboard.
-SAME_LETTERS = str.maketrans({
+# Letters that look the same to a reader but differ between an Arabic and an Urdu keyboard, and digits.
+SAME_LETTERS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789") | str.maketrans({
     "\u064a": "\u06cc",  # Arabic yeh
     "\u0649": "\u06cc",  # Arabic yeh without dots
     "\u0643": "\u06a9",  # Arabic kaf
     "\u0647": "\u06c1",  # Arabic heh
+    "\u06be": "\u06c1",  # the heh of "bh" and "th"
     "\u0640": None,  # the line that stretches a word
     "'": None,
     "\u2019": None,  # curly apostrophe
 })
+
+# Words with a short form or a second spelling, as search compares them.
+SAME_WORDS = {
+    "cantt": "cantonment",
+    "کینٹ": "چہاونی",  # the Urdu name on the map, چھاؤنی
+    "اڈا": "اڈہ",  # a bus station
+}
 
 
 def normalise(text: str) -> str:
@@ -51,7 +59,49 @@ def normalise(text: str) -> str:
         for character in unicodedata.normalize("NFKD", text)
         if unicodedata.category(character) not in ("Mn", "Cf")  # marks, and zero-width characters
     )
-    return " ".join(re.findall(r"\w+", letters.casefold().translate(SAME_LETTERS)))
+    words = re.findall(r"\w+", letters.casefold().translate(SAME_LETTERS))
+    return " ".join(SAME_WORDS.get(word, word) for word in words)
+
+
+# These do not count when the query has other words.
+CITY_NAMES = {"peshawar", "پشاور"}
+JOINING_WORDS = {
+    normalise(word)
+    for word in "of the in at near and ka ki ke me mein paas qareeb کا کی کے میں پاس قریب اور آف".split()
+}
+
+# What people type for a type of facility, in English, Roman Urdu and Urdu. Railway stations are on the
+# map as a kind of place, and are transport too.
+TYPE_WORDS: dict[str, set[str]] = {
+    type: {normalise(words) for words in line.split(",")}
+    for type, line in {
+        "hospital": "hospital, hospitals, haspatal, aspatal, ہسپتال, ہسپتالوں, اسپتال, اسپتالوں, شفاخانہ, شفاخانے",
+        "clinic": "clinic, clinics, کلینک, کلینکس, کلینکوں",
+        "police": "police, police station, police stations, thana, "
+        "پولیس, پولیس اسٹیشن, پولیس سٹیشن, تھانہ, تھانے, تھانوں",
+        "pharmacy": "pharmacy, pharmacies, chemist, chemists, medical store, medical stores, dawakhana, "
+        "فارمیسی, فارمیسیاں, فارمیسیز, میڈیکل اسٹور, میڈیکل سٹور, دواخانہ, دواخانے",
+        "transport": "bus, buses, bus stop, bus stops, bus station, bus stations, brt, station, stations, "
+        "بس, بسیں, بس اسٹاپ, بس سٹاپ, بس اڈہ, بی آر ٹی, اسٹیشن, سٹیشن",
+        "railway_station": "railway station, railway stations, train station, train stations, "
+        "ریلوے اسٹیشن, ریلوے سٹیشن",
+        "fire_station": "fire station, fire stations, fire brigade, فائر اسٹیشن, فائر سٹیشن, فائر بریگیڈ",
+    }.items()
+}
+
+# Large hospitals by the names that people use. The ids were compared with the map on 2026-12-25.
+# The map calls the third one "MTI-KTH" and the last one "Rehman Medial Institute".
+OTHER_NAMES = {
+    "relation-4468928": ("LRH", "Lady Reading Hospital"),
+    "way-1237187905": ("HMC", "Hayatabad Medical Complex"),
+    "relation-13838308": ("KTH", "Khyber Teaching Hospital"),
+    "way-838453554": ("CMH", "Combined Military Hospital"),
+    "node-12176304844": ("RMI", "Rehman Medical Institute"),
+}
+# For the word "hospital" alone, these five come first, in this order. It is the only order made by hand.
+# The map does not say how large a hospital is, and without this Hayatabad Medical Complex was 25th,
+# after a homeopathic clinic.
+LARGE_HOSPITALS = list(OTHER_NAMES)
 
 
 def metres_between(a: Point | Place | Facility, b: Point | Place | Facility) -> float:
@@ -59,6 +109,42 @@ def metres_between(a: Point | Place | Facility, b: Point | Place | Facility) -> 
     lat_a, lon_a, lat_b, lon_b = map(radians, (a.lat, a.lon, b.lat, b.lon))
     share = sin((lat_b - lat_a) / 2) ** 2 + cos(lat_a) * cos(lat_b) * sin((lon_b - lon_a) / 2) ** 2
     return 2 * EARTH_RADIUS_M * asin(sqrt(share))
+
+
+class SearchEntry(NamedTuple):
+    """A place with its names prepared for search."""
+
+    place: Place
+    types: set[str]  # keys of TYPE_WORDS. Empty for a place that is not a facility
+    names: set[str]
+    words: set[str]  # of all names
+    joined: set[str]  # each name from the start of each word, without spaces
+    type_words: set[str]
+    detail: tuple[bool, bool, bool]  # sorts facilities of one type, see `search_entry`
+
+
+def search_entry(place: Place, type: FacilityType | None) -> SearchEntry:
+    names = {normalise(name) for name in (place.name, place.name_en, place.name_ur) if name}
+    types = TYPE_WORDS.keys() & {type, place.kind}
+    type_words = {word for type in types for words in TYPE_WORDS[type] for word in words.split()}
+    detail = (
+        # The map has no measure of size, so these stand in for it. The first is about the type:
+        # some places that the map calls a hospital are a clinic by name.
+        not any(word in type_words for name in names for word in name.split()),
+        place.id.startswith("node-"),  # one point. Larger places are more often drawn as an area
+        len(names) < 2,  # no second name, such as one in Urdu
+    )
+    names |= {normalise(name) for name in OTHER_NAMES.get(place.id, ())}
+    # Urdu has two spellings of "hospital". With both here, a half-typed word finds the place too.
+    names |= {name.replace("ہسپتال", "اسپتال") for name in names} | {name.replace("اسپتال", "ہسپتال") for name in names}
+    split_names = [name.split() for name in names]
+    return SearchEntry(
+        place, types, names,
+        words=set().union(*split_names),
+        joined={"".join(words[start:]) for words in split_names for start in range(len(words))},
+        type_words=type_words,
+        detail=detail,
+    )
 
 
 def match_rank(query: str, name: str) -> int | None:
@@ -70,6 +156,25 @@ def match_rank(query: str, name: str) -> int | None:
     if f" {query}" in name:
         return 2
     return 3 if query in name else None
+
+
+def starts_one(text: str, known: set[str]) -> bool:
+    return any(word.startswith(text) for word in known)
+
+
+def word_rank(words: list[str], entry: SearchEntry) -> int | None:
+    """4 when every word of the query starts a word of the names or for the type. 5 when spaces differ too."""
+    if all(starts_one(word, entry.words | entry.type_words) for word in words):
+        return 4
+    # "gulbahar" starts the joined name "gulbaharpark". Up to three words of the query can also be one
+    # word in the name. `matched` holds how many words from the start of the query fit so far.
+    matched = {0}
+    for end in range(1, len(words) + 1):
+        for start in matched & {end - 1, end - 2, end - 3}:
+            if starts_one("".join(words[start:end]), entry.joined | entry.type_words):
+                matched.add(end)
+                break
+    return 5 if len(words) in matched else None
 
 
 def kind_rank(kind: str) -> int:
@@ -109,18 +214,16 @@ class FacilityService:
         by_id = {place.id: place for place in map(as_place, store.facilities) if place}
         by_id |= {place.id: place for place in store.places}
         self._search_list = [
-            (place, {normalise(name) for name in (place.name, place.name_en, place.name_ur) if name})
-            for place in by_id.values()
+            search_entry(place, self._facilities[id].type if id in self._facilities else None)
+            for id, place in by_id.items()
         ]
         self._areas = [place for place in by_id.values() if place.kind in AREA_KINDS]
         self._landmarks = [place for place in by_id.values() if place.kind not in (*AREA_KINDS, "city", "road")]
         self._evidence = Evidence(
             source="OpenStreetMap",
             collected_on=store.manifest.osm_timestamp.date(),
-            coverage=None,
-            # The share of real places on the map is unknown. A listed place shows that it is above zero,
-            # which is what "low" means. "none" would say that there is no data at all.
-            level="low",
+            coverage=None,  # nobody has counted which share of the real places is on the map
+            level=evidence_level(None),
             note=(
                 "Listed on OpenStreetMap, a map made by volunteers. We have not checked this place ourselves. "
                 "We do not know how complete the map is, so other places may be missing and details may be old."
@@ -128,16 +231,45 @@ class FacilityService:
         )
 
     def search_places(self, q: str, limit: int = 8) -> list[PlaceOut]:
-        """Places and facilities with a matching name, the closest match first."""
+        """Places and facilities with a matching name, the closest match first.
+
+        A word for a type, such as "hospital", gives the facilities of that type first.
+        """
         query = normalise(q)
         if len(query) < MIN_QUERY_LETTERS:
             raise ApiError(422, "invalid_input", f"Please type at least {MIN_QUERY_LETTERS} letters.")
+        typed = query.split()
+        without_city = " ".join(word for word in typed if word not in CITY_NAMES)
+        words = (
+            [word for word in typed if word not in CITY_NAMES | JOINING_WORDS]
+            or [word for word in typed if word not in JOINING_WORDS]
+            or typed
+        )
+        main_words = " ".join(words)
+        wanted_type = next((type for type, known in TYPE_WORDS.items() if main_words in known), None)
+        if wanted_type:
+            query = main_words  # "bus stop in peshawar" is the same question as "bus stop"
         found = []
-        for place, names in self._search_list:
-            matches = [(rank, len(name)) for name in names if (rank := match_rank(query, name)) is not None]
+        for entry in self._search_list:
+            place = entry.place
+            matches = [(rank, len(name)) for name in entry.names if (rank := match_rank(query, name)) is not None]
+            if without_city in entry.names:
+                matches.append((0, len(without_city)))
+            if not matches and (rank := word_rank(words, entry)) is not None:
+                # "cmh hospital" has the whole name "cmh" in it, so that place comes before "CMH Family Wing".
+                whole_names = [len(word) for word in words if word in entry.names]
+                matches.append((rank, min(whole_names, default=len(place.name))))
             if matches:
                 rank, length = min(matches)
-                found.append(((rank, kind_rank(place.kind), length, place.name, place.id), place))
+                lacks_city = not CITY_NAMES.isdisjoint(typed) and CITY_NAMES.isdisjoint(entry.words)
+                # Every stop matches the word "brt" by its type. Those with the word in their name come first.
+                missing = sum(not starts_one(word, entry.joined) for word in words)
+                if wanted_type in entry.types:
+                    large = LARGE_HOSPITALS.index(place.id) if place.id in LARGE_HOSPITALS else len(LARGE_HOSPITALS)
+                    order = (0, large, missing, *entry.detail, lacks_city)
+                else:
+                    order = (1, rank, missing + lacks_city, lacks_city, kind_rank(place.kind), length)
+                found.append(((*order, place.name, place.id), place))
         found.sort(key=lambda entry: entry[0])
         return [
             PlaceOut(

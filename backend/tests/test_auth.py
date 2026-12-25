@@ -1,7 +1,11 @@
 import io
+import time
 from base64 import urlsafe_b64decode
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, as_completed, wait
 from datetime import timedelta
 from hashlib import sha256
+from itertools import islice
+from threading import Barrier, Event, Lock
 
 import pytest
 from fastapi.testclient import TestClient
@@ -15,6 +19,7 @@ from backend.tests.conftest import TEST_SECRET
 
 EMAIL = "amina@example.org"
 PASSWORD = "a long test password"
+NEW_PASSWORD = "another long password"
 COOKIE = "sheroute_session"
 
 
@@ -26,6 +31,10 @@ def register(client, email=EMAIL, password=PASSWORD, **more):
 
 def login(client, email=EMAIL, password=PASSWORD):
     return client.post("/api/auth/login", json={"email": email, "password": password})
+
+
+def change_password(client, current=PASSWORD, new=NEW_PASSWORD):
+    return client.post("/api/account/password", json={"current_password": current, "new_password": new})
 
 
 def delete_account(client, password=PASSWORD):
@@ -81,11 +90,23 @@ def test_password_length(client, length, status):
     assert register(client, password="x" * length).status_code == status
 
 
-@pytest.mark.parametrize("change", [{"email": "amina"}, {"email": "a b@example.org"}, {"display_name": "  "}])
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"email": "amina"}, {"email": "a b@example.org"}, {"display_name": "  "},
+        {"email": "ami\x00na@example.org"}, {"email": "amina@example.org\x7f"}, {"email": "amina@exa\x85mple.org"},
+        {"display_name": "Ami\nna"}, {"display_name": "Ami\x1b[31mna"}, {"display_name": "\x9bAmina"},
+    ],
+)
 def test_register_checks_the_details(client, change):
     response = register(client, **change)
     assert response.status_code == 422
     assert response.json()["detail"]["code"] == "invalid_input"
+
+
+@pytest.mark.parametrize("name", ["آمنہ", "Zoë O'Neil", "نورِ\u200cچشم"])
+def test_names_in_other_scripts_are_kept(client, name):
+    assert register(client, display_name=name).json()["display_name"] == name
 
 
 def test_login_ignores_case_and_spaces_in_the_email(client, other_client):
@@ -234,6 +255,169 @@ def test_the_limiter_keeps_no_email_or_address(client):
     assert key != sha256(f"testclient\n{EMAIL}".encode()).hexdigest()
 
 
+# Many passwords at once
+
+
+class SlowHasher:
+    """The real one, but every call waits for `go`. Counts how many calls run at the same time."""
+
+    def __init__(self):
+        self.real = auth_service.hasher
+        self.go = Event()
+        self.running = self.most = 0
+        self.lock = Lock()
+
+    def work(self):
+        with self.lock:
+            self.running += 1
+            self.most = max(self.most, self.running)
+        assert self.go.wait(20)
+        with self.lock:
+            self.running -= 1
+
+    def hash(self, password):
+        self.work()
+        return self.real.hash(password)
+
+    def verify(self, password_hash, password):
+        self.work()
+        return self.real.verify(password_hash, password)
+
+
+@pytest.fixture
+def slow_hasher(client, monkeypatch):
+    """Use it after the accounts of a test are there: call it to make the password work slow."""
+
+    def make_slow():
+        hasher = SlowHasher()
+        monkeypatch.setattr(auth_service, "hasher", hasher)
+        return hasher
+
+    return make_slow
+
+
+def visitor_from(address, client):
+    visitor = TestClient(client.app, client=(address, 50000))
+    visitor.portal = client.portal  # one event loop, as in the real server
+    return visitor
+
+
+def test_password_work_is_limited_and_the_rest_of_the_app_goes_on(client, slow_hasher):
+    register(client)
+    hasher = slow_hasher()
+    room = auth_service.HASHES_AT_ONCE + auth_service.HASHES_WAITING
+
+    def send(number):
+        # Mostly logins: they use the database first, and there are only 15 connections.
+        action = login if number % 5 else register
+        # Four from each address, which is as many as one address may have.
+        return action(visitor_from(f"198.51.100.{number // 4}", client), email=f"visitor{number}@example.org")
+
+    with ThreadPoolExecutor(room + 1) as pool:
+        try:
+            requests = [pool.submit(send, number) for number in range(room + 1)]
+            # Only one gets an answer now: the one for which there was no room left.
+            answered, waiting = wait(requests, timeout=10, return_when=FIRST_COMPLETED)
+            assert [request.result().status_code for request in answered] == [429]
+            assert answered.pop().result().json()["detail"]["code"] == "rate_limited"
+            # Everyone else is still served, also from the database.
+            started = time.monotonic()
+            for _ in range(5):
+                assert client.get("/api/auth/me").status_code == 200
+            assert time.monotonic() - started < 2
+            assert not any(request.done() for request in waiting)
+        finally:
+            hasher.go.set()
+    assert {request.result().status_code for request in waiting} == {201, 401}
+    assert hasher.most == auth_service.HASHES_AT_ONCE == 4
+
+
+def test_one_visitor_cannot_keep_others_from_signing_in(client, slow_hasher):
+    register(client)
+    hasher = slow_hasher()
+
+    def send(number):
+        # One customer can use every address of her IPv6 network.
+        return register(visitor_from(f"2001:db8::{number:x}", client), email=f"visitor{number}@example.org")
+
+    with ThreadPoolExecutor(31) as pool:
+        try:
+            requests = [pool.submit(send, number) for number in range(30)]
+            refused = list(islice(as_completed(requests, timeout=10), 26))
+            assert {request.result().status_code for request in refused} == {429}
+            sign_in = pool.submit(login, client)
+            assert not wait([sign_in], timeout=0.3).done  # it waits for its turn
+        finally:
+            hasher.go.set()
+    assert sign_in.result().status_code == 200
+    assert [request.result().status_code for request in requests].count(201) == 4
+
+
+@pytest.mark.parametrize(
+    "action, slow_part",
+    [
+        (register, "hash"), (login, "verify"), (delete_account, "verify"),
+        (change_password, "verify"), (change_password, "hash"),
+    ],
+)
+def test_one_address_has_four_places_for_all_password_work(client, other_client, slow_hasher, action, slow_part):
+    register(client)
+    register(other_client, email="someone.else@example.org")
+    other_client.portal = client.portal
+    hasher = slow_hasher()
+    if slow_part == "hash":
+        hasher.verify = hasher.real.verify
+    with ThreadPoolExecutor(6) as pool:
+        try:
+            four = [pool.submit(action, client) for _ in range(4)]
+            deadline = time.monotonic() + 10
+            while hasher.running < 4 and time.monotonic() < deadline:
+                time.sleep(0.01)
+            assert hasher.running == 4
+            refused = pool.submit(login, client).result(timeout=10)
+            assert refused.status_code == 429
+            assert refused.json()["detail"]["code"] == "rate_limited"
+            elsewhere = pool.submit(login, other_client, email="someone.else@example.org")
+            assert not wait([elsewhere], timeout=0.3).done
+        finally:
+            hasher.go.set()
+    assert elsewhere.result().status_code == 200
+    assert 429 not in {request.result().status_code for request in four}
+
+
+def test_a_place_is_free_again_after_an_error(monkeypatch):
+    class BrokenHasher:
+        def hash(self, password):
+            raise MemoryError
+
+    monkeypatch.setattr(auth_service, "hasher", BrokenHasher())
+    for _ in range(5):
+        with pytest.raises(MemoryError):
+            auth_service.hash_password(PASSWORD, "192.0.2.1")
+    assert not auth_service._places  # and the address is forgotten
+
+
+def test_a_login_without_a_place_is_not_a_failed_login(client, monkeypatch):
+    register(client)
+    for _ in range(8):
+        assert login(client, password="not the password").status_code == 401
+    both_counted = Barrier(2)
+
+    def no_place(*_):
+        both_counted.wait(10)
+        raise auth_service.TooBusy
+
+    with monkeypatch.context() as busy, ThreadPoolExecutor(2) as pool:
+        busy.setattr(auth_service, "password_turn", no_place)
+        for _ in range(6):
+            replies = [pool.submit(login, client) for _ in range(2)]
+            assert [reply.result().status_code for reply in replies] == [429, 429]
+    # The 8 wrong passwords still count: two more, and even the right one is refused.
+    assert login(client, password="not the password").status_code == 401
+    assert login(client, password="not the password").status_code == 401
+    assert login(client).status_code == 429
+
+
 # Preferences
 
 
@@ -305,7 +489,7 @@ def test_export_has_the_account_and_no_password_hash(client, db):
     user = register(client).json()
     response = client.get("/api/account/export")
     assert response.status_code == 200
-    assert response.json() == {"account": user}
+    assert response.json() == {"account": user, "trips": [], "contacts": []}
     assert db.scalar(select(User.password_hash)) not in response.text
     assert "password" not in response.text
     assert "argon2" not in response.text
@@ -327,6 +511,85 @@ def test_two_exports_cannot_share_a_name(hooks, name):
     with pytest.raises(ValueError, match=name):
         auth_service.register_export(name, remove_her_note)
         auth_service.register_export(name, fail)
+
+
+# Change the password
+
+
+def test_changing_the_password_signs_out_every_other_device(client, other_client, db):
+    register(client)
+    login(other_client)
+    old_token = client.cookies[COOKIE]
+    response = change_password(client)
+    assert response.status_code == 204
+    assert "httponly" in response.headers["set-cookie"].lower()
+    assert client.get("/api/auth/me").status_code == 200
+    assert other_client.get("/api/auth/me").status_code == 401
+    assert client.cookies[COOKIE] != old_token
+    assert count(db, UserSession) == 1
+    assert login(other_client).status_code == 401
+    assert login(other_client, password=NEW_PASSWORD).status_code == 200
+
+
+def test_changing_the_password_needs_the_current_one(client, other_client):
+    register(client)
+    login(other_client)
+    response = change_password(client, current="not the password")
+    assert response.status_code == 403
+    assert response.json()["detail"]["code"] == "not_allowed"
+    assert "current password" in response.json()["detail"]["message"]
+    assert client.get("/api/auth/me").status_code == other_client.get("/api/auth/me").status_code == 200
+    assert login(client).status_code == 200
+
+
+@pytest.mark.parametrize("length", [9, 129])
+def test_the_new_password_has_the_same_length_rule(client, length):
+    register(client)
+    assert change_password(client, new="x" * length).status_code == 422
+    assert login(client).status_code == 200
+
+
+def test_password_guesses_on_the_change_page_are_limited_too(client):
+    register(client)
+    for _ in range(10):
+        assert change_password(client, current="not the password").status_code == 403
+    assert change_password(client).status_code == 429
+    assert login(client).status_code == 429
+
+
+@pytest.mark.parametrize("late_action", [login, change_password])
+def test_the_old_password_cannot_win_a_race(client, other_client, db, monkeypatch, late_action):
+    """Someone uses the old password, and the owner changes it while that is being checked."""
+    register(client)
+    login(other_client)
+
+    class Hasher:
+        def hash(self, password):
+            return real_hasher.hash(password)
+
+        def verify(self, password_hash, password):
+            real_hasher.verify(password_hash, password)
+            monkeypatch.setattr(auth_service, "hasher", real_hasher)
+            assert change_password(client, new="chosen by the owner").status_code == 204
+
+    real_hasher = auth_service.hasher
+    monkeypatch.setattr(auth_service, "hasher", Hasher())
+    assert late_action(other_client).status_code == 401
+    assert other_client.get("/api/auth/me").status_code == 401
+    assert client.get("/api/auth/me").status_code == 200
+    assert count(db, UserSession) == 1
+    assert login(client, password="chosen by the owner").status_code == 200
+
+
+def test_a_password_that_changed_in_between_is_not_replaced(client, db):
+    register(client)
+    user = db.scalar(select(User))
+    db.close()
+    change_password(client)
+    with pytest.raises(auth_service.AccountChanged):
+        auth_service.change_password(db, user, "from the old password", "")
+    assert count(db, UserSession) == 1
+    assert login(client, password=NEW_PASSWORD).status_code == 200
 
 
 # Delete
@@ -415,14 +678,33 @@ def test_create_moderator_makes_a_new_account(client, run_cli):
     assert login(client, email="mod@example.org").json()["role"] == "moderator"
 
 
-def test_create_moderator_promotes_an_account_and_keeps_its_password(client, run_cli):
+def test_create_moderator_does_not_touch_an_existing_account(client, run_cli):
     register(client)
-    code, printed = run_cli("create-moderator", EMAIL.upper(), "--password-stdin", stdin="another long password\n")
-    assert code == 0
-    assert "another long password" not in printed
-    assert client.get("/api/auth/me").json()["role"] == "moderator"
-    assert login(client, password="another long password").status_code == 401
-    assert login(client).status_code == 200
+    code, printed = run_cli("create-moderator", EMAIL.upper(), "--password-stdin", stdin=f"{NEW_PASSWORD}\n")
+    assert code == 1
+    assert "--promote-existing" in printed
+    assert NEW_PASSWORD not in printed
+    assert client.get("/api/auth/me").json()["role"] == "user"
+    assert login(client, password=NEW_PASSWORD).status_code == 401
+
+
+def test_create_moderator_sees_an_account_made_while_it_asks_for_the_password(client, run_cli, monkeypatch):
+    def slow_typing(prompt):
+        register(client)
+        return NEW_PASSWORD
+
+    monkeypatch.setattr("getpass.getpass", slow_typing)
+    code, printed = run_cli("create-moderator", EMAIL)
+    assert code == 1
+    assert "--promote-existing" in printed
+    assert client.get("/api/auth/me").json()["role"] == "user"
+
+
+def test_promoting_an_account_ends_its_sessions_and_keeps_its_password(client, run_cli):
+    register(client)
+    assert run_cli("create-moderator", EMAIL.upper(), "--promote-existing")[0] == 0
+    assert client.get("/api/auth/me").status_code == 401
+    assert login(client).json()["role"] == "moderator"
 
 
 def test_create_moderator_asks_for_the_password_twice(client, run_cli, monkeypatch):

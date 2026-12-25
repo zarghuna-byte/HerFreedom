@@ -54,8 +54,23 @@ class PublicReport(BaseModel):
     verification: Verification
 
 
+class SameCell(BaseModel):
+    """Other sensitive reports of one cell that are alike in all of this."""
+
+    submitted_on: dt.date | None
+    category: Category
+    month: str  # YYYY-MM
+    time_band: TimeBand
+    status: Status
+    count: int
+
+
 class ModeratorReport(BaseModel):
-    """A report as moderators see it."""
+    """A report as moderators see it.
+
+    When its texts are erased, `submitted_on` and `moderated_on` become empty and `happened_on`
+    becomes the first of the month.
+    """
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -67,10 +82,14 @@ class ModeratorReport(BaseModel):
     description: str | None
     supporting_text: str | None
     text_removed: bool  # there was a text, and it has been erased
-    submitted_on: dt.date
+    submitted_on: dt.date | None
+    over_limit: bool
     status: Status
     verification: Verification | None
     moderated_on: dt.date | None
+    public_from: dt.date | None
+    # Three sensitive reports open a cell to the public. This shows whether some may be planted.
+    same_cell: list[SameCell] = []
 
 
 class ReportQueue(BaseModel):
@@ -80,3 +99,5 @@ class ReportQueue(BaseModel):
 
 class Decision(BaseModel):
     action: Literal["approve_unverified", "approve_verified", "reject"]
+    # Corrects the category. A decided report that becomes sensitive then has a new id in the reply.
+    category: Category | None = None

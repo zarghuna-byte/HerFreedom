@@ -5,7 +5,8 @@ export API_PORT WEB_PORT
 SHEROUTE_ALLOWED_ORIGINS ?= http://localhost:$(API_PORT),http://127.0.0.1:$(API_PORT),http://localhost:$(WEB_PORT),http://127.0.0.1:$(WEB_PORT)
 
 # Keep the access log off. It would record visitors' IP addresses and the pages they open.
-SERVER = exec env SHEROUTE_ALLOWED_ORIGINS="$(SHEROUTE_ALLOWED_ORIGINS)" .venv/bin/uvicorn backend.main:create_app --factory --no-access-log --host 127.0.0.1 --port $(API_PORT)
+# Keep proxy headers off. Without a proxy, any visitor can write them and so get around the login limit.
+SERVER = exec env SHEROUTE_ALLOWED_ORIGINS="$(SHEROUTE_ALLOWED_ORIGINS)" .venv/bin/uvicorn backend.main:create_app --factory --no-access-log --no-proxy-headers --host 127.0.0.1 --port $(API_PORT)
 
 .PHONY: setup dev dev-api dev-web start test geo
 
@@ -42,3 +43,9 @@ test:
 # Rebuild the map snapshot in data/geographic from OpenStreetMap. Only this needs the map server.
 geo:
 	.venv/bin/python -m backend.geo.build_peshawar
+
+# The UK road-collision study: get the files that are missing (about 250 MB), train, score and write
+# data/processed/ml_results.json. One thread for the maths library keeps the numbers the same in every run.
+.PHONY: ml
+ml:
+	env OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 .venv/bin/python -m backend.ml.evaluate
