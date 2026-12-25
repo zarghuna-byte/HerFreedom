@@ -35,6 +35,11 @@ export function EmergencyProvider({ children }: { children: ReactNode }) {
   );
 }
 
+/** Opens the emergency numbers from a page. */
+export function useOpenEmergencyPanel() {
+  return use(EmergencyContext)!.openPanel;
+}
+
 /** Opens the emergency numbers. The layouts already show it on every page. */
 export function EmergencyButton() {
   const { openPanel, buttonRef } = use(EmergencyContext)!;
