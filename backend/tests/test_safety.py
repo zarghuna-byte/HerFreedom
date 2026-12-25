@@ -7,14 +7,17 @@ import random
 import re
 import threading
 import time
+import tracemalloc
 from collections import OrderedDict
 from collections.abc import Iterable
 from concurrent.futures import Future, ThreadPoolExecutor
 from datetime import UTC, date, datetime
 from itertools import count, product
-from math import cos, pi, sin
+from math import cos, dist, pi, sin, sqrt
+from statistics import mean
 
 import networkx as nx
+import numpy as np
 import pytest
 from shapely.geometry import LineString
 
@@ -35,6 +38,8 @@ from backend.services.safety_service import (
     describe_group,
     hotspots,
     in_metres,
+    report_distances,
+    silhouette,
 )
 
 OUTSIDE = "Part of this circle is outside the area that SheRoute covers. Nothing there is counted."
@@ -319,6 +324,56 @@ def test_groups_of_under_five_are_dropped():
     # Ten clear groups of four.
     places = [(east, north) for east in range(-8000, 8001, 4000) for north in (-4000, 4000)]
     assert_no_concentration([report(*place) for place in places for _ in range(4)])
+
+
+def mean_silhouette(spots: list[tuple[float, float]], labels: list[int]) -> float:
+    """By its definition, report by report, and slowly."""
+    def metres(a: int, b: int) -> float:  # reports of one cell are not at the same point
+        return sqrt(dist(spots[a], spots[b]) ** 2 + CELL_DIAGONAL_M**2 / 6)
+
+    clusters = {label: [n for n, own in enumerate(labels) if own == label] for label in set(labels)}
+    scores = []
+    for n, label in enumerate(labels):
+        others = [other for other in clusters[label] if other != n]
+        if not others:
+            scores.append(0)  # as Rousseeuw defines it for a cluster of one
+            continue
+        inside = mean(metres(n, other) for other in others)
+        outside = min(mean(metres(n, m) for m in members) for own, members in clusters.items() if own != label)
+        scores.append((outside - inside) / max(inside, outside))
+    return mean(scores)
+
+
+@pytest.mark.parametrize("sizes", [(1, 1), (1, 12), (20, 40)])
+def test_the_clearness_of_clusters_is_the_mean_silhouette_of_all_reports(sizes):
+    dice = random.Random(3)
+    for _ in range(20):
+        places = dice.sample(range(400), dice.randint(4, 12))
+        cells = np.array([(230.0 * (place % 20), 277.0 * (place // 20)) for place in places])
+        reports_in = np.array([dice.randint(*sizes) for _ in cells])
+        labels = np.array([0, 1, *(dice.randrange(4) for _ in cells[2:])])
+        # The first cluster holds one report only.
+        labels[1:] = np.maximum(labels[1:], 1)
+        reports_in[0] = 1
+        labels[-1] = 2
+        expected = mean_silhouette(
+            [tuple(cell) for cell, size in zip(cells, reports_in) for _ in range(size)],
+            [int(label) for label, size in zip(labels, reports_in) for _ in range(size)],
+        )
+        assert silhouette(report_distances(cells), reports_in, labels) == pytest.approx(expected, abs=1e-12)
+
+
+def test_many_reports_need_little_memory():
+    reports = [*group(1500, -3000, 0, 80), *group(1500, 3000, 0, 80)]
+    hotspots(reports[:40])  # loads what the search needs
+    tracemalloc.start()
+    try:
+        found = hotspots(reports)
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert len(found.clusters) == 2
+    assert peak < 20_000_000  # a table of all reports against all reports has 72 MB
 
 
 def test_the_size_of_a_cell_in_peshawar():

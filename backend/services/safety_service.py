@@ -181,24 +181,49 @@ def best_clusters(spots: np.ndarray) -> np.ndarray:
     """A cluster number for each report, or an empty array when no clusters are clear enough."""
     # Loaded here, because it takes seconds and most starts of the app never need it.
     from sklearn.cluster import KMeans
-    from sklearn.metrics import silhouette_score
     from threadpoolctl import threadpool_limits
 
     cells, cell_of, sizes = np.unique(spots, axis=0, return_inverse=True, return_counts=True)
-    # We know the cell of a report, not its point. Two reports in one cell are on average about 150 m
-    # apart. With 0 m, every cell with a few reports would look like a perfect cluster.
-    apart = np.sqrt(((spots[:, None] - spots) ** 2).sum(axis=2) + CELL_DIAGONAL_M**2 / 6)
-    np.fill_diagonal(apart, 0)
+    apart = report_distances(cells)
 
     best_score, best = MIN_SILHOUETTE, np.array([])
     # One thread is much faster here. The data is small, and many threads mostly wait for each other.
     with threadpool_limits(1, user_api="openmp"):
         for k in range(2, min(MAX_CLUSTERS, len(cells)) + 1):
-            labels = KMeans(k, n_init=10, random_state=42).fit(cells, sample_weight=sizes).labels_[cell_of]
-            score = silhouette_score(apart, labels, metric="precomputed")
+            labels = KMeans(k, n_init=10, random_state=42).fit(cells, sample_weight=sizes).labels_
+            score = silhouette(apart, sizes, labels)
             if score >= best_score:
-                best_score, best = score, labels
+                best_score, best = score, labels[cell_of]
     return best
+
+
+def report_distances(cells: np.ndarray) -> np.ndarray:
+    """How far a report of each cell is from another report of each cell, also of the same cell."""
+    # We know the cell of a report, not its point. Two reports in one cell are on average about 150 m
+    # apart. With 0 m, every cell with a few reports would look like a perfect cluster.
+    apart = np.full((len(cells), len(cells)), CELL_DIAGONAL_M**2 / 6)
+    for along_axis in cells.T:
+        apart += np.subtract.outer(along_axis, along_axis) ** 2
+    return np.sqrt(apart, out=apart)
+
+
+def silhouette(apart: np.ndarray, sizes: np.ndarray, labels: np.ndarray) -> float:
+    """How clear the clusters are, up to 1: the mean silhouette of all reports.
+
+    `labels` has the cluster of each cell. All reports of a cell have the same silhouette, so it is calculated
+    once for each cell and counts as often as the cell has reports (`sizes`). A table of all reports against all
+    reports would need gigabytes when there are thousands.
+    """
+    is_own = labels[:, None] == np.unique(labels)
+    in_cluster = sizes @ is_own
+    totals = apart @ (is_own * sizes[:, None])  # from one report of each cell to all reports of each cluster
+    others = (is_own * in_cluster).sum(axis=1) - 1
+    # A report is not compared with itself.
+    inside = (totals[is_own] - apart.diagonal()) / np.maximum(others, 1)
+    outside = np.where(is_own, np.inf, totals / in_cluster).min(axis=1)
+    scores = (outside - inside) / np.maximum(inside, outside)
+    scores[others == 0] = 0  # by definition, for a cluster of one report
+    return np.average(scores, weights=sizes)
 
 
 def describe_group(reports: list[PublicReport], spots: np.ndarray) -> Hotspot | None:

@@ -1,5 +1,6 @@
 import json
 import logging
+import re
 import sqlite3
 import urllib.error
 import urllib.request
@@ -853,6 +854,18 @@ def test_the_order_shows_the_month_and_nothing_about_arrival(add, client):
     assert {month for month, _ in january} == {"2026-01"}
     assert {month for month, _ in december} == {"2025-12"}
     assert january == sorted(january) and december == sorted(december)  # ids are random
+
+
+def test_the_public_list_does_not_read_the_texts(add, db):
+    add(description="private-words")
+    db.connection()
+    statements = []
+    event.listen(db.get_bind(), "before_cursor_execute", lambda *details: statements.append(details[2]))
+    assert len(public_reports(db)) == 1
+    [query] = statements
+    assert set(re.findall(r"reports\.(\w+)", query.partition("FROM")[0])) == {
+        "id", "category", "cell_lat", "cell_lon", "happened_on", "time_band", "verification",
+    }
 
 
 def test_public_reports_can_be_called_by_other_features(add, client, db):
