@@ -16,11 +16,15 @@ test("the address of a section opens there, and going back later does not jump t
   const heading = await screen.findByRole("heading", { name: "How SheRoute works" });
   await waitFor(() => expect(document.activeElement).toBe(heading));
   expect(scrolledTo.at(-1)!.id).toBe("how-it-works");
+  const before = scrolledTo.length;
 
   // She reads on, opens a page and comes back. The router then restores the place where she was.
   await user.click(within(screen.getByRole("main")).getByRole("link", { name: "Nearby Help" }));
-  await waitFor(() => expect(router.state.location.pathname).toBe("/app/help"));
+  // The address changes before the page does. Going back must not start while this page is still on the screen.
+  await screen.findByRole("heading", { level: 1, name: "Nearby Help" }, { timeout: 5000 });
   await router.navigate(-1);
-  await screen.findByRole("heading", { name: "How SheRoute works" });
-  expect(document.activeElement).not.toBe(screen.getByRole("heading", { name: "How SheRoute works" }));
+  await screen.findByRole("heading", { name: "How SheRoute works" }, { timeout: 5000 });
+  // The new page gets the focus at its top, after everything that the page does itself. So a jump would be done now.
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 })));
+  expect(scrolledTo).toHaveLength(before);
 });

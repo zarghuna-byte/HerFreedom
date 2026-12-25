@@ -6,6 +6,7 @@ import type { components } from "../../services/api-types";
 import { ACCOUNT, renderApp, stubGeolocation, stubMe } from "../../test-utils";
 
 type Facility = components["schemas"]["FacilityOut"];
+type Search = components["schemas"]["NearbySearch"];
 
 const facility = (id: string, values: Partial<Facility>): Facility => ({
   id,
@@ -52,21 +53,22 @@ const SADDAR = {
   near_place: null,
 };
 const HERE = { lat: 34.0, lon: 71.5 };
+const ALL_BUT_TRANSPORT = ["hospital", "clinic", "pharmacy", "police", "fire_station"];
 
 const signInRequired = () =>
   Response.json({ detail: { code: "sign_in_required", message: "Please sign in first." } }, { status: 401 });
 
 type Reply = unknown[] | Response | Promise<unknown[] | Response>;
 
-/** Answers the page. `nearby` gets the query of the request for facilities. */
+/** Answers the page. `nearby` gets the body of the request for facilities. */
 function stubApi({
   nearby = () => [POLICE, UNNAMED],
   me = "guest",
-}: { nearby?: (query: URLSearchParams) => Reply; me?: "guest" | "signed-in" } = {}) {
+}: { nearby?: (search: Search) => Reply; me?: "guest" | "signed-in" } = {}) {
   let who: typeof me | "offline" = me;
-  const asked: URLSearchParams[] = [];
+  const asked: Search[] = [];
   stubMe("guest"); // removes the stub after the test
-  const fetchMock = vi.fn<typeof fetch>(async (input) => {
+  const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
     const url = new URL(String(input), "http://test");
     if (url.pathname === "/api/auth/me") {
       if (who === "offline") throw new TypeError("Failed to fetch");
@@ -75,9 +77,10 @@ function stubApi({
     }
     let reply: Reply = signInRequired();
     if (url.pathname === "/api/places/search") reply = [SADDAR];
-    if (url.pathname === "/api/facilities/nearby") {
-      asked.push(url.searchParams);
-      reply = nearby(url.searchParams);
+    if (url.pathname === "/api/facilities/nearby" && init?.method === "POST") {
+      const search: Search = JSON.parse(String(init.body));
+      asked.push(search);
+      reply = nearby(search);
     }
     const answer = await reply;
     return answer instanceof Response ? answer : Response.json(answer);
@@ -150,7 +153,7 @@ test("her position gives a list with every detail", async () => {
   expect(main.getByText(/Your browser may ask/)).toBeDefined();
   act(() => browser.answer(HERE));
   const [police, unnamed] = (await entries()).map((entry) => within(entry));
-  expect(asked.map(String)).toEqual(["lat=34&lon=71.5&radius_m=2000"]);
+  expect(asked).toMatchObject([{ point: HERE, radius_m: 2000 }]);
   expect(line(/^2 places within 2 km of your position/).textContent).toContain("closest first");
   expect(main.getAllByText(/straight line/).length).toBeGreaterThan(0);
 
@@ -174,12 +177,14 @@ test("her position gives a list with every detail", async () => {
   expect(screen.getByRole("main").textContent).not.toMatch(/\b(open now|closed)\b/i);
 });
 
-test("the position is not in the address, the history or the storage of the browser", async () => {
-  const { browser, entries, pressLocation, router } = await openPage();
+test("the position is not in an address, the history or the storage of the browser", async () => {
+  const { browser, entries, fetchMock, pressLocation, router } = await openPage();
   const entriesBefore = window.history.length;
   await pressLocation();
   act(() => browser.answer({ lat: 34.0123, lon: 71.5432 }));
   await entries();
+  // The servers on the way write addresses to their logs.
+  expect(fetchMock.mock.calls.map(([url]) => String(url)).join()).not.toMatch(/34\.0123|71\.5432/);
   const { pathname, search, hash, state } = router.state.location;
   expect({ pathname, search, hash, state }).toEqual({ pathname: "/app/help", search: "", hash: "", state: null });
   expect(window.history.length).toBe(entriesBefore);
@@ -203,7 +208,7 @@ test.each(FAILURES)("%s: the page explains it, and the search works", async (_, 
   await searchSaddar();
   expect(await entries()).toHaveLength(2);
   expect(line(/within 2 km of Saddar/)).toBeDefined();
-  expect(asked.map(String)).toEqual(["lat=34.002&lon=71.54&radius_m=2000"]);
+  expect(asked).toMatchObject([{ point: { lat: 34.002, lon: 71.54 }, radius_m: 2000 }]);
 });
 
 test.each(FAILURES)("%s: a press on the map works, and so does asking again", async (_, answer, explanation) => {
@@ -213,7 +218,7 @@ test.each(FAILURES)("%s: a press on the map works, and so does asking again", as
   pressMap();
   expect(await entries()).toHaveLength(2);
   expect(line(/within 2 km of the point you pressed/)).toBeDefined();
-  expect(Number(asked[0]!.get("lat"))).toBeCloseTo(34, 2);
+  expect(asked[0]!.point.lat).toBeCloseTo(34, 2);
 
   await pressLocation();
   act(() => browser.answer(HERE));
@@ -279,22 +284,50 @@ test("an entry that she marks while the browser is asking is not named once it i
   expect(main.queryByText(/^Marked on the map:/)).toBeNull();
 });
 
-test("a rough position says how rough it is", async () => {
-  const { browser, main, pressLocation } = await openPage();
+test("a rough position says so again above the list, and the map shows how rough it is", async () => {
+  const { browser, entries, main, map, pressLocation } = await openPage();
+  const circle = () => map.querySelector(".leaflet-overlay-pane path.stroke-plum");
+  const zooms = () => [...map.querySelectorAll<HTMLImageElement>("img.leaflet-tile")].map(({ src }) => src.split("/")[3]);
   await pressLocation();
   act(() => browser.answer(HERE, 3400));
-  expect(main.getByText(/only to about 3.4 km/)).toBeDefined();
+  const [first] = await entries();
+  const warning = main.getByText(/distances can be wrong by about 3\.4 km/);
+  expect(warning.compareDocumentPosition(first!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(main.getAllByText(/only to about 3\.4 km/)).toHaveLength(1); // the message under the button
+  expect(circle()).not.toBeNull();
+  await waitFor(() => expect(zooms()).toContain("12")); // at 13, the circle is larger than the map
+
+  // It is as rough as before when it becomes her earlier position.
+  await pressLocation();
+  expect(main.getByText(/distances can be wrong by about 3\.4 km/)).toBeDefined();
+  expect(circle()).not.toBeNull();
+
+  act(() => browser.answer({ lat: 34.001, lon: 71.501 }, 30));
+  expect(await findLine(/of your position/)).toBeDefined();
+  expect(main.queryByText(/distances can be wrong/)).toBeNull();
 });
 
-test("the type filter asks for these types only", async () => {
+test("transport stops are left out until she ticks them, and the page says so beside the filter", async () => {
+  const { asked, main, pressMap, user } = await openPage();
+  const filter = main.getByRole("group", { name: "Show only" });
+  expect(filter.textContent).toContain("every type except transport stops");
+  pressMap();
+  expect(await findLine(/^2 places/)).toBeDefined();
+  await user.click(main.getByRole("checkbox", { name: "Transport stop" }));
+  await waitFor(() => expect(asked.map(({ types }) => types)).toEqual([ALL_BUT_TRANSPORT, ["transport"]]));
+});
+
+test("the type filter asks for these types only, and the list names them", async () => {
   const { asked, main, pressMap, user } = await openPage();
   pressMap();
-  await user.click(main.getByRole("checkbox", { name: "Pharmacy" }));
+  expect((await findLine(/^2 places/)).textContent).toMatch(/closest first$/);
+  await user.click(main.getByRole("checkbox", { name: "Police" }));
   await user.click(main.getByRole("checkbox", { name: "Hospital" }));
-  await waitFor(() => expect(asked.at(-1)!.getAll("types")).toEqual(["hospital", "pharmacy"]));
+  await waitFor(() => expect(asked.at(-1)!.types).toEqual(["hospital", "police"]));
+  expect((await findLine(/^2 places within/)).textContent).toMatch(/closest first\. Only: Hospital, Police$/);
   await user.click(main.getByRole("checkbox", { name: "Hospital" }));
-  await user.click(main.getByRole("checkbox", { name: "Pharmacy" }));
-  expect(await findLine(/^2 places/)).toBeDefined();
+  await user.click(main.getByRole("checkbox", { name: "Police" }));
+  expect((await findLine(/^2 places within/)).textContent).toMatch(/closest first$/);
 });
 
 test("a search for something near points to the type filter", async () => {
@@ -304,25 +337,55 @@ test("a search for something near points to the type filter", async () => {
 });
 
 test("an empty result does not mean that there is nothing, and offers a wider search", async () => {
-  const { asked, main, pressMap, user } = await openPage({ nearby: (query) => (query.get("radius_m") === "10000" ? [POLICE] : []) });
+  const { asked, main, pressMap, user } = await openPage({ nearby: (search) => (search.radius_m === 10_000 ? [POLICE] : []) });
   pressMap();
-  expect(await main.findByText("Nothing is on the map within 2 km")).toBeDefined();
+  // Transport stops were not looked for, so it does not say that there is nothing at all.
+  expect(
+    await main.findByText("Nothing is on the map within 2 km for: Hospital, Clinic, Pharmacy, Police, Fire station"),
+  ).toBeDefined();
   expect(main.getByText(/The map is not complete/)).toBeDefined();
   await user.click(main.getByRole("button", { name: "Look within 5 km" }));
   expect(document.activeElement).toBe(main.getByRole("heading", { name: "Listed places" })); // the button is gone
-  expect(await main.findByText("Nothing is on the map within 5 km")).toBeDefined();
+  expect(await main.findByText(/^Nothing is on the map within 5 km for: /)).toBeDefined();
   await user.click(main.getByRole("button", { name: "Look within 10 km" }));
   expect(await findLine(/^1 place within 10 km/)).toBeDefined();
   expect(main.queryByRole("button", { name: /^Look within/ })).toBeNull();
-  expect(asked.map((query) => query.get("radius_m"))).toEqual(["2000", "5000", "10000"]);
+  expect(asked.map(({ radius_m }) => radius_m)).toEqual([2000, 5000, 10_000]);
 });
 
-test("a full list says that there are more places", async () => {
-  const { pressMap } = await openPage({
-    nearby: () => Array.from({ length: 30 }, (_, i) => facility(`node-${i}`, { name: `Stop ${i}`, type: "transport" })),
-  });
+test("an empty result with a ticked type is about this type only", async () => {
+  const { main, pressMap, user } = await openPage({ nearby: ({ types }) => (types!.length === 1 ? [] : [UNNAMED]) });
   pressMap();
-  expect(await findLine(/^The 30 closest places within 2 km/)).toBeDefined();
+  await findLine(/^1 place within/);
+  await user.click(main.getByRole("checkbox", { name: "Police" }));
+  expect(await main.findByText("Nothing is on the map within 2 km for: Police")).toBeDefined();
+  expect(main.queryByText(/Nothing is on the map within 2 km$/)).toBeNull();
+});
+
+const many = (length: number) =>
+  Array.from({ length }, (_, i) => facility(`node-${i}`, { name: `Clinic ${i}`, type: "clinic" }));
+
+test("a full list says how to see more, because a wider search would find the same places", async () => {
+  const { entries, main, pressMap, user } = await openPage({ nearby: ({ limit }) => many(limit) });
+  pressMap();
+  expect(await entries()).toHaveLength(30);
+  expect(line(/^The 30 closest places within 2 km/)).toBeDefined();
+  expect(main.getByText("There are more places within 2 km. Tick a type to see them.")).toBeDefined();
+  expect(main.queryByRole("button", { name: /^Look within/ })).toBeNull();
+
+  await user.click(main.getByRole("checkbox", { name: "Clinic" }));
+  expect(await main.findByText(/^There are more places of this type within 2 km\. Choose another position/)).toBeDefined();
+  await user.click(main.getByRole("checkbox", { name: "Hospital" }));
+  expect(await main.findByText("There are more places within 2 km. Tick fewer types to see them.")).toBeDefined();
+});
+
+test("thirty places are not more than the list can show", async () => {
+  const { entries, main, pressMap } = await openPage({ nearby: () => many(30) });
+  pressMap();
+  expect(await entries()).toHaveLength(30);
+  expect(line(/^30 places within 2 km/)).toBeDefined();
+  expect(main.queryByText(/There are more places/)).toBeNull();
+  expect(main.getByRole("button", { name: "Look within 5 km" })).toBeDefined();
 });
 
 test("a failed request keeps the position and can be tried again", async () => {
@@ -340,6 +403,102 @@ test("a failed request keeps the position and can be tried again", async () => {
   expect(await entries()).toHaveLength(1);
 });
 
+test("without a network, the filter still works on the list that is there", async () => {
+  let offline = false;
+  const { asked, entries, main, pressMap, user } = await openPage({
+    nearby: ({ types }) => {
+      if (offline) throw new TypeError("Failed to fetch");
+      return [POLICE, UNNAMED].filter(({ type }) => types!.includes(type));
+    },
+  });
+  const names = () => main.queryAllByRole("article").map((entry) => within(entry).getByRole("heading").textContent);
+  pressMap();
+  await entries();
+  offline = true;
+  const [police, transport] = ["Police", "Transport stop"].map((name) => main.getByRole("checkbox", { name }));
+
+  await user.click(police!);
+  expect(names()).toEqual(["Tehkal Police Station"]); // at once
+  expect((await main.findByRole("alert")).textContent).toContain("We could not reach SheRoute.");
+  expect(names()).toEqual(["Tehkal Police Station"]);
+  expect(line(/^1 place from the last list\. There can be more\. Only: Police$/)).toBeDefined();
+  expect(main.queryByRole("button", { name: /^Look within/ })).toBeNull();
+
+  await user.click(police!);
+  await waitFor(() => expect(asked).toHaveLength(3));
+  expect(names()).toHaveLength(2);
+
+  // Nothing is known about a type that was not loaded, and the page does not say that there is nothing.
+  await user.click(transport!);
+  await main.findByRole("alert");
+  expect(names()).toEqual([]);
+  expect(main.queryByText(/Nothing is on the map/)).toBeNull();
+
+  await user.click(transport!);
+  expect(names()).toHaveLength(2);
+  offline = false;
+  await user.click(await main.findByRole("button", { name: "Try again" }));
+  expect(await findLine(/^2 places within 2 km/)).toBeDefined();
+});
+
+test("the list of one position is never shown for another", async () => {
+  let offline = false;
+  const { entries, main, pressMap, searchSaddar } = await openPage({
+    nearby: () => {
+      if (offline) throw new TypeError("Failed to fetch");
+      return [POLICE];
+    },
+  });
+  pressMap();
+  await entries();
+  offline = true;
+  await searchSaddar();
+  await main.findByRole("alert");
+  expect(main.queryAllByRole("article")).toEqual([]);
+});
+
+test("coming back to the browser tab does not send her position again", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  onTestFinished(() => void vi.useRealTimers());
+  const { asked, entries, fetchMock, pressMap } = await openPage();
+  pressMap();
+  await entries();
+  const checks = () => fetchMock.mock.calls.filter(([url]) => url === "/api/auth/me").length;
+  const before = checks();
+  vi.setSystemTime(Date.now() + 3_600_000);
+  fireEvent(window, new Event("visibilitychange"));
+  await waitFor(() => expect(checks()).toBe(before + 1)); // so the browser did tell the page
+  expect(asked).toHaveLength(1);
+});
+
+test("the places around her are forgotten when she leaves the page", async () => {
+  const { asked, entries, main, pressMap, router } = await openPage();
+  pressMap();
+  await entries();
+  await act(() => router.navigate("/app"));
+  await act(() => router.navigate("/app/help"));
+  await main.findByText(/Choose a position first/);
+  const map = await main.findByRole("region", { name: "Map of nearby help" });
+  fireEvent.click(map, { clientX: 200, clientY: 150 });
+  await waitFor(() => expect(asked).toHaveLength(2)); // the same question, and no answer was kept
+  expect(asked[1]).toEqual(asked[0]);
+});
+
+test("the page does not promise emergency care", async () => {
+  const { main } = await openPage();
+  expect(main.getByText(/Not every hospital or clinic has emergency care\./)).toBeDefined();
+});
+
+test("before she presses the button, she knows what her position is used for", async () => {
+  const { main } = await openPage();
+  const button = main.getByRole("button", { name: "Use my location" });
+  const text = document.getElementById(button.getAttribute("aria-describedby")!)!.textContent;
+  expect(text).toContain("only when you press this button");
+  expect(text).toContain("to list places and to move the map");
+  expect(text).toContain("the server of the map pictures can see which area you look at");
+  expect(text).toContain("SheRoute does not save your position");
+});
+
 test("a list entry shows on the map, and a marker shows in the list", async () => {
   const { entries, main, map, pressMap, user } = await openPage();
   pressMap();
@@ -348,15 +507,11 @@ test("a list entry shows on the map, and a marker shows in the list", async () =
   const marker = () => onMap.getByRole("button", { name: "Tehkal Police Station, Police" });
   expect(marker().getAttribute("aria-pressed")).toBe("false");
 
-  const lineAtScroll: (string | undefined)[] = [];
-  vi.mocked(Element.prototype.scrollIntoView).mockImplementation(
-    () => void lineAtScroll.push(main.queryByText(/^Marked on the map:/)?.textContent),
-  );
   await user.click(within(police!).getByRole("button", { name: "Show Tehkal Police Station on the map" }));
   expect(marker().getAttribute("aria-pressed")).toBe("true");
   expect(police!.getAttribute("aria-current")).toBe("true");
-  // On a phone the map is further up. The line has to be there first, or it pushes the map away again.
-  expect(lineAtScroll).toEqual(["Marked on the map: Tehkal Police Station"]);
+  // The map itself, because its section with the heading is taller than the screen of a phone held sideways.
+  expect(vi.mocked(Element.prototype.scrollIntoView).mock.contexts.at(-1)).toBe(map);
   expect(main.getByText(/^Marked on the map:/).textContent).toContain("Tehkal Police Station");
 
   await user.click(onMap.getByRole("button", { name: "Hospital (no name on the map)" }));
@@ -366,11 +521,29 @@ test("a list entry shows on the map, and a marker shows in the list", async () =
   expect(document.activeElement).toBe(within(unnamed!).getByRole("heading"));
 });
 
-test("the list comes before the map in the reading order", async () => {
-  const { entries, map, pressMap } = await openPage();
+test("the Tab key follows the screen: the map is before the list on a phone and beside it on a wide screen", async () => {
+  let isWide = false;
+  const listeners = new Set<() => void>();
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    get matches() {
+      return query === "(min-width: 64rem)" && isWide;
+    },
+    addEventListener: (_: string, listener: () => void) => listeners.add(listener),
+    removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
+  }));
+  const { entries, main, map, pressMap, user } = await openPage();
   pressMap();
   const [first] = await entries();
-  expect(first!.compareDocumentPosition(map) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  const listIsFirst = () => !!(first!.compareDocumentPosition(map) & Node.DOCUMENT_POSITION_FOLLOWING);
+  expect(listIsFirst()).toBe(false);
+  // It leads past the map.
+  await user.click(main.getByText("Go to the list"));
+  expect(document.activeElement).toBe(main.getByRole("heading", { name: "Listed places" }));
+
+  isWide = true;
+  act(() => listeners.forEach((listener) => listener()));
+  expect(listIsFirst()).toBe(true);
+  expect(main.getByRole("region", { name: "Map of nearby help" })).toBe(map); // turning a tablet keeps the map
 });
 
 test("when the map pictures fail, the list still works", async () => {
@@ -417,7 +590,8 @@ test("the view that she moved to stays when the places load again", async () => 
   const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 500)));
   let answer!: (reply: unknown[]) => void;
   const { asked, entries, main, map, pressMap, user } = await openPage({
-    nearby: (query) => (query.has("types") ? new Promise((resolve) => (answer = resolve)) : [POLICE, UNNAMED]),
+    nearby: ({ types }) =>
+      types!.length === 1 ? new Promise((resolve) => (answer = resolve)) : [POLICE, UNNAMED],
   });
   const view = () => map.querySelector<HTMLElement>(".leaflet-map-pane")!.style.cssText;
   pressMap();

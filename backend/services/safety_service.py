@@ -143,7 +143,7 @@ def hotspots(reports: list[PublicReport], total: int | None = None) -> HotspotRe
     elif not groups:
         reason = "No clear concentration in the reports. That does not mean lower risk."
     else:
-        found = "There is one clear group" if len(groups) == 1 else f"There are {len(groups)} clear groups"
+        found = "We found one clear group" if len(groups) == 1 else f"We found {len(groups)} clear groups"
         limit = f", and only the {MAX_SHOWN} largest are shown" if len(groups) > MAX_SHOWN else ""
         inside = sum(group.count for group in shown)
         where = "this circle" if len(shown) == 1 else "these circles"
@@ -153,8 +153,8 @@ def hotspots(reports: list[PublicReport], total: int | None = None) -> HotspotRe
         reason=reason,
         clusters=shown,
         evidence=report_evidence(
-            "A hotspot is a pattern in the reports, not proof about a place. Busy places get more reports because "
-            "more people pass there."
+            "A hotspot is a pattern in the reports, not proof about a place. This search finds only small, clearly "
+            "separate groups and can miss others. Busy places get more reports because more people pass there."
         ),
     )
 

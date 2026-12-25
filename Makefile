@@ -6,7 +6,8 @@ SHEROUTE_ALLOWED_ORIGINS ?= http://localhost:$(API_PORT),http://127.0.0.1:$(API_
 
 # Keep the access log off. It would record visitors' IP addresses and the pages they open.
 # Keep proxy headers off. Without a proxy, any visitor can write them and so get around the login limit.
-SERVER = exec env SHEROUTE_ALLOWED_ORIGINS="$(SHEROUTE_ALLOWED_ORIGINS)" .venv/bin/uvicorn backend.main:create_app --factory --no-access-log --no-proxy-headers --host 127.0.0.1 --port $(API_PORT)
+# Each visitor needs an open file or two, and a Mac allows 256. So raise that first, where it is allowed.
+SERVER = [ "$$(ulimit -S -n)" -lt 4096 ] 2>/dev/null && ulimit -S -n 4096 2>/dev/null; exec env SHEROUTE_ALLOWED_ORIGINS="$(SHEROUTE_ALLOWED_ORIGINS)" .venv/bin/uvicorn backend.main:create_app --factory --no-access-log --no-proxy-headers --host 127.0.0.1 --port $(API_PORT)
 
 .PHONY: setup dev dev-api dev-web start test geo
 
