@@ -1,0 +1,27 @@
+[
+  {
+    "id": "how-saferoute-works",
+    "question": "How does SafeRoute work?",
+    "answer": "Choose a start and a destination in Peshawar, and say if you will walk or drive. SafeRoute shows up to three routes, with the distance, the time, the mapped walkways and the public places near each one. It also tells you what the map does not know. Then you decide."
+  },
+  {
+    "id": "no-safety-score",
+    "question": "What does this safety score mean?",
+    "answer": "SheRoute does not give a safety score, because a single number would hide too much. It shows separate facts, such as mapped walkways or nearby reports, and says how complete the data is for each one. Where there is no data, it says so. That is never counted as good news."
+  },
+  {
+    "id": "why-recommended",
+    "question": "Why is this route recommended?",
+    "answer": "It fits the preference you chose: the shortest, more mapped walkways and public places nearby, or a balance of both. When routes clearly differ, SafeRoute says how, with the numbers. If your preference is not available, it recommends the balanced route and tells you. Community reports and street lighting do not count, because there is too little data. Recommended does not mean that a route is safe."
+  },
+  {
+    "id": "how-to-report",
+    "question": "How can I report an incident?",
+    "answer": "If you are in danger now, call first. Press Emergency on this screen for the numbers. A report here does not reach the police. When you are ready, open Community Reports and choose what happened, the area, the date and the time. You do not need an account. A moderator reads each report before it appears. Harassment reports appear only when several exist nearby."
+  },
+  {
+    "id": "historical-data",
+    "question": "What does historical incident data mean?",
+    "answer": "It means records of things that have already happened. They cannot tell you what a street is like right now. SheRoute has no official incident records for Peshawar, only community reports that a moderator approved. A street without reports is not a street without risk."
+  }
+]
