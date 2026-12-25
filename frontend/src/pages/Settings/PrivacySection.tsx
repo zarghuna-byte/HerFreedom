@@ -111,10 +111,16 @@ export function PrivacySection() {
         <Part title="On this phone or computer">
           <p>SheRoute keeps the sign-in cookie here and, until you close the tab, how far you scrolled on a page.</p>
           <p className="mt-2">
+            When you press “Stop sharing” or “Make a new link”, SheRoute keeps here which button that was and the ID of
+            the trip, until it sees that the link is gone. This can stay after the trip has ended.
+          </p>
+          <p className="mt-2">
             Your browser keeps its own history. It can show that you opened SheRoute, where a directions link or a map
             link went, a trip link that you opened, and the trip link and phone number from the WhatsApp button. If you
             let the browser save your email address and password, anyone who uses this phone can sign in as you. A copy
-            of your data that you downloaded stays too. SheRoute cannot delete any of these.
+            of your data that you downloaded stays too. Messages that you sent and calls that you made stay on this
+            phone too, and a link that you copied stays until you copy something else. SheRoute cannot delete any of
+            these.
           </p>
         </Part>
         <Part title="What we cannot promise">

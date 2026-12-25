@@ -8,13 +8,14 @@ import { changeAccount } from "../../hooks/useMe";
 import { useTextFields, useTexts } from "../../hooks/useTextFields";
 import { typedPasswordError } from "../../services/account-rules";
 import { api, type ApiError, isUnclear, timeLimit } from "../../services/api";
-import { forgetsTrip } from "./open-trip";
+import { forgetTrip } from "../SafetyCheckIn/kept";
+import { mayBeSignedOut } from "./open-trip";
 import { RequestDialog } from "./RequestDialog";
 import { Section } from "./Section";
 import { useForgetPassword } from "./useForgetPassword";
 
 /** `onDeleted` runs while the page still knows the account. */
-type DeleteAccountProps = { accountId: string; onDeleted: () => void };
+type DeleteAccountProps = { onDeleted: () => void };
 
 export function DeleteAccount(props: DeleteAccountProps) {
   const [asking, setAsking] = useState(false);
@@ -28,7 +29,7 @@ export function DeleteAccount(props: DeleteAccountProps) {
   );
 }
 
-function DeleteAccountDialog({ accountId, onDeleted, onClose }: DeleteAccountProps & { onClose: () => void }) {
+function DeleteAccountDialog({ onDeleted, onClose }: DeleteAccountProps & { onClose: () => void }) {
   const client = useQueryClient();
   const [texts, change] = useTexts({ password: "" });
   const { field, showErrors } = useTextFields(texts, change);
@@ -36,10 +37,12 @@ function DeleteAccountDialog({ accountId, onDeleted, onClose }: DeleteAccountPro
 
   const remove = useMutation<void, ApiError>({
     mutationFn: () => api.del("/api/account", texts, { signal: timeLimit() }),
-    ...forgetsTrip(client, accountId),
     onSuccess: () => {
       onDeleted();
       changeAccount(client, null);
+    },
+    onError: (error) => {
+      if (mayBeSignedOut(error)) forgetTrip(client);
     },
   });
 

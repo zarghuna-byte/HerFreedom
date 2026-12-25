@@ -12,6 +12,7 @@ import type { Point } from "../../services/area";
 import { serverNow } from "../../services/clock";
 import { dayOf, duration, timeOf, whenOf } from "../../services/karachi-time";
 import type { KeptOfHer } from "./kept";
+import { forgetPress, keepPress, readPress, usePress } from "./press";
 import { ShareTrip } from "./ShareTrip";
 import { Reminders } from "./StartForm";
 import type { Contact, Trip, TripWithLink } from "./trip";
@@ -90,21 +91,16 @@ export function ActiveTrip({
 
   // Once she has pressed "Stop sharing" or "Make a new link", no position is asked for or sent, whatever comes of the
   // request. With a new link she may be trying to cut somebody off from the old one.
-  const press = kept.stopped?.tripId === trip.id ? kept.stopped : null;
-  const stopped = press !== null && !press.forNewLink;
-  const wantsNewLink = press !== null && !!press.forNewLink;
+  const press = usePress(trip.id);
+  const wantsNewLink = press === "new link";
+  const stopped = press !== null && !wantsNewLink;
   const addsPosition = trip.share_location && !press;
   const isKeptBack = trip.share_location && wantsNewLink;
-  /** Right now, and not as it was at the last render. Also true once she has signed out or taken the trip away. */
-  function hasStopped() {
-    const latest = kept.latest();
-    return !latest || latest.stopped?.tripId === trip.id;
-  }
-
-  // The trip was loaded again and has no link, so the old one is gone. The link that she makes next is a new choice.
-  useEffect(() => {
-    if (wantsNewLink && !trip.share_enabled) kept.change({ stopped: null });
-  }, [trip]);
+  /**
+   * Right now, and not as it was at the last render: she can have pressed in another tab. Also true once she has
+   * pressed "Sign out" or taken the trip away.
+   */
+  const hasStopped = () => !kept.latest()?.known || readPress(trip.id) !== null;
 
   // The reply with a new link got lost, so there can be a link although the trip on the screen has none.
   const [mayHaveLink, setMayHaveLink] = useState(false);
@@ -176,18 +172,19 @@ export function ActiveTrip({
     onEnd();
     run("arrived", NOT_ENDED, async () => {
       await unlessEnded(post("/api/trips/complete"));
+      forgetPress(trip.id);
       await show(null);
       return "";
     });
   }
 
   function stopSharing() {
-    const stop = { tripId: trip.id };
-    kept.change({ stopped: stop });
+    keepPress(trip.id, "stop");
     setPosition("not wanted"); // a position that is found from now on is not sent
     run("stop", "We could not stop sharing, so the link may still work.", async () => {
+      keepPress(trip.id, "stop"); // it also counts for a link that was made while this waited for its turn
       await show(await unlessEnded(post<Trip>("/api/trips/stop-sharing")));
-      forgetStop(stop);
+      forgetPress(trip.id);
       clear("position"); // it can have been on its way when she pressed
       clear("link"); // whatever came of it, there is none now
       setMayHaveLink(false);
@@ -198,8 +195,10 @@ export function ActiveTrip({
   function makeLink(shareLocation: boolean) {
     const replaces = trip.share_enabled || mayHaveLink;
     // An earlier press on "Stop sharing" stays, because it says more.
-    const stop = press ?? { tripId: trip.id, forNewLink: true };
-    if (replaces) kept.change({ stopped: stop });
+    const mine = press ?? "new link";
+    if (replaces) keepPress(trip.id, mine);
+    /** Not when she has pressed "Stop sharing" in the meantime. */
+    const forgetMine = () => readPress(trip.id) === mine && forgetPress(trip.id);
     setPosition("not wanted");
     let isAsked = false; // for the new link. Before that, the old one is stopped.
     const failed = (error: ApiError) =>
@@ -218,7 +217,7 @@ export function ActiveTrip({
       // The server makes no second link while there is one.
       if (replaces) {
         await show(await post<Trip>("/api/trips/stop-sharing"));
-        forgetStop(stop);
+        forgetMine();
         clear("position"); // it was on the old link
       }
       isAsked = true;
@@ -227,15 +226,10 @@ export function ActiveTrip({
         setMayHaveLink(isUnclear(error));
         throw error;
       });
-      forgetStop(stop);
+      forgetMine();
       await showWithLink(shared);
       return trip.share_enabled ? "You have a new link. The old link no longer works." : "You have a new link.";
     });
-  }
-
-  /** Not when she has pressed "Stop sharing" once more in the meantime. */
-  function forgetStop(stop: KeptOfHer["stopped"]) {
-    if (kept.latest()?.stopped === stop) kept.change({ stopped: null });
   }
 
   // Not only in the results, because those are gone when she comes back from another page.

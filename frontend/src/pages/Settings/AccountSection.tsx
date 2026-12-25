@@ -4,15 +4,20 @@ import { Button } from "../../components/common/Button";
 import { FormError } from "../../components/common/FormError";
 import { type Account, changeAccount } from "../../hooks/useMe";
 import { api, type ApiError, isUnclear, timeLimit } from "../../services/api";
-import { forgetsTrip } from "./open-trip";
+import { forgetTrip } from "../SafetyCheckIn/kept";
+import { mayBeSignedOut, openTrip } from "./open-trip";
 import { Section } from "./Section";
 
 export function AccountSection({ account }: { account: Account }) {
   const client = useQueryClient();
   const signOut = useMutation<void, ApiError>({
     mutationFn: () => api.post("/api/auth/logout", undefined, { signal: timeLimit() }),
-    ...forgetsTrip(client, account.id),
+    onMutate: () => forgetTrip(client), // at once, because she may hand the phone over before the reply
     onSuccess: () => changeAccount(client, null),
+    onError: (error) => {
+      if (mayBeSignedOut(error)) forgetTrip(client); // Check-in can have loaded it again in the meantime
+      else void client.prefetchQuery(openTrip(account.id)); // the other pages say when her arrival time has passed
+    },
   });
 
   return (

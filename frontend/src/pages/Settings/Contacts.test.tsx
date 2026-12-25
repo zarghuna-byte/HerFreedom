@@ -1,5 +1,5 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
-import { expect, test } from "vitest";
+import { beforeEach, expect, test } from "vitest";
 
 import { failure, signInRequired, stubServer } from "../../test-server";
 import { ACCOUNT, comeBackToTheTab, describedBy, renderApp } from "../../test-utils";
@@ -10,6 +10,8 @@ const BAD_PHONE =
   "Please check the phone number. Type it like 0301 2345678, or start with + and the country code.";
 const STOPPED = "Sharing is stopped. The link does not work any more.";
 const TRIP = { id: "t1", share_enabled: true, notify_contact: false, contact_id: null };
+
+beforeEach(() => localStorage.clear());
 
 /** Keeps the contacts, as the backend does. */
 function stubContacts(contacts: Contact[], answers: Record<string, (body: never) => unknown> = {}) {
@@ -208,14 +210,21 @@ test("the new check changes the sentence to what is known, and it is read out wi
   expect(dialog().getByText("Your trip link still works")).toBeDefined();
 });
 
+/** Every text in `element` that changes from now on. */
+function watch(element: Element) {
+  const changes: MutationRecord[] = [];
+  const observer = new MutationObserver((records) => void changes.push(...records));
+  observer.observe(element, { childList: true, characterData: true, subtree: true });
+  return changes;
+}
+
 test("when the new check fails too, the sentence stays, and it is not read out again", async () => {
   const { check } = await failToStop();
   const message = document.activeElement!;
-  const changes = new MutationObserver(() => {});
-  changes.observe(message, { childList: true, characterData: true, subtree: true });
+  const changes = watch(message);
   await check(failure(500, "server_error", "Not now."));
   await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
-  expect(changes.takeRecords()).toEqual([]);
+  expect(changes).toEqual([]);
   expect(document.activeElement).toBe(message);
   expect(message.textContent).toBe("Sharing may not have stopped. Please wait a little.");
   expect(dialog().getByText("Your trip link may still work")).toBeDefined();
@@ -230,6 +239,57 @@ test("when a second try works, the answer to the check before does not bring the
   await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
   expect(dialog().getByText(STOPPED)).toBeDefined();
   expect(dialog().queryByText(/Your trip link/)).toBeNull();
+});
+
+/** She presses again while the check still runs, and that second request waits for the returned function. */
+async function stopTwice() {
+  const app = await failToStop();
+  let answer!: (reply: unknown) => void;
+  const late = new Promise((resolve) => (answer = resolve));
+  app.server.answers["POST /api/trips/stop-sharing"] = () => late;
+  await app.user.click(dialog().getByRole("button", { name: "Stop sharing my trip" }));
+  return { ...app, stop: (reply: unknown) => act(async () => answer(reply)) };
+}
+
+test("while a second try runs, the dialog does not say that the link still works", async () => {
+  await stopTwice(); // the first one can have worked, and only its reply was lost
+  expect(dialog().queryByText("Your trip link still works")).toBeNull();
+  expect(dialog().getByText("Your trip link may still work")).toBeDefined();
+});
+
+test("while a second try runs, the dialog shows why it is locked, also when the check finds no link", async () => {
+  const { check, stop } = await stopTwice();
+  await check({ ...TRIP, share_enabled: false });
+  await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+  expect(dialog().getByRole("button", { name: "Stopping…" })).toBeDefined();
+  expect(dialog().queryByText("Your trip link still works")).toBeNull();
+  await stop({ ...TRIP, share_enabled: false });
+  expect(await dialog().findByText(STOPPED)).toBeDefined();
+});
+
+test("coming back to the tab after a failed stop does not read the sentence out again", async () => {
+  const { check, server } = await failToStop();
+  await check(TRIP);
+  await waitFor(() => expect(document.activeElement!.textContent).toBe("Sharing did not stop. Please wait a little."));
+  const changes = watch(screen.getByRole("dialog"));
+  let answer!: (reply: unknown) => void;
+  const late = new Promise((resolve) => (answer = resolve));
+  server.answers["GET /api/trips/current"] = () => late;
+  const asked = server.sent.length;
+  await comeBackToTheTab();
+  await waitFor(() => expect(server.sent.length).toBeGreaterThan(asked));
+  await act(async () => answer(TRIP));
+  await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+  expect(changes).toEqual([]);
+});
+
+test("a check that finds out later that the link is gone still changes the dialog", async () => {
+  const { check, server } = await failToStop();
+  await check(TRIP);
+  await waitFor(() => expect(document.activeElement!.textContent).toBe("Sharing did not stop. Please wait a little."));
+  server.answers["GET /api/trips/current"] = () => ({ ...TRIP, share_enabled: false }); // stopped on another device
+  await comeBackToTheTab();
+  expect(await dialog().findByText(STOPPED)).toBeDefined();
 });
 
 test("when the new check of the trip fails too, the dialog keeps the button to stop sharing", async () => {

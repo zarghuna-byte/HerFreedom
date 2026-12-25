@@ -1,12 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Button } from "../../components/common/Button";
 import { FormError } from "../../components/common/FormError";
 import { Skeleton } from "../../components/common/Skeleton";
 import { type Contact, contactsKey } from "../../hooks/useContacts";
 import { api, type ApiError, isUnclear, timeLimit } from "../../services/api";
-import { keepLinkGone, keepStop } from "../SafetyCheckIn/kept";
+import { keepLinkGone } from "../SafetyCheckIn/kept";
+import { forgetPress, keepPress } from "../SafetyCheckIn/press";
 import type { Trip } from "../SafetyCheckIn/trip";
 import { openTrip } from "./open-trip";
 import { RequestDialog } from "./RequestDialog";
@@ -19,14 +20,18 @@ export function DeleteContactDialog({ accountId, contact, onDeleted, onClose }: 
   const trip = useQuery(openTrip(accountId));
   const checking = !trip.isFetchedAfterMount; // an older answer could miss a link that was made since
 
+  const [failedAt, setFailedAt] = useState(0);
   const stopSharing = useMutation<Trip, ApiError>({
     mutationFn: () => api.post("/api/trips/stop-sharing", undefined, { signal: timeLimit() }),
     onSuccess: async (stopped) => {
+      forgetPress(stopped.id);
       await client.cancelQueries({ queryKey }); // an answer from before must not replace it
       client.setQueryData(queryKey, stopped);
     },
-    // The trip can have ended, or sharing did stop and only the reply was lost.
-    onError: () => void trip.refetch(),
+    onError: () => {
+      setFailedAt(Date.now());
+      void trip.refetch(); // it can have ended, or sharing did stop and only the reply was lost
+    },
   });
   const remove = useMutation<void, ApiError>({
     mutationFn: async () => {
@@ -45,8 +50,12 @@ export function DeleteContactDialog({ accountId, contact, onDeleted, onClose }: 
   const triedToStop = stopSharing.isSuccess || stopSharing.isError;
   const stopped = triedToStop && trip.data !== undefined && !shared;
   const stopError = stopped ? null : stopSharing.error;
-  /** What the server has is not known: the last check failed, or the one after a failed stop still runs. */
-  const unsure = !!trip.error || (!!stopError && trip.isFetching);
+  /**
+   * What the server has is not known: a stop is on its way, there is no answer yet since one failed, or the last check
+   * failed. A check that starts later, for example when she comes back to the tab, does not change the text before its
+   * answer.
+   */
+  const unsure = stopSharing.isPending || trip.dataUpdatedAt < failedAt || !!trip.error;
 
   const stoppedText = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
@@ -87,7 +96,7 @@ export function DeleteContactDialog({ accountId, contact, onDeleted, onClose }: 
       {!checking && trip.error && !shared && !stopped && (
         <p>We could not check if you have an open trip link. Deleting a contact does not stop it.</p>
       )}
-      {!checking && shared && (
+      {!checking && (shared || stopSharing.isPending) && (
         <div className="space-y-3 rounded-control bg-blush p-4">
           <p className="font-semibold">{unsure ? "Your trip link may still work" : "Your trip link still works"}</p>
           <p>While it works, everyone who has the link can open it, also after you delete this contact.</p>
@@ -97,7 +106,7 @@ export function DeleteContactDialog({ accountId, contact, onDeleted, onClose }: 
             disabled={remove.isPending}
             onClick={() => {
               remove.reset(); // its message is not about this request
-              keepStop(client, accountId, trip.data!.id); // before the request, so Check-in sends no position any more
+              keepPress(trip.data!.id, "stop"); // before the request, so Check-in sends no position any more
               stopSharing.mutate();
             }}
           >
