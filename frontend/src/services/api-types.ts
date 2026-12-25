@@ -283,6 +283,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/map/incidents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Incidents */
+        get: operations["incidents_api_map_incidents_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/map/hotspots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Hotspots */
+        get: operations["hotspots_api_map_hotspots_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/map/layers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Layers */
+        get: operations["layers_api_map_layers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/map/area-summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Area Summary */
+        get: operations["area_summary_api_map_area_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/contacts": {
         parameters: {
             query?: never;
@@ -863,6 +931,42 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /**
+         * Hotspot
+         * @description A circle that holds a group of reports. Like the public list, it shows cells and months only.
+         */
+        Hotspot: {
+            centre: components["schemas"]["Point"];
+            /** Radius M */
+            radius_m: number;
+            /** Count */
+            count: number;
+            /** Categories */
+            categories: {
+                [key: string]: number;
+            };
+            /** Time Bands */
+            time_bands: {
+                [key: string]: number;
+            };
+            /** First Month */
+            first_month: string;
+            /** Last Month */
+            last_month: string;
+        };
+        /**
+         * HotspotResult
+         * @description `available` is False when there are too few reports to look. With no clusters, we looked and found none.
+         */
+        HotspotResult: {
+            /** Available */
+            available: boolean;
+            /** Reason */
+            reason: string;
+            /** Clusters */
+            clusters: components["schemas"]["Hotspot"][];
+            evidence: components["schemas"]["Evidence"];
+        };
         /** Importance */
         Importance: {
             /** Year */
@@ -878,6 +982,35 @@ export interface components {
             /** Plain */
             plain: string;
         };
+        /** Incidents */
+        Incidents: {
+            /** Reports */
+            reports: components["schemas"]["PublicReport"][];
+            /** Plain */
+            plain: string;
+            evidence: components["schemas"]["Evidence"];
+        };
+        /**
+         * Indicator
+         * @description One result with its meaning, its reason and its evidence.
+         */
+        Indicator: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Available */
+            available: boolean;
+            /** Value */
+            value: number | null;
+            /** Unit */
+            unit: string | null;
+            /** Plain */
+            plain: string;
+            /** Why */
+            why: string;
+            evidence: components["schemas"]["Evidence"];
+        };
         /** LastLocation */
         LastLocation: {
             /** Lat */
@@ -889,6 +1022,67 @@ export interface components {
              * Format: date-time
              */
             at: string;
+        };
+        /** LayerEvidence */
+        LayerEvidence: {
+            walkway: components["schemas"]["Evidence"];
+            lit: components["schemas"]["Evidence"];
+        };
+        /**
+         * LayerFeature
+         * @description All streets that share these two values.
+         */
+        LayerFeature: {
+            /**
+             * Type
+             * @default Feature
+             * @constant
+             */
+            type: "Feature";
+            properties: components["schemas"]["LayerProperties"];
+            geometry: components["schemas"]["LayerGeometry"];
+        };
+        /** LayerGeometry */
+        LayerGeometry: {
+            /**
+             * Type
+             * @default MultiLineString
+             * @constant
+             */
+            type: "MultiLineString";
+            /** Coordinates */
+            coordinates: [
+                number,
+                number
+            ][][];
+        };
+        /** LayerProperties */
+        LayerProperties: {
+            /**
+             * Walkway
+             * @enum {string}
+             */
+            walkway: "yes" | "no" | "unknown";
+            /**
+             * Lit
+             * @enum {string}
+             */
+            lit: "yes" | "no" | "unknown";
+        };
+        /**
+         * MapLayers
+         * @description GeoJSON, with one more field for the evidence.
+         */
+        MapLayers: {
+            /**
+             * Type
+             * @default FeatureCollection
+             * @constant
+             */
+            type: "FeatureCollection";
+            /** Features */
+            features: components["schemas"]["LayerFeature"][];
+            evidence: components["schemas"]["LayerEvidence"];
         };
         /** MlResults */
         MlResults: {
@@ -1839,6 +2033,127 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ModeratorReport"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    incidents_api_map_incidents_get: {
+        parameters: {
+            query?: {
+                category?: ("poor_lighting" | "pedestrian_infrastructure" | "street_harassment" | "concerning_conditions" | "broken_facility" | "other") | null;
+                date_from?: string | null;
+                date_to?: string | null;
+                time_band?: ("morning" | "afternoon" | "evening" | "night") | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Incidents"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    hotspots_api_map_hotspots_get: {
+        parameters: {
+            query?: {
+                category?: ("poor_lighting" | "pedestrian_infrastructure" | "street_harassment" | "concerning_conditions" | "broken_facility" | "other") | null;
+                date_from?: string | null;
+                date_to?: string | null;
+                time_band?: ("morning" | "afternoon" | "evening" | "night") | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HotspotResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    layers_api_map_layers_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MapLayers"];
+                };
+            };
+        };
+    };
+    area_summary_api_map_area_summary_get: {
+        parameters: {
+            query: {
+                lat: number;
+                lon: number;
+                radius_m?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Indicator"][];
                 };
             };
             /** @description Validation Error */
