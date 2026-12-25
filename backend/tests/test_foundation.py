@@ -1,3 +1,4 @@
+import json
 import re
 import urllib.error
 import urllib.request
@@ -20,6 +21,7 @@ from backend.geo.area import PESHAWAR_BBOX, cell_key, in_peshawar, snap_to_cell
 from backend.main import create_app
 from backend.schemas.common import Point, evidence_level
 from backend.services.rate_limit import RateLimiter
+from backend.services.report_service import SENSITIVE
 from backend.tests.conftest import TEST_SECRET, free_port, run_make, running_server, server_command
 
 BROWSER = {"Accept": "text/html,application/xhtml+xml,*/*;q=0.8"}
@@ -64,6 +66,21 @@ def test_the_frontend_has_the_same_area():
     source = (REPO_ROOT / "frontend" / "src" / "services" / "area.ts").read_text(encoding="utf-8")
     values = re.search(r"PESHAWAR: Bounds = { west: (.+), south: (.+), east: (.+), north: (.+) };", source)
     assert tuple(map(float, values.groups())) == PESHAWAR_BBOX
+
+
+def test_the_frontend_is_tested_with_the_real_cells():
+    """The browser snaps a point before it sends it. Its tests use this file."""
+    vectors = json.loads((REPO_ROOT / "frontend" / "src" / "content" / "cell-vectors.json").read_text(encoding="utf-8"))
+    assert len(vectors) >= 10
+    for vector in vectors:
+        assert snap_to_cell(Point(**vector["point"])).model_dump() == vector["centre"]
+
+
+def test_the_frontend_knows_the_sensitive_categories():
+    """The form explains when these reports become public."""
+    code = (REPO_ROOT / "frontend" / "src" / "services" / "reports.ts").read_text(encoding="utf-8")
+    listed = re.search(r"const SENSITIVE: Category\[\] = \[(.*?)\]", code)[1]
+    assert set(re.findall(r'"(\w+)"', listed)) == SENSITIVE
 
 
 def test_points_in_one_cell_become_the_same_point():
