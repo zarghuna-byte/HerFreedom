@@ -20,6 +20,16 @@
     "confirmed": true
   },
   {
+    "id": "emergency-911",
+    "name": "Pakhtunkhwa Emergency Helpline",
+    "number": "911",
+    "for": "One number for the police, Rescue 1122 and domestic violence support",
+    "hours_note": "News reports say 24 hours a day. We could not check this on a government page.",
+    "source_url": "https://www.dawn.com/news/2012368",
+    "checked_on": "2026-12-25",
+    "confirmed": false
+  },
+  {
     "id": "human-rights-1099",
     "name": "Human Rights helpline",
     "number": "1099",
