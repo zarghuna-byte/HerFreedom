@@ -172,10 +172,10 @@ export function ReportForm({ onSent }: { onSent: (message: string, category: Cat
             error={problems.category}
           />
           {answers.category === "street_harassment" && (
-            <div className="mt-3 rounded-control bg-pearl p-4">
+            <div className="mt-3 rounded-control bg-pearl px-[16px] py-4">
               <p>You do not have to finish this report to get support.</p>
               {/* The group has a name, else this one also turns the arrows of the lists inside it. */}
-              <details className="group/support">
+              <details className="@container group/support">
                 <summary className="flex min-h-11 w-fit cursor-pointer list-none items-center gap-2 rounded-control font-semibold underline decoration-berry decoration-2 underline-offset-4 [&::-webkit-details-marker]:hidden">
                   Show support contacts
                   <Icon name="chevron" className="group-open/support:rotate-180" />

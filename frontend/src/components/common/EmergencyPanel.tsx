@@ -86,7 +86,7 @@ function ContactItem({ contact }: { contact: EmergencyContact }) {
         </div>
         <a
           href={`tel:${contact.number.replace(/[^\d+]/g, "")}`}
-          className="inline-flex min-h-12 max-w-full items-center gap-2 rounded-control bg-berry-strong px-4 text-2xl font-bold tracking-wide text-white hover:bg-plum"
+          className={`inline-flex min-h-12 max-w-full items-center gap-[8px] rounded-control bg-berry-strong px-[min(16px,7.5cqw)] font-bold tracking-wide whitespace-nowrap text-white hover:bg-plum [&>svg]:min-w-0 [&>svg]:shrink ${contact.number.length > 4 ? "text-[min(1.5rem,12cqw)]" : "text-[min(1.5rem,30cqw)]"}`}
         >
           <Icon name="phone" />
           <span className="sr-only">Call {contact.name},</span> {contact.number}

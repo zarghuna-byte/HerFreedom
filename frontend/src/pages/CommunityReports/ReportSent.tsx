@@ -36,7 +36,7 @@ export function ReportSent({ message, category, onAnother }: ReportSentProps) {
         </ul>
       </div>
       {category === "street_harassment" && (
-        <section aria-labelledby="support-heading">
+        <section aria-labelledby="support-heading" className="@container">
           <h2 id="support-heading" className="text-xl">
             Support contacts
           </h2>

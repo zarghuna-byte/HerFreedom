@@ -2,6 +2,7 @@ import { QueryCache } from "@tanstack/react-query";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
+import contacts from "../../content/emergency-contacts.json";
 import { api } from "../../services/api";
 import type { components } from "../../services/api-types";
 import { ACCOUNT, renderApp, stubGeolocation, stubMe } from "../../test-utils";
@@ -498,6 +499,27 @@ test("a report about street harassment also shows the support contacts, before a
   await sentHeading();
   expect(main.getByRole("heading", { name: "Support contacts" })).toBeDefined();
   expect(main.getByRole("link", { name: /^Call Bolo helpline for women/ })).toBeDefined();
+});
+
+test("a phone number stays on one line in both lists of support contacts", async () => {
+  // She reads it aloud or dials it on another phone. The number shrinks with the column of its list instead.
+  // The sizes were measured at 320 px with 200% text for up to 10 characters. Measure again for a longer number.
+  expect(Math.max(...contacts.map(({ number }) => number.length))).toBeLessThanOrEqual(10);
+  const { fill, main, press, user } = await openPage();
+  const check = () => {
+    const numbers = main.getAllByRole("link", { name: /^Call / });
+    expect(numbers).toHaveLength(contacts.length);
+    for (const number of numbers) {
+      expect(number.className).toContain("whitespace-nowrap");
+      expect(number.closest(".\\@container")).not.toBeNull();
+    }
+  };
+  await fill("Street harassment");
+  await user.click(main.getByText("Show support contacts"));
+  check();
+  await press();
+  await sentHeading();
+  check();
 });
 
 test("another report does not show the support contacts", async () => {
