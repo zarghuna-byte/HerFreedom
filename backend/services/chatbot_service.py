@@ -1,0 +1,310 @@
+"""Rumi's answers. It looks for urgent words first, and then for the closest question that it knows.
+
+Never store or log a message, and never put one in an error.
+"""
+
+import json
+import re
+from collections import Counter
+from difflib import get_close_matches
+from functools import cache
+from itertools import groupby, pairwise
+from math import log, sqrt
+from typing import Literal
+
+from pydantic import BaseModel, Field, field_validator
+
+from backend.config import REPO_ROOT
+from backend.schemas.chatbot import AppPath, ChatLink, ChatReply, EmergencyNote, LocalLine
+from backend.services.facility_service import emergency_contacts, normalise
+
+KNOWLEDGE_FILE = REPO_ROOT / "backend" / "content" / "rumi_kb.json"
+
+CLOSE_ENOUGH = 0.25  # below this, Rumi does not know the answer
+CLEARLY_MEANT = 0.6  # a message that asks nothing gets an answer only from here
+PAGE_BOOST = 1.2  # for entries about the page she is on
+
+Urgency = Literal["self_harm", "violence", "danger"]
+Language = Literal["en", "ur-Latn", "ur", "ps"]
+
+
+# What Rumi says when a message is urgent
+
+CALL_NOW = "If you are in danger now, press one of these numbers to call."
+WOMENS_HELPLINE = next(contact.name for contact in emergency_contacts() if contact.id == "bolo-helpline")
+URGENT_TEXTS: dict[Urgency, str] = {
+    "danger": (
+        f"{CALL_NOW} If you can, go towards other people or an open public place. "
+        "I am only a guide, so I cannot call for you."
+    ),
+    "violence": (
+        f"I am sorry. This is not your fault. {CALL_NOW} The list also has the {WOMENS_HELPLINE}. "
+        "I am only a guide, so I cannot call for you."
+    ),
+    "self_harm": (
+        "I am sorry that you are in so much pain. You do not have to carry this alone. If you might hurt yourself, "
+        "press one of these numbers to call now, or go to someone you trust. "
+        "I am only a guide, so I cannot call for you."
+    ),
+}
+NUMBERS_ON_EVERY_PAGE = "You find the same numbers behind the Emergency button on every page."
+FALLBACK = (
+    "I do not know the answer to that. I am a small guide to SheRoute, and I understand short questions in simple "
+    "English. You can try one of these."
+)
+# "If you are in danger, call these numbers now."
+LOCAL_LINES = {
+    "ur": LocalLine(lang="ur", text="اگر آپ خطرے میں ہیں تو ابھی ان نمبروں پر کال کریں۔"),
+    "ur-Latn": LocalLine(lang="ur-Latn", text="Agar aap khatre mein hain to abhi in numbers par call karein."),
+    "ps": LocalLine(lang="ps", text="که تاسو په خطر کې یاست، همدا اوس دې شمېرو ته زنګ ووهئ."),
+}
+
+
+# How text is compared
+
+
+def prepare(text: str) -> str:
+    """As in the place search, and every repeated letter once: "Heeelp!!" and "folllowed" become "help", "folowed"."""
+    words = normalise(text.replace("🆘", " sos "))
+    return "".join(sign if sign.isalpha() else "".join(run) for sign, run in groupby(words))
+
+
+# They say nothing about the subject of a question. A question of only these words is compared by all its words.
+STOP_WORDS = set(prepare(
+    "a about after all also am an and any app are as at be because been but by can could did do does doing dont dose "
+    "for from get give got had has have hello help her here hey hi him his how i if im in into is it its just know "
+    "let like make may me mean means meaning must my need now of off on ones or other our please pls plz "
+    "really salam say shall she should so some somebody someone tell than thanks that the their them then there "
+    "these they thing this those to too u ur us very want was wats we well were what whats when where which who "
+    "will with would you your hai hain ka ke ki ko kya kaise main mein mujhe mera meri aur yeh woh"
+).split())
+ENDINGS = re.compile(r"(?<=\w{3})(ing|est|ers?|ed|es|s|e)$")
+
+
+def stem(word: str) -> str:
+    """ "shares", "shared" and "sharing" become "shar"."""
+    return ENDINGS.sub("", word)
+
+
+class QuestionIndex:
+    """TF-IDF over the questions Rumi knows, compared by cosine similarity.
+
+    Written by hand, because scikit-learn would add 0.8 s and 71 MB to the start of an app that needs 0.6 s and
+    181 MB without it.
+    """
+
+    def __init__(self, questions: list[tuple[str, str]]):  # the question and the id of its entry
+        counts = [Counter(self._terms(question)) for question, _ in questions]
+        used_in = Counter(term for count in counts for term in count)
+        self._idf = {term: log((1 + len(counts)) / (1 + number)) + 1 for term, number in used_in.items()}
+        self._idf_of_unknown = log(1 + len(counts)) + 1
+        words = sorted(term for term in used_in if " " not in term)
+        self._by_first_letter = {letter: list(group) for letter, group in groupby(words, key=lambda word: word[0])}
+        self._questions = [(self._vector(count), id) for count, (_, id) in zip(counts, questions)]
+
+    def _terms(self, text: str, correct: bool = False) -> list[str]:
+        """The words that matter, and each pair of neighbours."""
+        typed = prepare(text).split()
+        words = [stem(word) for word in typed if word not in STOP_WORDS] or typed
+        if correct:
+            words = [self._known_word(word) for word in words]
+        return words + [f"{first} {second}" for first, second in pairwise(words)]
+
+    def _known_word(self, word: str) -> str:
+        """The word itself, or a known word that differs by a typing mistake."""
+        if word in self._idf or len(word) < 5:
+            return word
+        return next(iter(get_close_matches(word, self._by_first_letter.get(word[0], []), n=1, cutoff=0.8)), word)
+
+    def _vector(self, count: Counter[str]) -> dict[str, float]:
+        # An unknown word counts too, so that "cricket score" is not close to "safety score". An unknown pair does not.
+        weights = {
+            term: number * self._idf.get(term, self._idf_of_unknown)
+            for term, number in count.items()
+            if term in self._idf or " " not in term
+        }
+        length = sqrt(sum(weight**2 for weight in weights.values())) or 1
+        return {term: weight / length for term, weight in weights.items()}
+
+    def scores(self, text: str) -> dict[str, float]:
+        """For each entry, how close its closest question is: 1 is the same question, 0 has nothing in common."""
+        asked = self._vector(Counter(self._terms(text, correct=True)))
+        best: dict[str, float] = {}
+        for known, id in self._questions:
+            score = sum(weight * known.get(term, 0) for term, weight in asked.items())
+            best[id] = max(score, best.get(id, 0))
+        return best
+
+
+# What Rumi knows
+
+
+class Entry(BaseModel):
+    id: str
+    questions: list[str] = Field(min_length=1)  # the first one is shown as a suggestion
+    answer: str
+    links: list[ChatLink]
+    related: list[str]
+
+
+class KnowledgeBase(BaseModel):
+    this_page: list[str]  # questions about the page she is on
+    pages: dict[AppPath, str]  # the entry that explains each page
+    fallback_suggestions: list[str]
+    # The phrases and what they mean. `*` stands for any ending, `..` for up to three words.
+    urgent: dict[Urgency, dict[Language, list[str] | dict[str, str]]]
+    entries: dict[str, Entry]
+
+    @field_validator("entries", mode="before")
+    @classmethod
+    def by_id(cls, entries: list[dict]) -> dict[str, dict]:
+        return {entry["id"]: entry for entry in entries}
+
+
+@cache
+def knowledge_base() -> KnowledgeBase:
+    return KnowledgeBase(**json.loads(KNOWLEDGE_FILE.read_text(encoding="utf-8")))
+
+
+THIS_PAGE = "this page"
+
+
+@cache
+def question_index() -> QuestionIndex:
+    kb = knowledge_base()
+    known = [(question, entry.id) for entry in kb.entries.values() for question in entry.questions]
+    return QuestionIndex(known + [(question, THIS_PAGE) for question in kb.this_page])
+
+
+# Urgent messages
+
+# Long urgent words that are easy to misspell.
+OFTEN_MISSPELT = [
+    prepare(word)
+    for word in "following followed emergency harassment harassing harassed attacked attacking ambulance kidnapped "
+    "kidnapping threatened threatening assaulted suicide".split()
+]
+PASHTO_LETTERS = re.compile("[ټډړږښځڅڼېۍګ]")
+ARABIC_SCRIPT = re.compile("[\u0600-\u06ff]")
+# Common words that are not English words, to see that a message is in Roman Urdu.
+ROMAN_URDU_WORDS = set(prepare(
+    "hai hain hoon mujhe mujhy mera meri mein koi kar raha rahi rahe rha rhi rhe karo karun karein kya kaise kahan "
+    "nahi nahin aur wo woh yeh tum bohat bohot jaldi"
+).split())
+
+
+def phrase_pattern(phrases: list[str] | dict[str, str]) -> re.Pattern[str]:
+    def word_pattern(word: str) -> str:
+        return prepare(word) + (r"\w*" if word.endswith("*") else "")
+
+    patterns = []
+    for phrase in phrases:
+        parts = [" ".join(map(word_pattern, part.split())) for part in phrase.split("..")]
+        patterns.append(r"(?: \w+){0,3} ".join(parts))
+    return re.compile(rf"\b(?:{'|'.join(patterns)})\b")
+
+
+@cache
+def urgent_patterns() -> list[tuple[Urgency, Language, re.Pattern[str]]]:
+    # The order in the file is the order in which they count: thoughts of suicide, then violence, then danger.
+    return [
+        (urgency, language, phrase_pattern(phrases))
+        for urgency, languages in knowledge_base().urgent.items()
+        for language, phrases in languages.items()
+    ]
+
+
+@cache
+def emergency_numbers() -> re.Pattern[str]:
+    """Someone who types one of the numbers wants to call it. "15" alone can also be a time."""
+    return phrase_pattern([contact.number for contact in emergency_contacts() if len(contact.number) > 2])
+
+
+def find_urgency(message: str) -> Urgency | None:
+    words = prepare(message).split()
+    correct = {word: next(iter(get_close_matches(word, OFTEN_MISSPELT, n=1, cutoff=0.86)), word) for word in set(words)}
+    text = " ".join(correct[word] for word in words)
+    # "What is Nearby Help?" asks about a page. "I need nearby help" is a cry for help.
+    if re.search(r"\b(what|how|which|are|is)\b", text) and not re.search(r"\b(need|want|send|get)\b", text):
+        text = text.replace("nearby help", "")
+    for urgency, _, pattern in urgent_patterns():
+        if pattern.search(text):
+            return urgency
+    return "danger" if emergency_numbers().search(text) else None
+
+
+def local_line(message: str) -> LocalLine | None:
+    """The line for the language she writes in, or None for English."""
+    text = prepare(message)
+    languages = {language for _, language, pattern in urgent_patterns() if pattern.search(text)}
+    if "ps" in languages or PASHTO_LETTERS.search(message):
+        return LOCAL_LINES["ps"]
+    if ARABIC_SCRIPT.search(message):
+        return LOCAL_LINES["ur"]
+    if "ur-Latn" in languages or not ROMAN_URDU_WORDS.isdisjoint(text.split()):
+        return LOCAL_LINES["ur-Latn"]
+    return None
+
+
+# The reply
+
+
+def find_entry(message: str, page: str | None = None, at_least: float = CLOSE_ENOUGH) -> Entry | None:
+    """The entry whose question is closest to the message, or None when nothing is close enough."""
+    kb = knowledge_base()
+    page = page if page in kb.pages else None
+
+    def is_about_this_page(entry: Entry) -> bool:
+        return page is not None and (kb.pages[page] == entry.id or any(link.path == page for link in entry.links))
+
+    scores = question_index().scores(message)
+    this_page = scores.pop(THIS_PAGE)
+    explains_page = kb.pages[page or "/"]
+    scores[explains_page] = max(scores[explains_page], this_page)
+    boosted = {
+        id: score * (PAGE_BOOST if is_about_this_page(kb.entries[id]) else 1) for id, score in scores.items()
+    }
+    best = max(boosted, key=boosted.__getitem__)
+    return kb.entries[best] if boosted[best] >= at_least else None
+
+
+# "A man is behind me at the bus stop" needs no text about bus stops. "Where is the nearest police station" does.
+# The same goes for a message that tells about trouble in words that are not on the list.
+ASKS_SOMETHING = re.compile(
+    r"\?|؟|^(is|are|do|will|should|route)\b|\b(how|what|where|when|which|who|why|can|does|report\w*|kaise|kahan|kya)\b"
+    r"|\bhelp( me)? (with|to|find|plan|use|understand)\b",
+    re.IGNORECASE,
+)
+
+
+def answer(message: str, page: str | None) -> ChatReply:
+    kb = knowledge_base()
+    urgency = find_urgency(message)
+    if urgency == "self_harm":
+        entry = None  # a sentence about a feature would be out of place
+    else:
+        entry = find_entry(message, page, CLOSE_ENOUGH if ASKS_SOMETHING.search(message) else CLEARLY_MEANT)
+    if entry:
+        reply, suggested = entry.answer, entry.related
+    elif urgency:
+        reply, suggested = NUMBERS_ON_EVERY_PAGE, []
+    else:
+        reply, suggested = FALLBACK, [*([kb.pages[page]] if page in kb.pages else []), *kb.fallback_suggestions]
+    if urgency == "violence":
+        suggested = []  # no questions
+    return ChatReply(
+        kind="urgent" if urgency else "answer" if entry else "fallback",
+        reply=reply,
+        emergency=EmergencyNote(
+            text=URGENT_TEXTS[urgency] if urgency else CALL_NOW,
+            local=local_line(message),
+            contacts=emergency_contacts(),
+        ),
+        suggestions=[kb.entries[id].questions[0] for id in dict.fromkeys(suggested)][:4],
+        links=[link for link in entry.links if link.path != page] if entry else [],
+    )
+
+
+# Load everything now, so that the first message does not wait.
+question_index()
+urgent_patterns()
