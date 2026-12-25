@@ -3,7 +3,7 @@ import { useCallback, useLayoutEffect, useSyncExternalStore } from "react";
 
 import { onPersonChange } from "../../hooks/useMe";
 import type { Point } from "../../services/area";
-import type { Contact, Trip } from "./trip";
+import { type Contact, type Trip, tripKey } from "./trip";
 
 export type Destination = Point & { name: string };
 
@@ -84,8 +84,12 @@ function subscribe(listener: () => void) {
 export const forgetKept = (client: QueryClient) => write(client, NOTHING);
 
 onPersonChange((client, accountId) => {
-  const owner = read(client).accountId;
-  if (owner !== null && owner !== accountId) forgetKept(client);
+  const { accountId: owner, known } = read(client);
+  if (owner === null) return;
+  if (owner !== accountId) return forgetKept(client);
+  // The same person, for example with a new password. The queries have forgotten everything, and the line about a late
+  // trip on the other pages reads the trip there.
+  if (known?.trip) client.setQueryData(tripKey(owner), known.trip, { updatedAt: known.at });
 });
 
 /** Whose trip a guest still sees. */
