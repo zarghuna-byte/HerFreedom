@@ -14,7 +14,7 @@ import pandas as pd
 import pytest
 
 from backend.config import REPO_ROOT
-from backend.ml import evaluate, train_classifier
+from backend.ml import evaluate, train_anomaly, train_classifier, train_hotspots
 from backend.ml.clean import FEATURES, META, TARGET, CleanResult
 from backend.ml.evaluate import (
     RUN_AGAIN,
@@ -32,7 +32,7 @@ from backend.ml.evaluate import (
     score_model,
 )
 from backend.ml.train_classifier import GRID, encoder, split_by_year, train_models
-from backend.schemas.ml import RESULTS_FILE, STUDY_LABEL, MlResults
+from backend.schemas.ml import RESULTS_FILE, STUDY_LABEL, UNUSUAL_MEANING, MlResults
 from backend.tests.test_copy import BANNED_PHRASES, find
 from backend.tests.test_stats19 import RawFiles
 
@@ -41,6 +41,16 @@ SMALL_GRID = (
     {"max_depth": None, "n_estimators": 20, "max_features": 0.3},
 )
 TODAY = date(2026, 1, 15)
+
+
+@pytest.fixture(scope="module", autouse=True)
+def small_side_studies():
+    """The groups and the unusual records have their own tests, so here they only have to be quick."""
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(train_hotspots, "STARTS", 1)
+        patch.setattr(train_hotspots, "GROUP_COUNTS", range(4, 7))
+        patch.setattr(train_anomaly, "TREES", 10)
+        yield
 
 
 @pytest.fixture(scope="module")
@@ -65,6 +75,9 @@ def cleaned(tmp_path_factory: pytest.TempPathFactory) -> CleanResult:
             junction_detail=str(random.choice([0, 13, -1], p=[0.6, 0.3, 0.1])),
             # Half of the records in every year but the last, and then all of them.
             collision_injury_based="1" if number % 5 == 4 else str(number % 2),
+            # Five places in Leeds, each about a kilometre wide.
+            location_easting_osgr=str(420_000 + 5_000 * (number // 5 % 5) + number * 37 % 1_000),
+            location_northing_osgr=str(430_000 + number * 71 % 1_000),
         )
     return raw.clean()
 
@@ -109,6 +122,15 @@ def test_the_trained_encoders_know_nothing_from_2024_or_2025(cleaned):
         known = dict(zip(used.categories, used.one_hot.categories_, strict=True))
         assert 7 not in known["weather_conditions"] and 70 not in known["speed_limit"]
         assert used.most_common["weather_conditions"] == sets.train["weather_conditions"].mode()[0] != 7
+
+
+def test_the_other_two_sections_get_every_year_and_the_trained_encoders(cleaned, built):
+    results, models = built
+    frame = cleaned.frame
+    assert results.hotspots == train_hotspots.find_groups(frame)
+    assert results.anomalies == train_anomaly.find_unusual(
+        frame, models.encoder, models.encoder_with_blanks, evaluate.FEATURE_LABELS, evaluate.VALUE_LABELS
+    )
 
 
 def test_2025_never_affects_a_choice(cleaned, results):
@@ -403,7 +425,8 @@ def test_the_severity_pattern_says_that_the_recording_changed(results, cleaned):
 
 @pytest.mark.parametrize(("macro_f1", "is_weak"), [(0.2, True), (0.4999, True), (0.5, False), (0.8, False)])
 def test_the_verdict_comes_from_the_score(macro_f1, is_weak):
-    assert ("This is a weak model." in describe_verdict(comparison(macro_f1, 0.3, 0.2))) == is_weak
+    text = describe_verdict(comparison(macro_f1, 0.3, 0.2))
+    assert text.startswith("The main model in this study is weak.") == is_weak
 
 
 def test_both_scores_are_explained():
@@ -412,8 +435,14 @@ def test_both_scores_are_explained():
         "It is high only when a method finds most collisions of each severity and is usually right when it names one."
     ) in text
     assert (
-        "balanced accuracy, is the share of collisions that a method finds, averaged over the three severities."
+        "balanced accuracy, is the share of collisions that a method finds, averaged over the three severities. "
+        "Always giving one answer scores 0.333."
     ) in text
+
+
+def test_the_score_of_one_fixed_answer_comes_from_the_number_of_severities(monkeypatch):
+    monkeypatch.setattr(evaluate, "SEVERITIES", (1, 2, 3, 4))
+    assert "Always giving one answer scores 0.250." in describe_comparison(comparison(0.45, 0.40, 0.29))
 
 
 def comparison(forest: float, regression: float, majority: float, balanced=(0.5, 0.4, 0.3333)):
@@ -462,16 +491,16 @@ def test_text_when_the_second_score_disagrees():
     [
         (
             [[60, 30, 10], [300, 500, 200], [600, 900, 7400]],
-            ["60 of the 100", "60%", "only 6.2%", "cannot reliably"],
-            ["fairly well"],
+            ["60 of the 100", "60%", "only 6.2%"],
+            ["fairly well", "cannot"],
         ),
         (
             [[80, 10, 10], [5, 900, 95], [5, 100, 8800]],
             ["80 of the 100", "80%", "89%", "fairly well"],
             ["only", "cannot"],
         ),
-        ([[0, 40, 60], [0, 500, 500], [0, 900, 8000]], ["never", "none of the 100", "cannot reliably"], ["0%"]),
-        ([[0, 40, 60], [9, 500, 491], [0, 900, 8000]], ["0 of the 100", "0%", "cannot reliably"], ["fairly well"]),
+        ([[0, 40, 60], [0, 500, 500], [0, 900, 8000]], ["never", "none of the 100"], ["0%", "cannot"]),
+        ([[0, 40, 60], [9, 500, 491], [0, 900, 8000]], ["0 of the 100", "0%"], ["fairly well", "cannot"]),
     ],
     ids=["poor", "good", "never answers fatal", "always wrong on fatal"],
 )
@@ -537,10 +566,21 @@ def test_a_change_in_how_severity_is_recorded_is_named(cleaned):
     assert "for 50% of the collisions in 2021 and for 87% in 2025" in text
     assert "Such records are called serious more often." in text
     [note] = [note for note in quality_notes(quality) if text in note]
-    assert "50% in 2021, 59% in 2024 and 87% in 2025" in note
+    assert "In between, the second way was used for 59% in 2024." in note
+    assert note.count("50%") == note.count("87%") == 1
     assert "In each year 25% to 27% of these records were serious, against 18% to 20% of the others." in note
     assert "from 21% in 2021 to 25% in 2025" in note
     assert "does not have to mean that collisions became worse" in note
+
+
+def test_the_years_between_are_named_and_no_year_twice(cleaned):
+    quality = cleaned.quality | recording(0.4963, 0.8653, if_injury_based=0.25, if_not=0.18)
+    quality["injury_based_share_per_year"] = {"2021": 0.4963, "2022": 0.5258, "2024": 0.5875, "2025": 0.8653}
+    [note] = [note for note in quality_notes(quality) if "injuries" in note]
+    assert "In between, the second way was used for 53% in 2022 and 59% in 2024." in note
+    quality["injury_based_share_per_year"] = {"2021": 0.4963, "2025": 0.8653}
+    [note] = [note for note in quality_notes(quality) if "injuries" in note]
+    assert "In between" not in note
 
 
 def test_records_that_are_not_called_serious_more_often_are_not_blamed(cleaned):
@@ -561,6 +601,10 @@ def test_the_change_in_recording_is_a_limitation(results, cleaned):
 
 
 def test_every_place_says_that_the_study_ran_more_than_once(results):
+    assert RUN_AGAIN == (
+        "The severity models were run more than once. No setting, feature or model was changed after the first 2025 "
+        "scores."
+    )
     assert RUN_AGAIN in results.classifier.limitations
     assert RUN_AGAIN in (REPO_ROOT / "data" / "README.md").read_text(encoding="utf-8")
     assert RUN_AGAIN in " ".join(train_classifier.__doc__.split())
@@ -607,7 +651,9 @@ def all_texts(value) -> Iterator[str]:
 
 def assert_words_are_fine(results: MlResults) -> None:
     assert results.study_label == "UK road-collision study. Not about Peshawar and not about harassment."
-    text = " ".join(part for part in all_texts(results.model_dump()) if part != results.study_label)
+    # Two sentences are fixed word for word, and the schema checks them.
+    fixed = (results.study_label, UNUSUAL_MEANING)
+    text = " ".join(part for part in all_texts(results.model_dump()) if part not in fixed)
     assert find(BANNED_PHRASES, text) == []
     assert not [word for word in ("danger", "predict", "Peshawar", "nan%") if word in text]
     assert "what the police recorded after a collision" in results.classifier.plain_summary
@@ -619,7 +665,6 @@ def assert_words_are_fine(results: MlResults) -> None:
 def test_the_result_survives_being_saved(results):
     assert MlResults.model_validate_json(results.model_dump_json()) == results
     assert results.generated_on == TODAY
-    assert results.hotspots is None and results.anomalies is None
     assert_words_are_fine(results)
 
 

@@ -95,6 +95,23 @@ This gets the files that are missing, cleans them, trains the models and writes 
 
 The question is which severity the police recorded: fatal, serious or slight. It is not about how risky a place or a person is.
 
-- **Years.** The models learn from 2021 to 2023. The scores on 2024 choose the settings of the random forest. 2025 is used only to score the finished models. They are not trained again with 2024. The study was run more than once. After the first 2025 scores, only the wording and the data-quality counts were changed, not a setting, a feature or a model.
+- **Years.** The models learn from 2021 to 2023. The scores on 2024 choose the settings of the random forest. 2025 is used only to score the finished models. They are not trained again with 2024. The severity models were run more than once. No setting, feature or model was changed after the first 2025 scores.
 - **Comparison.** The random forest stands beside two simple methods that read the same inputs: logistic regression, and always giving the most common severity.
 - **Missing values.** The main models fill a missing value with the most common value from 2021 to 2023, so that a blank is not a clue. A side check keeps "missing" as a category of its own. Its result is saved under `blanks_kept` and never replaces the main one.
+
+### Groups of collisions
+
+`make ml` also sorts the collisions in Leeds from 2021 to 2024 into groups with K-Means. The result is saved under `hotspots`.
+
+- **Number of groups.** Every number from 4 to 20 is scored with the silhouette on all rows, and the best one is used. All scores are saved.
+- **Checks.** The same number of groups is made from 5 random starts and compared. Then the study counts how many collisions in 2025 were within 500 metres of a centre. To compare, it does the same 100 times with random earlier collisions, as many as there are centres. 2025 is used for nothing else here. The groups were made more than once: first trials on 2021 to 2024 led to more random starts, 100 in place of 10. No setting was changed after the first look at 2025.
+- **Reading it.** A centre is the middle of a large area, not a spot. K-Means always finds groups. A road with more traffic has more collisions.
+- **Severity.** Fatal and serious are counted together, because a small number could point to one collision. Police in Leeds changed how they record severity in April 2021, and many other forces changed later. So the shares cannot be compared with the whole country.
+
+### Unusual records
+
+An Isolation Forest marks the 1% of the records that differ most from the others. The result is saved under `anomalies`. **Unusual means rare in the records. It does not mean dangerous.**
+
+- **Years.** It reads all five years, because it describes the records and is not tested on later ones. It does not read the severity. Several settings were tried on these same records. The number of trees, the way blanks are treated and the two limits for the list of conditions were chosen after seeing those results.
+- **Conditions.** A condition is listed when it is at least twice as common among the unusual records as among all records, and when at least 100 unusual records have it. Both must be true for each of 5 random starts.
+- **Missing values.** They are filled as in the main severity models, so a blank does not make a record unusual. The share of records with a blank is saved apart, and so is the share with an "other" or "unknown" answer. Neither is listed as a condition.

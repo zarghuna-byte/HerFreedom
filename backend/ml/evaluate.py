@@ -19,6 +19,7 @@ from sklearn.metrics import balanced_accuracy_score, confusion_matrix, precision
 from backend.config import REPO_ROOT
 from backend.ml.clean import TARGET, load_clean
 from backend.ml.download import download
+from backend.ml.train_anomaly import find_unusual
 from backend.ml.train_classifier import (
     CORES,
     FIXED_SETTINGS,
@@ -34,6 +35,7 @@ from backend.ml.train_classifier import (
     split_by_year,
     train_models,
 )
+from backend.ml.train_hotspots import find_groups
 from backend.schemas.common import Evidence, evidence_level
 from backend.schemas.ml import (
     RESULTS_FILE,
@@ -71,8 +73,8 @@ RELIABLE_F1 = 0.5
 
 # This is about the history of the study, not about its numbers. Correct it if a model, feature or setting changes.
 RUN_AGAIN = (
-    "The study was run more than once. After the first 2025 scores, only the wording and the data-quality counts "
-    "were changed, not a setting, a feature or a model."
+    "The severity models were run more than once. No setting, feature or model was changed after the first 2025 "
+    "scores."
 )
 
 # The official labels in the data guide. See data/README.md.
@@ -98,6 +100,9 @@ HOUR_LABELS = {hour: f"{hour:02}:00 to {hour:02}:59" for hour in range(24)}
 MONTH_LABELS = {
     1: "January", 2: "February", 3: "March", 4: "April", 5: "May", 6: "June", 7: "July", 8: "August",
     9: "September", 10: "October", 11: "November", 12: "December",
+}
+VALUE_LABELS = {
+    "hour": HOUR_LABELS, "month": MONTH_LABELS, "light_conditions": LIGHT_LABELS, "weather_conditions": WEATHER_LABELS,
 }
 FEATURE_LABELS = {
     **dict.fromkeys(("hour", "hour_sin", "hour_cos"), "Hour of the day"),
@@ -169,6 +174,8 @@ def build_results(
         data_quality=DataQuality(**quality, notes=quality_notes(quality)),
         patterns=count_patterns(frame, quality),
         classifier=evaluate_models(sets, models, describe_recording(quality)),
+        hotspots=find_groups(frame),
+        anomalies=find_unusual(frame, models.encoder, models.encoder_with_blanks, FEATURE_LABELS, VALUE_LABELS),
     )
     return results, models
 
@@ -379,10 +386,12 @@ def quality_notes(quality: dict[str, Any]) -> list[str]:
             for shares in (serious["injury_based"], serious["other"])
         )
         first, last = min(serious["all"]), max(serious["all"])
+        between = dict(sorted(quality["injury_based_share_per_year"].items())[1:-1])  # `change` has the other two
+        if between:
+            change += f" In between, the second way was used for {_list_years(between)}."
         notes.append(
-            f"{change} The yearly share was {_list_years(quality['injury_based_share_per_year'])}. In each year "
-            f"{injury_based} of these records were serious, against {other} of the others. The share of all "
-            f"collisions that were serious went from {_percent(serious['all'][first])} in {first} to "
+            f"{change} In each year {injury_based} of these records were serious, against {other} of the others. "
+            f"The share of all collisions that were serious went from {_percent(serious['all'][first])} in {first} to "
             f"{_percent(serious['all'][last])} in {last}. That does not have to mean that collisions became worse."
         )
     notes.append(f"Collisions with at least one blank detail: {_list_years(quality['any_missing_share_per_year'])}.")
@@ -415,7 +424,7 @@ def describe_recording(quality: dict[str, Any]) -> str:
 
 def describe_verdict(models: ModelComparison) -> str:
     if models.random_forest.macro_f1 < RELIABLE_F1:
-        return "This is a weak model. It cannot reliably tell which severity the police recorded."
+        return "The main model in this study is weak. It cannot reliably tell which severity the police recorded."
     return "This model tells the three severities apart fairly well."
 
 
@@ -446,7 +455,8 @@ def describe_comparison(models: ModelComparison) -> str:
 
     text += (
         " A second score, balanced accuracy, is the share of collisions that a method finds, averaged over the three "
-        f"severities. The forest gets {forest.balanced_accuracy:.3f}."
+        f"severities. Always giving one answer scores {1 / len(SEVERITIES):.3f}. "
+        f"The forest gets {forest.balanced_accuracy:.3f}."
     )
     for name, baseline in baselines.items():
         if _is_better(baseline.balanced_accuracy, forest.balanced_accuracy):
@@ -486,9 +496,7 @@ def describe_fatal(forest: ModelScores) -> str:
             f'({_percent(found / fatal.support)}). It answered "fatal" for {answered:,} collisions, and '
             f"{'only ' if right < RELIABLE_F1 else ''}{_percent(right)} of those were fatal."
         )
-    if fatal.f1 < RELIABLE_F1:
-        return f"{text} So it cannot reliably tell which collisions were fatal."
-    return f"{text} So it finds fatal collisions fairly well."
+    return text if fatal.f1 < RELIABLE_F1 else f"{text} So it finds fatal collisions fairly well."
 
 
 def describe_importance(features: Sequence[FeatureImportance]) -> str:
