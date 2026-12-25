@@ -12,6 +12,9 @@ type DialogProps = {
   children: ReactNode;
 };
 
+/** The space at the sides. On a phone it does not grow with the text, which needs the room. */
+const SIDES = "px-[min(1.25rem,6.25vw)] sm:px-6";
+
 export function Dialog({ open, ...props }: DialogProps) {
   return open ? createPortal(<OpenDialog {...props} />, document.body) : null;
 }
@@ -19,12 +22,18 @@ export function Dialog({ open, ...props }: DialogProps) {
 function OpenDialog({ onClose, title, children }: Omit<DialogProps, "open">) {
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
+  const headerRef = useRef<HTMLDivElement>(null);
   const [returnTo] = useState(findReturnTargets);
   const close = useEffectEvent(onClose);
 
   useLayoutEffect(() => addDialog({ panel: panelRef.current!, close: () => close(), returnTo }), [returnTo]);
   // Not in the effect above: its clean-up runs while the closing dialogs are still on the page.
   useEffect(() => () => restoreFocus(returnTo), [returnTo]);
+
+  // The header stays on top while the rest scrolls, so a focused element has to stop below it.
+  useLayoutEffect(() => {
+    panelRef.current!.style.scrollPaddingTop = `${headerRef.current!.offsetHeight + 12}px`;
+  }, [title]);
 
   return (
     <div
@@ -47,22 +56,27 @@ function OpenDialog({ onClose, title, children }: Omit<DialogProps, "open">) {
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className="max-h-[90dvh] w-full max-w-lg animate-rise scroll-pt-20 overflow-y-auto overscroll-contain rounded-t-card bg-white shadow-raised outline-none sm:rounded-card"
+        className="max-h-[90dvh] w-full max-w-lg animate-rise overflow-y-auto overscroll-contain rounded-t-card bg-white shadow-raised outline-none sm:rounded-card"
       >
-        <div className="sticky top-0 z-10 flex items-start justify-between gap-4 bg-white px-5 pt-4 pb-2 sm:px-6">
-          <h2 id={titleId} className="pt-2 text-2xl">
+        {/* With large text, a long word may not fit beside the button. The button then gets its own row above the
+            title. `items-end` is the top here, because `flex-wrap-reverse` turns the rows around. */}
+        <div
+          ref={headerRef}
+          className={`sticky top-0 z-10 flex flex-wrap-reverse items-end gap-x-4 bg-white pt-4 pb-2 ${SIDES}`}
+        >
+          <h2 id={titleId} className="min-w-0 flex-1 basis-[min-content] pt-2 text-2xl break-words">
             {title}
           </h2>
           <button
             type="button"
             aria-label="Close"
             onClick={onClose}
-            className="-mr-2 grid size-11 shrink-0 cursor-pointer place-items-center rounded-control hover:bg-blush"
+            className="-mr-2 ml-auto grid size-11 shrink-0 cursor-pointer place-items-center rounded-control hover:bg-blush"
           >
             <Icon name="close" />
           </button>
         </div>
-        <div className="px-5 pt-2 pb-6 sm:px-6">{children}</div>
+        <div className={`pt-2 pb-6 ${SIDES}`}>{children}</div>
       </div>
     </div>
   );

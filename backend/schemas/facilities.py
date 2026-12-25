@@ -32,6 +32,7 @@ class EmergencyContact(BaseModel):
     name: str
     number: str
     for_: str = Field(alias="for")
+    hours_label: str | None  # a short warning to show beside the number, or None when the note is enough
     hours_note: str
     hours_source_url: str | None  # where the hours in the note come from, or None when it gives none
     source_url: str
