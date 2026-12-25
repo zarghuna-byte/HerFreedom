@@ -1,11 +1,15 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { StrictMode, useState } from "react";
-import { expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { Button } from "./Button";
 import { Dialog } from "./Dialog";
 import { Tooltip } from "./Tooltip";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 function Page() {
   const [outer, setOuter] = useState(false);
@@ -317,4 +321,62 @@ test("focus stays in the lower dialog when the button that opened the upper one 
   await user.click(screen.getByRole("button", { name: "Delete number" }));
   await user.click(screen.getByRole("button", { name: "Yes, delete" }));
   expect(document.activeElement).toBe(screen.getByRole("dialog", { name: "Contact" }));
+});
+
+test("focus returns to a map shape that opened the dialog", async () => {
+  function CrashMap() {
+    const [open, setOpen] = useState(false);
+    return (
+      <>
+        <svg>
+          <circle role="button" aria-label="3 crashes" tabIndex={0} r={9} onClick={() => setOpen(true)} />
+        </svg>
+        <Dialog open={open} onClose={() => setOpen(false)} title="Crashes">
+          Three crashes
+        </Dialog>
+      </>
+    );
+  }
+  const user = userEvent.setup();
+  render(<CrashMap />);
+  const shape = screen.getByRole("button", { name: "3 crashes" });
+  shape.focus();
+  await user.click(shape);
+  expect(document.activeElement).toBe(screen.getByRole("dialog"));
+  await user.keyboard("{Escape}");
+  expect(document.activeElement).toBe(shape);
+});
+
+test("the upper of two dialogs that open in the same moment gets the focus", async () => {
+  // jsdom can focus an element inside an inert one. Browsers cannot.
+  const focus = HTMLElement.prototype.focus;
+  vi.spyOn(HTMLElement.prototype, "focus").mockImplementation(function (this: HTMLElement) {
+    if (!this.closest("[inert]")) focus.call(this);
+  });
+  function Both() {
+    const [lower, setLower] = useState(false);
+    const [upper, setUpper] = useState(false);
+    return (
+      <>
+        <Button
+          onClick={() => {
+            setLower(true);
+            setUpper(true);
+          }}
+        >
+          Open both
+        </Button>
+        <Dialog open={lower} onClose={() => setLower(false)} title="Lower" children="Below" />
+        <Dialog open={upper} onClose={() => setUpper(false)} title="Upper" children="On top" />
+      </>
+    );
+  }
+  const user = userEvent.setup();
+  render(<Both />);
+  await user.click(screen.getByRole("button", { name: "Open both" }));
+  expect(document.activeElement).toBe(screen.getByRole("dialog", { name: "Upper" }));
+  await user.keyboard("{Escape}");
+  expect(document.activeElement).toBe(screen.getByRole("dialog", { name: "Lower" }));
+  await user.keyboard("{Escape}");
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Open both" }));
 });

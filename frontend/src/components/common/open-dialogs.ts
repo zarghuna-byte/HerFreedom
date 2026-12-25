@@ -1,27 +1,31 @@
 /** Focus, keys and the page behind, for all dialogs that are open. The last one in the list is on top. */
 
+/** Shapes on a map can open a dialog too. */
+type Opener = HTMLElement | SVGElement;
+
 type OpenDialog = {
   panel: HTMLElement;
   close: () => void;
   /** Where the focus can go afterwards: the opener, then the openers of the dialogs below it. */
-  returnTo: HTMLElement[];
+  returnTo: Opener[];
 };
 
 const openDialogs: OpenDialog[] = [];
 let closedOff: Element[] = [];
 
 /** Call this while rendering, before anything in the new dialog takes the focus. */
-export function findReturnTargets(): HTMLElement[] {
+export function findReturnTargets(): Opener[] {
   const opener = document.activeElement;
   const below = openDialogs.at(-1)?.returnTo ?? [];
-  return opener instanceof HTMLElement && opener !== document.body ? [opener, ...below] : below;
+  const canReturn = opener instanceof HTMLElement || opener instanceof SVGElement;
+  return canReturn && opener !== document.body ? [opener, ...below] : below;
 }
 
 /** Puts a dialog on top. Returns the function that takes it away again. */
 export function addDialog(dialog: OpenDialog): () => void {
   openDialogs.push(dialog);
+  closeOffPage(); // first, because a dialog that opened in the same moment may have closed this one off
   if (!dialog.panel.contains(document.activeElement)) dialog.panel.focus();
-  closeOffPage();
   // On the document, because the focus leaves the dialog when the focused control disappears.
   document.addEventListener("keydown", handleDialogKey);
   return () => {
@@ -32,7 +36,7 @@ export function addDialog(dialog: OpenDialog): () => void {
 }
 
 /** Call this once the closed dialog has left the page. */
-export function restoreFocus(returnTo: HTMLElement[]) {
+export function restoreFocus(returnTo: Opener[]) {
   const top = openDialogs.at(-1);
   const targets = top ? [...returnTo.filter((target) => top.panel.contains(target)), top.panel] : returnTo;
   for (const target of targets) {

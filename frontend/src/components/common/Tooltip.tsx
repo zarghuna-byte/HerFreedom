@@ -35,26 +35,42 @@ export function Tooltip({ term, children }: TooltipProps) {
     };
   }, [open]);
 
-  // Keeps the text inside the screen, or inside the dialog that holds it.
+  // Places the text at the button: inside the dialog that holds it, or past its edge when the dialog is too short.
+  // It does so on every frame, because the page can scroll and a dialog slides in.
   useLayoutEffect(() => {
     if (!open) return;
+    const button = buttonRef.current!;
     const text = textRef.current!;
-    const button = buttonRef.current!.getBoundingClientRect();
-    const frame = (buttonRef.current!.closest('[role="dialog"]') ?? document.documentElement).getBoundingClientRect();
-    const centred = button.left + button.width / 2 - text.offsetWidth / 2;
-    const left = Math.max(frame.left + 8, Math.min(centred, frame.right - 8 - text.offsetWidth));
-    text.style.left = `${left - button.left}px`;
-    const fitsBelow = button.bottom + text.offsetHeight <= Math.min(frame.bottom, window.innerHeight);
-    const fitsAbove = button.top - text.offsetHeight >= Math.max(frame.top, 0);
-    const above = !fitsBelow && fitsAbove;
-    text.style.top = above ? "auto" : "100%";
-    text.style.bottom = above ? "100%" : "auto";
+    let frame: number;
+    function place() {
+      const at = button.getBoundingClientRect();
+      const now = text.getBoundingClientRect();
+      const panel = (button.closest('[role="dialog"]') ?? document.documentElement).getBoundingClientRect();
+      const centred = at.left + (at.width - now.width) / 2;
+      const left = Math.max(panel.left + 8, Math.min(centred, panel.right - 8 - now.width));
+      const findRoom = (from: number, to: number) =>
+        [at.bottom, at.top - now.height].find((top) => top >= from && top + now.height <= to);
+      const top =
+        findRoom(Math.max(panel.top, 0), Math.min(panel.bottom, window.innerHeight)) ??
+        findRoom(0, window.innerHeight) ??
+        window.innerHeight - now.height;
+      // Moved by the difference, because "fixed" does not start at the corner of the screen inside a transform.
+      text.style.left = `${(parseFloat(text.style.left) || 0) + left - now.left}px`;
+      text.style.top = `${(parseFloat(text.style.top) || 0) + top - now.top}px`;
+      // The text is not cut off with the button when that is scrolled out of sight. jsdom has no elementsFromPoint.
+      const inSight =
+        document.elementsFromPoint?.(at.left + at.width / 2, at.top + at.height / 2).includes(button) ?? true;
+      text.style.visibility = inSight ? "" : "hidden";
+      frame = requestAnimationFrame(place);
+    }
+    place();
+    return () => cancelAnimationFrame(frame);
   }, [open]);
 
   return (
     <span
       ref={wrapperRef}
-      className="relative -mx-2 -my-3 inline-block align-middle"
+      className="-mx-2 -my-3 inline-block align-middle"
       onPointerEnter={(event) => {
         if (event.pointerType === "mouse") setOpen(true);
       }}
@@ -79,7 +95,7 @@ export function Tooltip({ term, children }: TooltipProps) {
         id={textId}
         role="tooltip"
         hidden={!open}
-        className="absolute z-20 w-max max-w-64 rounded-control bg-plum px-3 py-2 text-left text-sm font-normal text-white shadow-raised"
+        className="fixed top-0 left-0 z-20 w-max max-w-64 rounded-control bg-plum px-3 py-2 text-left text-sm font-normal text-white shadow-raised"
       >
         {children}
       </span>
