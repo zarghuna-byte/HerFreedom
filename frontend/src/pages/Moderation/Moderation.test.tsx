@@ -484,6 +484,22 @@ test("when the reply is lost but the report has left the list, the page says so"
   expect(screen.queryByText(/has left the list/)).toBeNull();
 });
 
+test("after a refused decision, a report that leaves the list is not said to be decided", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  onTestFinished(() => void vi.useRealTimers());
+  const { left, queue } = smallQueue(report("a"), report("b", { category: "other" }));
+  const { asked, card } = openPage({ queue, decide: () => refuse(429, "rate_limited", "Too many requests.") });
+  const one = await card("Poor lighting");
+  fireEvent.click(one.getByRole("button", REJECT));
+  expect((await one.findByRole("alert")).textContent).toMatch(/Your decision is not saved. Too many requests/);
+  left.delete("a"); // a colleague has decided
+  vi.setSystemTime(Date.now() + 120_000);
+  await act(async () => fireEvent(window, new Event("visibilitychange")));
+  await waitFor(() => expect(asked).toHaveLength(2));
+  await waitFor(() => expect(screen.queryByText("The text of a")).toBeNull());
+  expect(screen.queryByText(/has left the list/)).toBeNull();
+});
+
 test("the words about a lost reply do not take the focus from another report", async () => {
   let arrive!: (reply: Response) => void;
   const second = report("b", { category: "other" });

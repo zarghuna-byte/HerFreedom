@@ -128,6 +128,9 @@ async function openPage(answers: Parameters<typeof stubApi>[0] = {}, browser?: "
 
 const sentHeading = () => screen.findByRole("heading", { name: "Your report was sent" });
 
+/** `persisted`: the browser kept the page in its memory and shows it again. */
+const comesBack = (persisted: boolean) => fireEvent(window, Object.assign(new Event("pageshow"), { persisted }));
+
 // What leaves the browser
 
 test("a report without an account holds the centre of the cell, not the point she pressed", async () => {
@@ -188,6 +191,7 @@ test("the page shows the square that is sent, and says that the exact point is n
   await searchSaddar();
   await waitFor(() => expect(map.querySelector("path")).not.toBeNull());
   expect(map.querySelector("path")!.classList).toContain("stroke-plum"); // else it is blue
+  expect(map.querySelector("path")!.classList).not.toContain("leaflet-interactive"); // a press inside it is for the map
   const chosen = main.getByText(/^Chosen:/).closest("[role=status]")!;
   expect(chosen.textContent).toContain("Saddar");
   expect(chosen.textContent).toMatch(/about 250 m/);
@@ -257,6 +261,11 @@ test("the hidden field for bots cannot be reached by a person", async () => {
 test("the browser does not remember what she typed", async () => {
   const { description } = await openPage();
   expect(description().form!.getAttribute("autocomplete")).toBe("off");
+});
+
+test("the browser does not check the spelling of her texts, because some send them to their maker for it", async () => {
+  const { description, supporting } = await openPage();
+  for (const field of [description(), supporting()]) expect(field.getAttribute("spellcheck")).toBe("false");
 });
 
 // Filling it in
@@ -374,6 +383,53 @@ test.each(["description", "supporting"] as const)("with a text in %s, leaving as
   await waitFor(() => expect(router.state.location.pathname).toBe("/app/route"));
 });
 
+test("the second tap of a double tap on a tab does not press Leave", async () => {
+  vi.useFakeTimers({ toFake: ["performance"] });
+  onTestFinished(() => void vi.useRealTimers());
+  const { description, router, user } = await openPage({}, "phone");
+  await user.type(description(), "Two men followed me.");
+  await user.click(screen.getByRole("link", { name: "SafeRoute" }));
+  const leave = await screen.findByRole("button", { name: "Leave" });
+  vi.advanceTimersByTime(499);
+  await user.click(leave); // on a phone it lies over the tab
+  expect(screen.getByRole("dialog", { name: "Leave this page?" })).toBeDefined();
+  expect(description().value).toBe("Two men followed me.");
+  vi.advanceTimersByTime(1);
+  await user.click(leave);
+  await waitFor(() => expect(router.state.location.pathname).toBe("/app/route"));
+});
+
+test("with the keyboard, Leave reacts at once", async () => {
+  vi.useFakeTimers({ toFake: ["performance"] }); // the time stands still
+  onTestFinished(() => void vi.useRealTimers());
+  const { description, router, user } = await openPage({}, "phone");
+  await user.type(description(), "Two men followed me.");
+  await user.click(screen.getByRole("link", { name: "SafeRoute" }));
+  await screen.findByRole("dialog", { name: "Leave this page?" });
+  await user.keyboard("{Tab}{Tab}");
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Leave" }));
+  await user.keyboard("{Enter}");
+  await waitFor(() => expect(router.state.location.pathname).toBe("/app/route"));
+});
+
+test("while a report is on its way, the question does not say that nothing is saved", async () => {
+  let arrive!: (reply: Response) => void;
+  const { description, fill, press, user } = await openPage(
+    { send: () => new Promise<Response>((resolve) => (arrive = resolve)) },
+    "wide",
+  );
+  await fill();
+  await user.type(description(), "The lamp is off.");
+  await press();
+  await user.click(screen.getByRole("link", { name: "SafeRoute" }));
+  const dialog = await screen.findByRole("dialog", { name: "Leave this page?" });
+  expect(dialog.textContent).toContain("Your report may already have been sent.");
+  expect(dialog.textContent).not.toContain("not saved");
+  await act(async () => arrive(refuse(429, "rate_limited", "Too many requests.")));
+  await waitFor(() => expect(dialog.textContent).toContain("What you typed is not saved."));
+  expect(dialog.textContent).not.toContain("already");
+});
+
 test("the Back button asks too, and Leave goes back", async () => {
   const { description, router, user } = await openPage({}, "phone");
   await user.type(description(), "Two men followed me.");
@@ -385,7 +441,7 @@ test("the Back button asks too, and Leave goes back", async () => {
   expect(description().value).toBe("Two men followed me.");
 
   window.history.back();
-  await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Leave" }));
+  fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Leave" }));
   await waitFor(() => expect(router.state.location.pathname).toBe("/app/settings"));
   expect(window.location.pathname).toBe("/app/settings");
   expect(screen.queryByRole("dialog")).toBeNull();
@@ -406,7 +462,7 @@ test("Back closes the Emergency panel and the More menu without a question, and 
   await user.click(screen.getByRole("button", { name: "More" }));
   await user.click(screen.getByRole("link", { name: "Settings & Privacy" }));
   const dialog = within(await screen.findByRole("dialog", { name: "Leave this page?" }));
-  await user.click(dialog.getByRole("button", { name: "Leave" }));
+  fireEvent.click(dialog.getByRole("button", { name: "Leave" }));
   await waitFor(() => expect(router.state.location.pathname).toBe("/app/settings"));
   expect(window.location.pathname).toBe("/app/settings");
   window.history.back(); // one step
@@ -439,7 +495,6 @@ test("when the browser brings the page back from its own memory, the answers are
   const { description, fill, main, user } = await openPage();
   await fill("Street harassment");
   await user.type(description(), "Two men followed me.");
-  const comesBack = (persisted: boolean) => fireEvent(window, Object.assign(new Event("pageshow"), { persisted }));
   comesBack(false); // also comes after every normal load
   expect(description().value).toBe("Two men followed me.");
   comesBack(true);
@@ -448,6 +503,35 @@ test("when the browser brings the page back from its own memory, the answers are
   expect(main.getByLabelText<HTMLInputElement>("Day").value).toBe("");
   expect(main.queryByRole("radio", { checked: true })).toBeNull();
   expect(main.queryByText(/^Chosen:/)).toBeNull();
+});
+
+test("when the browser brings the page back from its own memory, nobody sees that a report was sent", async () => {
+  const { description, fill, main, press } = await openPage();
+  await fill("Street harassment");
+  await press();
+  await sentHeading();
+  comesBack(false);
+  expect(main.getByRole("heading", { name: "Your report was sent" })).toBeDefined();
+  comesBack(true);
+  expect(main.queryByRole("heading", { name: /was sent|Support contacts/ })).toBeNull();
+  expect(main.queryByRole("link", { name: /^Call/ })).toBeNull();
+  expect(main.getByRole("heading", { name: "Send a report" })).toBeDefined();
+  expect(description().value).toBe("");
+  expect(main.queryByRole("radio", { checked: true })).toBeNull();
+});
+
+test("a reply that arrives after the page came back does not show that a report was sent", async () => {
+  let arrive!: (reply: Response) => void;
+  const { description, fill, main, press } = await openPage({
+    send: () => new Promise<Response>((resolve) => (arrive = resolve)),
+  });
+  await fill("Street harassment");
+  await press();
+  comesBack(true);
+  await act(async () => arrive(Response.json({ message: RECEIVED }, { status: 201 })));
+  await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+  expect(main.queryByRole("heading", { name: "Your report was sent" })).toBeNull();
+  expect(description().value).toBe("");
 });
 
 // Sending

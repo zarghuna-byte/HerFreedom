@@ -23,6 +23,7 @@ const CellMap = lazyMap(() => import("../../components/maps/CellMap"));
 const NO_NAMES = "Do not include names, phone numbers or number plates.";
 const MAX_DESCRIPTION = 1000;
 const MAX_SUPPORTING_TEXT = 500;
+const DOUBLE_TAP_MS = 500;
 
 const CATEGORY_OPTIONS = keysOf(CATEGORIES).map((value) => ({ value, ...CATEGORIES[value] }));
 const BAND_OPTIONS = keysOf(TIME_BANDS).map((value) => ({
@@ -129,7 +130,8 @@ export function ReportForm({ onSent }: { onSent: (message: string, category: Cat
         signal: AbortSignal.timeout(20_000),
         credentials: "omit",
       });
-      onSent(message, answers.category!);
+      // Not when the browser has brought the page back in the meantime. Somebody else may be looking at it.
+      if (form.isConnected) onSent(message, answers.category!);
     } catch (error) {
       flushSync(() => {
         setFailure(error as ApiError);
@@ -144,9 +146,9 @@ export function ReportForm({ onSent }: { onSent: (message: string, category: Cat
     <form noValidate autoComplete="off" onSubmit={send} aria-labelledby={SEND_HEADING}>
       {/* It does not say what she was typing, because somebody may look at the screen with her. */}
       <Dialog open={leaving.state === "blocked"} onClose={() => leaving.reset?.()} title="Leave this page?">
-        <p>What you typed is not saved.</p>
+        <p>{sending ? "Your report may already have been sent." : "What you typed is not saved."}</p>
         <div className="mt-5 flex flex-wrap gap-3">
-          <Button onClick={leave}>Leave</Button>
+          <LeaveButton onLeave={leave} />
           <Button variant="secondary" onClick={() => leaving.reset?.()}>
             Stay
           </Button>
@@ -340,6 +342,24 @@ export function ReportForm({ onSent }: { onSent: (message: string, category: Cat
         </Button>
       </div>
     </form>
+  );
+}
+
+/**
+ * On a phone it lies over the tabs at the bottom. The second tap of a double tap on a tab lands here and would throw
+ * her text away, so a tap in the first moment does nothing. A key, or a switch that sends one, always works: its
+ * `detail` is 0.
+ */
+function LeaveButton({ onLeave }: { onLeave: () => void }) {
+  const [shownAt] = useState(() => performance.now());
+  return (
+    <Button
+      onClick={({ detail }) => {
+        if (detail === 0 || performance.now() - shownAt >= DOUBLE_TAP_MS) onLeave();
+      }}
+    >
+      Leave
+    </Button>
   );
 }
 

@@ -49,7 +49,7 @@ export function Queue({ accountId, onRefused }: QueueProps) {
   const [page, setPage] = useState(0);
   const [corrections, setCorrections] = useState<Record<string, Category>>({});
   const [deciding, setDeciding] = useState<{ id: string; action: Action } | null>(null);
-  const [problem, setProblem] = useState<{ id: string; text: string } | null>(null);
+  const [problem, setProblem] = useState<{ id: string; text: string; unclear: boolean } | null>(null);
   const [gone, setGone] = useState(false);
   const [decided, setDecided] = useState<ModeratorReport | null>(null);
   const [onMap, setOnMap] = useState<string | null>(null);
@@ -66,7 +66,8 @@ export function Queue({ accountId, onRefused }: QueueProps) {
   });
 
   // A problem is shown with its report. This one has left the list, as it does when only the reply was lost.
-  const isLost = !!problem && !!data && problem.id !== decided?.id && !data.reports.some(({ id }) => id === problem.id);
+  const isLost =
+    !!problem?.unclear && !!data && problem.id !== decided?.id && !data.reports.some(({ id }) => id === problem.id);
   useEffect(() => {
     if (isLost && document.activeElement === document.body) goneMessage.current!.focus(); // the button is gone
   }, [isLost]);
@@ -125,6 +126,7 @@ export function Queue({ accountId, onRefused }: QueueProps) {
         } else {
           setProblem({
             id: report.id,
+            unclear,
             text: unclear ? `${message} Your decision may not be saved. Try again.` : `Your decision is not saved. ${message}`,
           });
         }

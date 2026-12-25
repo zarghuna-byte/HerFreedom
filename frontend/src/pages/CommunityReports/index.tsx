@@ -14,11 +14,13 @@ export default function CommunityReports() {
   const [visit, setVisit] = useState(0);
   const listHeading = useRef<HTMLHeadingElement>(null);
 
-  // After another site in the same tab, the Back button brings the page back as it was, with her answers in it.
-  // The next person at this screen must not read them, so the form starts again.
+  // After another site in the same tab, the Back button brings the page back as it was. The next person at this
+  // screen must not read her answers, or that a report was sent. So the page starts again with an empty form.
   useEffect(() => {
     const startEmpty = (event: PageTransitionEvent) => {
-      if (event.persisted) setVisit((before) => before + 1);
+      if (!event.persisted) return;
+      setSent(null);
+      setVisit((before) => before + 1);
     };
     window.addEventListener("pageshow", startEmpty);
     return () => window.removeEventListener("pageshow", startEmpty);
