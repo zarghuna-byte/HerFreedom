@@ -22,8 +22,9 @@ export function MapNotes({ hintId }: { hintId?: string }) {
       </p>
       <p className="wrap-anywhere">
         The map pictures come from {TILE_HOST}. It can see your IP address and the area you look at.{" "}
-        <Link to="/app/settings#privacy" className={LINK}>
-          Privacy settings
+        {/* In a new tab, because the page around the map can hold text that she has not sent yet. */}
+        <Link to="/app/settings#privacy" target="_blank" rel="noreferrer" className={LINK}>
+          Privacy settings <span className="sr-only">(opens in a new tab)</span>
         </Link>
       </p>
     </div>
