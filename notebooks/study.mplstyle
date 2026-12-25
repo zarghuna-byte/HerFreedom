@@ -1,0 +1,21 @@
+# The look of every figure in the notebooks. The colours differ in lightness too, so a figure also works in grey.
+figure.figsize: 8, 3.6
+figure.dpi: 100
+figure.facecolor: white
+figure.constrained_layout.use: True
+font.family: DejaVu Sans
+font.size: 10
+text.color: 3B2230
+axes.labelcolor: 3B2230
+axes.edgecolor: B9A7B0
+axes.titlesize: 11
+axes.titlelocation: left
+axes.spines.top: False
+axes.spines.right: False
+axes.axisbelow: True
+# C0 is plum (dark), C1 is rose (light), C2 is berry (between them).
+axes.prop_cycle: cycler('color', ['653A51', 'E9A8C2', 'C45F88'])
+xtick.color: 3B2230
+ytick.color: 3B2230
+grid.color: E8DFE4
+legend.frameon: False
