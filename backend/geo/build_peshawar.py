@@ -8,6 +8,7 @@ import re
 from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass, replace
 from statistics import mode as most_common
+from typing import Literal, Self
 
 import geopandas as gpd
 import networkx as nx
@@ -15,7 +16,7 @@ import numpy as np
 import osmnx as ox
 import pandas as pd
 import shapely
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, TypeAdapter, model_validator
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import nearest_points
 
@@ -247,11 +248,29 @@ def each_place_once(features: Iterable[Feature]) -> list[Feature]:
     return kept
 
 
-def find_facilities(frame: gpd.GeoDataFrame, excluded: Collection[str] = ()) -> list[Facility]:
+class ReviewedEntry(BaseModel):
+    """A map entry whose type a person has corrected. It is either left out or shown as another type."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    osm_id: str
+    name: str
+    reason: str
+    keep_as_place: bool | None = None  # left out of the facilities, but True keeps it as a place
+    show_as: Literal["hospital", "clinic", "police", "pharmacy", "fire_station"] | None = None
+
+    @model_validator(mode="after")
+    def has_one_decision(self) -> Self:
+        if (self.keep_as_place is None) == (self.show_as is None):
+            raise ValueError("Set either keep_as_place or show_as.")
+        return self
+
+
+def find_facilities(frame: gpd.GeoDataFrame, reviewed: Mapping[str, ReviewedEntry] = {}) -> list[Facility]:
     by_type: dict[FacilityType, list[Feature]] = {}
     for feature in read_features(frame):
-        kind = facility_type(feature.tags)
-        if kind and feature.id not in excluded:
+        entry = reviewed.get(feature.id)
+        if kind := entry.show_as if entry else facility_type(feature.tags):
             by_type.setdefault(kind, []).append(feature)
     return [
         Facility(
@@ -271,13 +290,12 @@ def find_facilities(frame: gpd.GeoDataFrame, excluded: Collection[str] = ()) -> 
     ]
 
 
-def find_places(frame: gpd.GeoDataFrame, excluded: Mapping[str, bool] = {}) -> list[Place]:
-    """Named places. `excluded` says for each id on the list whether it stays, as an office."""
+def find_places(frame: gpd.GeoDataFrame, reviewed: Mapping[str, ReviewedEntry] = {}) -> list[Place]:
     by_kind: dict[str, list[Feature]] = {}
     for feature in read_features(frame):
         kind = place_kind(feature.tags)
-        if feature.id in excluded:
-            kind = "office" if excluded[feature.id] else None
+        if entry := reviewed.get(feature.id):
+            kind = entry.show_as or ("office" if entry.keep_as_place else None)
         if kind and is_name(feature.name):
             by_kind.setdefault(kind, []).append(feature)
     return [
@@ -300,12 +318,12 @@ def is_name(text: str | None) -> bool:
     return text is not None and any(character.isalpha() for character in text)
 
 
-def review_notes(frame: gpd.GeoDataFrame, facilities: list[Facility], excluded: Collection[str]) -> list[str]:
+def review_notes(frame: gpd.GeoDataFrame, facilities: list[Facility], reviewed: Collection[str]) -> list[str]:
     """What a person should check after a rebuild. The build removes nothing on its own."""
     on_the_map = {f"{element}-{osm_id}" for element, osm_id in frame.index}
     notes = [
         f"In {EXCLUSIONS_FILE.name} but no longer on the map: {osm_id.replace('-', '/')}"
-        for osm_id in sorted(set(excluded) - on_the_map)
+        for osm_id in sorted(set(reviewed) - on_the_map)
     ]
     for facility in facilities:
         names = f"{facility.name} {facility.name_en}".casefold()
@@ -387,10 +405,9 @@ def read_osm_timestamp() -> str:
     return min(answer["osm3s"]["timestamp_osm_base"] for answer in answers)
 
 
-def read_exclusions() -> dict[str, bool]:
-    """The ids that are not facilities, and for each one whether it stays as a place."""
-    entries = json.loads(EXCLUSIONS_FILE.read_text(encoding="utf-8"))
-    return {entry["osm_id"].replace("/", "-"): entry["keep_as_place"] for entry in entries}
+def read_reviewed_entries() -> dict[str, ReviewedEntry]:
+    entries = TypeAdapter(list[ReviewedEntry]).validate_json(EXCLUSIONS_FILE.read_bytes())
+    return {entry.osm_id.replace("/", "-"): entry for entry in entries}
 
 
 def write_rows(filename: str, rows: list[BaseModel]) -> None:
@@ -411,10 +428,10 @@ def main() -> None:
     osm_timestamp = read_osm_timestamp()
 
     networks = {mode: tidy_network(graph, mode) for mode, graph in raw.items()}
-    excluded = read_exclusions()
-    facilities = find_facilities(features, excluded)
+    reviewed = read_reviewed_entries()
+    facilities = find_facilities(features, reviewed)
     all_edges = pd.concat([edges for _, edges in networks.values()], ignore_index=True)
-    places = find_places(features, excluded) + find_roads(all_edges)
+    places = find_places(features, reviewed) + find_roads(all_edges)
 
     SNAPSHOT.mkdir(parents=True, exist_ok=True)
     counts = {"places": len(places)}
@@ -445,7 +462,7 @@ def main() -> None:
     SVG_FILE.write_text(street_svg(networks["drive"][1]), encoding="utf-8")
     print(manifest.model_dump_json(indent=2))
     closed_roads = [note for mode, graph in raw.items() for note in closed_road_notes(graph, mode)]
-    for note in review_notes(features, facilities, excluded) + closed_roads:
+    for note in review_notes(features, facilities, reviewed) + closed_roads:
         print("Please review.", note)
 
 

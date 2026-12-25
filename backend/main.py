@@ -6,9 +6,21 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from sqlalchemy.orm import sessionmaker
 
-from backend.api import account, auth, facilities, moderation, places, reports, routes
-from backend.api.crash_log import hide_error_messages
+from backend.api import (
+    account,
+    auth,
+    contacts,
+    facilities,
+    moderation,
+    places,
+    reports,
+    routes,
+    shared_trips,
+    trips,
+)
+from backend.api.crash_log import hide_background_error_messages, hide_error_messages
 from backend.api.errors import BY_STATUS, ApiError, add_error_handlers
+from backend.api.geo_deps import load_in_background
 from backend.api.origin_check import OriginCheckMiddleware
 from backend.api.security_headers import SecurityHeadersMiddleware
 from backend.config import REPO_ROOT, Settings
@@ -22,12 +34,16 @@ FRONTEND_DIST = REPO_ROOT / "frontend" / "dist"
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     hide_error_messages()
+    is_real_server = settings is None  # tests give their own settings, and most of them need no map
     settings = settings or Settings()
     engine = make_engine(settings.database_url)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        hide_background_error_messages()
         Base.metadata.create_all(engine)
+        if is_real_server:
+            load_in_background(settings.data_dir)
         async with housekeeping.running(app.state.session_factory):
             yield
         engine.dispose()
@@ -46,6 +62,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.login_limiter = RateLimiter(limit=10, window_s=15 * 60)
     app.state.report_limit = ReportLimit()
     app.state.route_limiter = RateLimiter(limit=30, window_s=60)
+    app.state.shared_trip_limiter = RateLimiter(limit=60, window_s=60)
     app.add_middleware(OriginCheckMiddleware, allowed_origins=settings.allowed_origins)
     app.add_middleware(SecurityHeadersMiddleware, tile_host=settings.tile_host)
     add_error_handlers(app)
@@ -55,10 +72,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def health() -> dict[str, str]:
         return {"status": "ok"}
 
-    app.include_router(places.router)
-    app.include_router(facilities.router)
     app.include_router(auth.router)
     app.include_router(account.router)
+    app.include_router(places.router)
+    app.include_router(facilities.router)
+    app.include_router(contacts.router)
+    app.include_router(trips.router)
+    app.include_router(shared_trips.router)
     app.include_router(reports.router)
     app.include_router(moderation.router)
     app.include_router(routes.router)

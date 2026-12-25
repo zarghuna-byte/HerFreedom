@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
 from backend.api.security_headers import security_headers
+from backend.services.auth_service import AccountChanged, TooBusy
 
 INVALID_INPUT = ("invalid_input", "Some of the information is missing or not valid. Please check it and try again.")
 SERVER_ERROR = ("server_error", "Something went wrong on our side. Please try again in a few minutes.")
@@ -47,12 +48,23 @@ async def handle_invalid_input(request: Request, error: RequestValidationError) 
     return error_response(422, *INVALID_INPUT)
 
 
+async def handle_too_busy(request: Request, error: TooBusy) -> JSONResponse:
+    return error_response(429, *BY_STATUS[429])
+
+
+async def handle_account_changed(request: Request, error: AccountChanged) -> JSONResponse:
+    return error_response(401, *BY_STATUS[401])
+
+
 async def handle_crash(request: Request, error: Exception) -> JSONResponse:
     # Crashes are answered outside the middleware, so the headers are added here.
-    return error_response(500, *SERVER_ERROR, security_headers(request.app.state.settings.tile_host))
+    headers = security_headers(request.app.state.settings.tile_host) | {"Cache-Control": "no-store"}
+    return error_response(500, *SERVER_ERROR, headers)
 
 
 def add_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(HTTPException, handle_http_error)
     app.add_exception_handler(RequestValidationError, handle_invalid_input)
+    app.add_exception_handler(TooBusy, handle_too_busy)
+    app.add_exception_handler(AccountChanged, handle_account_changed)
     app.add_exception_handler(Exception, handle_crash)

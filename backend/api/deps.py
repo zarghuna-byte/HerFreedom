@@ -1,6 +1,7 @@
 """Shared by the endpoints: database, time, who is signed in, and the limited password check."""
 
 from datetime import datetime
+from ipaddress import ip_address, ip_network
 from typing import Annotated
 
 from fastapi import Depends, Request
@@ -46,15 +47,42 @@ def require_moderator(user: CurrentUser) -> User:
 Moderator = Annotated[User, Depends(require_moderator)]
 
 
-def check_password(request: Request, email: str, user: User | None, password: str) -> bool:
-    """After 10 wrong passwords in 15 minutes from one address, even the right one gets 429."""
+def client_address(request: Request) -> str:
+    """The address that a limit counts. Never store or log it.
+
+    One IPv6 customer has at least a /64 network, so all its addresses count as one.
+    """
+    host = request.client.host if request.client else ""
+    try:
+        address = ip_address(host)
+    except ValueError:
+        return host
+    if address.version == 4:
+        return str(address)
+    if address.ipv4_mapped:
+        return str(address.ipv4_mapped)
+    return str(ip_network((address, 64), strict=False))
+
+
+def check_password(request: Request, db: Session, email: str, user: User | None, password: str) -> bool:
+    """After 10 wrong passwords in 15 minutes from one address, even the right one gets 429.
+
+    It closes `db`, so that a request that waits for its turn holds no database connection. `db` opens
+    again when it is used, but `user` is no longer part of it: change her with an UPDATE.
+    """
     state = request.app.state
-    ip = request.client.host if request.client else ""
-    key = auth_service.attempt_key(state.settings.secret_key, ip, email)
+    address = client_address(request)
+    key = auth_service.attempt_key(state.settings.secret_key, address, email)
     # Counted before the check, so that many tries at the same moment cannot slip through.
     if not state.login_limiter.hit(key):
         raise ApiError(429, *BY_STATUS[429])
-    if not auth_service.password_matches(user, password):
+    db.close()
+    try:
+        matches = auth_service.password_matches(user, password, address)
+    except auth_service.TooBusy:
+        state.login_limiter.take_back(key)  # no password was checked
+        raise
+    if not matches:
         return False
     state.login_limiter.clear(key)
     return True
