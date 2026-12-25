@@ -13,7 +13,7 @@ from backend.services import report_service
 
 router = APIRouter(prefix="/api/reports", tags=["reports"])
 
-# Every accepted report gets this same reply: a new one, a duplicate, one from a bot and one too many.
+# Every valid report gets this same reply: a new one, a duplicate, one from a bot and one too many.
 RECEIVED = ReportReceived(
     message="Thank you. Your report is waiting for review. Nothing is shown to the public before a moderator "
     "has read it. Reports about harassment or worrying conditions appear in the next month at the earliest, "
@@ -34,19 +34,9 @@ def send_report(body: NewReport, request: Request, db: Database, now: Now) -> Re
             "invalid_input",
             "SheRoute takes reports about the last 12 months only, because older ones say little about a place today.",
         )
-    if body.extra_notes:
-        return RECEIVED
-    limit, address = request.app.state.report_limit, client_address(request)
-    if not limit.accepts(address, now):
-        raise ApiError(
-            429,
-            "rate_limited",
-            "SheRoute is getting very many reports right now, so this one was not saved. Please send it again in an hour.",
-        )
-    report = report_service.save_report(db, body, now)
-    if report:
-        report.over_limit = limit.is_over(address, now)
-    db.commit()
+    if not body.extra_notes:
+        report_service.save_report(db, body, request.app.state.report_limit, client_address(request), now)
+        db.commit()
     return RECEIVED
 
 

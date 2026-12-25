@@ -42,7 +42,7 @@ class Report(Base):
     description: Mapped[str | None] = mapped_column(String(MAX_DESCRIPTION))
     supporting_text: Mapped[str | None] = mapped_column(String(MAX_SUPPORTING_TEXT))
     text_removed: Mapped[bool] = mapped_column(default=False)
-    # One of too many from one address in an hour. Moderators see it last.
+    # One of too many from one address in an hour. Moderators see it last, and a flood can delete it.
     over_limit: Mapped[bool] = mapped_column(default=False)
     status: Mapped[Status] = mapped_column(default="pending")
     verification: Mapped[Verification | None]

@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import delete, inspect, select, update
+from sqlalchemy import delete, event, inspect, select, update
 
 from backend.database.reports import Report
 from backend.database.users import User
@@ -453,12 +453,47 @@ def test_someone_at_home_cannot_notice_her_report(send, rows, sent_before):
     assert [row.description for row in rows()].count("Hers") == 1
 
 
+@pytest.mark.parametrize("from_her", [0, 1, 2])
+def test_counting_the_replies_does_not_tell_how_many_reports_she_sent(send, from_her):
+    for n in range(from_her):
+        send(HOME, category="street_harassment", description=f"Hers {n}")
+    # There was a limit once. He repeated one report until it was refused: 205 replies when she had
+    # sent nothing, 204 when she had sent one.
+    replies = [send(HOME, description="His") for _ in range(210)]
+    assert [reply.status_code for reply in replies].count(201) == 210
+    assert {(reply.content, str(reply.headers)) for reply in replies} == {(replies[0].content, str(replies[0].headers))}
+
+
 def test_someone_at_home_cannot_keep_her_report_out(send, rows):
     for n in range(30):
         send(HOME, description=f"His {n}")
         send(HOME, extra_notes="x")
     assert send(HOME, category="street_harassment", description="Hers").status_code == 201
     assert "Hers" in {row.description for row in rows()}
+
+
+def test_the_work_for_a_report_does_not_depend_on_earlier_ones(app, send, monkeypatch):
+    # Otherwise the time of a reply could tell what the reply itself does not.
+    monkeypatch.setattr(report_service, "MAX_MARKED_REPORTS", 1)
+
+    def work_for(description: str) -> list[str]:
+        statements = []
+
+        def note(connection, cursor, statement, *_):
+            statements.append(statement)
+
+        engine = app.state.session_factory.kw["bind"]
+        event.listen(engine, "before_cursor_execute", note)
+        send(HOME, description=description)
+        event.remove(engine, "before_cursor_execute", note)
+        return statements
+
+    first, *later = [work_for(f"Text {n}") for n in range(9)]  # from the sixth on they are marked
+    assert later == [first] * 8
+    assert first and "LIMIT" not in "".join(first)  # a search that stops at the first match is faster with one
+    duplicate = work_for("Text 0")
+    assert len(duplicate) == len(first)
+    assert duplicate[:-1] == first[:-1]
 
 
 def test_only_stored_reports_count(send, rows):
@@ -480,29 +515,24 @@ def test_addresses_of_one_ipv6_network_count_together(send, rows):
     assert {row.description for row in rows() if row.over_limit} == {"Text 5"}
 
 
-def test_the_count_starts_again_on_the_hour(send, rows, clock):
-    clock.now += timedelta(minutes=20)
+def test_only_the_last_hour_counts(send, rows, monkeypatch):
+    now = 1000.0
+    monkeypatch.setattr("backend.services.rate_limit.monotonic", lambda: now)
     for n in range(6):
         send(HOME, description=f"Text {n}")
-    clock.now += timedelta(minutes=39, seconds=59)
-    send(HOME, description="Still the same hour")
-    clock.now += timedelta(seconds=1)
-    send(HOME, description="The next hour")
-    assert {row.description for row in rows() if row.over_limit} == {"Text 5", "Still the same hour"}
+    now += 3600
+    send(HOME, description="An hour later")
+    assert {row.description for row in rows() if row.over_limit} == {"Text 5"}
 
 
 def test_the_limit_keeps_no_address_and_forgets_its_salt_each_day(app, send, clock):
-    limit = app.state.report_limit
     send(HOME, description="One")
-    salt = limit._salt
     clock.now += timedelta(hours=11, minutes=59)
     send(HOME, description="Two")
-    assert limit._salt == salt
     clock.now += timedelta(minutes=1)  # midnight in Peshawar
     send(HOME, description="Three")
-    assert limit._salt != salt
-    keys = [*limit._accepted._hits, *limit._stored._hits]
-    assert len(set(keys)) == 3
+    keys = list(app.state.report_limit._limiter._hits)
+    assert len(keys) == 2
     assert all(len(key) == 64 for key in keys)
     assert sha256(HOME.encode()).hexdigest() not in keys
 
@@ -510,83 +540,56 @@ def test_the_limit_keeps_no_address_and_forgets_its_salt_each_day(app, send, clo
 def test_two_running_apps_name_an_address_differently():
     now = datetime(2026, 1, 15, tzinfo=UTC)
     first, second = report_service.ReportLimit(), report_service.ReportLimit()
-    assert first._key(HOME, now) != second._key(HOME, now)
+    assert not first.is_over(HOME, now) and not second.is_over(HOME, now)
+    assert set(first._limiter._hits).isdisjoint(second._limiter._hits)
 
 
 # A flood of reports
 
 
-def test_all_addresses_share_two_hundred_reports_over_the_limit():
-    now = datetime(2026, 1, 15, 7, 0, tzinfo=UTC)
-    limit = report_service.ReportLimit()
-
-    def accepted(address: str, reports: int) -> int:
-        return sum(limit.accepts(address, now) for _ in range(reports))
-
-    assert accepted("a", 105) == 105
-    assert accepted("b", 110) == 105
-    assert accepted("a", 1) == 0
-    assert accepted("c", 10) == 5
-    now += timedelta(hours=1)
-    assert accepted("a", 300) == 205
+def stored(number: int, **facts) -> list[Report]:
+    place = {"cell_lat": CELL["lat"], "cell_lon": CELL["lon"], "category": "other"}
+    days = {"happened_on": date(2026, 1, 14), "time_band": "night", "submitted_on": date(2026, 1, 15)}
+    return [Report(**place, **days, description=f"Flood {n}", **facts) for n in range(number)]
 
 
-@pytest.fixture
-def small_allowance(app, monkeypatch):
-    """The whole site takes 3 reports an hour over the limit, not 200."""
-    monkeypatch.setattr(report_service, "OVER_LIMIT_REPORTS_PER_HOUR", 3)
-    app.state.report_limit = report_service.ReportLimit()
+def test_five_thousand_marked_reports_are_kept_and_no_other_is_deleted(app, db, rows, clock):
+    db.add_all(stored(5010, over_limit=True))
+    db.add_all(stored(20))
+    # The decision clears the mark. Even if it did not, a decided report would stay.
+    db.add_all(stored(3, over_limit=True, status="rejected"))
+    db.commit()
+    for _ in range(2):
+        housekeeping.run_jobs(app.state.session_factory, clock.now)
+        kept = [(row.status, row.over_limit) for row in rows()]
+        assert kept.count(("pending", True)) == 5000
+        assert kept.count(("pending", False)) == 20
+        assert kept.count(("rejected", True)) == 3
 
 
-@pytest.fixture
-def flood(small_allowance, send, clock, monkeypatch):
-    """Since five past twelve another address has used up the whole allowance."""
-    monkeypatch.setattr("backend.services.rate_limit.monotonic", lambda: clock.now.timestamp())
-    clock.now += timedelta(minutes=5)
-    for n in range(8):
-        assert send("192.0.2.99", description=f"Flood {n}").status_code == 201
+def test_chance_decides_which_marked_reports_are_deleted(app, db, rows, clock, monkeypatch):
+    monkeypatch.setattr(report_service, "MAX_MARKED_REPORTS", 30)
+    flood = stored(60, over_limit=True)
+    db.add_all(flood)
+    db.commit()
+    arrived = [report.id for report in flood]
+    housekeeping.run_jobs(app.state.session_factory, clock.now)
+    kept = {row.id for row in rows()}
+    assert len(kept) == 30
+    for order in (arrived, sorted(arrived)):
+        assert kept not in (set(order[:30]), set(order[30:]))
 
 
-def test_in_a_flood_only_reports_over_the_limit_are_refused(flood, send, rows):
-    message = assert_refused(send("192.0.2.99", description="Flood 8"), "rate_limited", status=429)
-    assert "not saved" in message
-    assert len(rows()) == 8
-    for n in range(5):
-        assert send(HOME, description=f"Text {n}").status_code == 201
-    assert_refused(send(HOME, description="Text 5"), "rate_limited", status=429)
-    assert len(rows()) == 13
-
-
-def test_in_a_flood_a_refusal_does_not_tell_that_an_equal_report_exists(flood, send):
-    send(description="Hers")
-    guess, other = send("192.0.2.99", description="Hers"), send("192.0.2.99", description="Something else")
-    assert (guess.status_code, guess.content) == (other.status_code, other.content)
-    assert guess.status_code == 429
-
-
-def test_in_a_flood_the_hidden_field_tells_nothing(flood, send):
-    assert {send(address, extra_notes="x").status_code for address in (HOME, "192.0.2.99") for _ in range(7)} == {201}
-
-
-@pytest.mark.parametrize("texts", [["His"] * 9, [f"His {n}" for n in range(9)]])
-def test_repeating_a_report_uses_up_as_much_as_a_new_one(small_allowance, send, texts):
-    # If it were free, he could repeat his own report until the answer changes, and that would be
-    # the second in which she sent hers.
-    assert [send(HOME, description=text).status_code for text in texts] == [201] * 8 + [429]
-
-
-def test_in_a_flood_places_come_back_on_the_hour(flood, send, clock):
-    # If they came back one hour after each report, he could read from that when she sent hers.
-    clock.now += timedelta(minutes=5)
-    send(HOME, description="Hers")
-    clock.now += timedelta(minutes=20)
-    for n in range(4):
-        assert send(HOME, description=f"His {n}").status_code == 201
-    assert send(HOME, description="His 4").status_code == 429
-    clock.now += timedelta(minutes=29, seconds=59)
-    assert send(HOME, description="His 4").status_code == 429
-    clock.now += timedelta(seconds=1)  # one o'clock
-    assert [send(HOME, description=f"His {n}").status_code for n in range(5)] == [201] * 5
+def test_in_a_flood_every_report_gets_the_usual_reply(app, send, rows, clock, monkeypatch):
+    monkeypatch.setattr(report_service, "MAX_MARKED_REPORTS", 3)
+    replies = [send(HOME, description=f"Flood {n}") for n in range(20)]
+    housekeeping.run_jobs(app.state.session_factory, clock.now)
+    assert [row.over_limit for row in rows()].count(True) == 3
+    replies += [send(HOME, description="Hers"), send(description="From elsewhere"), send(HOME, description="Flood 19")]
+    assert {(reply.status_code, reply.content) for reply in replies} == {(201, replies[0].content)}
+    # A visitor from elsewhere loses nothing, however long the flood goes on.
+    housekeeping.run_jobs(app.state.session_factory, clock.now)
+    assert "From elsewhere" in {row.description for row in rows()}
 
 
 # Duplicates and the hidden field
@@ -629,15 +632,15 @@ def test_equal_reports_sent_at_the_same_moment_are_stored_once(send, rows):
 
 
 def test_a_report_waits_for_an_equal_one_that_is_being_stored(app, client, clock, rows):
-    new = NewReport(**body())
+    new, limit = NewReport(**body()), app.state.report_limit
 
     def save_another():
         with app.state.session_factory() as db:
-            report_service.save_report(db, new, clock.now)
+            report_service.save_report(db, new, limit, HOME, clock.now)
             db.commit()
 
     with ThreadPoolExecutor(1) as other_visitor, app.state.session_factory() as db:
-        report_service.save_report(db, new, clock.now)
+        report_service.save_report(db, new, limit, HOME, clock.now)
         another = other_visitor.submit(save_another)
         with pytest.raises(TimeoutError):
             another.result(timeout=0.2)
@@ -807,7 +810,7 @@ def test_a_changed_decision_that_leaves_two_hides_them_again(add, decide, shown,
     ids = [add(category="street_harassment") for _ in range(3)]
     clock.now = FEBRUARY
     assert shown() == set(ids)
-    decide(ids[0], "approve_verified")
+    decide(ids[0], "approve_verified", category="concerning_conditions")
     assert shown() == set(ids)  # it was public already, so it does not wait again
     decide(ids[0], "reject")
     assert shown() == set()
@@ -955,6 +958,15 @@ def test_the_queue_lists_one_status_with_the_oldest_day_first(add, moderator, cl
     assert listed(status="approved") == ([approved], 1)
 
 
+def test_the_queue_shows_erased_reports_after_the_others(add, texts_after, send, queue):
+    add(None)
+    texts_after(days=90)
+    for n in range(6):
+        send(HOME, description=f"Text {n}")
+    days = [(report["submitted_on"], report["over_limit"]) for report in queue()]
+    assert days == [("2026-04-15", False)] * 5 + [(None, False), ("2026-04-15", True)]
+
+
 @pytest.mark.parametrize(
     "params", [{"status": "lost"}, {"limit": 0}, {"limit": 101}, {"offset": -1}, {"offset": 10**30}]
 )
@@ -1001,11 +1013,27 @@ def test_a_moderator_can_correct_the_category_to_a_sensitive_one(add, decide, sh
     assert shown() == {report_id} | more
 
 
-def test_correcting_a_public_report_to_a_sensitive_category_hides_it_at_once(add, decide, shown):
-    report_id = add(category="other")
-    assert shown() == {report_id}
-    decide(report_id, "approve_unverified", category="concerning_conditions")
-    assert shown() == set()
+@pytest.mark.parametrize(
+    "steps",
+    [
+        [("approve_unverified", "street_harassment")],
+        [("reject", "street_harassment"), ("approve_unverified", None)],
+        [("reject", None), ("approve_verified", "street_harassment")],
+    ],
+)
+def test_a_public_report_that_becomes_sensitive_is_hidden_and_gets_a_new_id(add, decide, rows, shown, clock, steps):
+    # With the old id, a saved copy of the list would tell which report comes back next month.
+    old_id = new_id = add(category="other")
+    assert shown() == {old_id}
+    for action, category in steps:
+        new_id = decide(new_id, action, category=category).json()["id"]
+        assert shown() == set()
+    assert len(new_id) == 32 and new_id != old_id
+    assert [row.id for row in rows()] == [new_id]
+    assert_refused(decide(old_id, "reject"), "not_found", status=404)
+    more = {add(category="street_harassment") for _ in range(2)}
+    clock.now = FEBRUARY
+    assert shown() == {new_id} | more
 
 
 def test_correcting_a_sensitive_category_to_another_one_shows_it_at_once(add, decide, shown):

@@ -99,4 +99,5 @@ class ReportQueue(BaseModel):
 
 class Decision(BaseModel):
     action: Literal["approve_unverified", "approve_verified", "reject"]
-    category: Category | None = None  # corrects the category of the report
+    # Corrects the category. A decided report that becomes sensitive then has a new id in the reply.
+    category: Category | None = None

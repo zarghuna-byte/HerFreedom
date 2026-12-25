@@ -10,9 +10,10 @@ from collections import Counter, defaultdict
 from datetime import date, datetime, time, timedelta
 from hashlib import sha256
 from threading import Lock
+from uuid import uuid4
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import and_, func, or_, select, tuple_, update
+from sqlalchemy import and_, delete, func, or_, select, tuple_, update
 from sqlalchemy.orm import Session
 
 from backend.database.reports import Category, Report, Status, TimeBand
@@ -27,8 +28,8 @@ KARACHI = ZoneInfo("Asia/Karachi")  # the time zone of Peshawar
 SENSITIVE = {"street_harassment", "concerning_conditions"}
 MIN_SENSITIVE_IN_CELL = 3
 
-REPORTS_PER_HOUR = 5  # from one address
-OVER_LIMIT_REPORTS_PER_HOUR = 200  # from all addresses that have sent more than that
+REPORTS_PER_HOUR = 5  # from one address; later ones are marked as over the limit
+MAX_MARKED_REPORTS = 5000  # that wait for a decision
 
 # How long a text stays after the first decision, and how long when nobody decides.
 KEEP_MODERATED_TEXT = timedelta(days=30)
@@ -76,38 +77,22 @@ def is_over_a_year_old(report: NewReport, now: datetime) -> bool:
 
 
 class ReportLimit:
-    """Counts the reports from each address, without keeping the address.
+    """Counts the stored reports from each address, without keeping the address.
 
-    Somebody in her home may use the same address, and must not learn from a reply that she sent a
-    report. So too many reports from one address get the usual reply, and moderators see them last.
-    Only when the whole site has used up its allowance for such reports are they refused.
+    Moderators see the reports over the limit last. The reply never tells: somebody in her home may
+    use the same address, and must not learn that she sent a report.
     """
 
     def __init__(self) -> None:
-        self._accepted = RateLimiter(limit=REPORTS_PER_HOUR, window_s=60 * 60)
-        self._stored = RateLimiter(limit=REPORTS_PER_HOUR, window_s=60 * 60)
-        self._over_limit = RateLimiter(limit=OVER_LIMIT_REPORTS_PER_HOUR, window_s=60 * 60)
+        self._limiter = RateLimiter(limit=REPORTS_PER_HOUR, window_s=60 * 60)
         self._salt = b""
         self._salt_day: date | None = None
         self._lock = Lock()
 
-    def accepts(self, address: str, now: datetime) -> bool:
-        """Count one report before it is stored. False means it has to be refused.
-
-        A duplicate counts here like any other report. If repeating a report were free, somebody
-        could do it until the answer changes, and so see the second in which she sent hers.
-        """
-        return self._accepted.hit(self._key(address, now)) or self._over_limit.hit(self._key("all", now))
-
     def is_over(self, address: str, now: datetime) -> bool:
         """Count one stored report. True means that this address has sent too many."""
-        return not self._stored.hit(self._key(address, now))
-
-    def _key(self, address: str, now: datetime) -> str:
-        # With the hour in the key, every count starts again on the hour. Otherwise a place would
-        # come back exactly one hour after a report, and that would tell when it was sent.
-        text = f"{now.astimezone(KARACHI).hour} {address}"
-        return hmac.new(self._salt_of(day_in_peshawar(now)), text.encode(), sha256).hexdigest()
+        key = hmac.new(self._salt_of(day_in_peshawar(now)), address.encode(), sha256).hexdigest()
+        return not self._limiter.hit(key)
 
     def _salt_of(self, day: date) -> bytes:
         # The salt is only in memory and is replaced each day. After that nobody, not even with
@@ -118,8 +103,12 @@ class ReportLimit:
             return self._salt
 
 
-def save_report(db: Session, new: NewReport, now: datetime) -> Report | None:
-    """Keep the report for review, unless the same one is already there. Then it returns None."""
+def save_report(db: Session, new: NewReport, limit: ReportLimit, address: str, now: datetime) -> None:
+    """Keep the report for review, unless the same one is already there.
+
+    The work is the same for each report, whatever was sent before, so that the time of the reply
+    does not tell what the reply itself does not.
+    """
     cell = snap_to_cell(new.point)
     report = Report(
         category=new.category,
@@ -132,11 +121,11 @@ def save_report(db: Session, new: NewReport, now: datetime) -> Report | None:
         submitted_on=day_in_peshawar(now),
     )
     db.add(report)
-    # Written before the check, for two reasons. SQLite then lets no other report in until the
-    # commit, so equal reports sent at once cannot all pass. And a duplicate takes as long as a new
-    # report, so the time of the reply does not tell that somebody already sent the same.
+    # Written before the check. SQLite then lets no other report in until the commit, so equal
+    # reports sent at once cannot all pass.
     db.flush()
-    same = select(Report.id).where(
+    # Counted, because a search for the first one would end sooner when there is one.
+    same = select(func.count()).where(
         Report.id != report.id,
         Report.category == report.category,
         Report.cell_lat == report.cell_lat,
@@ -147,11 +136,24 @@ def save_report(db: Session, new: NewReport, now: datetime) -> Report | None:
         Report.status != "rejected",
         Report.submitted_on.is_not(None),  # what an erased report said is not known any more
     )
-    if db.scalar(same.limit(1)) is None:
-        return report
-    db.delete(report)
-    db.flush()
-    return None
+    this_one = Report.id == report.id
+    if db.scalar(same):
+        db.execute(delete(Report).where(this_one))
+    else:
+        db.execute(update(Report).where(this_one).values(over_limit=limit.is_over(address, now)))
+
+
+def delete_extra_marked_reports(db: Session, now: datetime) -> None:
+    """Keep a flood of reports from filling the disk. Chance decides which marked ones go.
+
+    This runs in the background. Done while a report comes in, it would make some replies slower
+    than others.
+    """
+    marked = select(Report.id).where(Report.over_limit, Report.status == "pending")
+    db.execute(delete(Report).where(Report.id.in_(marked.order_by(func.random()).offset(MAX_MARKED_REPORTS))))
+
+
+register_job(delete_extra_marked_reports)
 
 
 # The public view
@@ -223,11 +225,12 @@ def public_reports(
 def reports_to_moderate(db: Session, status: Status, limit: int, offset: int) -> tuple[int, list[Report]]:
     """How many reports have this status, and one page of them.
 
-    The oldest day comes first, and reports from an address that sent too many come last.
+    The oldest day comes first. Then come reports whose days are erased, and last of all those from
+    an address that sent too many.
     """
     chosen = Report.status == status
     total = db.scalar(select(func.count()).select_from(Report).where(chosen))
-    page = select(Report).where(chosen).order_by(Report.over_limit, Report.submitted_on, Report.id)
+    page = select(Report).where(chosen).order_by(Report.over_limit, Report.submitted_on.nulls_last(), Report.id)
     return total, list(db.scalars(page.limit(limit).offset(offset)))
 
 
@@ -263,13 +266,20 @@ def for_moderators(db: Session, reports: list[Report]) -> list[ModeratorReport]:
 
 
 def decide(db: Session, report: Report, decision: Decision, now: datetime) -> None:
-    """Store a first or a changed decision. Which moderator made it is not stored."""
+    """Store a first or a changed decision. Which moderator made it is not stored.
+
+    A report that becomes sensitive after an earlier decision gets a new id. It may have been
+    public, and the old id in a saved list would tell which report comes back next month.
+    """
+    category = decision.category or report.category
+    if report.status != "pending" and report.category not in SENSITIVE and category in SENSITIVE:
+        report.id = uuid4().hex
     report.status, report.verification = {
         "approve_unverified": ("approved", "unverified"),
         "approve_verified": ("approved", "verified"),
         "reject": ("rejected", None),
     }[decision.action]
-    report.category = decision.category or report.category
+    report.category = category
     report.over_limit = False
     today = day_in_peshawar(now)
     # The first date stays, so that changing a decision does not keep the text for longer.
