@@ -6,6 +6,7 @@ import { Button } from "../../components/common/Button";
 import { ErrorState } from "../../components/common/ErrorState";
 import { EvidenceDetails } from "../../components/common/EvidenceBadge";
 import { Field } from "../../components/common/Field";
+import { GroupDetails, PlaceNames, type PublicPlace, type Selected, SquareDetails } from "../../components/maps/details";
 import type { MapFacility } from "../../components/maps/FacilityMarkers";
 import { FACILITY_TYPE_KEYS, FACILITY_TYPES, FacilitySign, type FacilityType } from "../../components/maps/facility-types";
 import type { StreetFeature } from "../../components/maps/InfrastructureLayer";
@@ -21,7 +22,6 @@ import {
 } from "../../components/maps/map-words";
 import type { ApiError } from "../../services/api";
 import type { components } from "../../services/api-types";
-import { GroupDetails, PlaceNames, type PublicPlace, type Selected, SquareDetails } from "./details";
 
 type Schemas = components["schemas"];
 type Query<Data> = UseQueryResult<Data, ApiError>;

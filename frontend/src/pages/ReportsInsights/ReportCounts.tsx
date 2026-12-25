@@ -3,20 +3,12 @@ import { Link } from "react-router";
 import type { Insights } from ".";
 import { BarList } from "../../components/charts/BarList";
 import { ChartFigure } from "../../components/charts/ChartFigure";
-import { ColumnChart } from "../../components/charts/ColumnChart";
 import { count } from "../../components/charts/format";
-import { Badge } from "../../components/common/Badge";
+import { MonthlyReports } from "../../components/charts/MonthlyReports";
 import { buttonClass } from "../../components/common/Button";
 import { Card } from "../../components/common/Card";
-import { EvidenceDetails } from "../../components/common/EvidenceBadge";
 import { IndicatorCard } from "../../components/common/IndicatorCard";
-import { WhyDialog } from "../../components/common/WhyDialog";
-import { CATEGORIES, keysOf, monthInWords, TIME_BANDS } from "../../services/reports";
-
-/** In place of a zero, which would look like good news. */
-const NO_REPORT = "No public report";
-
-const BY_MONTH = "Reports by month";
+import { CATEGORIES, keysOf, NO_REPORT, TIME_BANDS } from "../../services/reports";
 
 type Count = { label: string; value: number | null };
 
@@ -35,34 +27,7 @@ export function ReportCounts({ reports, by_category, by_time_band, by_month, sou
     label: `${TIME_BANDS[key].label} (${TIME_BANDS[key].hours})`,
     value: by_time_band[key] ?? null,
   }));
-  const months = by_month.months.map(({ month, count }) => {
-    const words = monthInWords(month);
-    return {
-      label: month === by_month.this_month ? `${words}, so far` : words,
-      short: `${words.slice(0, 3)}\u00a0’${words.slice(-2)}`, // the no-break space keeps it in one line
-      value: count || null,
-    };
-  });
-
-  const monthly = by_month.available ? (
-    <Card>
-      <ChartFigure title={BY_MONTH} about={about} text={by_month.reason} table={table("Month", months)}>
-        <ColumnChart items={months} format={count} noValue={NO_REPORT} />
-      </ChartFigure>
-      <WhyDialog
-        title={BY_MONTH}
-        what={by_month.reason}
-        why={reports.why}
-        reliability={<EvidenceDetails evidence={by_month.evidence} />}
-      />
-    </Card>
-  ) : (
-    <Card className="flex flex-col items-start gap-3 border-dashed border-berry! shadow-none!">
-      <h3 className="text-lg">{BY_MONTH}</h3>
-      <Badge tone="neutral">Not available</Badge>
-      <p>{by_month.reason}</p>
-    </Card>
-  );
+  const monthly = <MonthlyReports trend={by_month} about={about} why={reports.why} />;
 
   return (
     <section aria-labelledby="counts-heading" className="space-y-5">

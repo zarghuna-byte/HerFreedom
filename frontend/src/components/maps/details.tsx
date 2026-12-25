@@ -1,19 +1,12 @@
-import { PlaceName } from "../../components/common/PlaceName";
-import type { MapFacility } from "../../components/maps/FacilityMarkers";
-import { FACILITY_TYPES } from "../../components/maps/facility-types";
-import type { Street } from "../../components/maps/InfrastructureLayer";
-import { STREET_WORDS, StreetSign, type StreetTopic } from "../../components/maps/layer-signs";
-import {
-  groupInWords,
-  type Hotspot,
-  PATTERN_NOTE,
-  type Square,
-  squareInWords,
-  whichPlace,
-} from "../../components/maps/map-words";
 import type { components } from "../../services/api-types";
 import { distance } from "../../services/area";
 import { CATEGORIES, keysOf, monthInWords, TIME_BANDS, VERIFICATION } from "../../services/reports";
+import { PlaceName } from "../common/PlaceName";
+import { FACILITY_TYPES } from "./facility-types";
+import type { MapFacility } from "./FacilityMarkers";
+import type { Street } from "./InfrastructureLayer";
+import { STREET_WORDS, StreetSign, type StreetTopic } from "./layer-signs";
+import { groupInWords, type Hotspot, PATTERN_NOTE, type Square, squareInWords, whichPlace } from "./map-words";
 
 /** One thing on the map in words. The list and the line under the map use the same words. */
 

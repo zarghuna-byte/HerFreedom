@@ -19,7 +19,8 @@ export function IndicatorCard({ indicator }: { indicator: Indicator }) {
       <h3 className="text-lg">{label}</h3>
       {!available && <Badge tone="neutral">Not available</Badge>}
       {available && value !== null && (
-        <p className="font-heading text-4xl font-semibold tabular-nums">
+        // Not wider than a small phone with large text, or "0.023" would break into "0.02" and "3".
+        <p className="font-heading text-[min(2.25rem,16vw)] leading-tight font-semibold tabular-nums">
           {numbers.format(value)}
           {unit && <span className="text-xl">{unit === "%" ? unit : ` ${unit}`}</span>}
         </p>

@@ -50,6 +50,19 @@ export function useMe(): Me {
   return data ? { status: "signed-in", account: data } : { status: "guest", account: null };
 }
 
+/**
+ * The id of the account of the last check that worked, null for a guest and undefined when there was none. For pages
+ * with personal data: a check that fails does not mean that she is signed out.
+ */
+export function useAccountId(): string | null | undefined {
+  const { data } = useQuery(meQuery);
+  return data === undefined ? undefined : (data?.id ?? null);
+}
+
+/** For an answer that does not fit the person whom this tab knows, because she signed in or out somewhere else. */
+export const checkAccountAgain = (client: QueryClient) =>
+  client.refetchQueries({ queryKey: ME }, { cancelRefetch: false });
+
 type PersonChange = (client: QueryClient, accountId: string | null) => void;
 const personListeners = new Set<PersonChange>();
 const tellPersonChange: PersonChange = (...change) => personListeners.forEach((listener) => listener(...change));

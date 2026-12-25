@@ -37,6 +37,9 @@ export const VERIFICATION: Record<PublicReport["verification"], { label: string;
   unverified: { label: "Unverified", meaning: "It passed moderation without an independent check." },
 };
 
+/** In place of a zero, which would look like good news. */
+export const NO_REPORT = "No public report";
+
 // A date without a time is read as UTC, so it is also written as UTC.
 const month = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
 const day = new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeZone: "UTC" });

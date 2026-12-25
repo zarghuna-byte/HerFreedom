@@ -1,8 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
 import { Link, useMatch } from "react-router";
 
-import { useMe } from "../../hooks/useMe";
+import { useAccountId } from "../../hooks/useMe";
 import { useNow } from "../../hooks/useNow";
 import { type Trip, tripKey } from "../../pages/SafetyCheckIn/trip";
 
@@ -11,15 +10,11 @@ import { type Trip, tripKey } from "../../pages/SafetyCheckIn/trip";
  * trip only after she has opened Safety Check-in in this tab.
  */
 export function LateTrip() {
-  const me = useMe();
   const now = useNow();
-  const hasItsOwnText = useMatch("/app/check-in") !== null;
-
-  // A failed check of the account does not mean that she is signed out.
-  const [accountId, setAccountId] = useState<string | null>(null);
-  const signedIn = me.account?.id ?? null;
-  if (me.status !== "unavailable" && signedIn !== accountId) setAccountId(signedIn);
-
+  const isCheckIn = useMatch("/app/check-in") !== null;
+  const isCommandCenter = useMatch("/app") !== null;
+  const hasItsOwnText = isCheckIn || isCommandCenter;
+  const accountId = useAccountId();
   const { data: trip } = useQuery<Trip | null>({ queryKey: tripKey(accountId ?? ""), enabled: false });
   if (!accountId || hasItsOwnText) return null;
 
