@@ -7,10 +7,13 @@ import { useNavItems } from "./navigation";
 import { NavList } from "./NavList";
 
 const ITEM =
-  "group flex h-full w-full cursor-pointer flex-col items-center justify-center gap-1 rounded-control text-xs font-medium text-plum aria-[current]:font-semibold";
-const ICON = "flex h-7 w-14 items-center justify-center rounded-full group-hover:bg-pearl group-aria-[current]:bg-blush";
+  "group flex min-h-[56px] w-full cursor-pointer flex-col items-center justify-center gap-1 rounded-control text-xs font-medium text-plum aria-[current]:font-semibold";
+// In pixels: when the text is large, it needs the room more than the icon does.
+const ICON =
+  "flex h-[28px] w-full max-w-[56px] items-center justify-center rounded-full group-hover:bg-pearl group-aria-[current]:bg-blush";
+const ICON_IMAGE = "size-[20px]! group-aria-[current]:stroke-berry-strong";
 
-/** The navigation below 1024 px: four pages, and "More" for the others. */
+/** The navigation below 1024 px: four pages, and "More" for the others. Large text gives it a second row. */
 export function BottomBar() {
   const [open, setOpen] = useState(false);
   const { pathname } = useLocation();
@@ -21,22 +24,22 @@ export function BottomBar() {
   return (
     <nav
       aria-label="Main"
-      className="fixed inset-x-0 bottom-0 z-[1100] h-16 border-t border-blush bg-white px-1 py-1 lg:hidden"
+      className="pointer-events-auto border-t border-blush bg-white px-1 py-1 lg:hidden"
     >
-      <ul className="mx-auto flex h-full max-w-xl">
+      <ul className="mx-auto grid max-w-xl grid-cols-[repeat(auto-fit,minmax(3.5rem,1fr))]">
         {items
           .filter((item) => item.barLabel)
           .map((item) => (
-            <li key={item.to} className="flex-1">
+            <li key={item.to}>
               <NavLink to={item.to} className={ITEM}>
                 <span className={ICON}>
-                  <Icon name={item.icon} className="group-aria-[current]:stroke-berry-strong" />
+                  <Icon name={item.icon} className={ICON_IMAGE} />
                 </span>
                 {item.barLabel}
               </NavLink>
             </li>
           ))}
-        <li className="flex-1">
+        <li>
           <button
             type="button"
             aria-haspopup="dialog"
@@ -48,7 +51,7 @@ export function BottomBar() {
             className={ITEM}
           >
             <span className={ICON}>
-              <Icon name="more" className="group-aria-[current]:stroke-berry-strong" />
+              <Icon name="more" className={ICON_IMAGE} />
             </span>
             More
           </button>

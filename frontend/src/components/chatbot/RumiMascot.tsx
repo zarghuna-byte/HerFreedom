@@ -42,9 +42,9 @@ function Body({ waving }: { waving: boolean }) {
     <>
       {/* the loose end of the scarf */}
       <g className="rumi-scarf">
-        <path d="M62 102c-13 0-19 11-30 10-7-1-11-6-18-3 1 9 6 15 15 17 16 3 26-7 38-8Z" className="fill-berry" />
+        <path d="M62 104c-9 0-16 4-19 11-3 6-2 13-6 20 6 4 14 4 20 0 3-7 2-12 9-19Z" className="fill-berry" />
         <path
-          d="M22.5 111.5c.4 4 2 7.5 4.5 11M29.5 114c.3 3.3 1.5 6.5 3.5 9.5"
+          d="M41 128.5c4.5 2 10 2 15 .5M42.5 122c4.5 1.8 9 1.8 13.5.5"
           className="stroke-blush"
           fill="none"
           strokeWidth="2"

@@ -1,32 +1,57 @@
-import { useState } from "react";
+import { createContext, type ReactNode, type Ref, use, useEffect, useRef, useState } from "react";
 
 // Part of the main bundle, so the numbers are there without a network.
 import bundledContacts from "../../content/emergency-contacts.json";
+import { useBackToClose } from "../../hooks/useBackToClose";
 import { Badge } from "./Badge";
 import { Button } from "./Button";
 import { Dialog } from "./Dialog";
 import { Icon } from "./Icon";
 
-export type EmergencyContact = (typeof bundledContacts)[number];
+export type EmergencyContact = (typeof bundledContacts)[number] & {
+  /** The page that gives the hours, when that is not the page that gives the number. */
+  hours_source_url?: string | null;
+};
 
-/** Opens the emergency numbers. The layouts already show it on every page. */
-export function EmergencyButton() {
+const EmergencyContext = createContext<{ openPanel: () => void; buttonRef: Ref<HTMLButtonElement> } | null>(null);
+
+/** Holds the emergency panel for every `EmergencyButton` inside, so it stays open when the layout changes. */
+export function EmergencyProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  useBackToClose(open, () => setOpen(false));
+
+  useEffect(() => {
+    if (!open) return;
+    return () => {
+      // The button that opened the panel went away with its layout, so the focus had no place to return to.
+      if (document.activeElement === document.body) buttonRef.current?.focus();
+    };
+  }, [open]);
+
   return (
-    <>
-      <Button variant="danger" className="shadow-raised" aria-haspopup="dialog" onClick={() => setOpen(true)}>
-        <Icon name="phone" />
-        Emergency
-      </Button>
+    <EmergencyContext value={{ openPanel: () => setOpen(true), buttonRef }}>
+      {children}
       <EmergencyPanel open={open} onClose={() => setOpen(false)} />
-    </>
+    </EmergencyContext>
   );
 }
 
-export function EmergencyPanel({ open, onClose }: { open: boolean; onClose: () => void }) {
+/** Opens the emergency numbers. The layouts already show it on every page. */
+export function EmergencyButton() {
+  const { openPanel, buttonRef } = use(EmergencyContext)!;
+  return (
+    <Button ref={buttonRef} variant="danger" className="shadow-card" aria-haspopup="dialog" onClick={openPanel}>
+      <Icon name="phone" />
+      Emergency
+    </Button>
+  );
+}
+
+function EmergencyPanel({ open, onClose }: { open: boolean; onClose: () => void }) {
   return (
     <Dialog open={open} onClose={onClose} title="Emergency numbers">
-      <p>
+      <p className="text-sm">
         Press a number to call. SheRoute does not contact these services for you, and it cannot say how fast they answer.
       </p>
       <EmergencyContactList />
@@ -49,38 +74,53 @@ const checkedOn = new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeZone
 
 function ContactItem({ contact }: { contact: EmergencyContact }) {
   return (
-    <li className="py-4">
-      <h3 className="text-lg">{contact.name}</h3>
-      <p>{contact.for}</p>
-      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+    <li className="py-2">
+      <div className="flex items-center justify-between gap-3">
+        <h3 className="text-lg">{contact.name}</h3>
         <a
           href={`tel:${contact.number.replace(/[^\d+]/g, "")}`}
-          className="inline-flex min-h-14 items-center gap-3 rounded-control bg-berry-strong px-5 text-3xl font-bold tracking-wide text-white hover:bg-plum"
+          className="inline-flex min-h-12 shrink-0 items-center gap-2 rounded-control bg-berry-strong px-4 text-2xl font-bold tracking-wide text-white hover:bg-plum"
         >
-          <Icon name="phone" className="size-6!" />
+          <Icon name="phone" />
           <span className="sr-only">Call {contact.name},</span> {contact.number}
         </a>
-        <CopyNumber contact={contact} />
       </div>
+      <p className="mt-1">{contact.for}</p>
       {!contact.confirmed && (
-        <p className="mt-3">
+        <p className="mt-1">
           <Badge tone="amber">Listed by third parties. Not confirmed.</Badge>
         </p>
       )}
-      <p className="mt-3 text-sm">{contact.hours_note}</p>
-      <p className="mt-1 text-sm">
-        Checked on <time dateTime={contact.checked_on}>{checkedOn.format(new Date(contact.checked_on))}</time>. Source:{" "}
-        <a
-          href={contact.source_url}
-          target="_blank"
-          rel="noreferrer"
-          className="font-semibold underline decoration-berry underline-offset-4"
-        >
-          {new URL(contact.source_url).hostname.replace(/^www\./, "")}{" "}
-          <span className="sr-only">(opens in a new tab)</span>
-        </a>
-      </p>
+      <div className="flex flex-wrap items-start justify-between gap-x-3">
+        <details className="group min-w-0 flex-1 text-sm">
+          <summary className="-ml-1 flex min-h-8 w-fit cursor-pointer list-none items-center gap-1 rounded-control px-1 font-semibold [&::-webkit-details-marker]:hidden">
+            Hours and source <span className="sr-only">of {contact.name}</span>
+            <Icon name="chevron" className="size-4! group-open:rotate-180" />
+          </summary>
+          <p>
+            {contact.hours_note} {contact.hours_source_url && <SourceLink url={contact.hours_source_url} />}
+          </p>
+          <p className="mt-1 pb-1">
+            Number checked on <time dateTime={contact.checked_on}>{checkedOn.format(new Date(contact.checked_on))}</time>:{" "}
+            <SourceLink url={contact.source_url} />
+          </p>
+        </details>
+        <CopyNumber contact={contact} />
+      </div>
     </li>
+  );
+}
+
+function SourceLink({ url }: { url: string }) {
+  return (
+    <a
+      href={url}
+      target="_blank"
+      rel="noreferrer"
+      className="py-1.5 font-semibold underline decoration-berry underline-offset-4"
+    >
+      {new URL(url).hostname.replace(/^www\./, "")} <span className="sr-only">(opens in a new tab)</span>
+    </a>
   );
 }
 
@@ -98,14 +138,14 @@ function CopyNumber({ contact }: { contact: EmergencyContact }) {
   }
 
   return (
-    <div className="hidden items-center gap-2 pointer-fine:flex">
+    <div className="hidden items-center gap-2 sm:pointer-fine:flex">
+      <span role="status" className="text-sm">
+        {result}
+      </span>
       <Button variant="quiet" aria-label={`Copy the number of ${contact.name}`} onClick={copy}>
         <Icon name="copy" />
         Copy
       </Button>
-      <span role="status" className="text-sm">
-        {result}
-      </span>
     </div>
   );
 }

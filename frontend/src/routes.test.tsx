@@ -3,7 +3,7 @@ import { createMemoryRouter, matchRoutes, type RouteObject } from "react-router"
 import { expect, test, vi } from "vitest";
 
 import { App } from "./App";
-import { routes } from "./routes";
+import { pageFileError, routes } from "./routes";
 import { renderApp, stubMe } from "./test-utils";
 
 // Stand-ins, so that these tests stay the same while the real pages are built.
@@ -16,7 +16,7 @@ vi.mock("./pages/RiskIntelligence", () => ({
   },
 }));
 vi.mock("./pages/NearbyHelp", () => {
-  throw new Error("the page file did not arrive");
+  throw new Error("a bug in the page file");
 });
 
 // These two arrive when the test says so.
@@ -149,12 +149,25 @@ test("while the next page loads, the app says so and keeps the page before it", 
   expect(screen.queryByRole("status")).toBeNull();
 });
 
-test("a page that did not arrive says so, and trying again offline keeps the app open", async () => {
+test.each([
+  "Failed to fetch dynamically imported module: https://example.org/assets/page.js", // Chrome
+  "error loading dynamically imported module: https://example.org/assets/page.js", // Firefox
+  "Importing a module script failed.", // Safari
+  "Unable to preload CSS for /assets/page.css", // Vite
+])("a page file that did not arrive is a network problem: %s", (message) => {
+  const cause = new TypeError(message);
+  const error = pageFileError(cause);
+  expect(error).toMatchObject({ code: "offline", cause });
+  expect((error as Error).message).toContain("Check your internet connection");
+});
+
+test("a bug in a page file is not blamed on the internet connection, and trying again offline keeps the app open", async () => {
   stubMe("offline");
   vi.spyOn(console, "error").mockImplementation(() => {});
   const { user } = renderApp("/app/help");
   const alert = await screen.findByRole("alert");
-  expect(alert.textContent).toContain("Check your internet connection");
+  expect(alert.textContent).toContain("Something went wrong on this page.");
+  expect(alert.textContent).not.toContain("internet");
 
   await user.click(screen.getByRole("button", { name: "Try again" }));
   await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("We could not reach SheRoute."));

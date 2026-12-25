@@ -1,7 +1,7 @@
 import type { ComponentType } from "react";
 import type { RouteObject } from "react-router";
 
-import { EmergencyButton } from "./components/common/EmergencyPanel";
+import { EmergencyButton, EmergencyProvider } from "./components/common/EmergencyPanel";
 import { Skeleton } from "./components/common/Skeleton";
 import { PageBody } from "./components/layout/PageBody";
 import { AppLayout } from "./layouts/AppLayout";
@@ -19,12 +19,21 @@ function page(path: string, handle: RouteHandle, load: () => Promise<PageFile>):
     path,
     handle,
     lazy: async () => {
-      const file = await load().catch(() => {
-        throw new ApiError("offline", "We could not load this page. Check your internet connection and try again.", 0);
-      });
-      return { Component: file.default };
+      try {
+        return { Component: (await load()).default };
+      } catch (error) {
+        throw pageFileError(error);
+      }
     },
   };
+}
+
+/** Tells a file that did not arrive from a bug in the file. Only the words of each browser show the difference. */
+export function pageFileError(error: unknown): unknown {
+  const didNotArrive = error instanceof Error && /imported module|importing a module|preload css/i.test(error.message);
+  if (!didNotArrive) return error;
+  const message = "We could not load this page. Check your internet connection and try again.";
+  return new ApiError("offline", message, 0, { cause: error });
 }
 
 function notFound(path: string): RouteObject {
@@ -50,14 +59,16 @@ export const routes: RouteObject[] = [
     Component: RootLayout,
     // Only when a layout itself fails.
     ErrorBoundary: () => (
-      <main>
-        <PageBody>
-          <PageError />
-          <div className="mt-6">
-            <EmergencyButton />
-          </div>
-        </PageBody>
-      </main>
+      <EmergencyProvider>
+        <main>
+          <PageBody>
+            <PageError />
+            <div className="mt-6">
+              <EmergencyButton />
+            </div>
+          </PageBody>
+        </main>
+      </EmergencyProvider>
     ),
     children: [
       {
