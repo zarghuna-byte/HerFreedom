@@ -5,10 +5,12 @@ import urllib.error
 import urllib.request
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import suppress
 from datetime import UTC, date, datetime, time, timedelta
 from hashlib import sha256
 from itertools import count
 from pathlib import Path
+from threading import BrokenBarrierError, Barrier, Event
 
 import pytest
 from fastapi.testclient import TestClient
@@ -754,6 +756,20 @@ def test_only_approved_sensitive_reports_of_the_same_cell_count(add, shown, cloc
     assert shown() == {lighting}
 
 
+@pytest.mark.parametrize(
+    "status, category", [("rejected", "street_harassment"), ("pending", "street_harassment"), ("approved", "other")]
+)
+def test_a_wrong_date_on_another_report_does_not_open_a_cell(add, db, shown, clock, status, category):
+    # Only approved sensitive reports should have this date. The count must not depend on that.
+    others = {add(category="street_harassment") for _ in range(2)}
+    [wrong] = stored(1, status=status, verification="unverified", public_from=date(2026, 2, 1))
+    wrong.category = category
+    db.add(wrong)
+    db.commit()
+    clock.now = FEBRUARY
+    assert others.isdisjoint(shown())
+
+
 FILTERS = [
     {},
     *({"category": category} for category in ("street_harassment", "concerning_conditions", "poor_lighting", "other")),
@@ -999,6 +1015,82 @@ def test_a_decision_can_be_changed_later(add, decide, client):
     for action, expected in (("approve_unverified", ["unverified"]), ("reject", []), ("approve_verified", ["verified"])):
         assert decide(report_id, action).status_code == 200
         assert [report["verification"] for report in client.get("/api/reports").json()] == expected
+
+
+def test_a_date_left_on_a_rejected_report_is_not_used_when_it_is_approved(db, decide):
+    [report] = stored(1, status="rejected", public_from=date(2025, 12, 1))
+    report.category = "street_harassment"
+    db.add(report)
+    db.commit()
+    assert decide(report.id, "approve_unverified").json()["public_from"] == "2026-02-01"
+
+
+APPROVE, REJECT = {"action": "approve_unverified"}, {"action": "reject"}
+
+
+@pytest.mark.parametrize("turned", [False, True])
+@pytest.mark.parametrize(
+    "category, before, one, other",
+    [
+        ("street_harassment", None, APPROVE, REJECT),
+        ("street_harassment", None, APPROVE, APPROVE | {"category": "poor_lighting"}),
+        ("other", "approve_unverified", APPROVE | {"category": "street_harassment"}, REJECT),
+    ],
+)
+def test_two_decisions_at_the_same_moment_never_mix(
+    app, add, moderator, rows, shown, clock, monkeypatch, category, before, one, other, turned
+):
+    others = {add(category="street_harassment") for _ in range(2)}
+    report_id = add(before, category=category)
+    first, second = (other, one) if turned else (one, other)
+    both_are_deciding, first_is_done = Barrier(2), Event()
+    real_decide = report_service.decide
+
+    def decide_together(db, report, decision, now):
+        # Both wait here for each other, and then the second one for the first. That only works when
+        # both could read the report before one of them has changed it. Else they go on after a while.
+        with suppress(BrokenBarrierError):
+            both_are_deciding.wait(0.3)
+        if decision.model_dump(exclude_unset=True) == second:
+            first_is_done.wait(0.3)
+        real_decide(db, report, decision, now)
+
+    monkeypatch.setattr(report_service, "decide", decide_together)
+
+    def send_decision(content: dict):
+        browser = TestClient(app, cookies=moderator.cookies)
+        reply = browser.post(f"/api/moderation/reports/{report_id}", json=content)
+        if content == first:
+            first_is_done.set()
+        return reply
+
+    with ThreadPoolExecutor(2) as moderators:
+        replies = list(moderators.map(send_decision, (first, second)))
+
+    [row] = [row for row in rows() if row.id not in others]
+    result = (row.status, row.verification, row.category, row.public_from)
+    approved = ("approved", "unverified", "street_harassment", date(2026, 2, 1))
+    assert result in {
+        approved,
+        ("approved", "unverified", "poor_lighting", None),
+        ("rejected", None, category, None),
+    }
+    # The second one finds no report when the first one has given it a new id.
+    statuses = sorted(reply.status_code for reply in replies)
+    assert statuses == [200, 200] or (statuses == [200, 404] and row.id != report_id)
+    clock.now = FEBRUARY
+    assert others & shown() == (others if result == approved else set())
+
+
+def test_a_decision_on_a_report_that_was_just_deleted_answers_404(app, add, moderator, decide):
+    report_id = add(None)
+    with ThreadPoolExecutor(1) as other, app.state.session_factory() as db:
+        db.execute(delete(Report).where(Report.id == report_id))
+        decision = other.submit(decide, report_id, "reject")
+        with pytest.raises(TimeoutError):
+            decision.result(timeout=0.3)  # it waits until the deletion is saved
+        db.commit()
+        assert_refused(decision.result(timeout=5), "not_found", status=404)
 
 
 def test_a_moderator_can_correct_the_category_to_a_sensitive_one(add, decide, shown, clock):

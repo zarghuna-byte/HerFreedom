@@ -178,10 +178,9 @@ def public_reports(
     `today` is the day in Peshawar. Leave it out to use the real one.
     """
     today = today or day_in_peshawar(get_now())
-    # `public_from` is only set on approved sensitive reports.
     enough_sensitive = (
         select(Report.cell_lat, Report.cell_lon)
-        .where(Report.public_from <= today)
+        .where(Report.status == "approved", Report.category.in_(SENSITIVE), Report.public_from <= today)
         .group_by(Report.cell_lat, Report.cell_lon)
         .having(func.count() >= MIN_SENSITIVE_IN_CELL)
     )
@@ -265,6 +264,16 @@ def for_moderators(db: Session, reports: list[Report]) -> list[ModeratorReport]:
     return seen
 
 
+def report_to_decide(db: Session, report_id: str) -> Report | None:
+    """Load a report for a decision. None means that there is no such report, or not any more.
+
+    The UPDATE changes nothing, but after it SQLite lets nobody else write until the commit. So a
+    second decision at the same moment waits, and then sees what the first one has stored.
+    """
+    db.execute(update(Report).where(Report.id == report_id).values(status=Report.status))
+    return db.get(Report, report_id)
+
+
 def decide(db: Session, report: Report, decision: Decision, now: datetime) -> None:
     """Store a first or a changed decision. Which moderator made it is not stored.
 
@@ -272,6 +281,7 @@ def decide(db: Session, report: Report, decision: Decision, now: datetime) -> No
     public, and the old id in a saved list would tell which report comes back next month.
     """
     category = decision.category or report.category
+    was_approved_sensitive = report.status == "approved" and report.category in SENSITIVE
     if report.status != "pending" and report.category not in SENSITIVE and category in SENSITIVE:
         report.id = uuid4().hex
     report.status, report.verification = {
@@ -286,7 +296,7 @@ def decide(db: Session, report: Report, decision: Decision, now: datetime) -> No
     report.moderated_on = report.moderated_on or today
     if report.status != "approved" or report.category not in SENSITIVE:
         report.public_from = None
-    elif report.public_from is None:
+    elif not was_approved_sensitive or report.public_from is None:
         report.public_from = (today.replace(day=1) + timedelta(days=32)).replace(day=1)  # next month
     db.flush()
 

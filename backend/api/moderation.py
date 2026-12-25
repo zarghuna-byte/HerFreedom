@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, Query
 
 from backend.api.deps import Database, Now, require_moderator
 from backend.api.errors import BY_STATUS, ApiError
-from backend.database.reports import Report, Status
+from backend.database.reports import Status
 from backend.schemas.reports import Decision, ModeratorReport, ReportQueue
 from backend.services import report_service
 
@@ -26,7 +26,7 @@ def list_reports(
 
 @router.post("/reports/{report_id}")
 def decide(report_id: str, body: Decision, db: Database, now: Now) -> ModeratorReport:
-    report = db.get(Report, report_id)
+    report = report_service.report_to_decide(db, report_id)
     if report is None:
         raise ApiError(404, *BY_STATUS[404])
     report_service.decide(db, report, body, now)
