@@ -1,5 +1,6 @@
 import type { components } from "../../services/api-types";
 import type { Evidence, Indicator } from "../../services/shared-types";
+import { ACCOUNT } from "../../test-utils";
 import { REPORTS } from "../SafetyMap/fixtures";
 
 /** Made-up answers of the API, for the tests of this page only. */
@@ -125,13 +126,14 @@ export const ROUTES: RecentRoute[] = [
 
 /** The same with what belongs to the signed-in user. */
 export function herSummary(
-  { current_trip = null, recent_routes = null }: Partial<HerSummary> = {},
+  { account_id = ACCOUNT.id, current_trip = null, recent_routes = null }: Partial<HerSummary> = {},
   shared: GuestSummary = MANY,
 ): HerSummary {
   const options = recent_routes === null ? HISTORY_OFF : recent_routes.length === 0 ? NOTHING_SAVED : HER_OPTIONS;
   return {
     ...shared,
     indicators: shared.indicators.map((one) => (one.key === "route_options" ? options : one)),
+    account_id,
     current_trip,
     recent_routes,
   };

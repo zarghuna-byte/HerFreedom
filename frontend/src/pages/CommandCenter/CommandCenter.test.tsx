@@ -41,7 +41,8 @@ const guest = failure(401, "sign_in_required", "Please sign in first.");
 const offline: Reply = () => Promise.reject(new TypeError("Failed to fetch"));
 const never: Reply = () => new Promise(() => {});
 const amina: Reply = () => ACCOUNT;
-const bushra: Reply = () => ({ ...ACCOUNT, id: "account-2", display_name: "Bushra" });
+const BUSHRA = { ...ACCOUNT, id: "account-2", display_name: "Bushra" };
+const bushra: Reply = () => BUSHRA;
 
 /** Answers the page. Without other answers it is a new installation, and nobody is signed in. */
 function stubServer(answers: Partial<Record<Name, Reply>>) {
@@ -197,6 +198,18 @@ test("an empty database reads as “not known”, never as good news or as a mad
   expect(reported.getByRole("link", { name: "Report a problem" }).getAttribute("href")).toBe("/app/reports");
 });
 
+test.each<[string, object]>([
+  ["none was found", { ...NO_HOTSPOTS, available: true, plain: "No clear concentration in the reports." }],
+  ["some were found", MANY.indicators.find(({ key }) => key === "hotspots")!],
+  ["nobody could look", NO_HOTSPOTS],
+])("when %s, the hotspots never stand without the remark of the API", async (_, one) => {
+  const hotspots = one as typeof NO_HOTSPOTS;
+  await openPage({ summary: () => guestSummary(36, MONTHS, hotspots) });
+  const card = region("Peshawar in public data").getByText(hotspots.plain).parentElement!;
+  expect(within(card).getByRole("heading", { name: "Hotspots on the map" })).toBeDefined();
+  expect(within(card).getByText("The API explains hotspots.")).toBeDefined();
+});
+
 test("below 30 reports, the newest reports are there and the trend says why it is not", async () => {
   await openPage({ summary: () => FEW, incidents: () => incidents() });
   const reported = region("What people reported");
@@ -307,7 +320,7 @@ const IN_CHECK_IN = { id: "trip-1", share_enabled: false, share_location: false,
 /** She has seen her late trip in Safety Check-in, and comes back to this page a second later. */
 async function comeFromCheckIn(then: Partial<Record<Name, Reply>> = {}) {
   const trip = () => ({ ...LATE, ...IN_CHECK_IN });
-  const { answer, router } = await signedIn({ current_trip: LATE }, { trip });
+  const { answer, asked, router } = await signedIn({ current_trip: LATE }, { trip });
   vi.setSystemTime(NOW + 1000);
   await act(() => router.navigate("/app/check-in"));
   await screen.findByRole("heading", { name: /^Your trip to/ }, { timeout: 5000 });
@@ -315,8 +328,15 @@ async function comeFromCheckIn(then: Partial<Record<Name, Reply>> = {}) {
   vi.setSystemTime(NOW + 2000);
   await act(() => router.navigate("/app"));
   await screen.findByRole("heading", { level: 1, name: "Command Center" });
-  return router;
+  return { asked, router };
 }
+
+/** Goes on to a page that knows of her trip only what Safety Check-in knew. */
+async function goToSettings(router: Awaited<ReturnType<typeof comeFromCheckIn>>["router"]) {
+  await act(() => router.navigate("/app/settings"));
+  await waitFor(() => expect(inMain().queryByRole("heading", { name: "Command Center" })).toBeNull());
+}
+const PASSED = /arrival time.*has passed/;
 
 test("a late trip that she has already seen in Check-in is said one time on this page", async () => {
   await comeFromCheckIn();
@@ -331,11 +351,66 @@ test("without a network, what Check-in knew of her trip is still here", async ()
 });
 
 test("once this page knows that her late trip has ended, no other page says that it is late", async () => {
-  const router = await comeFromCheckIn({ summary: () => herSummary() });
+  const { router } = await comeFromCheckIn({ summary: () => herSummary() });
   await inMain().findByRole("heading", { name: "You have no open trip" });
-  await act(() => router.navigate("/app/settings"));
-  await waitFor(() => expect(inMain().queryByRole("heading", { name: "Command Center" })).toBeNull());
-  expect(inMain().queryByText(/arrival time.*has passed/)).toBeNull();
+  await goToSettings(router);
+  expect(screen.queryByText(PASSED)).toBeNull();
+});
+
+test.each<[string, OpenTrip]>([
+  ["a later arrival", { ...LATE, expected_arrival: "2026-12-25T14:30:00Z", status: "active", late: false }],
+  ["another trip", { ...TRIP, destination_name: "Hayatabad" }],
+])("%s from another device also reaches the other pages, which no more say that she is late", async (_, next) => {
+  const { router } = await comeFromCheckIn({ summary: () => herSummary({ current_trip: next }) });
+  await waitFor(() => expect(inMain().queryByText(PASSED)).toBeNull());
+  expect(inMain().getByRole("heading", { name: `Your trip to ${next.destination_name}` })).toBeDefined();
+  await goToSettings(router);
+  expect(screen.queryByText(PASSED)).toBeNull();
+});
+
+test.each<[string, OpenTrip, number, number]>([
+  ["the server calls late is late", { ...TRIP, status: "overdue", late: true }, 0, 1],
+  ["got another hour is not late", { ...TRIP, expected_arrival: "2026-12-25T14:30:00Z" }, 30, 0],
+])("a trip that %s on the other pages too", async (_, next, minutes, lines) => {
+  const trip = () => ({ ...TRIP, ...IN_CHECK_IN });
+  const { answer, router } = await signedIn({ current_trip: TRIP }, { trip });
+  vi.setSystemTime(NOW + 1000);
+  await act(() => router.navigate("/app/check-in"));
+  await screen.findByRole("heading", { name: /^Your trip to/ }, { timeout: 5000 });
+  answer("summary", () => herSummary({ current_trip: next }));
+  vi.setSystemTime(NOW + 2000);
+  await act(() => router.navigate("/app"));
+  await (lines ? inMain().findByRole("alert") : inMain().findByText("Arrival at 19:30"));
+  vi.setSystemTime(NOW + minutes * 60_000 + 3000);
+  await goToSettings(router);
+  expect(screen.queryAllByText(PASSED)).toHaveLength(lines);
+});
+
+/** She looked at Safety Check-in three hours ago, and opens this page for the first time while the summary fails. */
+async function openAfterCheckIn(trip: object | null) {
+  const server = stubServer({ me: amina, summary: broken, trip: () => Response.json(trip) });
+  const app = renderApp("/app/check-in");
+  await screen.findByRole("heading", { name: trip ? /^Your trip to/ : "Start a trip" }, { timeout: 5000 });
+  vi.setSystemTime(NOW + 3 * 60 * 60_000);
+  await act(() => app.router.navigate("/app"));
+  return { ...server, ...app, alert: await inMain().findByRole("alert", {}, { timeout: 5000 }) };
+}
+
+test("“no trip” from hours ago is no answer when this page could not look", async () => {
+  const { alert, answer, user } = await openAfterCheckIn(null);
+  expect(textOf(alert)).toContain("Your trip and the numbers did not load");
+  expect(inMain().getByRole("heading", { name: "We could not look for an open trip" })).toBeDefined();
+  expect(words()).not.toMatch(/no open trip/i);
+  answer("summary", never);
+  await user.click(inMain().getByRole("button", { name: "Try again" }));
+  expect(told()).toEqual([LOADING]);
+  expect(words()).not.toMatch(/no open trip/i); // nor while it looks again
+});
+
+test("a trip from hours ago is shown with its time, and the title does not say that it did not load", async () => {
+  const { alert } = await openAfterCheckIn({ ...TRIP, ...IN_CHECK_IN, expected_arrival: "2026-12-25T17:00:00Z" });
+  expect(inMain().getByRole("heading", { name: "Your trip to Saddar" })).toBeDefined();
+  expect(textOf(alert)).toMatch(/^The numbers did not load ?Your trip is shown as it was at 18:05, so it may be/);
 });
 
 test("without an open trip she gets the way to start one", async () => {
@@ -396,6 +471,85 @@ test("after a change of account, nothing of the person before is there, not even
   await waitFor(() => expect(words()).not.toMatch(/Saddar|City Hospital/));
   expect(words()).not.toMatch(/saved comparison|no open trip/);
   expect(told()).toEqual([LOADING]);
+});
+
+/** The answer for Bushra, who signed in with the same browser a moment ago. */
+const bushras = (hers: Partial<HerSummary> = {}) => herSummary({ account_id: BUSHRA.id, ...hers });
+const HER_TRIP = { ...TRIP, destination_name: "Hayatabad" };
+const HER_ROUTES = [{ ...ROUTES[0]!, origin_name: "Hayatabad" }];
+
+test("nothing of a person who signed in a moment ago stands under the name of the one before", async () => {
+  let tell!: (account: object) => void;
+  const { answer, asked } = await signedIn({ current_trip: TRIP, recent_routes: ROUTES });
+  answer("me", () => new Promise((resolve) => (tell = resolve)));
+  answer("summary", () => bushras({ current_trip: HER_TRIP, recent_routes: HER_ROUTES }));
+  await comeBack(); // long before the account is checked again by itself
+  await waitFor(() => expect(asked("me")).toBe(2));
+  expect(screen.getByRole("link", { name: "Signed in as Amina" })).toBeDefined();
+  expect(words()).not.toMatch(/Hayatabad|Saddar|saved comparison|no open trip|no longer open|Sign in/);
+  expect(told()).toEqual([]);
+
+  await act(async () => tell(BUSHRA));
+  await screen.findByRole("link", { name: "Signed in as Bushra" });
+  expect(await inMain().findByRole("heading", { name: "Your trip to Hayatabad" })).toBeDefined();
+  expect(words()).not.toMatch(/started in another tab|no longer open/);
+});
+
+test("that the second person has no trip does not end the trip of the first one, here or in Check-in", async () => {
+  const { asked, router } = await comeFromCheckIn({ me: never, summary: () => bushras() });
+  await waitFor(() => expect(asked("me")).toBe(2));
+  expect(words()).not.toMatch(/no longer open|no open trip/);
+  await goToSettings(router);
+  expect(screen.getByText(PASSED)).toBeDefined();
+});
+
+test("an answer for someone else does not bring back what Check-in knew before the trip started", async () => {
+  const { answer, asked, router } = await signedIn();
+  vi.setSystemTime(NOW + 1000);
+  await act(() => router.navigate("/app/check-in"));
+  await screen.findByRole("heading", { name: "Start a trip" }, { timeout: 5000 });
+  answer("summary", () => herSummary({ current_trip: TRIP })); // started on another device
+  vi.setSystemTime(NOW + 2000);
+  await act(() => router.navigate("/app"));
+  await inMain().findByRole("heading", { name: "Your trip to Saddar" });
+  answer("me", never);
+  answer("summary", () => bushras());
+  await comeBack();
+  await waitFor(() => expect(asked("me")).toBe(2));
+  expect(words()).not.toMatch(/no longer open|no open trip/);
+});
+
+test("when the account cannot be checked after an answer for someone else, she can check again", async () => {
+  const { answer, user } = await signedIn({ current_trip: TRIP });
+  answer("me", offline);
+  answer("summary", () => bushras({ current_trip: HER_TRIP }));
+  await comeBack();
+  expect(await inMain().findByRole("heading", { name: "We could not check your account" })).toBeDefined();
+  expect(words()).not.toMatch(/Hayatabad|Saddar/);
+  answer("me", bushra);
+  await user.click(inMain().getByRole("button", { name: "Check again" }));
+  expect(await inMain().findByRole("heading", { name: "Your trip to Hayatabad" })).toBeDefined();
+});
+
+test("when the first person is back before the account is checked, her trip comes back by itself", async () => {
+  const { answer, asked } = await signedIn({ current_trip: TRIP });
+  answer("summary", () => (asked("summary") === 2 ? bushras() : herSummary({ current_trip: TRIP })));
+  await comeBack();
+  await waitFor(() => expect(asked("summary")).toBe(3));
+  expect(await inMain().findByRole("heading", { name: "Your trip to Saddar" })).toBeDefined();
+  expect(told()).toEqual([]);
+});
+
+test("answers that never fit do not make the page ask without end", async () => {
+  const { answer, asked } = await signedIn({ current_trip: TRIP });
+  answer("summary", () => {
+    vi.setSystemTime(Date.now() + 1000); // each answer is newer than the one before
+    return bushras();
+  });
+  await comeBack();
+  await waitFor(() => expect(asked("summary")).toBe(3));
+  await act(() => new Promise((resolve) => setTimeout(resolve, 200)));
+  expect([asked("summary"), asked("me")]).toEqual([3, 2]);
 });
 
 test("when the session has ended, the trip goes away and the page asks who is there", async () => {
@@ -586,7 +740,9 @@ test("the map shows the reports and the groups, and words beside it say the same
   expect((await map.findAllByRole("button", { name: /^Group A/ })).length).toBeGreaterThan(0);
   const section = region("Map");
   expect(section.getByText(/The API counts the reports\./)).toBeDefined();
-  expect(section.getByText(/2 groups of reports are on the map/)).toBeDefined();
+  expect(section.getByText(/^2 groups of reports\./)).toBeDefined();
+  expect(section.getByText("On the map, each group has a letter.")).toBeDefined();
+  expect(section.getByText("The API explains the groups.")).toBeDefined(); // what the search can miss
   expect(section.getByText(PATTERN)).toBeDefined();
   expect(section.getByText(/An empty part of the map does not mean lower risk\./)).toBeDefined();
   expect(section.getByRole("link", { name: "Open the Safety Map" }).getAttribute("href")).toBe("/app/map");
@@ -598,7 +754,38 @@ test("a map without groups says why in the words of the API", async () => {
   await theMap();
   const section = region("Map");
   expect(await section.findByText(/The API has too few reports to look\./)).toBeDefined();
+  expect(section.getByText("The API explains the groups.")).toBeDefined();
   expect(section.queryByText(PATTERN)).toBeNull();
+});
+
+test("the map asks for no pictures before it comes near the screen, and is not told when it comes", async () => {
+  let seen!: (entries: { isIntersecting: boolean }[]) => void;
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      constructor(report: typeof seen) {
+        seen = report;
+      }
+      observe() {}
+      disconnect() {}
+    },
+  );
+  await openPage({ summary: () => MANY, incidents: () => incidents(), hotspots: () => hotspots(GROUPS) });
+  const section = region("Map");
+  const toldHere = () => section.getAllByRole("status").map(textOf).filter((text) => text !== "");
+  await waitFor(() => expect(toldHere()).toHaveLength(2));
+  const before = toldHere();
+  act(() => seen([{ isIntersecting: false }]));
+  await act(() => new Promise((resolve) => setTimeout(resolve, 300))); // more than the file of the map needs
+  expect(main().querySelector(".leaflet-container")).toBeNull();
+  expect(section.getByRole("group", { name: "Map" }).tabIndex).toBe(0); // or the Tab key would go past it
+  expect(section.queryByText(/each group has a letter/)).toBeNull();
+
+  act(() => seen([{ isIntersecting: true }]));
+  await theMap();
+  expect(section.getByRole("group", { name: "Map" }).tabIndex).toBe(-1);
+  expect(await section.findByText("On the map, each group has a letter.")).toBeDefined();
+  expect(toldHere()).toEqual(before);
 });
 
 test("a press on the map gives a summary of the area, and she can take the place away", async () => {
@@ -673,9 +860,11 @@ test("a map that has no reports says so in the words of the API, and one that wa
 });
 
 test("the page asks for the public data, for who is there, and for nothing else", async () => {
+  const report = vi.spyOn(console, "error");
   const { calls } = await signedIn({ current_trip: TRIP, recent_routes: ROUTES });
   await theMap();
   const asked = new Set(calls().map(([url]) => url as string));
   const { facilities, hotspots: groups, incidents: reports, me, summary } = PATHS;
   expect([...asked].sort()).toEqual([facilities, groups, reports, me, summary].sort());
+  expect(report).not.toHaveBeenCalled(); // TanStack Query warns about a query that cannot ask
 });

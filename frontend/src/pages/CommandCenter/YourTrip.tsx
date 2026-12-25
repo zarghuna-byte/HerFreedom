@@ -20,6 +20,8 @@ type YourTripProps = {
   trip: OpenTrip | null | undefined;
   /** The server says that nobody is signed in, and this tab still has to ask who is there. */
   sessionHasEnded: boolean;
+  /** The server has answered another person than the one whom this tab knows, and the account is checked again. */
+  isSomeoneElse: boolean;
   /** The numbers and her trip did not load, and the page says so above this. */
   failed: boolean;
   /** Takes the focus when a button in here goes away. */
@@ -44,9 +46,9 @@ export function YourTrip({ ref, ...props }: YourTripProps) {
 type StateProps = Omit<YourTripProps, "ref"> & { onCheckAgain: (retry: () => void) => void };
 
 /** `Way` has a key, so it is the same link in all of these. It keeps the focus when her trip or her session ends. */
-function State({ me, accountId, trip, sessionHasEnded, failed, onCheckAgain }: StateProps) {
+function State({ me, accountId, trip, sessionHasEnded, isSomeoneElse, failed, onCheckAgain }: StateProps) {
   const now = useNow();
-  if (accountId === undefined && me.status === "unavailable") {
+  if ((accountId === undefined || isSomeoneElse) && me.status === "unavailable") {
     return (
       <Panel title="We could not check your account">
         <p>

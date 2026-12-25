@@ -1554,6 +1554,8 @@ export interface components {
             /** Recent Reports */
             recent_reports: components["schemas"]["PublicReport"][];
             trend: components["schemas"]["ReportsByMonth"];
+            /** Account Id */
+            account_id: string;
             current_trip: components["schemas"]["OpenTrip"] | null;
             /** Recent Routes */
             recent_routes: components["schemas"]["RecentRouteOut"][] | null;

@@ -51,6 +51,7 @@ class OpenTrip(BaseModel):
 class MyDashboardSummary(DashboardSummary):
     """With what belongs to the signed-in user. A guest's summary does not have these keys at all."""
 
+    account_id: str  # a tab can still show the name of the person who was signed in before
     current_trip: OpenTrip | None
     recent_routes: list[RecentRouteOut] | None  # None while her route history is off
 

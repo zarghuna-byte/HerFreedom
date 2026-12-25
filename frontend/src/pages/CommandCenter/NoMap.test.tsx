@@ -35,7 +35,8 @@ test("without the file of the map, the rest of the page works and no word says t
 
   const everythingWithoutMap = async () => {
     expect(await section.findByText(/The API counts the reports\./)).toBeDefined();
-    expect(section.queryByText(/on the map, marked with a letter/)).toBeNull();
+    expect(section.queryByText(/each group has a letter/)).toBeNull();
+    expect(await section.findByText(/in the lists of the Safety Map/)).toBeDefined();
     expect(section.queryByRole("button", { name: /middle of the map/ })).toBeNull();
     expect(section.queryByText(/^Press on the map/)?.checkVisibility?.() ?? false).toBe(false);
     expect(section.getByRole("link", { name: "Open the Safety Map" })).toBeDefined();

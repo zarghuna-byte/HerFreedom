@@ -11,7 +11,8 @@ import { AREA_LEGEND, GROUP_LEGEND, SQUARE_LEGEND } from "../../components/maps/
 import { Legend } from "../../components/maps/Legend";
 import { facilitiesQuery, hotspotsQuery, incidentsQuery } from "../../components/maps/map-queries";
 import { PATTERN_NOTE, squaresOf } from "../../components/maps/map-words";
-import { lazyMap, MapSlot } from "../../components/maps/MapSlot";
+import { lazyMap } from "../../components/maps/MapSlot";
+import { NearMapSlot } from "../../components/maps/NearMapSlot";
 import type { Point } from "../../services/area";
 
 const CityMap = lazyMap(() => import("../../components/maps/CityMap"));
@@ -79,14 +80,21 @@ export function CityMapSection() {
           )}
           {groups.length > 0 ? (
             <p>
-              {groups.length === 1 ? "1 group of reports is" : `${groups.length} groups of reports are`}{" "}
-              {map ? "on the map, marked with a letter." : "in the lists of the Safety Map."}{" "}
+              {groups.length === 1 ? "1 group of reports." : `${groups.length} groups of reports.`}{" "}
               <strong>{PATTERN_NOTE}</strong>
             </p>
           ) : (
             hotspots.data && <p>{hotspots.data.reason}</p>
           )}
         </div>
+        {/* Not among the words above, or a screen reader would say them again when the map arrives. */}
+        {groups.length > 0 && (
+          <p className="mt-1">
+            {map ? "On the map, each group has a letter." : "They are in the lists of the Safety Map."}
+          </p>
+        )}
+        {/* Never the groups or the reason alone: only the note says that the search can miss a group. */}
+        {hotspots.data && <p className="mt-1">{hotspots.data.evidence.note}</p>}
         {failed.length > 0 && (
           <Button variant="secondary" className="my-2" onClick={loadAgain}>
             Try again
@@ -100,7 +108,7 @@ export function CityMapSection() {
 
       <div className="mt-4 grid gap-8 *:min-w-0 @4xl:grid-cols-5 @4xl:items-start">
         <div className="@4xl:col-span-3">
-          <MapSlot className={MAP_HEIGHT}>
+          <NearMapSlot labelledBy="map-heading" className={MAP_HEIGHT}>
             <CityMap
               ref={setMap}
               label="Map of the public reports in Peshawar"
@@ -128,7 +136,7 @@ export function CityMapSection() {
                 />
               }
             />
-          </MapSlot>
+          </NearMapSlot>
           <div className="mt-3">
             <Legend
               items={[

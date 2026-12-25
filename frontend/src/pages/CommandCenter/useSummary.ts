@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import { checkAccountAgain, useAccountId, useMe } from "../../hooks/useMe";
 import { api, type ApiError } from "../../services/api";
 import type { components } from "../../services/api-types";
-import { type Trip, tripKey } from "../SafetyCheckIn/trip";
+import { tripQuery } from "../SafetyCheckIn/trip";
 
 type Schemas = components["schemas"];
 export type Summary = Schemas["DashboardSummary"];
@@ -16,7 +16,24 @@ const ENOUGH_FOR_HOTSPOTS = 30;
 const ASK_AGAIN_MS = 5_000;
 const MOST_TIMES = 6;
 
-const isHers = (summary: Summary | HerSummary): summary is HerSummary => "current_trip" in summary;
+type Answer = {
+  /** The id of the account that the server answered, and null for a guest. */
+  whose: string | null;
+  /** What everyone sees. */
+  shared: Summary;
+  /** What belongs to her. */
+  hers?: HerSummary;
+};
+
+/** Asks for the person whom this tab knows. Of an answer for someone else, only what everyone sees stays in memory. */
+async function askFor(accountId: string | null | undefined, signal: AbortSignal): Promise<Answer> {
+  const summary = await api.get<Summary | HerSummary>("/api/dashboard/summary", { signal });
+  if (!("account_id" in summary)) return { whose: null, shared: summary };
+  const { account_id: whose, indicators, recent_reports, trend } = summary;
+  if (whose === accountId) return { whose, shared: summary, hers: summary };
+  const ofEveryone = indicators.filter(({ key }) => key !== "route_options");
+  return { whose, shared: { indicators: ofEveryone, recent_reports, trend } };
+}
 
 const isLookingForHotspots = ({ indicators }: Summary) => {
   const find = (key: string) => indicators.find((indicator) => indicator.key === key);
@@ -28,23 +45,31 @@ export function useSummary() {
   const client = useQueryClient();
   const me = useMe();
   const accountId = useAccountId();
-  const summary = useQuery<Summary | HerSummary, ApiError>({
+  const summary = useQuery<Answer, ApiError>({
     // Not marked as public, because the answer depends on who asks. An account id is never one of the two words.
     queryKey: ["dashboard", accountId === undefined ? "not known" : (accountId ?? "guest")],
-    queryFn: ({ signal }) => api.get("/api/dashboard/summary", { signal }),
+    queryFn: ({ signal }) => askFor(accountId, signal),
     enabled: me.status !== "loading",
   });
-  const { data, dataUpdatedAt, refetch } = summary;
-  const hers = accountId && data && isHers(data) ? data : undefined;
+  const { data, dataUpdatedAt, errorUpdateCount, refetch } = summary;
+  const { shared, hers } = data ?? {};
 
-  // She signed in or out somewhere else, and this tab does not know it yet.
-  const doesNotFit = data !== undefined && accountId !== undefined && isHers(data) !== (accountId !== null);
+  // She signed in or out somewhere else, or someone else did, and this tab does not know it yet.
+  const doesNotFit = data !== undefined && accountId !== undefined && data.whose !== accountId;
   useEffect(() => {
-    if (doesNotFit) void checkAccountAgain(client);
-  }, [client, doesNotFit, dataUpdatedAt]);
+    if (!doesNotFit) return;
+    void checkAccountAgain(client).then(() =>
+      // An answer that is still here did not go with a change of account. So she is back already, and it is old.
+      client.refetchQueries({
+        queryKey: ["dashboard", accountId ?? "guest"],
+        type: "active",
+        predicate: ({ state }) => state.data !== undefined,
+      }),
+    );
+  }, [client, doesNotFit, accountId]);
 
   const timesAsked = useRef(0);
-  const isLooking = data !== undefined && isLookingForHotspots(data);
+  const isLooking = shared !== undefined && isLookingForHotspots(shared);
   useEffect(() => {
     if (!isLooking) timesAsked.current = 0;
     if (!isLooking || timesAsked.current === MOST_TIMES) return;
@@ -56,31 +81,42 @@ export function useSummary() {
   }, [isLooking, dataUpdatedAt, refetch]);
 
   // What Safety Check-in knows of her trip can be newer, and it is there while the summary loads or when it fails.
-  const checkIn = useQuery<Trip | null>({ queryKey: tripKey(accountId ?? ""), enabled: false });
+  const checkIn = useQuery({ ...tripQuery(accountId ?? ""), enabled: false });
   const isNewer = checkIn.data !== undefined && (!hers || checkIn.dataUpdatedAt > dataUpdatedAt);
-  const hasEnded = !!checkIn.data && !isNewer && hers?.current_trip === null;
+  const remembered = isNewer ? undefined : checkIn.data;
   useEffect(() => {
-    // Or the other pages would go on to say that the arrival time of this trip has passed.
-    if (hasEnded) client.setQueryData(tripKey(accountId!), null, { updatedAt: dataUpdatedAt });
-  }, [client, hasEnded, accountId, dataUpdatedAt]);
-  const trip: OpenTrip | null | undefined = isNewer ? checkIn.data : hers?.current_trip;
+    // Or the other pages would go on with a trip that has ended, or with its old arrival time.
+    if (!hers || !remembered) return;
+    const { queryKey } = tripQuery(hers.account_id);
+    const { current_trip: trip } = hers;
+    if (!trip) {
+      client.setQueryData(queryKey, null, { updatedAt: dataUpdatedAt });
+    } else if (trip.destination_name !== remembered.destination_name) {
+      void client.resetQueries({ queryKey }); // another trip, and the summary does not say enough about it
+    } else if (trip.expected_arrival !== remembered.expected_arrival || trip.status !== remembered.status) {
+      const { expected_arrival, status } = trip;
+      client.setQueryData(queryKey, { ...remembered, expected_arrival, status }, { updatedAt: dataUpdatedAt });
+    }
+  }, [client, hers, remembered, dataUpdatedAt]);
+
+  let trip: OpenTrip | null | undefined = isNewer ? checkIn.data : hers?.current_trip;
+  // That there was no trip some time ago is no answer when this page could not look.
+  if (trip === null && !hers && errorUpdateCount > 0) trip = undefined;
 
   return {
     summary,
     me,
     accountId,
-    /** What everyone sees. */
-    shared: data && !hers && isHers(data) ? withoutHerRoutes(data) : data,
-    /** What belongs to her. Only for the account that this tab knows. */
+    shared,
+    /** Only for the account that this tab knows. */
     hers,
     /** Null when she has none, and undefined while nobody can tell. */
-    trip: accountId ? trip : undefined,
+    trip: accountId && !doesNotFit ? trip : undefined,
+    /** When the server was last asked about this trip. */
+    tripUpdatedAt: isNewer ? checkIn.dataUpdatedAt : dataUpdatedAt,
     /** The server says that nobody is signed in. */
-    sessionHasEnded: !!accountId && doesNotFit,
+    sessionHasEnded: !!accountId && doesNotFit && data.whose === null,
+    /** The server has answered someone else. */
+    isSomeoneElse: !!accountId && doesNotFit && data.whose !== null,
   };
 }
-
-const withoutHerRoutes = ({ indicators, ...rest }: Summary): Summary => ({
-  ...rest,
-  indicators: indicators.filter(({ key }) => key !== "route_options"),
-});

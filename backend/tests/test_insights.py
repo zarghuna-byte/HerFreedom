@@ -33,7 +33,7 @@ from backend.tests.test_safety import calculations, facility, kept, publish, sma
 
 SUMMARY, INSIGHTS, CSV = PATHS = ("/api/dashboard/summary", "/api/insights", "/api/insights/reports.csv")
 PUBLIC_KEYS = {"indicators", "recent_reports", "trend"}
-PERSONAL_KEYS = {"current_trip", "recent_routes"}
+PERSONAL_KEYS = {"account_id", "current_trip", "recent_routes"}
 INDICATORS = ["reports", "hotspots", "facilities", "route_options", "walkway_coverage", "lighting_coverage"]
 HER_DESTINATION = "Private Bazaar"
 # "Safety" is allowed, as in Safety Map. No text may call a place or a route safe or unsafe.
@@ -505,6 +505,12 @@ def test_a_guest_reads_why_there_are_no_route_alternatives(indicator):
     routes = indicator("route_options")
     assert (routes["available"], routes["value"]) == (False, None)
     assert "not signed in" in routes["plain"]
+
+
+def test_a_personal_summary_says_whose_it_is(ask, member):
+    """A tab can still show the name of the person before. Only this tells it that the answer is for someone else."""
+    her, stranger = member("amina"), member("sana")
+    assert [ask(browser=browser)["account_id"] for browser in (her, stranger)] == [her.her_id, stranger.her_id]
 
 
 def test_a_new_member_has_the_keys_without_content(ask, member):

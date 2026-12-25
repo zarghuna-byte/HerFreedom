@@ -16,7 +16,7 @@ export default function CommandCenter() {
   const client = useQueryClient();
   const heading = useRef<HTMLHeadingElement>(null);
   const tripBox = useRef<HTMLElement>(null);
-  const { summary, me, accountId, shared, hers, trip, sessionHasEnded } = useSummary();
+  const { summary, me, accountId, shared, hers, trip, tripUpdatedAt, sessionHasEnded, isSomeoneElse } = useSummary();
   const { dataUpdatedAt, error, errorUpdateCount, isFetching } = summary;
   const failed = error !== null && !isFetching;
   const hasNothing = failed && !shared;
@@ -27,10 +27,14 @@ export default function CommandCenter() {
     void client.refetchQueries({ type: "active", predicate: ({ state }) => state.status === "error" });
   }
 
-  const asOf = shared ? `This page shows what it had at ${timeOfCheck(dataUpdatedAt)}. ` : "";
+  const asOf = shared
+    ? `This page shows what it had at ${timeOfCheck(dataUpdatedAt)}. `
+    : trip
+      ? `Your trip is shown as it was at ${timeOfCheck(tripUpdatedAt)}, so it may be out of date. `
+      : "";
   const title = shared
     ? "The newest numbers did not load"
-    : accountId
+    : accountId && !trip
       ? "Your trip and the numbers did not load"
       : "The numbers did not load";
   return (
@@ -63,6 +67,7 @@ export default function CommandCenter() {
           accountId={accountId}
           trip={trip}
           sessionHasEnded={sessionHasEnded}
+          isSomeoneElse={isSomeoneElse}
           failed={failed}
         />
       </div>
@@ -90,7 +95,10 @@ function Numbers({ summary }: { summary: Summary | undefined }) {
       </h2>
       <div className="mt-4 grid gap-5 *:min-w-0 @xl:grid-cols-2 @4xl:grid-cols-3">
         {summary
-          ? summary.indicators.map((indicator) => <IndicatorCard key={indicator.key} indicator={indicator} />)
+          ? summary.indicators.map((indicator) => (
+              // Never the hotspots alone: only the note says that the search can miss a group.
+              <IndicatorCard key={indicator.key} indicator={indicator} showNote={indicator.key === "hotspots"} />
+            ))
           : Array.from({ length: 6 }, (_, card) => <div key={card} aria-hidden className={`h-64 ${PLACEHOLDER}`} />)}
       </div>
       {reports && <p className="mt-4 max-w-prose">{reports.evidence.note}</p>}

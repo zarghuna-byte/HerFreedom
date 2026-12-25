@@ -3,7 +3,7 @@ import { Link, useMatch } from "react-router";
 
 import { useAccountId } from "../../hooks/useMe";
 import { useNow } from "../../hooks/useNow";
-import { type Trip, tripKey } from "../../pages/SafetyCheckIn/trip";
+import { tripQuery } from "../../pages/SafetyCheckIn/trip";
 
 /**
  * Says on the other pages that the arrival time of her trip has passed. It asks the server for nothing: it knows the
@@ -15,7 +15,7 @@ export function LateTrip() {
   const isCommandCenter = useMatch("/app") !== null;
   const hasItsOwnText = isCheckIn || isCommandCenter;
   const accountId = useAccountId();
-  const { data: trip } = useQuery<Trip | null>({ queryKey: tripKey(accountId ?? ""), enabled: false });
+  const { data: trip } = useQuery({ ...tripQuery(accountId ?? ""), enabled: false });
   if (!accountId || hasItsOwnText) return null;
 
   const isLate = !!trip && (trip.status === "overdue" || Date.parse(trip.expected_arrival) <= now);
