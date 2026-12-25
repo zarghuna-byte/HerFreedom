@@ -30,6 +30,10 @@ PUBLIC_ROUTES = {
     ("POST", "/api/auth/register"),
     ("POST", "/api/auth/login"),
     ("POST", "/api/auth/logout"),
+    ("GET", "/api/places/search"),
+    ("GET", "/api/facilities/nearby"),
+    ("GET", "/api/facilities/{facility_id}"),
+    ("GET", "/api/emergency-contacts"),
     ("GET", "/api/shared-trips/{token:path}"),  # the token in the link is the permission
     # Unknown API paths. They answer 404.
     *((method, "/api/{path:path}") for method in ("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")),
