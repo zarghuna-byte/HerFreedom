@@ -1,0 +1,112 @@
+import type { ComponentType } from "react";
+import type { RouteObject } from "react-router";
+
+import { EmergencyButton } from "./components/common/EmergencyPanel";
+import { Skeleton } from "./components/common/Skeleton";
+import { PageBody } from "./components/layout/PageBody";
+import { AppLayout } from "./layouts/AppLayout";
+import { PublicLayout } from "./layouts/PublicLayout";
+import { RootLayout, type RouteHandle } from "./layouts/RootLayout";
+import { NotFound } from "./pages/NotFound";
+import { PageError } from "./pages/PageError";
+import { ApiError } from "./services/api";
+
+type PageFile = { default: ComponentType };
+
+/** A page in its own file, which the browser loads when the page is opened. */
+function page(path: string, handle: RouteHandle, load: () => Promise<PageFile>): RouteObject {
+  return {
+    path,
+    handle,
+    lazy: async () => {
+      const file = await load().catch(() => {
+        throw new ApiError("offline", "We could not load this page. Check your internet connection and try again.", 0);
+      });
+      return { Component: file.default };
+    },
+  };
+}
+
+function notFound(path: string): RouteObject {
+  return { path, handle: { title: "Page not found" } satisfies RouteHandle, Component: NotFound };
+}
+
+/** What a layout shows while its page loads, or when the page fails. */
+const inLayout = {
+  HydrateFallback: () => (
+    <PageBody>
+      <Skeleton label="Loading the page" />
+    </PageBody>
+  ),
+  ErrorBoundary: () => (
+    <PageBody>
+      <PageError />
+    </PageBody>
+  ),
+};
+
+export const routes: RouteObject[] = [
+  {
+    Component: RootLayout,
+    // Only when a layout itself fails.
+    ErrorBoundary: () => (
+      <main>
+        <PageBody>
+          <PageError />
+          <div className="mt-6">
+            <EmergencyButton />
+          </div>
+        </PageBody>
+      </main>
+    ),
+    children: [
+      {
+        Component: PublicLayout,
+        children: [
+          {
+            ...inLayout,
+            children: [
+              page(
+                "/",
+                { title: "SheRoute: Your journey. Your choices. Your safety." },
+                () => import("./pages/LandingPage"),
+              ),
+            ],
+          },
+          {
+            ...inLayout,
+            Component: PageBody,
+            children: [
+              page("/sign-in", { title: "Sign in" }, () => import("./pages/SignIn")),
+              page("/register", { title: "Create an account" }, () => import("./pages/Register")),
+              page("/t/:token", { title: "Shared trip", secretAddress: true }, () => import("./pages/SharedTrip")),
+              notFound("*"),
+            ],
+          },
+        ],
+      },
+      {
+        Component: AppLayout,
+        children: [
+          {
+            ...inLayout,
+            Component: PageBody,
+            children: [
+              page("/app", { title: "Command Center" }, () => import("./pages/CommandCenter")),
+              page("/app/route", { title: "SafeRoute" }, () => import("./pages/SafeRoute")),
+              page("/app/map", { title: "Safety Map" }, () => import("./pages/SafetyMap")),
+              page("/app/risk", { title: "Risk Intelligence" }, () => import("./pages/RiskIntelligence")),
+              page("/app/help", { title: "Nearby Help" }, () => import("./pages/NearbyHelp")),
+              page("/app/check-in", { title: "Safety Check-in" }, () => import("./pages/SafetyCheckIn")),
+              page("/app/reports", { title: "Community Reports" }, () => import("./pages/CommunityReports")),
+              page("/app/insights", { title: "Reports & Insights" }, () => import("./pages/ReportsInsights")),
+              page("/app/settings", { title: "Settings & Privacy" }, () => import("./pages/Settings")),
+              page("/app/moderation", { title: "Moderation" }, () => import("./pages/Moderation")),
+              notFound("/app/*"),
+            ],
+          },
+        ],
+      },
+    ],
+  },
+];

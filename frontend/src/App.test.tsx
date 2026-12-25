@@ -1,10 +1,12 @@
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import { expect, test } from "vitest";
 
-import { App } from "./App";
+import { renderApp, stubMe } from "./test-utils";
 
-test("shows the name and the tagline", () => {
-  render(<App />);
-  expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("SheRoute");
-  expect(screen.getByText("Your journey. Your choices. Your safety.")).toBeDefined();
+test("the home page shows the name", async () => {
+  stubMe("guest");
+  renderApp("/");
+  expect(await screen.findByRole("heading", { level: 1 })).toBeDefined();
+  expect(screen.getByRole("link", { name: "SheRoute home page" })).toBeDefined();
+  expect(document.title).toBe("SheRoute: Your journey. Your choices. Your safety.");
 });

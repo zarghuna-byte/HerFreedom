@@ -1,0 +1,87 @@
+/*
+ * Rumi's small movements. Nothing here runs without the user's permission, and the drawing is complete
+ * without it. Apart from "think", which shows that a reply is on its way, everything stops within 5 seconds
+ * (WCAG 2.2.2).
+ */
+@media (prefers-reduced-motion: no-preference) {
+  .rumi-float {
+    animation: rumi-float 2.4s ease-in-out 2;
+  }
+
+  .rumi-scarf {
+    transform-origin: 60px 108px;
+    animation: rumi-scarf 2.4s ease-in-out 2;
+  }
+
+  .rumi-eyes {
+    transform-origin: 80px 61px;
+    animation: rumi-blink 2.4s 2;
+  }
+
+  .rumi-wave {
+    transform-origin: 108px 118px;
+    animation: rumi-wave 0.8s ease-in-out 0.3s 3;
+  }
+
+  .rumi-look {
+    animation: rumi-look 2.8s ease-in-out infinite;
+  }
+
+  .rumi-step {
+    animation: rumi-step 1.4s infinite;
+  }
+
+  .rumi-step:nth-child(2) {
+    animation-delay: 0.2s;
+  }
+
+  .rumi-step:nth-child(3) {
+    animation-delay: 0.4s;
+  }
+}
+
+@keyframes rumi-float {
+  50% {
+    transform: translateY(-3px);
+  }
+}
+
+@keyframes rumi-scarf {
+  30% {
+    transform: rotate(5deg);
+  }
+  70% {
+    transform: rotate(-4deg);
+  }
+}
+
+@keyframes rumi-blink {
+  70%,
+  78% {
+    transform: none;
+  }
+  74% {
+    transform: scaleY(0.1);
+  }
+}
+
+@keyframes rumi-wave {
+  30% {
+    transform: rotate(8deg);
+  }
+  70% {
+    transform: rotate(-10deg);
+  }
+}
+
+@keyframes rumi-look {
+  50% {
+    transform: translateX(-9px);
+  }
+}
+
+@keyframes rumi-step {
+  30% {
+    opacity: 0.25;
+  }
+}

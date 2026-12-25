@@ -1,8 +1,14 @@
-export function App() {
+import { QueryClientProvider } from "@tanstack/react-query";
+import { type ComponentProps, useState } from "react";
+import { RouterProvider } from "react-router/dom";
+
+import { createQueryClient } from "./services/query-client";
+
+export function App({ router }: Pick<ComponentProps<typeof RouterProvider>, "router">) {
+  const [queryClient] = useState(createQueryClient);
   return (
-    <main>
-      <h1>SheRoute</h1>
-      <p>Your journey. Your choices. Your safety.</p>
-    </main>
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>
   );
 }
