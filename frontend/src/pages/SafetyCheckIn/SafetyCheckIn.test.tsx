@@ -85,6 +85,8 @@ function stubServer(values: { me?: Account | "guest" | "offline"; trip?: Trip | 
     asked: [] as string[],
     /** Answers instead of the small server when it returns something. */
     instead: (_path: string, _body: unknown): Response | undefined | Promise<Response | undefined> => undefined,
+    /** What happens to an answer after the server has done what was asked. */
+    onTheWay: async (_path: string): Promise<Response | undefined> => undefined,
     headers: {} as Record<string, string>,
     ...values,
   };
@@ -104,6 +106,9 @@ function stubServer(values: { me?: Account | "guest" | "offline"; trip?: Trip | 
       if (!body.share_enabled) return { ...server.trip, share_url: null };
     }
     if (!server.trip) return refuse(404, "not_found", "You have no open trip.");
+    if (path === "/api/trips/share" && server.trip.share_enabled) {
+      return refuse(409, "invalid_input", "This trip already has a link. To get a new one, stop sharing first.");
+    }
     if (path === "/api/trips/start" || path === "/api/trips/share") {
       server.trip = { ...server.trip, share_enabled: true, share_location: body.share_location, shared_since: now };
       return { ...server.trip, share_url: linkNumber(++links) };
@@ -134,6 +139,8 @@ function stubServer(values: { me?: Account | "guest" | "offline"; trip?: Trip | 
     const instead = await server.instead(path, body);
     if (server.me === "offline") noNetwork();
     const reply = instead ?? answer(path, init.method!, body ?? {});
+    const changed = await server.onTheWay(path);
+    if (changed) return changed;
     return reply instanceof Response ? reply : Response.json(reply, { headers: server.headers });
   });
   return server;
@@ -149,6 +156,26 @@ function hold(server: ReturnType<typeof stubServer>, path: string) {
   server.instead = async (asked) => (asked === path ? (await held)?.() : undefined);
   return (answer?: () => Response) => act(async () => release(answer));
 }
+
+/** The server does what was asked at `path`. Its answer waits for the returned function, and then it is lost. */
+function loseReply(server: ReturnType<typeof stubServer>, path: string, how: () => Response = noNetwork) {
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  server.onTheWay = async (asked) => {
+    if (asked !== path) return undefined;
+    await released;
+    return how();
+  };
+  return () => act(async () => release());
+}
+
+/** The trip cannot be loaded again. Everything else gets an answer. */
+const noReload = (path: string) => (path === "/api/trips/current" ? noNetwork() : undefined);
+
+const LOST = [
+  ["no network", noNetwork],
+  ["a server error", brokenServer],
+] as const;
 
 const positionsIn = (sent: [string, unknown][]) =>
   sent.filter(([, body]) => (body as { location?: unknown } | undefined)?.location);
@@ -364,17 +391,58 @@ test("a start that fails keeps everything that she filled in", async () => {
   await chooseSaddar();
   typeTime("18:30");
   await tick(SHARE);
-  server.instead = (path) => {
-    if (path === "/api/trips/start") throw new TypeError("Failed to fetch");
-    return undefined;
-  };
+  server.instead = (path) =>
+    path === "/api/trips/start" ? refuse(429, "rate_limited", "Too many tries in a short time.") : undefined;
   await press("Start trip");
-  expect((await main().findByRole("alert")).textContent).toMatch(/The trip did not start.*We could not reach SheRoute/);
+  expect((await main().findByRole("alert")).textContent).toMatch(/^The trip did not start\. Too many tries/);
   expect(main().getByRole<HTMLInputElement>("combobox", { name: "Where are you going?" }).value).toBe("Saddar");
   expect(main().getByRole<HTMLInputElement>("checkbox", { name: SHARE }).checked).toBe(true);
   server.instead = () => undefined;
   await press("Start trip");
   await activeTrip();
+});
+
+test.each(LOST)("a start with a lost reply (%s): she sees the trip, and that it has a link she cannot see", async (_, how) => {
+  const { chooseSaddar, main, press, server, text, tick, typeTime } = await openPage();
+  await chooseSaddar();
+  typeTime("18:30");
+  await tick(SHARE);
+  await tick(LOCATION);
+  const lose = loseReply(server, "/api/trips/start", how);
+  await press("Start trip");
+  await lose();
+  await activeTrip();
+  expect(main().queryByRole("heading", { name: "Start a trip" })).toBeNull();
+  expect(text()).toMatch(/Link made at 18:05/);
+  expect(text()).toMatch(/On a weak network it can get lost before you see it/);
+  expect(text()).toMatch(/Make a new link if you want to send one, or stop sharing/);
+  expect(main().getByRole("button", { name: "Stop sharing" })).toBeDefined();
+  expect(text()).not.toMatch(/did not start|You can start a trip to Saddar/);
+
+  // What she filled in was for this trip. The next one starts with everything off.
+  await press("I've arrived");
+  await form();
+  expect(main().getByRole<HTMLInputElement>("combobox", { name: "Where are you going?" }).value).toBe("");
+  expect(main().getByRole<HTMLInputElement>("checkbox", { name: SHARE }).checked).toBe(false);
+});
+
+test.each([
+  ["with", true],
+  ["without", false],
+])("a start with a lost reply, %s a link, when nothing can be loaded: the page does not know", async (_, shares) => {
+  const { chooseSaddar, main, press, server, text, tick, typeTime } = await openPage();
+  await chooseSaddar();
+  typeTime("18:30");
+  if (shares) await tick(SHARE);
+  server.instead = noReload;
+  const lose = loseReply(server, "/api/trips/start");
+  await press("Start trip");
+  await lose();
+  const says = (await main().findByRole("alert")).textContent!;
+  expect(says).toMatch(/^We do not know whether the trip started\. If it did, it shows up here in a moment\./);
+  expect(/It can then have a link that you cannot see: make a new one or stop sharing\./.test(says)).toBe(shares);
+  expect(text()).not.toMatch(/did not start/);
+  expect(main().getByRole<HTMLInputElement>("combobox", { name: "Where are you going?" }).value).toBe("Saddar");
 });
 
 test("a trip that is open already is shown instead of a second one", async () => {
@@ -436,33 +504,24 @@ test("I've arrived ends the trip and says what that means for the link", async (
 test.each([
   ["I'm OK", /^Your check-in was not saved\. Too many tries/],
   ["Add 15 minutes", /^Your arrival time was not changed\. Too many tries/],
-])("%s that is refused says that nothing was saved, and the trip stays", async (name, says) => {
+  ["I've arrived", /^Your trip did not end\. Too many tries/],
+  ["Make a link", /^There is no new link\. Too many tries/],
+])("%s that is refused says that nothing was done, and the trip stays", async (name, says) => {
   const { main, press, server } = await openPage({ trip: trip() });
   await activeTrip();
   server.instead = (path) =>
-    path === "/api/trips/checkin" ? refuse(429, "rate_limited", "Too many tries in a short time.") : undefined;
+    path === "/api/trips/current" ? undefined : refuse(429, "rate_limited", "Too many tries in a short time.");
   await press(name);
   expect((await main().findByRole("alert")).textContent).toMatch(says);
   await activeTrip();
 });
 
-/** The server does what was asked, but its answer does not arrive. */
-function loseReply(server: ReturnType<typeof stubServer>, how: () => Response, saved: Partial<Trip>) {
-  server.instead = (path) => {
-    if (path !== "/api/trips/checkin") return undefined;
-    server.trip = { ...server.trip!, ...saved };
-    return how();
-  };
-}
-
-test.each([
-  ["no network", noNetwork],
-  ["a server error", brokenServer],
-])("Add 15 minutes with a lost reply (%s): the page does not know, and shows what the server has", async (_, how) => {
+test.each(LOST)("Add 15 minutes with a lost reply (%s): the page does not know, and shows what the server has", async (_, how) => {
   const { main, press, server, text } = await openPage({ trip: trip() });
   await activeTrip();
-  loseReply(server, how, { expected_arrival: inMinutes(40) });
+  const lose = loseReply(server, "/api/trips/checkin", how);
   await press("Add 15 minutes");
+  await lose();
   expect((await main().findByRole("alert")).textContent).toMatch(
     /^We do not know whether your arrival time was changed\. Look at the arrival above before you press again\./,
   );
@@ -470,19 +529,45 @@ test.each([
   expect(text()).not.toMatch(/was not changed/);
 });
 
-test.each([
-  ["no network", noNetwork],
-  ["a server error", brokenServer],
-])("I'm OK with a lost reply (%s): the page does not know, and shows what the server has", async (_, how) => {
+test.each(LOST)("I'm OK with a lost reply (%s): the page does not know, and shows what the server has", async (_, how) => {
   const { main, press, server, text } = await openPage({ trip: trip() });
   await activeTrip();
-  loseReply(server, how, { last_checkin_at: inMinutes(0) });
+  const lose = loseReply(server, "/api/trips/checkin", how);
   await press("I'm OK");
+  await lose();
   expect((await main().findByRole("alert")).textContent).toMatch(
     /^We do not know whether your check-in was saved\. Look at the last check-in above before you press again\./,
   );
   await waitFor(() => expect(text()).toContain("Last check-in at 18:05"));
   expect(text()).not.toMatch(/was not saved|check-in is saved/);
+});
+
+test.each(LOST)("I've arrived with a lost reply (%s): the page shows that the trip has ended", async (_, how) => {
+  const { press, server, text } = await openPage({ trip: trip(SHARED) });
+  await activeTrip();
+  const lose = loseReply(server, "/api/trips/complete", how);
+  await press("I've arrived");
+  await lose();
+  await form();
+  expect(text()).toContain("Your trip to Saddar has ended. Its link no longer works.");
+  expect(text()).not.toMatch(/did not end/);
+});
+
+test("I've arrived with a lost reply, when nothing can be loaded: the page does not know, and she can press again", async () => {
+  const { main, press, server, text } = await openPage({ trip: trip() });
+  await activeTrip();
+  server.instead = noReload;
+  const lose = loseReply(server, "/api/trips/complete");
+  await press("I've arrived");
+  await lose();
+  expect((await main().findByRole("alert")).textContent).toMatch(
+    /^We do not know whether your trip ended\. If it is still here in a moment, press “I've arrived” again\./,
+  );
+  expect(text()).not.toMatch(/did not end/);
+  server.onTheWay = async () => undefined;
+  await press("I've arrived"); // the server says that there is no open trip
+  await form();
+  expect(text()).toContain("Your trip to Saddar has ended.");
 });
 
 test("a double press sends one request", async () => {
@@ -613,10 +698,7 @@ test("a rough position is not sent, because the link would show it as an exact p
   expect(server.sent).toEqual([["/api/trips/checkin", {}]]);
 });
 
-test.each([
-  ["no network", noNetwork],
-  ["a server error", brokenServer],
-])("after %s, the page does not know whether the position is on the link", async (_, answer) => {
+test.each(LOST)("after %s, the page does not know whether the position is on the link", async (_, answer) => {
   const browser = stubGeolocation();
   const { press, server, text } = await openPage({ trip: trip(WITH_POSITION) });
   await activeTrip();
@@ -947,6 +1029,68 @@ test("a link whose address is lost can be replaced", async () => {
     ["/api/trips/share", { share_location: true }],
   ]);
   expect(text()).toMatch(/The old link no longer works/);
+});
+
+test.each(LOST)("a first link with a lost reply (%s): it can exist, and she can get another one", async (_, how) => {
+  const { main, press, server, text } = await openPage({ trip: trip() });
+  await activeTrip();
+  const lose = loseReply(server, "/api/trips/share", how);
+  await press("Make a link");
+  await lose();
+  expect((await main().findByRole("alert")).textContent).toMatch(
+    /^We do not know whether there is a new link\. If there is one, nobody has seen its address\. Press again for a link that you can send, or stop sharing\./,
+  );
+  await waitFor(() => expect(text()).toMatch(/Link made at 18:05/));
+  expect(text()).not.toMatch(/There is no new link|has no link|old link no longer works/);
+  server.onTheWay = async () => undefined;
+  await press("Make a new link");
+  expect(await main().findByRole("textbox", { name: "Link to this trip" })).toBeDefined();
+  expect(text()).not.toMatch(/do not know whether there is a new link/);
+});
+
+test("a new link with a lost reply: the old one is gone, and stopping settles it", async () => {
+  const { main, press, server, text } = await openPage({ trip: trip(SHARED) });
+  await activeTrip();
+  const lose = loseReply(server, "/api/trips/share");
+  await press("Make a new link");
+  await lose();
+  expect((await main().findByRole("alert")).textContent).toMatch(
+    /^We do not know whether there is a new link\. If there is one, nobody has seen its address\. The old link no longer works\./,
+  );
+  await waitFor(() => expect(text()).toMatch(/Link made at 18:05/));
+  await press("Stop sharing");
+  await waitFor(() => expect(text()).toContain("Nobody can see this trip, because it has no link."));
+  expect(text()).toContain("The link no longer works.");
+  expect(text()).not.toMatch(/do not know whether there is a new link/);
+});
+
+test("a new link, when nothing can be loaded: the page does not say that there is no link, and a second press works", async () => {
+  const { main, press, server, text } = await openPage({ trip: trip() });
+  await activeTrip();
+  server.instead = noReload;
+  const lose = loseReply(server, "/api/trips/share");
+  await press("Make a link");
+  await lose();
+  await waitFor(() => expect(text()).toMatch(/We do not know whether there is a new link/));
+  expect(text()).not.toMatch(/has no link/);
+  server.onTheWay = async () => undefined;
+  await press("Make a link");
+  expect(await main().findByRole<HTMLInputElement>("textbox", { name: "Link to this trip" })).toBeDefined();
+  // The server refuses a second link while there is one.
+  expect(server.sent.map(([path]) => path)).toEqual(["/api/trips/share", "/api/trips/stop-sharing", "/api/trips/share"]);
+});
+
+test("a new link whose first step has a lost reply: nothing is known about the old link, and no new one is made", async () => {
+  const { main, press, server, text } = await openPage({ trip: trip(SHARED) });
+  await activeTrip();
+  const lose = loseReply(server, "/api/trips/stop-sharing");
+  await press("Make a new link");
+  await lose();
+  expect((await main().findByRole("alert")).textContent).toMatch(
+    /^We do not know whether the old link still works, so we did not make a new one\. Look below before you press again\./,
+  );
+  await waitFor(() => expect(text()).toContain("Nobody can see this trip, because it has no link."));
+  expect(server.sent.map(([path]) => path)).toEqual(["/api/trips/stop-sharing"]);
 });
 
 test("a link that someone else made in the meantime is noticed", async () => {

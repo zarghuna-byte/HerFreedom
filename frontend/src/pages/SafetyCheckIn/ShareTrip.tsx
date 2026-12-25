@@ -17,6 +17,8 @@ type ShareTripProps = {
   signedOut: boolean;
   /** She pressed "Stop sharing", and it is not certain that the link is gone. */
   stopped: boolean;
+  /** There can be a link that this page does not know. */
+  mayHaveLink: boolean;
   /** How the last press in this part went. */
   outcome: ReactNode;
   isStopping: boolean;
@@ -32,6 +34,7 @@ export function ShareTrip({
   now,
   signedOut,
   stopped,
+  mayHaveLink,
   outcome,
   isStopping,
   isMaking,
@@ -54,8 +57,9 @@ export function ShareTrip({
             {/* She must notice when someone who had her phone has replaced the link. */}
             {!link && (
               <p>
-                SheRoute cannot show the address of this link again, because it shows an address only once. Whoever has
-                the link can still open it. If you did not make it, stop sharing.
+                SheRoute cannot show the address of this link again, because it shows an address only once. On a weak
+                network it can get lost before you see it. Whoever has the link can still open it. If you did not make
+                it, stop sharing.
               </p>
             )}
             <WhatTheLinkShows trip={trip} now={now} stopped={stopped} />
@@ -74,12 +78,14 @@ export function ShareTrip({
             </div>
           )}
           {!link && !signedOut && !stopped && (
-            <p className="text-sm">With a new link, the old one stops working.</p>
+            <p className="text-sm">
+              Make a new link if you want to send one, or stop sharing. With a new link, the old one stops working.
+            </p>
           )}
         </div>
       ) : (
         <div className="mt-2 space-y-3">
-          <p>Nobody can see this trip, because it has no link.</p>
+          {!mayHaveLink && <p>Nobody can see this trip, because it has no link.</p>}
           {!signedOut && <MakeLink isMaking={isMaking} onMake={onMake} />}
         </div>
       )}

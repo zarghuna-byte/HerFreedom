@@ -69,6 +69,16 @@ export function CheckIn({ accountId, me, brought, onForget }: CheckInProps) {
   const notice = useRef<HTMLParagraphElement>(null);
   useFocusAfter(known ? (trip?.id ?? "form") : undefined, trip ? heading : notice);
 
+  // Also when the reply to "Start trip" got lost: what she filled in has become this trip. The next one starts with
+  // every switch off.
+  const isFromDraft =
+    !!trip &&
+    trip.destination_name === draft.destination?.name &&
+    Date.parse(trip.expected_arrival) === draft.arrival;
+  useEffect(() => {
+    if (isFromDraft) change({ draft: EMPTY_DRAFT });
+  }, [isFromDraft, change]);
+
   /** Shows the trip that came with a reply. */
   async function show(next: Trip | null) {
     change({ known: { trip: next, at: Date.now() } }); // she can have left the page in the meantime

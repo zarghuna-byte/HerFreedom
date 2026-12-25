@@ -10,7 +10,7 @@ import { serverNow } from "../../services/clock";
 import { dayOf, duration, nextTime, timeOf } from "../../services/karachi-time";
 import type { Draft } from "./kept";
 import type { Contact, TripWithLink } from "./trip";
-import { post, useActions } from "./useActions";
+import { notDone, post, useActions } from "./useActions";
 
 type StartFormProps = {
   draft: Draft;
@@ -55,7 +55,13 @@ export function StartForm({
     if (!destination) return place.current?.focus();
     if (arrival === null || arrival <= serverNow()) return time.current?.focus();
     if (draft.simulatedAlert && !contact) return (contactField.current ?? alertField.current)?.focus();
-    run("start", "The trip did not start.", async () => {
+    const failed = notDone(
+      "The trip did not start.",
+      "We do not know whether the trip started. If it did, it shows up here in a moment. " +
+        (draft.share ? "It can then have a link that you cannot see: make a new one or stop sharing. " : "") +
+        "If it does not, press “Start trip” again.",
+    );
+    run("start", failed, async () => {
       const { name, lat, lon } = destination;
       await onStarted(
         await post<TripWithLink>("/api/trips/start", {
