@@ -207,6 +207,39 @@ def test_the_page_does_not_turn_a_close_question_into_an_answer():
         assert entry_given("where can i go tonight i cant go home", page) is None
 
 
+@pytest.mark.parametrize("page", [None, *APP_PATHS])
+@pytest.mark.parametrize(
+    "message",
+    ["i want my mother", "i need my mother", "tell my mother", "tell my mother bye", "tell my friend bye", "no", "no no no",
+     "no please no", "no thanks", "i want it to end", "the end"],
+)
+def test_one_word_beside_the_small_words_is_not_enough_for_an_answer(message, page):
+    """It can be a cry for help. A fallback has the numbers open, and an answer has not."""
+    reply = answer(message, page)
+    assert (reply.kind, reply.reply) == ("fallback", chatbot_service.FALLBACK)
+
+
+@pytest.mark.parametrize(
+    ("message", "id"),
+    [("lighting", "street-lighting"), ("hospital", "find-a-place"), ("report", "how-to-report"),
+     ("password", "forgot-password"), ("what is hotspot", "hotspots")],
+)
+def test_one_word_that_is_a_fair_question_gets_the_closest_question_to_press(message, id):
+    reply = answer(message, None)
+    assert reply.kind == "fallback"
+    assert reply.suggestions[0] == knowledge_base().entries[id].questions[0]
+
+
+@pytest.mark.parametrize(
+    ("message", "id"),
+    [("privacy", "privacy"), ("What is a hotspot?", "hotspots"), ("hello rumi", "about-rumi"),
+     ("how do I report? thank you", "how-to-report"), ("help with my account", "account-needed"),
+     ("what do i do on this page", "about-sheroute")],
+)
+def test_a_known_question_with_only_one_such_word_gets_its_answer(message, id):
+    assert entry_given(message) == id
+
+
 def test_the_chat_answer_does_not_promise_that_nobody_sees_it():
     for question in ("can my husband see this chat", "do you save this chat"):
         assert entry_given(question) == "chat-privacy"
@@ -390,6 +423,7 @@ URGENT_WITHOUT_PRODUCT_TEXT = [
     "زه یوازې یم", "زما لور ورکه ده", "زه څه وکړم",
     # Small words around a cry for help
     "can you help me", "are you there help me", "can you save me",
+    "is someone following me", "someone is following me how are you", "can you send someone", "emergency",
 ]
 
 

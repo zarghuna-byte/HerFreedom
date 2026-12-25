@@ -22,6 +22,8 @@ window.addEventListener(
     if (entry?.routerIsHere()) event.stopImmediatePropagation();
     entry?.close?.();
     entry?.next?.();
+    const below = openEntries.at(-1);
+    if (below && !below.close) window.history.back(); // it was closed while the other one was on top
   },
   { capture: true },
 );
@@ -32,8 +34,10 @@ window.addEventListener(
  *
  * A link inside must open its page with the function that this returns: it closes and then runs `next`.
  * Otherwise the new page comes on top of the second entry, and going back takes two steps.
+ *
+ * `isUnderDialogs` is for what stays under a dialog even when it comes second, as the chat when a tablet is turned.
  */
-export function useBackToClose(open: boolean, onClose: () => void) {
+export function useBackToClose(open: boolean, onClose: () => void, { isUnderDialogs = false } = {}) {
   const close = useEffectEvent(onClose);
   const own = useRef<SecondEntry>(null);
   const { key } = useLocation(); // a page that arrives while it is open needs its own second entry
@@ -46,8 +50,11 @@ export function useBackToClose(open: boolean, onClose: () => void) {
       routerIsHere: () => (window.history.state?.key ?? "default") === router.state.location.key,
       close: () => close(),
     };
+    // Whatever is still in the list is from a page before. It was closing there when this page arrived.
+    if (!window.history.state?.isSecondEntry) openEntries.length = 0;
     window.history.pushState({ ...window.history.state, isSecondEntry: true }, "");
-    openEntries.push(entry);
+    if (isUnderDialogs) openEntries.unshift(entry);
+    else openEntries.push(entry);
     own.current = entry;
     return () => {
       const place = openEntries.indexOf(entry);
@@ -57,7 +64,7 @@ export function useBackToClose(open: boolean, onClose: () => void) {
       entry.close = undefined;
       if (entry === openEntries.at(-1)) window.history.back();
     };
-  }, [open, key, router]);
+  }, [open, key, router, isUnderDialogs]);
 
   return (next: () => void) => {
     if (own.current && openEntries.includes(own.current)) own.current.next = next;

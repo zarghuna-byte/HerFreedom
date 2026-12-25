@@ -103,7 +103,7 @@ function ContactItem({ contact }: { contact: EmergencyContact }) {
       <p className="mt-1">{contact.for}</p>
       {!contact.confirmed && (
         <p className="mt-1">
-          <Badge tone="amber">Listed by third parties. Not confirmed.</Badge>
+          <Badge tone="amber">Not confirmed on a government page.</Badge>
         </p>
       )}
       <div className="flex flex-wrap items-start justify-between gap-x-3">

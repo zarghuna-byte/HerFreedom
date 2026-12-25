@@ -39,20 +39,29 @@ type AppOptions = {
 export function renderApp(path: string, { width = "wide", touch = false, browserHistory = false }: AppOptions = {}) {
   // jsdom has no Tailwind, so this hides what the real style sheet hides at that width.
   const style = document.createElement("style");
-  style.textContent = width === "wide" ? ".lg\\:hidden { display: none }" : ".hidden { display: none }";
   document.head.append(style);
   onTestFinished(() => style.remove());
 
   // jsdom has no `matchMedia`. The app asks about the width below 1024 px and about touch screens.
-  const answers: Record<string, boolean> = { "(width < 64rem)": width === "phone", "(pointer: coarse)": touch };
+  const answers: Record<string, boolean> = { "(pointer: coarse)": touch };
+  const screenTurns = new EventTarget();
   window.matchMedia = (query) => {
     if (!(query in answers)) throw new Error(`test-utils.tsx has no answer to ${query}`);
-    return Object.assign(new EventTarget(), { matches: answers[query] }) as MediaQueryList;
+    const listen = screenTurns.addEventListener.bind(screenTurns);
+    const ignore = screenTurns.removeEventListener.bind(screenTurns);
+    return { matches: answers[query], addEventListener: listen, removeEventListener: ignore } as MediaQueryList;
   };
+  /** As when someone turns a tablet. */
+  function setWidth(width: "phone" | "wide") {
+    style.textContent = width === "wide" ? ".lg\\:hidden { display: none }" : ".hidden { display: none }";
+    answers["(width < 64rem)"] = width === "phone";
+    screenTurns.dispatchEvent(new Event("change"));
+  }
+  setWidth(width);
 
   vi.spyOn(window, "scrollTo").mockImplementation(() => {}); // jsdom cannot scroll
   if (browserHistory) window.history.pushState(null, "", path);
   const router = browserHistory ? createBrowserRouter(routes) : createMemoryRouter(routes, { initialEntries: [path] });
   onTestFinished(() => router.dispose());
-  return { router, user: userEvent.setup(), ...render(<App router={router} />) };
+  return { router, setWidth, user: userEvent.setup(), ...render(<App router={router} />) };
 }

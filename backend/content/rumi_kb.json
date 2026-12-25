@@ -8,6 +8,7 @@
     "Explain this page",
     "What am I looking at?",
     "I do not understand this page",
+    "What do I do on this page?",
     "yeh kya hai",
     "yeh page kya hai"
   ],
@@ -570,6 +571,7 @@
         "Are you an AI?",
         "Is this an AI or a human?",
         "Am I talking to a human?",
+        "Rumi",
         "tum kaun ho",
         "aap kaun hain"
       ],
@@ -1241,6 +1243,7 @@
         "How do I sign up?",
         "How do I sign in?",
         "Why should I register?",
+        "Help with my account",
         "account kaise banaun"
       ],
       "answer": "You need no account for routes, maps, Nearby Help and community reports. You need one for Safety Check-in, trusted contacts and route history. For an account you enter an email address, a name and a password.",

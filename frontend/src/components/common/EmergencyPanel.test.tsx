@@ -12,7 +12,7 @@ vi.mock("../../pages/SafetyMap", async () => {
   return { default: () => <h1>The slow page</h1> };
 });
 
-const UNCONFIRMED = "Listed by third parties. Not confirmed.";
+const UNCONFIRMED = "Not confirmed on a government page.";
 
 const contact = (changes: Partial<EmergencyContact>): EmergencyContact => ({
   id: "help",

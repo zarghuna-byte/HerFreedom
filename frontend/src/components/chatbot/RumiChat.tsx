@@ -1,4 +1,5 @@
 import {
+  Component,
   type FormEvent,
   type MouseEvent,
   type ReactNode,
@@ -23,6 +24,10 @@ import { type Turn, useRumi } from "./RumiProvider";
 type ChatReply = components["schemas"]["ChatReply"];
 
 const LONGEST_QUESTION = 500; // the limit of the API
+
+/** Rumi does not recognise every urgent message, so it is likely that some of those without an answer are urgent. */
+const opensNumbers = (turn: Turn) =>
+  turn.state === "answered" ? turn.isLate || turn.reply.kind !== "answer" : turn.state !== "waiting";
 
 /** Opens and minimises the chat. Its size is in pixels, because large text needs the room more. */
 export function RumiButton() {
@@ -59,9 +64,7 @@ export function RumiButton() {
 export function RumiPanel() {
   const { coversPage, minimise, minimiseThen, buttonRef, turns, ask, draft, setDraft, clear } = useRumi();
   const panelRef = useRef<HTMLElement>(null);
-  const scrollerRef = useRef<HTMLDivElement>(null);
-  const headerRef = useRef<HTMLElement>(null);
-  const newestRef = useRef<HTMLDivElement>(null);
+  const answerRef = useRef<HTMLParagraphElement>(null);
   const boxRef = useRef<HTMLInputElement>(null);
   const [returnTo] = useState(findReturnTargets);
   const { pathname } = useLocation();
@@ -74,7 +77,17 @@ export function RumiPanel() {
   }
   const takeFocus = useEffectEvent(focusChat);
 
-  useCoveredPage(coversPage, panelRef);
+  const last = turns.at(-1);
+  // Once they are open, they stay with the last question until the chat is cleared.
+  const numbersAreOpen = turns.some(opensNumbers);
+  const isInTime = last?.state === "answered" && !last.isLate;
+  const scrolling = useScrolling({
+    turnCount: turns.length,
+    isWaiting: last?.state === "waiting",
+    numbersAreOpen,
+  });
+
+  useCoveredPage(coversPage, panelRef, scrolling.keepNumberInView);
   useLayoutEffect(() => takeFocus(), []);
   // The button of the chat comes last, for when the opener went away with its page.
   useEffect(
@@ -93,22 +106,6 @@ export function RumiPanel() {
     return () => document.removeEventListener("keydown", listener);
   }, []);
 
-  // A reply starts at the top of the chat. If it has numbers, the first one is always in view.
-  useLayoutEffect(() => {
-    const scroller = scrollerRef.current!;
-    const header = headerRef.current!;
-    const covered = getComputedStyle(header).position === "sticky" ? header.offsetHeight : 0;
-    scroller.style.scrollPaddingTop = `${covered + 12}px`; // a focused element has to stop below the header
-    const newest = newestRef.current;
-    if (!newest) return;
-    const view = scroller.getBoundingClientRect();
-    const number = newest.querySelector('a[href^="tel:"]');
-    scroller.scrollTop += Math.max(
-      newest.getBoundingClientRect().top - view.top - covered - 12,
-      number ? number.getBoundingClientRect().bottom - view.bottom + 12 : -Infinity,
-    );
-  }, [turns.length, turns.at(-1)?.state]);
-
   function send(question: string) {
     if (question.trim()) ask(question.trim());
     focusChat();
@@ -120,6 +117,17 @@ export function RumiPanel() {
     minimiseThen(() => void navigate(to, { replace: to === pathname }));
   }
 
+  function readAnswer() {
+    scrolling.startAt(answerRef.current!);
+    answerRef.current!.focus({ preventScroll: true });
+  }
+
+  const emergency = turns
+    .flatMap((turn) => (turn.state === "answered" && turn.reply.kind !== "answer" ? [turn.reply.emergency] : []))
+    .at(-1);
+  const numbers = numbersAreOpen && <Numbers key="numbers" emergency={emergency} />;
+  const numbersComeFirst = !isInTime || last.reply.kind === "urgent";
+
   return (
     <section
       ref={panelRef}
@@ -129,9 +137,13 @@ export function RumiPanel() {
       data-covers-page={coversPage || undefined}
       className="@container pointer-events-auto flex min-h-0 animate-rise flex-col outline-none max-lg:flex-1 lg:mr-4 lg:max-h-[min(40rem,100dvh-6.5rem)] lg:w-[27rem] lg:self-end lg:overflow-hidden lg:rounded-card lg:border lg:border-rose lg:bg-pearl lg:shadow-raised"
     >
-      <div ref={scrollerRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+      <div
+        ref={scrolling.scrollerRef}
+        // Without this, some browsers hold the place of what is in view as well, and the two add up.
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain [overflow-anchor:none]"
+      >
         <header
-          ref={headerRef}
+          ref={scrolling.headerRef}
           // It stays on top only where it leaves enough room for the messages.
           className="top-0 z-10 border-b border-blush bg-white px-[16px] py-1 [@media(min-height:480px)]:@min-[18rem]:sticky"
         >
@@ -156,19 +168,39 @@ export function RumiPanel() {
           role="log"
           aria-live="polite"
           aria-label="Messages"
-          className="mx-auto grid max-w-2xl grid-cols-[minmax(0,1fr)] gap-5 px-[16px] py-4"
+          className="mx-auto grid max-w-2xl grid-cols-[minmax(0,1fr)] gap-3 px-[16px] py-4"
         >
           {turns.length === 0 && <Welcome onAsk={send} afterDismissing={focusChat} />}
-          {turns.map((turn, index) => (
-            <Exchange
-              // The same number while the question waits and after its answer, so it is announced only once.
-              key={index}
-              turn={turn}
-              newestRef={index === turns.length - 1 ? newestRef : undefined}
-              onAsk={send}
-              onLink={openPage}
-            />
-          ))}
+          <HoldNumbers findPlace={scrolling.findPlace} returnTo={scrolling.returnTo}>
+            {/* One list without groups. So the numbers stay the same element when the next question comes. */}
+            {turns.flatMap((turn, index) => {
+              const isLast = turn === last;
+              const isLate = turn.state === "answered" && turn.isLate;
+              return [
+                // The same key while the question waits and after its answer, so it is announced only once.
+                <Question key={`question ${index}`} ref={isLast ? scrolling.questionRef : undefined}>
+                  {turn.question}
+                </Question>,
+                isLast && turn.state === "waiting" && <RumiMascot key="mascot" mood="think" size={48} />,
+                isLast && turn.state !== "waiting" && !isInTime && (
+                  <Notice key="notice" turn={turn} onAsk={send} onRead={readAnswer} />
+                ),
+                isLast && numbersComeFirst && numbers,
+                turn.state === "answered" && (
+                  <Answer
+                    key={`answer ${index}`}
+                    ref={isLast && isLate ? answerRef : undefined}
+                    reply={turn.reply}
+                    isLast={isLast}
+                    hasNumbers={numbersAreOpen}
+                    onAsk={send}
+                    onLink={openPage}
+                  />
+                ),
+                isLast && !numbersComeFirst && numbers,
+              ];
+            })}
+          </HoldNumbers>
         </div>
       </div>
       <Composer ref={boxRef} text={draft} onChange={setDraft} onSend={() => send(draft)} />
@@ -179,7 +211,7 @@ export function RumiPanel() {
 function Welcome({ onAsk, afterDismissing }: { onAsk: (question: string) => void; afterDismissing: () => void }) {
   const { isIntroduced, dismissIntroduction } = useRumi();
   return (
-    <>
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
       {/* Not remembered after a reload: whoever finds a stored note in the browser knows that this chat was used. */}
       {!isIntroduced && (
         <div role="note" className="rounded-card border border-rose bg-white p-4 text-sm">
@@ -205,93 +237,60 @@ function Welcome({ onAsk, afterDismissing }: { onAsk: (question: string) => void
       )}
       <Bubble>{welcome.greeting} Type a short question, or choose one of these.</Bubble>
       <Questions questions={welcome.questions} onAsk={onAsk} />
-    </>
-  );
-}
-
-type ExchangeProps = {
-  turn: Turn;
-  /** Only for the last one. Older ones lose their buttons, so that the conversation stays short. */
-  newestRef?: Ref<HTMLDivElement>;
-  onAsk: (question: string) => void;
-  onLink: (event: MouseEvent, to: string) => void;
-};
-
-function Exchange({ turn, newestRef, onAsk, onLink }: ExchangeProps) {
-  const { draft } = useRumi();
-  return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
-      <p
-        dir="auto"
-        className="max-w-[88%] justify-self-end rounded-card rounded-br-none bg-plum px-4 py-2.5 break-words whitespace-pre-wrap text-white"
-      >
-        <span className="sr-only">You: </span>
-        {turn.question}
-      </p>
-      <div ref={newestRef} className="grid grid-cols-[minmax(0,1fr)] gap-3">
-        {turn.state === "waiting" && <RumiMascot mood="think" size={48} />}
-        {turn.state === "slow" && (
-          <WithoutAnswer>
-            <p>This takes longer than usual. You do not have to wait for the answer.</p>
-          </WithoutAnswer>
-        )}
-        {turn.state === "failed" && (
-          <WithoutAnswer>
-            <p>
-              {turn.reason}
-              {draft.trim() === turn.question && " Your question is still in the box."}
-            </p>
-            <Button variant="secondary" className="mt-3" onClick={() => onAsk(turn.question)}>
-              Try again
-            </Button>
-          </WithoutAnswer>
-        )}
-        {turn.state === "answered" && (
-          <Answer reply={turn.reply} isNewest={!!newestRef} onAsk={onAsk} onLink={onLink} />
-        )}
-      </div>
     </div>
   );
 }
 
-/** The numbers come from the app itself here, so they are there without a network. */
-function WithoutAnswer({ children }: { children: ReactNode }) {
+function Question({ ref, children }: { ref?: Ref<HTMLParagraphElement>; children: string }) {
   return (
-    <>
-      <div className="rounded-card rounded-bl-none bg-amber-soft px-4 py-3 text-amber">{children}</div>
-      <Numbers>
-        <p>If you are in danger now, press one of these numbers to call. A call needs a phone signal, not the internet.</p>
-      </Numbers>
-    </>
+    <p
+      ref={ref}
+      dir="auto"
+      className="max-w-[88%] justify-self-end rounded-card rounded-br-none bg-plum px-4 py-2.5 break-words whitespace-pre-wrap text-white not-first:mt-2"
+    >
+      <span className="sr-only">You: </span>
+      {children}
+    </p>
   );
 }
 
-function Answer({
-  reply: { kind, reply, emergency, links, suggestions },
-  isNewest,
-  onAsk,
-  onLink,
-}: { reply: ChatReply; isNewest: boolean } & Pick<ExchangeProps, "onAsk" | "onLink">) {
-  const openEmergencyPanel = useOpenEmergencyPanel();
-  const numbers = (
-    <Numbers contacts={emergency.contacts}>
-      {emergency.local && (
-        <p
-          lang={emergency.local.lang}
-          dir={emergency.local.lang === "ur-Latn" ? "ltr" : "rtl"}
-          className="mb-2 text-lg font-semibold"
-        >
-          {emergency.local.text}
-        </p>
-      )}
-      <p>{emergency.text}</p>
-    </Numbers>
+type NoticeProps = { turn: Turn; onAsk: (question: string) => void; onRead: () => void };
+
+/** Comes with the numbers when no answer does. From then on only its words change, so that nothing below it moves. */
+function Notice({ turn, onAsk, onRead }: NoticeProps) {
+  const { draft } = useRumi();
+  const isAnswered = turn.state === "answered";
+  return (
+    <div className="rounded-card rounded-bl-none bg-amber-soft px-4 py-3 text-amber">
+      <p>
+        {turn.state === "slow" && "This takes longer than usual. You do not have to wait for the answer."}
+        {turn.state === "failed" && turn.reason}
+        {turn.state === "failed" && draft.trim() === turn.question && " Your question is still in the box."}
+        {isAnswered && "The answer is here now. It is below the numbers."}
+      </p>
+      <Button variant="secondary" className="mt-3" onClick={isAnswered ? onRead : () => onAsk(turn.question)}>
+        {isAnswered ? "Read the answer" : "Try again"}
+      </Button>
+    </div>
   );
+}
+
+type AnswerProps = {
+  ref?: Ref<HTMLParagraphElement>;
+  reply: ChatReply;
+  /** Older ones lose their buttons, so that the conversation stays short. */
+  isLast: boolean;
+  hasNumbers: boolean;
+  onAsk: (question: string) => void;
+  onLink: (event: MouseEvent, to: string) => void;
+};
+
+function Answer({ ref, reply: { reply, links, suggestions }, isLast, hasNumbers, onAsk, onLink }: AnswerProps) {
+  const openEmergencyPanel = useOpenEmergencyPanel();
   return (
     <>
-      {kind === "urgent" && numbers}
-      <Bubble>{reply}</Bubble>
-      {isNewest && (
+      <Bubble ref={ref}>{reply}</Bubble>
+      {isLast && (
         <>
           {links.length > 0 && (
             <div className="flex flex-wrap gap-2">
@@ -303,32 +302,45 @@ function Answer({
             </div>
           )}
           <Questions questions={suggestions} onAsk={onAsk} />
-          {kind === "answer" && (
+          {!hasNumbers && (
             <Button variant="quiet" className="justify-self-start px-0!" aria-haspopup="dialog" onClick={openEmergencyPanel}>
               <Icon name="phone" />
               See emergency numbers
             </Button>
           )}
-          {/* Rumi does not recognise every urgent message, so it is likely that some of these are urgent. */}
-          {kind === "fallback" && numbers}
         </>
       )}
     </>
   );
 }
 
-function Numbers({ contacts, children }: { contacts?: ChatReply["emergency"]["contacts"]; children: ReactNode }) {
+/** Without a reply, the text and the numbers come from the app itself, so they are there without a network. */
+function Numbers({ emergency }: { emergency?: ChatReply["emergency"] }) {
+  const local = emergency?.local;
   return (
     <div className="rounded-card border border-red bg-white px-4 pt-3 pb-1">
-      {children}
-      <EmergencyContactList contacts={contacts} />
+      {local && (
+        <p lang={local.lang} dir={local.lang === "ur-Latn" ? "ltr" : "rtl"} className="mb-2 text-lg font-semibold">
+          {local.text}
+        </p>
+      )}
+      <p>
+        {emergency?.text ??
+          "If you are in danger now, press one of these numbers to call. A call needs a phone signal, not the internet."}
+      </p>
+      <EmergencyContactList contacts={emergency?.contacts} />
     </div>
   );
 }
 
-function Bubble({ children }: { children: ReactNode }) {
+/** With a `ref` it can take the focus. */
+function Bubble({ ref, children }: { ref?: Ref<HTMLParagraphElement>; children: ReactNode }) {
   return (
-    <p className="rounded-card rounded-bl-none bg-white px-4 py-3 leading-relaxed break-words shadow-card">
+    <p
+      ref={ref}
+      tabIndex={ref ? -1 : undefined}
+      className="rounded-card rounded-bl-none bg-white px-4 py-3 leading-relaxed break-words shadow-card"
+    >
       <span className="sr-only">Rumi: </span>
       {children}
     </p>
@@ -394,8 +406,114 @@ function Composer({ ref, text, onChange, onSend }: ComposerProps) {
   );
 }
 
+type ScrollingOptions = { turnCount: number; isWaiting: boolean; numbersAreOpen: boolean };
+
+/**
+ * A reply starts at the top of the chat, and the numbers open with the first one in view. After that, only a question
+ * that she sends moves them. Nothing else may take them from the place where she is about to press: not a longer text
+ * above them, an answer or the keyboard.
+ */
+function useScrolling({ turnCount, isWaiting, numbersAreOpen }: ScrollingOptions) {
+  const scrollerRef = useRef<HTMLDivElement>(null);
+  const headerRef = useRef<HTMLElement>(null);
+  /** The last question. What came of it starts after it. */
+  const questionRef = useRef<HTMLParagraphElement>(null);
+  /** The number that was brought into view last. It counts until she scrolls herself. */
+  const kept = useRef<{ number: Element; scrollTop: number }>(null);
+
+  const findNumbers = () => [...scrollerRef.current!.querySelectorAll('a[href^="tel:"]')];
+
+  /** The part of the chat that the header does not cover, with some space at its edges. */
+  function findView() {
+    const { top, bottom } = scrollerRef.current!.getBoundingClientRect();
+    const header = headerRef.current!;
+    const covered = getComputedStyle(header).position === "sticky" ? header.offsetHeight : 0;
+    return { top: top + covered + 12, bottom: bottom - 12, covered };
+  }
+
+  function findNumberInView() {
+    // On a phone on its side, the keyboard leaves no room for a whole number. It is still the one to come back to.
+    if (kept.current?.scrollTop === scrollerRef.current!.scrollTop) return kept.current.number;
+    const view = findView();
+    return findNumbers().find((number) => {
+      const { top, bottom } = number.getBoundingClientRect();
+      return top >= view.top - 12 && bottom <= view.bottom + 12;
+    });
+  }
+
+  function scrollBy(distance: number, number?: Element) {
+    const scroller = scrollerRef.current!;
+    scroller.scrollTop += distance;
+    kept.current = number ? { number, scrollTop: scroller.scrollTop } : null;
+  }
+
+  const hasReplyOnly = !isWaiting && !numbersAreOpen;
+  useLayoutEffect(() => {
+    const view = findView();
+    scrollerRef.current!.style.scrollPaddingTop = `${view.covered + 12}px`; // a focused element stops below the header
+    kept.current = null;
+    const start = questionRef.current?.nextElementSibling;
+    if (!start) return;
+    const toStart = start.getBoundingClientRect().top - view.top;
+    const number = findNumbers()[0];
+    if (!number) return scrollBy(toStart);
+    // While she waits, the number goes to the lower edge. The answer then has room above it.
+    const toNumber = number.getBoundingClientRect().bottom - view.bottom;
+    scrollBy(isWaiting ? toNumber : Math.max(toStart, toNumber), number);
+  }, [turnCount, numbersAreOpen, hasReplyOnly]); // `isWaiting` alone changes nothing once the numbers are open
+
+  return {
+    scrollerRef,
+    headerRef,
+    questionRef,
+    startAt: (element: Element) => scrollBy(element.getBoundingClientRect().top - findView().top),
+
+    /** Runs `resize`, which changes the height of the chat. */
+    keepNumberInView(resize: () => void) {
+      const number = findNumberInView();
+      resize();
+      if (!number) return;
+      const view = findView();
+      const { top, bottom } = number.getBoundingClientRect();
+      scrollBy(Math.max(bottom - view.bottom, Math.min(top - view.top, 0)), number);
+    },
+
+    /** Where the first number is on the screen. If it is further down, there is no place to keep. */
+    findPlace(): Place | null {
+      const top = findNumbers()[0]?.getBoundingClientRect().top;
+      return top !== undefined && top < findView().bottom ? { top, inView: findNumberInView() } : null;
+    },
+    returnTo(place: Place) {
+      const top = findNumbers()[0]?.getBoundingClientRect().top;
+      if (top !== undefined && top !== place.top) scrollBy(top - place.top, place.inView);
+    },
+  };
+}
+
+type Place = { top: number; inView?: Element };
+
+type HoldNumbersProps = { findPlace: () => Place | null; returnTo: (place: Place) => void; children: ReactNode };
+
+/** Keeps the numbers where they are on the screen. It is a class, because React tells only a class before a change. */
+class HoldNumbers extends Component<HoldNumbersProps> {
+  getSnapshotBeforeUpdate() {
+    return this.props.findPlace();
+  }
+  componentDidUpdate(_props: HoldNumbersProps, _state: unknown, place: Place | null) {
+    if (place) this.props.returnTo(place);
+  }
+  render() {
+    return this.props.children;
+  }
+}
+
 /** While the chat covers the page: nothing behind it takes the focus, and it ends above the keyboard on the screen. */
-function useCoveredPage(coversPage: boolean, panelRef: { current: HTMLElement | null }) {
+function useCoveredPage(
+  coversPage: boolean,
+  panelRef: { current: HTMLElement | null },
+  keepNumberInView: (resize: () => void) => void,
+) {
+  const resizeAround = useEffectEvent(keepNumberInView);
   useLayoutEffect(() => {
     if (!coversPage) return;
     const dock = panelRef.current!.parentElement!;
@@ -406,8 +524,10 @@ function useCoveredPage(coversPage: boolean, panelRef: { current: HTMLElement | 
     const viewport = window.visualViewport;
     function fit() {
       if (viewport!.scale > 1.01) return; // she zooms in to read, which is not a keyboard
-      dock.style.top = `${viewport!.offsetTop}px`;
-      dock.style.height = `${viewport!.height}px`;
+      resizeAround(() => {
+        dock.style.top = `${viewport!.offsetTop}px`;
+        dock.style.height = `${viewport!.height}px`;
+      });
     }
     if (viewport) fit();
     viewport?.addEventListener("resize", fit);

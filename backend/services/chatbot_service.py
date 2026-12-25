@@ -203,6 +203,13 @@ def without_courtesies(text: str) -> str:
     return courtesies_around().sub("", prepare(text))
 
 
+@cache
+def known_questions() -> set[str]:
+    kb = knowledge_base()
+    questions = [question for entry in kb.entries.values() for question in entry.questions]
+    return set(map(without_courtesies, questions + kb.this_page))
+
+
 # Urgent messages
 
 # Long urgent words that are easy to misspell.
@@ -334,13 +341,15 @@ def answer(message: str, page: str | None) -> ChatReply:
     whole_text = prepare(message)[:MOST_LETTERS]
     text = without_courtesies(whole_text)
     urgency = find_urgency(text)
+    subjects = {stem(word) for word in text.split() if word not in STOP_WORDS}
     # "What do I do" has a question word, but names nothing that Rumi could explain.
-    names_something = not STOP_WORDS.issuperset(text.split())
-    asks = names_something and (ASKS_SOMETHING.search(message) or ASKS_SOMETHING.search(text))
+    asks = subjects and (ASKS_SOMETHING.search(message) or ASKS_SOMETHING.search(text))
     # When she only tells what happens, a sentence about a feature would be out of place.
     needs_no_entry = urgency == "self_harm" or (urgency and not asks)
     scores = {} if needs_no_entry else score_entries(whole_text, page)
-    entry = closest_entry(scores, page, CLEARLY_MEANT)
+    # One word says too little: "I want my mother" is not a question about sharing a trip.
+    says_enough = len(subjects) != 1 or text in known_questions()
+    entry = closest_entry(scores, page, CLEARLY_MEANT) if says_enough else None
     if entry:
         reply, suggested = entry.answer, entry.related
     elif urgency:
@@ -370,3 +379,4 @@ def answer(message: str, page: str | None) -> ChatReply:
 question_index()
 urgent_patterns()
 courtesies_around()
+known_questions()

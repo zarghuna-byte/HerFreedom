@@ -22,7 +22,8 @@ type ChatReply = components["schemas"]["ChatReply"];
 
 /** One question and what came of it. */
 export type Turn = { question: string } & (
-  | { state: "answered"; reply: ChatReply }
+  /** `isLate`: the emergency numbers were already there when the reply came. */
+  | { state: "answered"; reply: ChatReply; isLate: boolean }
   /** `slow` shows the emergency numbers while the answer is still on its way. */
   | { state: "waiting" | "slow" }
   | { state: "failed"; reason: string }
@@ -67,19 +68,33 @@ export const useRumi = () => use(RumiContext)!;
  */
 export function RumiProvider({ children }: { children: ReactNode }) {
   const [isOpen, setIsOpen] = useState(false);
-  const [answered, setAnswered] = useState<Turn[]>([]);
-  const [current, setCurrent] = useState<Turn | null>(null);
+  const [turns, setTurns] = useState<Turn[]>([]); // only the last one can be without an answer
   const [draft, setDraft] = useState("");
   const [isIntroduced, setIsIntroduced] = useState(false);
   const request = useRef<AbortController>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
 
   const coversPage = usePhoneWidth() && isOpen;
-  const minimiseThen = useBackToClose(coversPage, () => setIsOpen(false));
+  const minimiseThen = useBackToClose(coversPage, () => setIsOpen(false), { isUnderDialogs: true });
 
   const { pathname } = useLocation();
   // Whoever has the address of a shared trip can open it. So only an address that is the same for everyone is sent.
   const page = Object.keys(useMatches().at(-1)!.params).length === 0 ? pathname : null;
+
+  const changeLast = (change: (last: Turn) => Turn) =>
+    setTurns((before) => before.map((turn, index) => (index === before.length - 1 ? change(turn) : turn)));
+
+  // Not in `ask`: whoever sends again and again would never see the numbers.
+  const isWaiting = turns.at(-1)?.state === "waiting";
+  const showNumbers = useEffectEvent(() =>
+    // The reply can have come a moment ago, and React has not shown it yet.
+    changeLast((turn) => (turn.state === "waiting" ? { question: turn.question, state: "slow" } : turn)),
+  );
+  useEffect(() => {
+    if (!isWaiting) return;
+    const slow = setTimeout(() => showNumbers(), SLOW_AFTER_MS);
+    return () => clearTimeout(slow);
+  }, [isWaiting]);
 
   async function ask(question: string) {
     const controller = new AbortController();
@@ -87,8 +102,12 @@ export function RumiProvider({ children }: { children: ReactNode }) {
     request.current = controller;
     const isCurrent = () => request.current === controller;
 
-    setCurrent({ question, state: "waiting" });
-    const slow = setTimeout(() => isCurrent() && setCurrent({ question, state: "slow" }), SLOW_AFTER_MS);
+    setTurns((before) => {
+      const last = before.at(-1);
+      if (!last || last.state === "answered") return [...before, { question, state: "waiting" }];
+      // It takes the place of the question without an answer. Numbers that already show have to stay.
+      return [...before.slice(0, -1), { question, state: last.state === "waiting" ? "waiting" : "slow" }];
+    });
     const giveUp = setTimeout(
       () => controller.abort(new DOMException("No answer in time", "TimeoutError")),
       GIVE_UP_AFTER_MS,
@@ -97,14 +116,12 @@ export function RumiProvider({ children }: { children: ReactNode }) {
       const body = { message: question, page };
       const reply = await api.post<ChatReply>("/api/chatbot/message", body, { signal: controller.signal });
       if (!isCurrent()) return;
-      setAnswered((before) => [...before, { question, state: "answered", reply }]);
-      setCurrent(null);
+      changeLast(({ state }) => ({ question, state: "answered", reply, isLate: state === "slow" }));
       // Until now the text stayed in the box, in case the question did not arrive.
       setDraft((text) => (text.trim() === question ? "" : text));
     } catch (error) {
-      if (isCurrent()) setCurrent({ question, state: "failed", reason: (error as ApiError).message });
+      if (isCurrent()) changeLast(() => ({ question, state: "failed", reason: (error as ApiError).message }));
     } finally {
-      clearTimeout(slow);
       clearTimeout(giveUp);
     }
   }
@@ -112,8 +129,7 @@ export function RumiProvider({ children }: { children: ReactNode }) {
   function clear() {
     request.current?.abort();
     request.current = null;
-    setAnswered([]);
-    setCurrent(null);
+    setTurns([]);
     setDraft("");
   }
   const clearChat = useEffectEvent(clear);
@@ -144,7 +160,7 @@ export function RumiProvider({ children }: { children: ReactNode }) {
         open: () => setIsOpen(true),
         minimise: () => setIsOpen(false),
         buttonRef,
-        turns: current ? [...answered, current] : answered,
+        turns,
         ask: (question) => void ask(question),
         draft,
         setDraft,
