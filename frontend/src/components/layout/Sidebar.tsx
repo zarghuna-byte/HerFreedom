@@ -13,7 +13,7 @@ export function Sidebar() {
         <NavList items={useNavItems()} />
       </nav>
       <div className="border-t border-blush pt-1">
-        <AccountLink />
+        <AccountLink withIcon />
       </div>
     </div>
   );

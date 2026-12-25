@@ -15,7 +15,7 @@ export function PublicLayout() {
       <header className="border-b border-blush bg-white">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-2 px-4 py-2.5 sm:px-6 lg:px-10">
           <HomeLink />
-          <div className="flex items-center gap-1 sm:gap-3">
+          <div className="flex flex-wrap items-center gap-1 sm:gap-3">
             {isGuest && <AccountLink />}
             <Link to="/app" className={buttonClass("secondary")}>
               Open app
@@ -23,7 +23,7 @@ export function PublicLayout() {
           </div>
         </div>
       </header>
-      <Dock className="bottom-4" />
+      <Dock />
     </Main>
   );
 }

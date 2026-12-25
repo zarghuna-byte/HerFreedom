@@ -11,13 +11,16 @@ export function AppLayout() {
     <div className="lg:flex">
       {/* The space at the bottom lets the end of a page scroll clear of the buttons and the bar. */}
       <Main className="min-w-0 flex-1 pb-36 lg:pb-20">
-        <header className="flex items-center justify-between gap-4 border-b border-blush bg-white px-4 py-1.5 sm:px-6 lg:hidden">
+        <header className="flex flex-wrap items-center justify-between gap-x-4 border-b border-blush bg-white px-4 py-1.5 sm:px-6 lg:hidden">
           <HomeLink />
-          <AccountLink />
+          <div className="flex min-w-0 grow basis-24 justify-end">
+            <AccountLink />
+          </div>
         </header>
         <Sidebar />
-        <BottomBar />
-        <Dock className="bottom-19 lg:bottom-4" />
+        <Dock>
+          <BottomBar />
+        </Dock>
       </Main>
     </div>
   );

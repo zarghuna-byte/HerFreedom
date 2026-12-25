@@ -21,7 +21,7 @@ export function Logo() {
 
 export function HomeLink() {
   return (
-    <Link to="/" className="inline-flex min-h-11 shrink-0 items-center rounded-control px-1 text-plum">
+    <Link to="/" className="-ml-1 inline-flex min-h-11 shrink-0 items-center rounded-control px-1 text-plum">
       <Logo /> <span className="sr-only">home page</span>
     </Link>
   );

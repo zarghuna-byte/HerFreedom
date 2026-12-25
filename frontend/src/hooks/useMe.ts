@@ -1,6 +1,8 @@
-import { queryOptions, useQuery } from "@tanstack/react-query";
+import { hashKey, type QueryClient, queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
+import { useLocation } from "react-router";
 
-import { api, ApiError } from "../services/api";
+import { api, ApiError, onSignInRequired } from "../services/api";
 import type { components } from "../services/api-types";
 
 export type Account = components["schemas"]["Account"];
@@ -9,28 +11,87 @@ export type Me =
   | { status: "loading"; account: null }
   | { status: "guest"; account: null }
   | { status: "signed-in"; account: Account }
-  /** We could not ask, for example with no network. Never show this as "signed out". */
+  /** The last check failed, for example with no network. Never show this as "signed out". */
   | { status: "unavailable"; account: null; error: ApiError; retry: () => void };
 
-/** `null` means guest. After signing in: `queryClient.setQueryData(meQuery.queryKey, account)`. */
-export const meQuery = queryOptions<Account | null, ApiError>({
-  queryKey: ["me"],
-  queryFn: async ({ signal }) => {
-    try {
-      return await api.get<Account>("/api/auth/me", { signal });
-    } catch (error) {
-      if (error instanceof ApiError && error.status === 401) return null;
-      throw error;
-    }
+const ME = ["me"];
+const lastAnswer = (client: QueryClient) => client.getQueryData<Account | null>(ME);
+
+/** `null` means guest. */
+const meQuery = queryOptions<Account | null, ApiError>({
+  queryKey: ME,
+  queryFn: async ({ signal, client }) => {
+    const account = await askWhoIsSignedIn(signal);
+    const before = lastAnswer(client);
+    // The session ended, or someone else signed in in another tab.
+    if (before !== undefined && before?.id !== account?.id) forgetLoadedData(client, account);
+    return account;
   },
   staleTime: 60_000,
 });
 
-/** Who is using the app. A failed check later on keeps the last answer. */
+async function askWhoIsSignedIn(signal: AbortSignal): Promise<Account | null> {
+  try {
+    return await api.get<Account>("/api/auth/me", { signal });
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) return null;
+    throw error;
+  }
+}
+
+/** Who is using the app. */
 export function useMe(): Me {
-  const { data, error, isFetching, refetch } = useQuery(meQuery);
-  if (data) return { status: "signed-in", account: data };
-  if (data === null) return { status: "guest", account: null };
-  if (error && !isFetching) return { status: "unavailable", account: null, error, retry: () => void refetch() };
-  return { status: "loading", account: null };
+  const { data, error, refetch } = useQuery(meQuery);
+  if (error) return { status: "unavailable", account: null, error, retry: () => void refetch() };
+  if (data === undefined) return { status: "loading", account: null };
+  return data ? { status: "signed-in", account: data } : { status: "guest", account: null };
+}
+
+/**
+ * Call this after signing in, registering, signing out, changing the password and deleting the account.
+ * `null` means guest. Nothing that was loaded before stays in memory.
+ *
+ * The key of a query with personal data must carry the account id: `["trips", account.id]`.
+ */
+export function changeAccount(client: QueryClient, account: Account | null) {
+  void client.cancelQueries({ queryKey: ME }); // its answer would be about the person before
+  forgetLoadedData(client, account);
+  client.setQueryData(ME, account);
+}
+
+/** Cancels and removes every query except "who is signed in". What is on the screen loads again. */
+function forgetLoadedData(client: QueryClient, next: Account | null) {
+  const cache = client.getQueryCache();
+  const queries = cache.findAll({ predicate: (query) => query.queryHash !== hashKey(ME) });
+  for (const query of queries) {
+    query.reset();
+    if (query.getObserversCount() === 0) cache.remove(query);
+  }
+  // A page that shows personal data asks for it itself, with the id of the next person in the key.
+  const before = lastAnswer(client);
+  const isOfSomeoneElse = (key: readonly unknown[]) => !!before && before.id !== next?.id && key.includes(before.id);
+  void client.refetchQueries({
+    type: "active",
+    predicate: (query) => queries.includes(query) && !isOfSomeoneElse(query.queryKey),
+  });
+}
+
+/** Notices when the session has ended. `RootLayout` uses this once for the whole app. */
+export function useAccountChecks() {
+  const client = useQueryClient();
+  const { key } = useLocation();
+
+  useEffect(() => {
+    void client.refetchQueries({ queryKey: ME, stale: true }, { cancelRefetch: false });
+  }, [client, key]);
+
+  useEffect(
+    () =>
+      onSignInRequired((sentAt) => {
+        const me = client.getQueryState<Account | null>(ME);
+        if (me?.status === "success" && (me.data === null || sentAt < me.dataUpdatedAt)) return; // nothing new
+        changeAccount(client, null);
+      }),
+    [client],
+  );
 }

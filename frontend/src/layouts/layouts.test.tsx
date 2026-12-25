@@ -169,10 +169,33 @@ test("the sign-in link remembers the page", async () => {
   expect(router.state.location.state).toEqual({ from: "/app/route?to=1" });
 });
 
-test("with no network, nobody is told that they are signed out", async () => {
+test("going from signing in to registering keeps the page to return to", async () => {
+  stubMe("guest");
+  const { user, router } = renderApp("/app/route?to=1");
+  await user.click(await screen.findByRole("link", { name: "Sign in" }));
+  await waitFor(() => expect(router.state.location.pathname).toBe("/sign-in"));
+  await act(() => router.navigate("/register", { state: router.state.location.state }));
+  await user.click(await screen.findByRole("link", { name: "Sign in" }));
+  await waitFor(() => expect(router.state.location.pathname).toBe("/sign-in"));
+  expect(router.state.location.state).toEqual({ from: "/app/route?to=1" });
+});
+
+test("a guest who came straight to the sign-in page is not sent back to it", async () => {
+  stubMe("guest");
+  const { user, router } = renderApp("/register");
+  await user.click(await screen.findByRole("link", { name: "Sign in" }));
+  await waitFor(() => expect(router.state.location.pathname).toBe("/sign-in"));
+  expect(router.state.location.state?.from).toBeUndefined();
+});
+
+test("with no network, nobody is told that they are signed out, and they can try again", async () => {
   stubMe("offline");
-  renderApp("/app/route");
+  const { user } = renderApp("/app/route");
   await pageLoads();
-  expect(await screen.findAllByText("Account not loaded")).not.toHaveLength(0);
+  const retry = await screen.findByRole("button", { name: "Account not loaded. Try again" });
   expect(screen.queryByRole("link", { name: "Sign in" })).toBeNull();
+
+  stubMe({});
+  await user.click(retry);
+  expect(await screen.findByRole("link", { name: "Signed in as Amina" })).toBeDefined();
 });
