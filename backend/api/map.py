@@ -7,14 +7,14 @@ from datetime import date
 from threading import Lock
 from typing import Annotated, NamedTuple
 
-from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi import APIRouter, Depends, Request, Response
 
 from backend.api.deps import Database, Now
 from backend.api.geo_deps import Facilities, Store
 from backend.database.reports import Category, TimeBand
-from backend.schemas.common import Indicator, Point
+from backend.schemas.common import Indicator
 from backend.schemas.reports import PublicReport
-from backend.schemas.safety import HotspotResult, Incidents, MapLayers
+from backend.schemas.safety import AreaQuestion, HotspotResult, Incidents, MapLayers
 from backend.services import safety_service
 from backend.services.report_service import day_in_peshawar, public_reports
 from backend.services.safety_service import StreetMap
@@ -125,14 +125,9 @@ def layers(request: Request, streets: Streets) -> Response:
     return Response(streets.layers_json, media_type="application/json", headers=headers)
 
 
-@router.get("/area-summary")
+@router.post("/area-summary")
 def area_summary(
-    everything: AllReports,
-    facilities: Facilities,
-    streets: Streets,
-    lat: float,
-    lon: float,
-    # From the size of a report's cell. A smaller circle would promise more than the reports can tell.
-    radius_m: Annotated[float, Query(ge=250, le=2000)] = 1000,
+    body: AreaQuestion, everything: AllReports, facilities: Facilities, streets: Streets
 ) -> list[Indicator]:
-    return safety_service.area_summary(Point(lat=lat, lon=lon), everything, facilities, streets, radius_m)
+    """It only reads. It is a POST, so that the point is not in the address, and no browser or proxy keeps it."""
+    return safety_service.area_summary(body.point, everything, facilities, streets, body.radius_m)

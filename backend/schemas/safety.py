@@ -2,7 +2,7 @@
 
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from backend.database.reports import Category, TimeBand
 from backend.geo.store import Status
@@ -35,6 +35,14 @@ class HotspotResult(BaseModel):
     reason: str
     clusters: list[Hotspot]  # at most 8, the one with the most reports first
     evidence: Evidence
+
+
+class AreaQuestion(BaseModel):
+    """A point that someone chose. It comes in a body, because servers often write addresses into a log."""
+
+    point: Point
+    # From the size of a report's cell. A smaller circle would promise more than the reports can tell.
+    radius_m: float = Field(default=1000, ge=250, le=2000)
 
 
 class LayerProperties(BaseModel):

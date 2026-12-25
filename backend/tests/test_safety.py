@@ -269,8 +269,9 @@ def test_reports_along_one_road_are_no_hotspot(east, north):
 @pytest.mark.parametrize("length", [1500, 2000])
 @pytest.mark.parametrize("middles", [[(0, 0)], [(-2500, 0), (2500, 1000)], [(-3000, 0), (0, 3500), (3000, -1500)]])
 def test_busy_roads_that_are_used_evenly_are_hardly_ever_hotspots(middles, length):
-    # Chance can still put most reports of one road close together. Without the rule about what lies
-    # around a circle, nearly every one of these sets had a hotspot.
+    # Chance can still put most reports of one road close together. Over many sets that is 0 to 3 in 100
+    # for one road or for 2 km, and about 5 to 10 in 100 for three roads of 1.5 km, so another seed can give
+    # more than two here. Without the rule about what lies around a circle, all 20 sets have a hotspot.
     dice = random.Random(6)
     size = 30 if len(middles) == 1 else 20
     sets = [[r for middle in middles for r in road(size, length, dice, *middle)] for _ in range(20)]
@@ -535,10 +536,21 @@ def publish(db):
     return publish
 
 
+AROUND_HERE = {"point": {"lat": HERE.lat, "lon": HERE.lon}}
+
+
+def call(client, what: str, body: dict | None = None, **params):
+    """Ask a map endpoint. A question about a point has a body, all others are only an address."""
+    url = f"/api/map/{what}"
+    if body is None:
+        return client.get(url, params=params or None)
+    return client.post(url, json=body, params=params or None)
+
+
 @pytest.fixture
 def ask(client):
-    def ask(what: str, **params) -> dict:
-        response = client.get(f"/api/map/{what}", params=params)
+    def ask(what: str, body: dict | None = None, **params) -> dict:
+        response = call(client, what, body, **params)
         assert response.status_code == 200, response.text
         return response.json()
 
@@ -628,35 +640,38 @@ def test_the_hotspots_answer(ask, publish):
         assert "pattern in the reports, not proof about a place" in answer["evidence"]["note"]
 
 
-def test_hidden_reports_change_no_answer(client, publish):
-    client.app.dependency_overrides[get_store] = small_map
+def test_hidden_reports_change_no_answer(client, publish, use_map):
+    use_map(small_map())
     publish(30)
-    urls = [
-        "/api/map/incidents", "/api/map/incidents?category=street_harassment", "/api/map/hotspots",
-        "/api/map/hotspots?category=street_harassment", "/api/map/area-summary?lat=34&lon=71.5",
+    questions = [
+        ("incidents",), ("incidents?category=street_harassment",), ("hotspots",),
+        ("hotspots?category=street_harassment",), ("area-summary", AROUND_HERE),
     ]
-    before = [client.get(url).content for url in urls]
+    before = [call(client, *question).content for question in questions]
+    assert {call(client, *question).status_code for question in questions} == {200}
     publish(2, 500, 0, category="street_harassment")
     publish(1, 0, 0, category="concerning_conditions")
     publish(5, 0, 0, status="pending", verification=None)
-    assert [client.get(url).content for url in urls] == before
+    assert [call(client, *question).content for question in questions] == before
 
 
 def test_nobody_can_ask_for_reports_that_still_wait_for_their_month(client, publish, clock, use_map):
     use_map(small_map())
     publish(30)
     publish(4, category="street_harassment", public_from=date(2026, 2, 1))
-    paths = ["incidents?", "incidents?category=street_harassment", "hotspots?", "hotspots?time_band=evening",
-             "area-summary?lat=34&lon=71.5", "layers?"]
-    for path in paths:
-        plain, later = (client.get(f"/api/map/{path}{more}") for more in ("", "&today=2030-01-01"))
+    questions = [("incidents?",), ("incidents?category=street_harassment",), ("hotspots?",),
+                 ("hotspots?time_band=evening",), ("area-summary?", AROUND_HERE), ("layers?",)]
+    for path, *body in questions:
+        plain, later = (call(client, path + more, *body) for more in ("", "&today=2030-01-01"))
         assert plain.status_code == 200 and later.content == plain.content, path
+    in_the_body = call(client, "area-summary", AROUND_HERE | {"today": "2030-01-01"})
+    assert in_the_body.content == call(client, "area-summary", AROUND_HERE).content
     before = client.get("/api/map/incidents").json()
     clock.now = datetime(2026, 1, 31, 19, 0, tzinfo=UTC)  # midnight of 1 February in Peshawar
     after = client.get("/api/map/incidents").json()
     assert (len(before["reports"]), len(after["reports"])) == (30, 34)
     assert client.get("/api/map/hotspots").json()["clusters"][0]["count"] == 34
-    assert client.get("/api/map/area-summary?lat=34&lon=71.5").json()[0]["value"] == 34
+    assert call(client, "area-summary", AROUND_HERE).json()[0]["value"] == 34
 
 
 def test_a_decision_between_two_queries_never_gives_more_matches_than_reports(ask, monkeypatch):
@@ -747,8 +762,10 @@ def test_other_pages_still_answer_while_many_wait_for_hotspots(client, publish, 
             waiting = [visitors.submit(client.get, "/api/map/hotspots") for _ in range(100)]
             assert started.wait(10)
             time.sleep(0.5)  # so that the others are waiting too
-            for path in ("health", "reports", "map/incidents", "map/area-summary?lat=34&lon=71.5"):
+            for path in ("health", "reports", "map/incidents"):
                 assert visitors.submit(client.get, f"/api/{path}").result(timeout=5).status_code == 200
+            around_here = visitors.submit(call, client, "area-summary", AROUND_HERE)
+            assert around_here.result(timeout=5).status_code == 200
             assert not any(visitor.done() for visitor in waiting)
         finally:
             may_finish.set()
@@ -760,36 +777,61 @@ def test_the_area_summary_answer(ask, publish, use_map):
     use_map(small_map(street((-500, 0), (500, 0), "yes"), facilities=[facility("police", 100)]))
     publish(2)
     publish(1, 1500, 0)
-    found = {indicator["key"]: indicator for indicator in ask("area-summary", lat=HERE.lat, lon=HERE.lon)}
+    found = {indicator["key"]: indicator for indicator in ask("area-summary", AROUND_HERE)}
     assert {key: indicator["value"] for key, indicator in found.items()} == {
         "reports": 2, "medical": 0, "police": 1, "pharmacy": 0, "transport": 0, "fire_station": 0,
         "walkways": pytest.approx(1000, abs=3), "lighting": None,
     }
     assert set(found["reports"]) == {"key", "label", "available", "value", "unit", "plain", "why", "evidence"}
-    wider = ask("area-summary", lat=HERE.lat, lon=HERE.lon, radius_m=2000)
-    assert wider[0]["value"] == 3
+    assert ask("area-summary", AROUND_HERE | {"radius_m": 1000}) == list(found.values())
+    assert ask("area-summary", AROUND_HERE | {"radius_m": 2000})[0]["value"] == 3
+
+
+@pytest.mark.parametrize("question", ["incidents?category", "incidents?date_from", "hotspots?time_band"])
+def test_wrong_filters(client, question):
+    response = client.get(f"/api/map/{question}=private-words")
+    assert response.status_code == 422
+    assert response.json()["detail"]["code"] == "invalid_input"
+    assert "private-words" not in response.text
 
 
 @pytest.mark.parametrize(
-    "path, code",
+    "body, code",
     [
-        ("area-summary?lat=33.6&lon=73.0", "outside_area"),
-        ("area-summary?lat=nan&lon=71.5", "outside_area"),
-        ("area-summary?lat=34", "invalid_input"),
-        ("area-summary?lat=34&lon=71.5&radius_m=249", "invalid_input"),
-        ("area-summary?lat=34&lon=71.5&radius_m=2001", "invalid_input"),
-        ("area-summary?lat=34&lon=71.5&radius_m=nan", "invalid_input"),
-        ("incidents?category=private-words", "invalid_input"),
-        ("incidents?date_from=private-words", "invalid_input"),
-        ("hotspots?time_band=private-words", "invalid_input"),
+        ('{"point": {"lat": 33.60987, "lon": 73.0}}', "outside_area"),
+        ('{"point": {"lat": NaN, "lon": 71.50987}}', "outside_area"),
+        ('{"point": {"lat": 34.00987}}', "invalid_input"),
+        ('{"lat": 34.00987, "lon": 71.50987}', "invalid_input"),
+        ('{"radius_m": 1000}', "invalid_input"),
+        ('{"point": {"lat": 34.00987, "lon": 71.50987}, "radius_m": 249}', "invalid_input"),
+        ('{"point": {"lat": 34.00987, "lon": 71.50987}, "radius_m": 2001}', "invalid_input"),
+        ('{"point": {"lat": 34.00987, "lon": 71.50987}, "radius_m": NaN}', "invalid_input"),
+        ('{"point": {"lat": 34.00987, "lon": 71.50987}', "invalid_input"),
+        ("", "invalid_input"),
     ],
 )
-def test_wrong_questions(client, use_map, path, code):
+def test_wrong_questions_about_an_area(client, use_map, body, code):
     use_map(small_map())
-    response = client.get(f"/api/map/{path}")
+    response = client.post("/api/map/area-summary", content=body, headers={"Content-Type": "application/json"})
     assert response.status_code == 422
     assert response.json()["detail"]["code"] == code
-    assert "private-words" not in response.text
+    assert response.headers["Cache-Control"] == "no-store"
+    assert "0987" not in response.text
+
+
+def test_a_point_is_never_part_of_an_address(client, use_map):
+    # A proxy in front of the server may write every address into its log.
+    use_map(small_map())
+    old = client.get("/api/map/area-summary?lat=34.00987&lon=71.50987")
+    assert (old.status_code, old.json()["detail"]["code"]) == (404, "not_found")
+    in_the_address = client.post("/api/map/area-summary?lat=34.00987&lon=71.50987")
+    assert in_the_address.status_code == 422
+    paths = {path: methods for path, methods in client.app.openapi()["paths"].items() if path.startswith("/api/map/")}
+    names = {
+        parameter["name"] for methods in paths.values() for method in methods.values()
+        for parameter in method.get("parameters", [])
+    }
+    assert len(paths) == 4 and names == {"category", "date_from", "date_to", "time_band"}
 
 
 # The layers
@@ -844,8 +886,10 @@ def test_only_the_layers_may_be_kept_by_the_browser(client, use_map):
     assert layers.headers["Cache-Control"] == "public, max-age=600"
     assert layers.headers["Content-Type"] == "application/json"
     assert "set-cookie" not in layers.headers
-    for path in ("incidents", "hotspots", "area-summary?lat=34&lon=71.5", "area-summary?lat=1&lon=1"):
-        assert client.get(f"/api/map/{path}").headers["Cache-Control"] == "no-store"
+    outside = {"point": {"lat": 1, "lon": 1}}
+    for question in (("incidents",), ("hotspots",), ("area-summary", AROUND_HERE), ("area-summary", outside)):
+        answer = call(client, *question)
+        assert answer.headers["Cache-Control"] == "no-store" and "ETag" not in answer.headers
 
 
 def test_only_the_layers_are_compressed(client, use_map, publish):
@@ -858,8 +902,9 @@ def test_only_the_layers_are_compressed(client, use_map, publish):
     assert int(small.headers["Content-Length"]) < int(plain.headers["Content-Length"]) / 3
     assert plain.headers["Vary"] == small.headers["Vary"] == "Accept-Encoding"
     # The length of a compressed answer can give away what is in it, so nothing private is compressed.
-    for path in ("incidents", "hotspots", "area-summary?lat=34&lon=71.5"):
-        answer = client.get(f"/api/map/{path}", headers={"Accept-Encoding": "gzip"})
+    client.headers["Accept-Encoding"] = "gzip"
+    for question in (("incidents",), ("hotspots",), ("area-summary", AROUND_HERE)):
+        answer = call(client, *question)
         assert answer.status_code == 200 and "Content-Encoding" not in answer.headers
 
 
@@ -903,12 +948,15 @@ def test_the_streets_are_prepared_once_for_many_visitors(monkeypatch):
 
 def test_no_text_judges_a_place(client, publish, use_map):
     use_map(small_map(street((0, 0), (100, 0), "yes", "no")))
-    paths = ["incidents", "incidents?category=other", "hotspots", "area-summary?lat=34&lon=71.5", "layers",
-             "area-summary?lat=34.03&lon=71.6", "area-summary?lat=1&lon=1"]
+    places = [(34, 71.5), (34.03, 71.6), (33.93, 71.38), (1, 1)]
+    areas = [{"point": {"lat": lat, "lon": lon}} for lat, lon in places]
+    questions = [("incidents",), ("incidents?category=other",), ("hotspots",), ("layers",)]
+    questions += [("area-summary", area) for area in areas]
     for size in (0, 12, 30):
         publish(size)
-        for path in paths:
-            assert not JUDGING_WORDS.search(client.get(f"/api/map/{path}").text), path
+        for question in questions:
+            answer = call(client, *question)
+            assert answer.status_code != 404 and not JUDGING_WORDS.search(answer.text), question
 
 
 def test_points_and_filters_are_not_logged(client, publish, use_map, caplog, capfd):
@@ -916,8 +964,8 @@ def test_points_and_filters_are_not_logged(client, publish, use_map, caplog, cap
     publish(20, -3000)
     publish(20, 3000, category="broken_facility")
     caplog.set_level(logging.DEBUG)
-    client.get("/api/map/area-summary?lat=34.00987&lon=71.50987")
-    client.get("/api/map/area-summary?lat=35.00987&lon=71.50987")
+    for lat, status in ((34.00987, 200), (35.00987, 422), ("private-words", 422)):
+        assert call(client, "area-summary", {"point": {"lat": lat, "lon": 71.50987}}).status_code == status
     client.get("/api/map/hotspots?date_from=2026-01-01")
     client.get("/api/map/incidents?category=broken_facility")
     client.get("/api/map/incidents?category=private-words")
@@ -949,7 +997,8 @@ def test_the_real_layers_are_small_and_correct(client):
 
 
 def test_the_real_old_city(ask):
-    found = {indicator["key"]: indicator for indicator in ask("area-summary", lat=34.0095, lon=71.5695)}
+    old_city = {"point": {"lat": 34.0095, "lon": 71.5695}}
+    found = {indicator["key"]: indicator for indicator in ask("area-summary", old_city)}
     assert found["reports"]["plain"] == NO_REPORTS
     assert found["medical"]["value"] >= 1
     assert found["walkways"]["available"] and found["walkways"]["value"] > 0

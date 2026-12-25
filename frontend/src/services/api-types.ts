@@ -341,10 +341,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Area Summary */
-        get: operations["area_summary_api_map_area_summary_get"];
+        get?: never;
         put?: never;
-        post?: never;
+        /**
+         * Area Summary
+         * @description It only reads. It is a POST, so that the point is not in the address, and no browser or proxy keeps it.
+         */
+        post: operations["area_summary_api_map_area_summary_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -582,6 +585,18 @@ export interface components {
             role: "user" | "moderator";
             /** Route History */
             route_history: boolean;
+        };
+        /**
+         * AreaQuestion
+         * @description A point that someone chose. It comes in a body, because servers often write addresses into a log.
+         */
+        AreaQuestion: {
+            point: components["schemas"]["Point"];
+            /**
+             * Radius M
+             * @default 1000
+             */
+            radius_m: number;
         };
         /**
          * BlanksKept
@@ -2134,18 +2149,18 @@ export interface operations {
             };
         };
     };
-    area_summary_api_map_area_summary_get: {
+    area_summary_api_map_area_summary_post: {
         parameters: {
-            query: {
-                lat: number;
-                lon: number;
-                radius_m?: number;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AreaQuestion"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
