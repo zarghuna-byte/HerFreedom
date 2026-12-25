@@ -6,6 +6,7 @@ import re
 import subprocess
 import sys
 from collections.abc import Iterator
+from datetime import date
 from pathlib import Path
 from unittest import mock
 
@@ -16,7 +17,7 @@ from backend.config import REPO_ROOT
 from backend.schemas.ml import RESULTS_FILE, STUDY_LABEL, UNUSUAL_MEANING, MlResults
 from backend.tests.test_copy import BANNED_PHRASES, OLD_NAMES, find
 from notebooks import run
-from notebooks.compare import compare
+from notebooks.compare import checksum, compare
 
 FOLDER = REPO_ROOT / "notebooks"
 NAMES = (
@@ -79,20 +80,13 @@ def test_a_notebook_compared_its_numbers_with_the_saved_results(name):
     assert "All agree with ml_results.json" in "".join(output.get("text", "") for output in check.outputs)
 
 
-def test_the_notebooks_show_the_results_that_are_saved_now():
-    """If this fails after `make ml`, run `make notebooks`."""
+@pytest.mark.parametrize("name", NAMES)
+def test_a_notebook_was_compared_with_the_results_that_are_saved_now(name):
     saved = MlResults.model_validate_json((REPO_ROOT / "data" / RESULTS_FILE).read_bytes())
-    sentences = (
-        [pattern.plain for pattern in (saved.patterns.severity, saved.patterns.hour, saved.patterns.month)],
-        saved.data_quality.notes[:1],
-        [saved.classifier.plain_summary, saved.classifier.importance.plain, *saved.classifier.limitations],
-        [saved.hotspots.choice.plain, saved.hotspots.nearby_check.plain, *saved.hotspots.limitations],
-        [saved.anomalies.repeat_check.plain, saved.anomalies.missing.plain, *saved.anomalies.limitations],
+    last = "".join(output.get("text", "") for output in code_cells(read(name))[-1].outputs)
+    assert f"Checksum of the saved results: {checksum(saved)}" in last, (
+        f"{name} was run with other results than ml_results.json has now. Run `make notebooks`."
     )
-    for name, expected in zip(NAMES, sentences, strict=True):
-        # The notebooks print a long text in short lines, so the spaces are not compared.
-        shown = "".join("".join(output.get("text", "") for output in all_outputs(read(name))).split())
-        assert [sentence for sentence in expected if "".join(sentence.split()) not in shown] == [], name
 
 
 @pytest.mark.parametrize("name", NAMES)
@@ -176,6 +170,15 @@ def test_a_notebook_with_an_error_is_not_saved(raw_dir, tmp_path):
     assert file.read_bytes() == before
 
 
+def test_a_notebook_is_not_saved_when_its_kernel_stops(raw_dir, tmp_path):
+    file = write_notebook(tmp_path / "a.ipynb", "import os\nos._exit(1)")
+    before = file.read_bytes()
+    with pytest.raises(SystemExit) as stopped:
+        run.main([file], raw_dir)
+    assert "a.ipynb" in stopped.value.code and "memory" in stopped.value.code and "\n" not in stopped.value.code
+    assert file.read_bytes() == before
+
+
 def test_without_the_raw_files_the_runner_names_make_ml(raw_dir, tmp_path):
     file = write_notebook(tmp_path / "a.ipynb", "1")
     before = file.read_bytes()
@@ -210,3 +213,13 @@ def test_compare_counts_the_numbers_and_names_the_ones_that_differ():
 def test_compare_notices_a_number_that_only_one_side_has(saved):
     _, wrong = compare({"a": 1, "b": 2}, saved, 0.0001)
     assert len(wrong) == 1
+
+
+def test_the_checksum_changes_with_every_result_but_not_with_the_date():
+    saved = MlResults.model_validate_json((REPO_ROOT / "data" / RESULTS_FILE).read_bytes())
+    assert checksum(saved.model_copy(update={"generated_on": date(2000, 1, 1)})) == checksum(saved)
+
+    number, text = saved.model_copy(deep=True), saved.model_copy(deep=True)
+    number.hotspots.groups[-1].collisions += 1
+    text.data_quality.notes[-1] += "."
+    assert len({checksum(saved), checksum(number), checksum(text)}) == 3

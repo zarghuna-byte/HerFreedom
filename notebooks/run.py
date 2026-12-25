@@ -12,7 +12,7 @@ from pathlib import Path
 
 import nbformat
 from nbclient import NotebookClient
-from nbclient.exceptions import CellExecutionError
+from nbclient.exceptions import CellExecutionError, DeadKernelError
 
 from backend.ml.download import RAW_DIR, TABLES, YEARS, file_name
 
@@ -62,6 +62,8 @@ def run_notebook(file: Path) -> None:
         client.execute()
     except CellExecutionError as error:
         sys.exit(f"{file.name} stopped with an error and was not saved.\n{error}")
+    except DeadKernelError:
+        sys.exit(f"{file.name} was not saved, because its kernel stopped. This often means too little free memory.")
     part = file.with_name(file.name + ".part")
     nbformat.write(notebook, part)
     part.replace(file)

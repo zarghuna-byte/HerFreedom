@@ -3,10 +3,13 @@
 UK road-collision study. Not about Peshawar and not about harassment.
 """
 
+from hashlib import sha256
 from numbers import Real
 from typing import Any
 
 from pydantic import BaseModel
+
+from backend.schemas.ml import MlResults
 
 
 def compare(ours: Any, saved: Any, tolerance: float) -> tuple[int, list[str]]:
@@ -35,3 +38,8 @@ def numbers_in(result: Any, place: str = "") -> dict[str, Real]:
     for key, part in result.items():
         found |= numbers_in(part, f"{place}.{key}" if place else str(key))
     return found
+
+
+def checksum(saved: MlResults) -> str:
+    """Eight characters that change with everything in the saved results, except the date on which they were made."""
+    return sha256(saved.model_dump_json(exclude={"generated_on"}).encode()).hexdigest()[:8]
