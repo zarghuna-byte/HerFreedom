@@ -1,0 +1,370 @@
+import { readFileSync } from "node:fs";
+
+import { screen, waitFor, within } from "@testing-library/react";
+import { expect, test, vi } from "vitest";
+
+import { count, percent } from "../../components/charts/format";
+import type { components } from "../../services/api-types";
+import { distance } from "../../services/area";
+import { renderApp, stubMe } from "../../test-utils";
+
+type Study = components["schemas"]["MlResults"];
+
+// The published results, so the expected texts and numbers are never written a second time.
+const STUDY: Study = JSON.parse(
+  readFileSync(`${import.meta.dirname}/../../../../data/processed/ml_results.json`, "utf8"),
+);
+const LABEL = STUDY.study_label;
+
+type Reply = () => Response | Promise<Response>;
+const ok = (study: Study) => () => Response.json(study);
+const missing = () =>
+  Response.json(
+    { detail: { code: "results_missing", message: "We cannot show the results of the study right now." } },
+    { status: 503 },
+  );
+const offline = () => Promise.reject(new TypeError("Failed to fetch"));
+const never = () => new Promise<Response>(() => {});
+
+function stubStudy(first: Reply) {
+  let reply = first;
+  const others = stubMe("guest");
+  const asked = vi.fn();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>(async (url, init) => {
+      if (url !== "/api/models/metrics") return others(url, init);
+      asked();
+      return reply();
+    }),
+  );
+  return { asked, answerWith: (next: Reply) => (reply = next) };
+}
+
+/** Opens the page and waits for the results. */
+async function openPage(study: Study = STUDY) {
+  stubStudy(ok(study));
+  const app = renderApp("/app/risk");
+  await screen.findByRole("heading", { level: 2, name: "What this study cannot do" }, { timeout: 5000 });
+  return app;
+}
+
+const main = () => screen.getByRole("main");
+const section = (name: string) => within(screen.getByRole("region", { name }));
+const figure = (name: string) => within(screen.getByRole("figure", { name }));
+const banner = () => within(main()).getByRole("note", { name: "About this study" });
+/** Words as a reader gets them, without the line breaks of the layout. */
+const textOf = (element: Element) => element.textContent!.replace(/\s+/g, " ");
+
+test.each<[string, Reply, RegExp]>([
+  ["loading", never, /^Loading the results of the study$/],
+  ["ready", ok(STUDY), /^What this study cannot do$/],
+  ["not made yet", missing, /^We cannot show the results of the study right now\.$/],
+  ["offline", offline, /could not reach SheRoute/],
+  ["an answer that is not ours", () => new Response("<html>", { status: 502 }), /did not answer as expected/],
+])("the banner is there when the page is %s", async (_, reply, sign) => {
+  stubStudy(reply);
+  renderApp("/app/risk");
+  expect(await screen.findByText(sign, {}, { timeout: 5000 })).toBeDefined();
+  expect(screen.getByRole("heading", { level: 1, name: "Risk Intelligence" })).toBeDefined();
+  expect(banner().textContent).toBe(LABEL);
+});
+
+test("without results the page says how to make them, and shows them after another try", async () => {
+  const server = stubStudy(missing);
+  const { user } = renderApp("/app/risk");
+  expect(await screen.findByRole("heading", { level: 2, name: "How to make the results" })).toBeDefined();
+  expect(within(main()).getByText("make ml")).toBeDefined();
+
+  server.answerWith(ok(STUDY));
+  await user.click(screen.getByRole("button", { name: "Try again" }));
+  expect(await screen.findByRole("heading", { level: 2, name: "What this study cannot do" })).toBeDefined();
+  expect(screen.queryByText("make ml")).toBeNull();
+  expect(server.asked).toHaveBeenCalledTimes(2);
+  // The button is gone, so the focus goes to the start of the page.
+  expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 }));
+});
+
+test("with no connection there is no setup help, only another try", async () => {
+  stubStudy(offline);
+  renderApp("/app/risk");
+  expect(await screen.findByRole("button", { name: "Try again" })).toBeDefined();
+  expect(screen.queryByText("make ml")).toBeNull();
+});
+
+test("the page opens with what the study cannot do, before any other result", async () => {
+  await openPage();
+  const [first] = within(main()).getAllByRole("heading", { level: 2 });
+  expect(first!.textContent).toBe("What this study cannot do");
+  const words = textOf(main());
+  const summary = words.indexOf(STUDY.classifier.plain_summary);
+  expect(summary).toBeGreaterThan(0);
+  expect(words.slice(0, summary)).not.toMatch(/\d/); // no number at all comes before it
+});
+
+test("the texts of the study are shown word by word", async () => {
+  await openPage();
+  await screen.findByRole("region", { name: "Map of the groups of collisions in Leeds" }, { timeout: 5000 });
+  const words = textOf(main());
+  const { patterns, classifier, hotspots, anomalies, data_quality, dataset } = STUDY;
+  const texts = [
+    patterns.note,
+    ...[patterns.hour, patterns.month, patterns.light, patterns.weather, patterns.severity].map(({ plain }) => plain),
+    classifier.question,
+    classifier.plain_summary,
+    ...classifier.limitations,
+    classifier.importance.plain,
+    hotspots.plain_summary,
+    hotspots.radius_note,
+    hotspots.severity_note,
+    hotspots.choice.plain,
+    hotspots.stability.plain,
+    ...hotspots.limitations,
+    anomalies.meaning,
+    anomalies.plain_summary,
+    anomalies.repeat_check.plain,
+    anomalies.missing.plain,
+    ...anomalies.limitations,
+    ...data_quality.notes,
+    dataset.evidence.note,
+    dataset.attribution,
+  ];
+  for (const text of texts) expect(words).toContain(text);
+  // The check against later collisions is part of the summary already.
+  expect(words.split(hotspots.nearby_check.plain)).toHaveLength(2);
+});
+
+test("Peshawar is named only in the banner, also on the map", async () => {
+  await openPage();
+  await screen.findByRole("region", { name: "Map of the groups of collisions in Leeds" }, { timeout: 5000 });
+  for (const button of within(main()).getAllByRole("button", { name: /^All numbers in a table/ })) button.click();
+  await waitFor(() => expect(within(main()).getAllByRole("table").length).toBeGreaterThan(8));
+  const page = main().cloneNode(true) as HTMLElement;
+  page.querySelector('[role="note"]')!.remove();
+  expect(page.outerHTML).not.toMatch(/peshawar/i); // the names of controls and titles count too
+  expect(within(main()).queryByRole("combobox")).toBeNull();
+  expect(within(main()).queryByRole("button", { name: /location/i })).toBeNull();
+});
+
+test("words that promise too much are not on the page", async () => {
+  await openPage();
+  expect(textOf(main())).not.toMatch(
+    /hotspot|safest|completely safe|guaranteed safe|unsafe route|dangerous (area|route)|coming in this build/i,
+  );
+});
+
+test("pattern, classification and prediction are explained, and nothing here is a prediction", async () => {
+  await openPage();
+  const kinds = section("Three kinds of results");
+  expect(kinds.getAllByRole("term").map((term) => term.textContent)).toEqual(["Pattern", "Classification", "Prediction"]);
+  expect(kinds.getByText(/This page has none/)).toBeDefined();
+  const kindOf = (name: string) => section(name).getByText(/^Kind of result: /).textContent;
+  expect(kindOf("What the records show")).toBe("Kind of result: Pattern");
+  expect(kindOf("How well the models did")).toBe("Kind of result: Classification");
+  expect(kindOf("What the main model relied on")).toBe("Kind of result: Classification");
+  expect(kindOf("Groups of collisions in Leeds")).toBe("Kind of result: Pattern");
+  expect(kindOf("Unusual records")).toBe("Kind of result: Pattern");
+});
+
+test("both simple methods stand beside the forest, wherever there is a score or an answer", async () => {
+  const { user } = await openPage();
+  const { random_forest, logistic_regression, majority_class } = STUDY.classifier.models;
+  const models = [random_forest, logistic_regression, majority_class];
+  const names = [`${random_forest.label} (main model)`, logistic_regression.label, majority_class.label];
+  const scores = section("How well the models did");
+
+  for (const [score, key] of [
+    ["Macro-F1", "macro_f1"],
+    ["Balanced accuracy", "balanced_accuracy"],
+  ] as const) {
+    const lines = within(scores.getByRole("list", { name: score })).getAllByRole("listitem");
+    expect(lines.map(textOf)).toEqual(models.map((model, i) => `${names[i]} ${model[key].toFixed(3)}`));
+    // The line ends at 1, the best score there is. So a weak score looks weak.
+    expect(lines.map((line) => parseFloat(within(line).getByTestId("bar").style.width))).toEqual(
+      models.map((model) => expect.closeTo(model[key] * 100, 1)),
+    );
+  }
+
+  for (const [i, { label, support }] of random_forest.per_class.entries()) {
+    const table = within(scores.getByRole("table", { name: `${label}: ${count(support)} collisions` }));
+    const rows = table.getAllByRole("row").slice(1);
+    expect(rows.map((row) => within(row).getAllByRole("cell").map(textOf))).toEqual(
+      models.map((model) => {
+        const { recall, precision, f1 } = model.per_class[i]!;
+        return [recall.toFixed(3), precision.toFixed(3), f1.toFixed(3)];
+      }),
+    );
+    expect(table.getAllByRole("rowheader").map(textOf)).toEqual(names);
+  }
+
+  const answers = section("Right and wrong answers");
+  expect(answers.getAllByRole("table")).toHaveLength(models.length);
+  await user.click(figure("Two scores for the three methods").getByRole("button", { name: /^All numbers/ }));
+  expect(figure("Two scores for the three methods").getAllByRole("rowheader").map(textOf)).toEqual(names);
+});
+
+test("each score has an explanation in plain words", async () => {
+  const { user } = await openPage();
+  for (const [name, words] of [
+    ["Macro-F1", /each severity counts the same/],
+    ["Balanced accuracy", /averaged over the severities/],
+    ["Recall", /share .* that the method found/],
+    ["Precision", /share .* that were right/],
+    ["F1", /high only when both/],
+    ["Fall of the score", /mixed up between collisions/],
+    ["Times as common", /divided by/],
+  ] as const) {
+    const button = within(main()).getByRole("button", { name: `About ${name}` });
+    await user.click(button);
+    expect(document.getElementById(button.getAttribute("aria-describedby")!)!.textContent).toMatch(words);
+  }
+});
+
+test("each row of answers has its total and its shares, and the numbers are written out", async () => {
+  await openPage();
+  const answers = section("Right and wrong answers");
+  for (const model of [
+    STUDY.classifier.models.random_forest,
+    STUDY.classifier.models.logistic_regression,
+    STUDY.classifier.models.majority_class,
+  ]) {
+    const table = within(answers.getByRole("table", { name: new RegExp(`^${model.label}`) }));
+    const rows = table.getAllByRole("row").slice(-model.confusion_matrix.length);
+    for (const [i, counts] of model.confusion_matrix.entries()) {
+      const total = counts.reduce((sum, value) => sum + value, 0);
+      const cells = within(rows[i]!).getAllByRole("cell");
+      expect(within(rows[i]!).getByRole("rowheader").textContent).toBe(STUDY.classifier.classes[i]!.label);
+      expect(cells.map(textOf)).toEqual([
+        ...counts.map((value, j) => `${percent(value / total)} ${count(value)}${i === j ? " right answers" : ""}`),
+        count(total),
+      ]);
+      // Shaded by the share in the row, not by the count.
+      for (const [j, value] of counts.entries()) {
+        expect(parseFloat(cells[j]!.style.getPropertyValue("--share"))).toBeCloseTo((value / total) * 100, 1);
+      }
+    }
+  }
+});
+
+test("the severity of several years stands beside the change in how it is recorded", async () => {
+  const { user } = await openPage();
+  expect(textOf(figure("Severity").getByRole("list").closest("figure")!)).toContain(STUDY.patterns.severity.plain);
+
+  const remark = STUDY.data_quality.notes.find((note) => note.includes("severity"))!;
+  const card = screen.getByRole("figure", { name: "Severity that follows from the injuries" }).parentElement!
+    .parentElement!;
+  expect(textOf(card)).toContain(remark);
+  const table = within(within(card).getByRole("table", { name: /^Share of collisions recorded as serious/ }));
+  const { all, injury_based, other } = STUDY.data_quality.serious_share_per_year;
+  expect(table.getAllByRole("row").slice(1).map((row) => [...row.children].map(textOf))).toEqual(
+    Object.keys(all!).map((year) => [year, percent(all![year]!), percent(injury_based![year]!), percent(other![year]!)]),
+  );
+  // Said once in this section, although the page takes it out of the list of notes.
+  expect(textOf(screen.getByRole("region", { name: "Data quality" })).split(remark)).toHaveLength(2);
+
+  await user.click(within(card).getByRole("button", { name: /^All numbers/ }));
+  const shares = Object.values(STUDY.data_quality.injury_based_share_per_year);
+  for (const share of shares) expect(within(card).getAllByRole("cell", { name: percent(share) })).not.toHaveLength(0);
+});
+
+test("the tables hold every number of the charts, also what has no value", async () => {
+  const { user } = await openPage();
+  const { hour, weather } = STUDY.patterns;
+  for (const [name, { counts, no_value }] of [
+    ["Hour of the day", hour],
+    ["Weather", weather],
+  ] as const) {
+    await user.click(figure(name).getByRole("button", { name: `All numbers in a table: ${name}` }));
+    const known = counts.reduce((sum, item) => sum + item.count, 0);
+    const rows = figure(name).getAllByRole("row").slice(1);
+    expect(rows.map((row) => [...row.children].map(textOf))).toEqual([
+      ...counts.map((item) => [item.label, count(item.count), percent(item.count / known)]),
+      ...(no_value > 0 ? [["No value in the record", count(no_value), "not counted"]] : []),
+    ]);
+  }
+
+  const importance = figure("Fall of the score");
+  await user.click(importance.getByRole("button", { name: /^All numbers/ }));
+  expect(importance.getAllByRole("rowheader")).toHaveLength(STUDY.classifier.importance.features.length);
+  const unusual = figure("Conditions that stand out");
+  await user.click(unusual.getByRole("button", { name: /^All numbers/ }));
+  expect(unusual.getAllByRole("rowheader")).toHaveLength(STUDY.anomalies.conditions.length);
+});
+
+test("a detail whose share of blanks is not in the results is not shown as never blank", async () => {
+  const other = structuredClone(STUDY);
+  const { key, label } = other.classifier.features.find(({ key }) => key === "road_type")!;
+  delete other.data_quality.missing_share[key];
+  const { user } = await openPage(other);
+  const blanks = figure("Details without a value");
+  expect(blanks.queryByText(label)).toBeNull();
+  await user.click(blanks.getByRole("button", { name: /^All numbers/ }));
+  const row = blanks.getByRole("rowheader", { name: label }).parentElement!;
+  expect(textOf(row.children[1]!)).toBe("Not known");
+});
+
+test("the numbers come from the answer of the server, not from the page", async () => {
+  const other = structuredClone(STUDY);
+  other.classifier.models.random_forest.macro_f1 = 0.123;
+  other.classifier.models.random_forest.confusion_matrix[0] = [10, 30, 60];
+  other.patterns.light.counts = [{ code: 1, label: "Daylight", count: 77 }];
+  other.hotspots.groups = [{ ...other.hotspots.groups[0]!, collisions: 4321, radius_m: 2700 }];
+  other.data_quality.injury_based_share_per_year = { "2030": 0.111 };
+  await openPage(other);
+  expect(within(section("How well the models did").getByRole("list", { name: "Macro-F1" })).getByText("0.123")).toBeDefined();
+  expect(section("Right and wrong answers").getByText("10%")).toBeDefined();
+  expect(figure("Light").getByRole("listitem").textContent).toBe("Daylight 77");
+  const groups = section("Groups of collisions in Leeds");
+  expect(groups.getAllByRole("rowheader")).toHaveLength(1);
+  expect(groups.getByRole("cell", { name: "4,321" })).toBeDefined();
+  expect(groups.getByRole("cell", { name: "2.7 km" })).toBeDefined();
+  expect(
+    await screen.findByRole("img", { name: /^Column chart with 1 column\. .*2030, 11\.1%/ }, { timeout: 5000 }),
+  ).toBeDefined();
+});
+
+test("the list has the same groups as the map, and the note about severity is beside it", async () => {
+  await openPage();
+  const groups = section("Groups of collisions in Leeds");
+  const rows = groups.getByRole("table").querySelectorAll("tbody tr");
+  expect([...rows].map((row) => [...row.children].map(textOf))).toEqual(
+    STUDY.hotspots.groups.map(({ number, latitude, longitude, collisions, radius_m, severity }) => [
+      `Group ${number}`,
+      count(collisions),
+      distance(radius_m),
+      `${percent(severity[0]!.count / collisions)} (${count(severity[0]!.count)})`,
+      `${latitude}, ${longitude}`,
+    ]),
+  );
+});
+
+test("the meaning of unusual stands with the unusual records", async () => {
+  await openPage();
+  const card = screen.getByRole("figure", { name: "Conditions that stand out" }).parentElement!;
+  expect(within(card).getByText(STUDY.anomalies.meaning)).toBeDefined();
+  const { conditions, flagged, records, plain_summary } = STUDY.anomalies;
+  for (const [i, { detail, value, ...counts }] of conditions.slice(0, 3).entries()) {
+    const [ofUnusual, ofAll] = [percent(counts.flagged / flagged), percent(counts.all_records / records)];
+    expect(textOf(within(card).getAllByRole("listitem")[i]!)).toBe(
+      `${detail}: ${value} Unusual records ${ofUnusual} All records ${ofAll}`,
+    );
+    // The text of the study has the same numbers. The rounded shares in the file would give 2.3% for its 2.2%.
+    expect(plain_summary).toContain(`(${ofUnusual} of the unusual records, ${ofAll} of all)`);
+  }
+});
+
+test("the source, its licence and the completeness of the data are named", async () => {
+  await openPage();
+  const quality = section("Data quality");
+  expect(quality.getByRole("link", { name: new RegExp(STUDY.dataset.name) }).getAttribute("href")).toBe(STUDY.dataset.url);
+  expect(quality.getByRole("link", { name: new RegExp(STUDY.dataset.licence) }).getAttribute("href")).toBe(
+    STUDY.dataset.licence_url,
+  );
+  expect(quality.getByText(/High data coverage, 99%/)).toBeDefined();
+});
+
+test("a link to a part of the page takes the focus there", async () => {
+  const { user } = await openPage();
+  await user.click(within(screen.getByRole("navigation", { name: "On this page" })).getByRole("link", { name: "Unusual records" }));
+  expect(document.activeElement).toBe(screen.getByRole("heading", { level: 2, name: "Unusual records" }));
+});

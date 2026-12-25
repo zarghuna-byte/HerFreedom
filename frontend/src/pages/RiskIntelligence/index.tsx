@@ -1,5 +1,160 @@
-import { ComingSoon } from "../../components/common/ComingSoon";
+import { useQuery } from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
+import { Link, useLocation } from "react-router";
+
+import { Card } from "../../components/common/Card";
+import { ErrorState } from "../../components/common/ErrorState";
+import { Skeleton } from "../../components/common/Skeleton";
+import { api, type ApiError } from "../../services/api";
+import { Answers } from "./Answers";
+import { Leeds } from "./Leeds";
+import { Quality } from "./Quality";
+import { Records } from "./Records";
+import { Relied } from "./Relied";
+import { Scores } from "./Scores";
+import { LongText, Section, type SectionId, SECTIONS } from "./Section";
+import type { MlResults } from "./study";
+import { StudyBanner } from "./StudyBanner";
+import { Unusual } from "./Unusual";
 
 export default function RiskIntelligence() {
-  return <ComingSoon title="Risk Intelligence" />;
+  const heading = useRef<HTMLHeadingElement>(null);
+  const { data, error, refetch } = useQuery<MlResults, ApiError>({
+    queryKey: ["study"],
+    queryFn: ({ signal }) => api.get("/api/models/metrics", { signal }),
+    staleTime: Infinity, // the file changes only when somebody runs the study again
+    meta: { public: true },
+  });
+
+  function tryAgain() {
+    heading.current!.focus(); // the button goes away
+    void refetch();
+  }
+
+  return (
+    // wrap-anywhere: with very large text on a small phone, a long word breaks instead of being cut off.
+    <div className="space-y-6 wrap-anywhere">
+      <h1 ref={heading} tabIndex={-1} className="text-3xl outline-none">
+        Risk Intelligence
+      </h1>
+      <StudyBanner />
+      {data ? (
+        <Study study={data} />
+      ) : error ? (
+        <>
+          <ErrorState message={error.message} onRetry={tryAgain} />
+          {error.code === "results_missing" && <SetupHelp />}
+        </>
+      ) : (
+        <Skeleton label="Loading the results of the study" lines={8} />
+      )}
+    </div>
+  );
+}
+
+function Study({ study }: { study: MlResults }) {
+  const { hash } = useLocation();
+  const opened = useRef(false);
+  useEffect(() => {
+    // The router looks for a section in the address before the results are here, so the page goes there itself once.
+    if (opened.current) return;
+    opened.current = true;
+    if (hash) focusSection(hash.slice(1))?.scrollIntoView();
+  }, [hash]);
+
+  return (
+    <div className="space-y-14">
+      <Section id="limits">
+        <Card>
+          <LongText leads>{study.classifier.plain_summary}</LongText>
+        </Card>
+        <nav aria-labelledby="on-this-page">
+          <h3 id="on-this-page" className="text-lg">
+            On this page
+          </h3>
+          <ul className="mt-2 flex flex-wrap gap-2">
+            {(Object.keys(SECTIONS) as SectionId[])
+              .filter((id) => id !== "limits")
+              .map((id) => (
+                <li key={id}>
+                  <Link
+                    to={`#${id}`}
+                    onClick={() => focusSection(id)} // the router scrolls there
+                    className="inline-flex min-h-11 items-center rounded-control border border-rose bg-white px-4 py-2 font-semibold hover:bg-blush"
+                  >
+                    {SECTIONS[id]}
+                  </Link>
+                </li>
+              ))}
+          </ul>
+        </nav>
+      </Section>
+      <Kinds />
+      <Records patterns={study.patterns} dataset={study.dataset} />
+      <Scores classifier={study.classifier} dataset={study.dataset} />
+      <Answers classifier={study.classifier} />
+      <Relied classifier={study.classifier} dataset={study.dataset} />
+      <Leeds hotspots={study.hotspots} />
+      <Unusual anomalies={study.anomalies} dataset={study.dataset} />
+      <Quality {...study} />
+    </div>
+  );
+}
+
+/** Moves the focus to the heading of a section, so that the next Tab starts there. */
+function focusSection(id: string): HTMLElement | null {
+  const section = document.getElementById(id);
+  section?.focus({ preventScroll: true });
+  return section;
+}
+
+const KINDS = [
+  {
+    name: "Pattern",
+    meaning: "Something that the records have in common, such as the hour with the most collisions. It is about the past.",
+  },
+  {
+    name: "Classification",
+    meaning:
+      "A method reads the details of a record and answers with one of a few names. Here the names are the severities. The record already has the right answer, so the answers can be checked.",
+  },
+  {
+    name: "Prediction",
+    meaning: "A statement about something that has not happened yet. This page has none.",
+  },
+];
+
+function Kinds() {
+  return (
+    <Section id="kinds">
+      <dl className="grid gap-4 lg:grid-cols-3">
+        {KINDS.map(({ name, meaning }) => (
+          <Card key={name}>
+            <dt className="font-heading text-lg font-semibold">{name}</dt>
+            <dd className="mt-1">{meaning}</dd>
+          </Card>
+        ))}
+      </dl>
+    </Section>
+  );
+}
+
+/** For the person who runs SheRoute. The app only reads the results, it does not make them. */
+function SetupHelp() {
+  return (
+    <Card as="section" aria-labelledby="setup-heading">
+      <h2 id="setup-heading" className="text-xl">
+        How to make the results
+      </h2>
+      <p className="mt-2">This is for the person who runs SheRoute. The results of the study are kept in a file.</p>
+      <ol className="mt-3 list-decimal space-y-2 pl-6">
+        <li>Open a terminal in the folder of SheRoute.</li>
+        <li>
+          Run <code className="rounded-badge bg-blush px-2 py-1 font-semibold">make ml</code>. It downloads the records
+          that are missing (about 250 MB), and it can take a long time.
+        </li>
+        <li>Come back to this page and press “Try again”.</li>
+      </ol>
+    </Card>
+  );
 }

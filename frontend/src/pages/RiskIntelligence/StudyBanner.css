@@ -1,0 +1,13 @@
+/*
+ * The label of the study stays in sight while the page scrolls. With very large text or on a very low screen it
+ * would cover too much, so there it scrolls away with the page.
+ */
+.study-banner {
+  position: sticky;
+  top: min(0px, (100vw - 19.9rem) * 99, (100vh - 19.9rem) * 99);
+}
+
+/* What gets the focus or is linked to does not end up under it. Where it scrolls away, it needs no room. */
+html:has(.study-banner) {
+  scroll-padding-top: max(1rem, min(6rem, (100vw - 19.9rem) * 99, (100vh - 19.9rem) * 99));
+}
