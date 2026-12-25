@@ -8,6 +8,13 @@ const LIMIT_MS = 15_000;
 export const post = <T>(path: string, body?: unknown) =>
   api.post<T>(path, body, { signal: AbortSignal.timeout(LIMIT_MS) });
 
+/** The server can have got the request all the same. With any other error, it did not do what was asked. */
+export const isUnclear = ({ code }: ApiError) => code === "offline" || code === "server_error";
+
+/** For `run`. After every failure the page loads the trip again, so what the server has is soon on the screen. */
+export const notDone = (refused: string, unclear: string) => (error: ApiError) =>
+  `${isUnclear(error) ? unclear : refused} ${error.message}`;
+
 export type Result = { text: string; failed: boolean };
 type Results<Name extends string> = { [name in Name]?: Result | undefined };
 

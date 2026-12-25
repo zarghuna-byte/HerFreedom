@@ -18,6 +18,11 @@ type BaseMapProps = {
   center?: Point;
   /** Used at the start and when this number changes. A new `center` alone keeps the zoom that the user chose. */
   zoom?: number;
+  /**
+   * For a page that says itself when `zoom` counts. With it, the map goes to `center` and `zoom` each time this value
+   * changes, also when the place is the same as before. A new `center` or `zoom` alone keeps the zoom of the user.
+   */
+  zoomKey?: string | number;
   /** The area that has data. The map stays close to it, and a press outside gives no point. */
   bounds?: Bounds;
   /** Called with the point the user pressed. Also give a way without a pointer, such as `PlaceSearch`. */
@@ -42,6 +47,7 @@ export function BaseMap({
   bounds = PESHAWAR,
   center = middleOf(bounds),
   zoom = 13,
+  zoomKey = zoom,
   onPick,
   children,
   picturesFailedHint,
@@ -105,7 +111,7 @@ export function BaseMap({
         >
           <TileLayer ref={setPictures} url={TILE_URL} maxZoom={19} />
           {pictures && <WatchPictures layer={pictures} onChange={setPicturesFailed} />}
-          <MoveTo center={center} zoom={zoom} />
+          <MoveTo center={center} zoom={zoom} zoomKey={zoomKey} />
           <Presses onPress={pick} />
           {still && <NoSliding />}
           {children}
@@ -150,13 +156,15 @@ function ZoomButton({ icon, label, onClick }: { icon: "plus" | "minus"; label: s
   );
 }
 
-function MoveTo({ center: { lat, lon }, zoom }: { center: Point; zoom: number }) {
+type MoveToProps = { center: Point; zoom: number; zoomKey: string | number };
+
+function MoveTo({ center: { lat, lon }, zoom, zoomKey }: MoveToProps) {
   const map = useMap();
-  const lastZoom = useRef(zoom);
+  const lastKey = useRef(zoomKey);
   useEffect(() => {
-    map.setView([lat, lon], zoom === lastZoom.current ? map.getZoom() : zoom);
-    lastZoom.current = zoom;
-  }, [map, lat, lon, zoom]);
+    map.setView([lat, lon], zoomKey === lastKey.current ? map.getZoom() : zoom);
+    lastKey.current = zoomKey;
+  }, [map, lat, lon, zoomKey]); // without `zoom`, which counts only together with a new key
   return null;
 }
 

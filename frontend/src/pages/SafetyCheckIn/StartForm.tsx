@@ -10,7 +10,7 @@ import { serverNow } from "../../services/clock";
 import { dayOf, duration, nextTime, timeOf } from "../../services/karachi-time";
 import type { Draft } from "./kept";
 import type { Contact, TripWithLink } from "./trip";
-import { post, useActions } from "./useActions";
+import { notDone, post, useActions } from "./useActions";
 
 type StartFormProps = {
   draft: Draft;
@@ -55,7 +55,13 @@ export function StartForm({
     if (!destination) return place.current?.focus();
     if (arrival === null || arrival <= serverNow()) return time.current?.focus();
     if (draft.simulatedAlert && !contact) return (contactField.current ?? alertField.current)?.focus();
-    run("start", "The trip did not start.", async () => {
+    const failed = notDone(
+      "The trip did not start.",
+      "We do not know whether the trip started. If it did, it shows up here in a moment. " +
+        (draft.share ? "It can then have a link that you cannot see: make a new one or stop sharing. " : "") +
+        "If it does not, press “Start trip” again.",
+    );
+    run("start", failed, async () => {
       const { name, lat, lon } = destination;
       await onStarted(
         await post<TripWithLink>("/api/trips/start", {
@@ -226,8 +232,9 @@ export function StartForm({
 export function Intro() {
   return (
     <p>
-      Say where you are going and when you expect to arrive. When that time has passed, SheRoute shows you a text,
-      without a sound. SheRoute never contacts anyone: you share your trip yourself, from your own phone.
+      Say where you are going and when you expect to arrive. When that time has passed, SheRoute shows you a text at
+      the top of the page, without a sound. SheRoute never contacts anyone: you share your trip yourself, from your own
+      phone.
     </p>
   );
 }
@@ -244,9 +251,9 @@ export const POSITION_ON_LINK =
 export function Reminders() {
   return (
     <p className="rounded-control bg-amber-soft px-4 py-3 text-amber">
-      The reminder is a text without a sound. You see it only while you look at SheRoute in this tab: not in another
-      app, and not on a locked phone. When you load SheRoute again or sign in again, open this page first. SheRoute
-      never contacts anyone.
+      The reminder is a text at the top of the page, without a sound. You see it only while you look at SheRoute in this
+      tab: not in another app, and not on a locked phone. When you load SheRoute again or sign in again, open this page
+      first. SheRoute never contacts anyone.
     </p>
   );
 }
