@@ -1,10 +1,12 @@
+import type { ReactNode } from "react";
 import { Link } from "react-router";
 
+import { RumiMascot } from "../../components/chatbot/RumiMascot";
 import { Card } from "../../components/common/Card";
 import { Icon } from "../../components/common/Icon";
 import { useNavItems } from "../../components/layout/navigation";
 import { Coverage } from "./Coverage";
-import { Section } from "./Section";
+import { focusSection, Section } from "./Section";
 
 type Module = {
   /** The page in the app. Its name and icon come from the navigation. */
@@ -27,7 +29,7 @@ const GROUPS: { title: string; modules: Module[] }[] = [
       {
         to: "/app/map",
         text: "Approved community reports, public places and mapped walkways on one map. Filter the reports by type, month and time of day.",
-        limit: "Patterns are shown only when there are 30 approved reports.",
+        limit: "SheRoute looks for patterns only from 30 public reports, and it may find none.",
       },
       {
         to: "/app",
@@ -71,9 +73,13 @@ const GROUPS: { title: string; modules: Module[] }[] = [
 /** As many columns as fit, so that large text gets one column on a wide screen too. */
 const COLUMNS = "grid grid-cols-[repeat(auto-fit,minmax(min(100%,17rem),1fr))]";
 
+/** The link covers the whole text around it. */
+const COVERING_LINK =
+  "underline decoration-rose decoration-2 underline-offset-4 after:absolute after:inset-0 hover:decoration-berry-strong";
+
 const ROUTE_QUESTIONS = [
   { question: "What does it show?", answer: "The facts about each route, next to each other." },
-  { question: "Why this route?", answer: "The reasons, with the numbers behind them." },
+  { question: "Why this route?", answer: "When routes clearly differ: how, with the numbers." },
   { question: "How complete is the data?", answer: "The parts of the route that the map does not describe." },
 ];
 
@@ -86,9 +92,7 @@ export function Features() {
           {/* The open questions above hang on a dotted line. These are there, so the line is solid. */}
           <ol className="mt-10 ml-[10px] space-y-14 border-l-4 border-berry pb-2 pl-[28px] sm:pl-[40px] lg:mt-14 lg:space-y-16">
             {GROUPS.map(({ title, modules }, index) => (
-              <li key={title} className="relative">
-                <span className="absolute top-1.5 -left-[40px] size-[20px] rounded-full bg-berry sm:-left-[52px]" />
-                <h3 className="text-2xl sm:text-3xl">{title}</h3>
+              <Stop key={title} title={title}>
                 {index === 0 && <SafeRoute />}
                 <ul className={`${COLUMNS} mt-7 gap-x-12 gap-y-10`}>
                   {modules.map((module) => (
@@ -97,13 +101,26 @@ export function Features() {
                     </li>
                   ))}
                 </ul>
-              </li>
+              </Stop>
             ))}
+            <Stop title="At any time">
+              <Rumi />
+            </Stop>
           </ol>
           <Coverage />
         </>
       )}
     </Section>
+  );
+}
+
+function Stop({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <li className="relative">
+      <span className="absolute top-1.5 -left-[40px] size-[20px] rounded-full bg-berry sm:-left-[52px]" />
+      <h3 className="text-2xl sm:text-3xl">{title}</h3>
+      {children}
+    </li>
   );
 }
 
@@ -131,18 +148,39 @@ function ModuleText({ to, text, limit }: Module) {
     <>
       <h4 className="flex items-center gap-3 font-heading text-xl font-semibold">
         <Icon name={icon} className="size-6! stroke-berry-strong" />
-        {/* The link covers the whole text. */}
-        <Link
-          to={to}
-          className="underline decoration-rose decoration-2 underline-offset-4 after:absolute after:inset-0 hover:decoration-berry-strong"
-        >
+        <Link to={to} className={COVERING_LINK}>
           {label}
         </Link>
       </h4>
       <p className="mt-3 leading-relaxed">{text}</p>
-      <p className="mt-auto pt-4 text-sm">
-        <span className="block border-t-2 border-dotted border-rose pt-3">{limit}</span>
-      </p>
+      <Limit>{limit}</Limit>
     </>
+  );
+}
+
+function Limit({ children }: { children: string }) {
+  return (
+    <p className="mt-auto pt-4 text-sm">
+      <span className="block border-t-2 border-dotted border-rose pt-3">{children}</span>
+    </p>
+  );
+}
+
+function Rumi() {
+  return (
+    <div className="relative mt-7 flex max-w-2xl flex-wrap items-center gap-x-6 gap-y-3">
+      <RumiMascot mood="idle" size={96} className="shrink-0" />
+      <div className="flex-1 basis-60">
+        <h4 className="font-heading text-xl font-semibold">
+          <Link to="#rumi" onClick={() => focusSection("rumi")} className={COVERING_LINK}>
+            Rumi
+          </Link>
+        </h4>
+        <p className="mt-3 leading-relaxed">
+          Explains in simple words what a page shows, how to plan a route and what happens to your data.
+        </p>
+        <Limit>Rumi is a guide with prepared answers, not a person and not an emergency service.</Limit>
+      </div>
+    </div>
   );
 }

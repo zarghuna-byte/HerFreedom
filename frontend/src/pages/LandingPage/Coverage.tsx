@@ -29,7 +29,7 @@ const FACTS: { subject: string; state: string; tone: BadgeTone; text: string }[]
     subject: "Alerts",
     state: "Simulated",
     tone: "neutral",
-    text: "If you miss your arrival time, SheRoute shows a demo alert. No message is sent and nobody is contacted.",
+    text: "Reminders work only while SheRoute is open. If you turn on the alert, it is a demo: no message is sent and nobody is contacted.",
   },
 ];
 

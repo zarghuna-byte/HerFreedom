@@ -6,8 +6,19 @@ import { expect, onTestFinished, test } from "vitest";
 import streets from "../../content/peshawar-streets.svg?raw";
 import samples from "../../content/rumi-samples.json";
 import { renderApp, stubMe } from "../../test-utils";
+import { HERO_ROUTE } from "./Hero";
 
 const OSM_COPYRIGHT = "https://www.openstreetmap.org/copyright";
+
+/** jsdom cannot scroll and has no such function. Returns what the page scrolled to. */
+function watchScrolling() {
+  const scrolledTo: Element[] = [];
+  Element.prototype.scrollIntoView = function () {
+    scrolledTo.push(this);
+  };
+  onTestFinished(() => void delete (Element.prototype as Partial<Element>).scrollIntoView);
+  return scrolledTo;
+}
 
 async function openLandingPage() {
   stubMe("guest");
@@ -52,12 +63,7 @@ test("Explore SheRoute opens the app, from the first section and from the last",
 
 test("How It Works goes to that section with the keyboard and takes the focus along", async () => {
   const { main, user } = await openLandingPage();
-  const scrolledTo: Element[] = [];
-  Element.prototype.scrollIntoView = function () {
-    scrolledTo.push(this); // jsdom cannot scroll and has no such function
-  };
-  onTestFinished(() => void delete (Element.prototype as Partial<Element>).scrollIntoView);
-
+  const scrolledTo = watchScrolling();
   const link = main.getByRole("link", { name: "How It Works" });
   link.focus();
   await user.keyboard("{Enter}");
@@ -81,7 +87,35 @@ test("the first section has Rumi on the real street drawing, with its credit", a
   expect(street.closest("[aria-hidden=true]")).not.toBeNull(); // decoration
 });
 
-test("the seven modules have the names and addresses of the app's navigation", async () => {
+test("the route in the first section follows the drawn streets to Rumi, and says nothing", async () => {
+  await openLandingPage();
+  const route = [...document.querySelectorAll("path")].find((path) => path.getAttribute("d") === HERO_ROUTE)!;
+  const drawing = route.closest("[aria-hidden=true]")!;
+  expect(drawing).not.toBeNull();
+  expect(drawing.textContent!.trim()).toBe("");
+  // Plum text stays readable on rose (4.76:1). On the darker berry it does not (2.34:1).
+  expect(route.closest("svg")!.getAttribute("class")).toMatch(/(^| )stroke-rose( |$)/);
+
+  type Spot = [number, number];
+  const lines = [...streets.matchAll(/M(-?[\d.]+) (-?[\d.]+)l([^Mz"]+)/g)].map(([, x, y, steps]) => {
+    const line: Spot[] = [[Number(x), Number(y)]];
+    const moves = steps!.match(/-?[\d.]+/g)!.map(Number);
+    for (let i = 0; i < moves.length; i += 2) {
+      const [lastX, lastY] = line.at(-1)!;
+      line.push([lastX + moves[i]!, lastY + moves[i + 1]!]);
+    }
+    return line;
+  });
+  const drawn = new Set(
+    lines.flatMap((line) => line.slice(1).flatMap((spot, i) => [`${line[i]} ${spot}`, `${spot} ${line[i]}`])),
+  );
+  const spots = [...HERO_ROUTE.matchAll(/(\d+) (\d+)/g)].map(([, x, y]): Spot => [Number(x), Number(y)]);
+  for (const [i, spot] of spots.slice(1).entries()) expect(drawn, `${spots[i]} to ${spot}`).toContain(`${spots[i]} ${spot}`);
+  expect(spots.length).toBeGreaterThan(5);
+  expect(spots.at(-1)).toEqual([655, 325]); // under Rumi
+});
+
+test("the seven modules and Rumi have the names and addresses of the app's navigation", async () => {
   const { main, user, router } = await openLandingPage();
   const section = within(main.getByRole("heading", { name: /^Tools for before/ }).closest("section")!);
   const modules = Object.fromEntries(
@@ -95,8 +129,18 @@ test("the seven modules have the names and addresses of the app's navigation", a
     "Nearby Help": "/app/help",
     "Safety Check-in": "/app/check-in",
     "Community Reports": "/app/reports",
+    Rumi: "/#rumi",
   });
   expect(pageText()).toContain("UK road-collision study. Not about Peshawar and not about harassment.");
+
+  expect(pageText()).toContain("SheRoute looks for patterns only from 30 public reports, and it may find none.");
+  expect(pageText()).toContain("Rumi is a guide with prepared answers, not a person and not an emergency service.");
+
+  const scrolledTo = watchScrolling();
+  await user.click(section.getByRole("link", { name: "Rumi" }));
+  const rumi = main.getByRole("heading", { name: "Meet Rumi, your guide" });
+  await waitFor(() => expect(scrolledTo.at(-1)?.contains(rumi)).toBe(true));
+  expect(document.activeElement).toBe(rumi);
 
   await user.click(section.getByRole("link", { name: "Nearby Help" }));
   await waitFor(() => expect(router.state.location.pathname).toBe("/app/help"));
@@ -115,7 +159,8 @@ test("what SheRoute covers today is said plainly", async () => {
     /There may be none yet, and no reports does not mean lower risk/,
     /Official incident records.*None/,
     /Alerts.*Simulated/,
-    /nobody is contacted/i,
+    /Reminders work only while SheRoute is open/,
+    /If you turn on the alert, it is a demo: no message is sent and nobody is contacted/,
   ]) {
     expect(text).toMatch(fact);
   }
@@ -148,11 +193,22 @@ test("Rumi's questions are the blueprint's five, and the answers stay short", ()
   for (const { answer } of samples) expect(answer.split(/\s+/).length).toBeLessThanOrEqual(70);
 });
 
+test("the answers say no more than the services do", () => {
+  const answerTo = (question: RegExp) => samples.find((sample) => question.test(sample.question))!.answer;
+  const why = answerTo(/recommended/);
+  expect(why).toMatch(/When routes clearly differ, SafeRoute says how, with the numbers/);
+  expect(why).toMatch(/not available, it recommends the balanced route and tells you/);
+  expect(answerTo(/report an incident/)).toMatch(/Harassment reports appear only when several exist nearby/);
+});
+
 test("someone in danger is told to call, not to use the app", async () => {
   const report = samples.find((sample) => sample.question.includes("report an incident"))!;
-  expect(report.answer).toMatch(/^If you are in danger now, call/);
+  expect(report.answer).toMatch(/^If you are in danger now, call first\. Press Emergency on this screen/);
+  // The numbers come from emergency-contacts.json only.
+  for (const { answer } of samples) expect(answer).not.toMatch(/\d/);
 
   const { main, user } = await openLandingPage();
+  expect(screen.getByRole("button", { name: "Emergency" })).toBeDefined();
   const rumi = within(main.getByRole("heading", { name: "Meet Rumi, your guide" }).closest("section")!);
   expect(rumi.getByText(/not an emergency service/)).toBeDefined();
   await user.click(rumi.getByRole("button", { name: "See emergency numbers" }));
@@ -167,6 +223,16 @@ test("the privacy section names what others can see and claims nothing that is n
     /not linked to your account/,
     /several exist close together/,
     /first of the month after approval/,
+    // PublicReport
+    /The type of a public report, its rough area, the month, the time of day and whether a moderator checked it/,
+    // KEEP_MODERATED_TEXT and KEEP_PENDING_TEXT
+    /What you write.*Only moderators read it.*30 days after their decision, or after 90 days if nobody decides/,
+    // SharedTripOut and CLOSES_AFTER
+    /Your destination, your arrival time and whether you are late/,
+    /If you share your location when you check in, also the last place and its time/,
+    /by itself 12 hours after your arrival time/,
+    // directions_url
+    /directions link opens openstreetmap\.org, so that site also sees your destination/,
   ]) {
     expect(text).toMatch(fact);
   }
@@ -180,9 +246,14 @@ test("the page has no invented numbers, quotes, people or partners", async () =>
   for (const image of main.getAllByRole("img")) expect(image.getAttribute("aria-label")).toMatch(/Rumi/);
   expect(pageText()).not.toMatch(/trusted by|loved by|as seen in|partner|testimonial|rated/i);
 
-  // Every number has a source. The steps are 1 to 3, and 30 is MIN_LOCAL_REPORTS in the backend.
-  const numbers = new Set(pageText().match(/\d+/g));
-  expect([...numbers].sort()).toEqual(["1", "2", "3", "30"]);
+  // Every number has a source: the steps are 1 to 3, and the others are limits in the backend.
+  const limits = ["12 hours after your arrival", "30 public reports", "30 days after their decision", "90 days if nobody"];
+  let text = pageText();
+  for (const limit of limits) {
+    expect(text).toContain(limit);
+    text = text.replaceAll(limit, "");
+  }
+  expect(text.match(/\d+/g)).toEqual(["1", "2", "3"]);
 });
 
 test("nothing on the page promises safety or a result", async () => {

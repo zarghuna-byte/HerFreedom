@@ -10,6 +10,10 @@ const PRIVATE = [
     text: "A report is not linked to your account, even when you are signed in. SheRoute keeps the area, the date and the time of day, not the exact spot or the exact time.",
   },
   {
+    title: "What you write in a report",
+    text: "Only moderators read it. SheRoute deletes it 30 days after their decision, or after 90 days if nobody decides.",
+  },
+  {
     title: "Reports of harassment",
     text: "These and other sensitive reports appear only when several exist close together, and not before the first of the month after approval.",
   },
@@ -22,15 +26,15 @@ const PRIVATE = [
 const SEEN = [
   {
     title: "By the map service",
-    text: "Map pictures come from OpenStreetMap’s servers. They see your IP address and the area you are looking at.",
+    text: "Map pictures come from OpenStreetMap’s servers. They see your IP address and the area you are looking at. A directions link opens openstreetmap.org, so that site also sees your destination.",
   },
   {
     title: "By everyone",
-    text: "The type of an approved report, its rough area, the month and the time of day. Only moderators read what you write.",
+    text: "The type of a public report, its rough area, the month, the time of day and whether a moderator checked it against a second source.",
   },
   {
     title: "By people with your trip link",
-    text: "Your destination, your arrival time and, if you allow it, the last place where you checked in. The link stops when you end the sharing or the trip.",
+    text: "Your destination, your arrival time and whether you are late. If you share your location when you check in, also the last place and its time. The link stops when you end the sharing or the trip, and by itself 12 hours after your arrival time.",
   },
 ];
 

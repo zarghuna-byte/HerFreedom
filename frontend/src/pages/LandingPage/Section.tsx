@@ -9,6 +9,12 @@ type SectionProps = {
   children: (heading: ReactNode) => ReactNode;
 };
 
+/** Moves the focus to the heading of a section, so that the next Tab starts there. Scrolling is up to the caller. */
+export function focusSection(id: string) {
+  document.getElementById(`${id}-title`)?.focus({ preventScroll: true });
+  return document.getElementById(id);
+}
+
 /** One band of the page. Each section places its own heading. */
 export function Section({ title, id, className, children }: SectionProps) {
   const ownId = useId();

@@ -9,7 +9,7 @@ import { Section } from "./Section";
 export function MeetRumi() {
   const [emergencyOpen, setEmergencyOpen] = useState(false);
   return (
-    <Section title="Meet Rumi, your guide" className="bg-blush">
+    <Section title="Meet Rumi, your guide" id="rumi" className="bg-blush">
       {(heading) => (
         <div className="grid gap-10 lg:grid-cols-[5fr_6fr] lg:gap-16">
           <div>
