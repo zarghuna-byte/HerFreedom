@@ -83,6 +83,13 @@ def metres_from(p: Point, spots: np.ndarray) -> np.ndarray:
     return np.hypot(*(spots - in_metres([p])).T)
 
 
+def months_in_words(months: Iterable[str]) -> str:
+    """Like "from November 2025 to January 2026"."""
+    ordered = sorted(months)
+    first_and_last = dict.fromkeys([ordered[0], ordered[-1]])
+    return "from " + " to ".join(f"{date.fromisoformat(f'{month}-01'):%B %Y}" for month in first_and_last)
+
+
 def report_evidence(note: str) -> Evidence:
     """`note` says what is shown. How many events nobody reports is unknown, so there is no coverage."""
     return Evidence(
@@ -125,6 +132,13 @@ def incidents(reports: list[PublicReport], total: int) -> Incidents:
 # Hotspots
 
 
+def hotspot_evidence() -> Evidence:
+    return report_evidence(
+        "A hotspot is a pattern in the reports, not proof about a place. This search finds only small, clearly "
+        "separate groups and can miss others. Busy places get more reports because more people pass there."
+    )
+
+
 def hotspots(reports: list[PublicReport], total: int | None = None) -> HotspotResult:
     """Groups in the reports. `total` is the number of public reports before the user's filters."""
     total = len(reports) if total is None else total
@@ -148,15 +162,7 @@ def hotspots(reports: list[PublicReport], total: int | None = None) -> HotspotRe
         inside = sum(group.count for group in shown)
         where = "this circle" if len(shown) == 1 else "these circles"
         reason = f"{found} in the reports{limit}. {inside} of the {len(reports)} reports are in {where}."
-    return HotspotResult(
-        available=available,
-        reason=reason,
-        clusters=shown,
-        evidence=report_evidence(
-            "A hotspot is a pattern in the reports, not proof about a place. This search finds only small, clearly "
-            "separate groups and can miss others. Busy places get more reports because more people pass there."
-        ),
-    )
+    return HotspotResult(available=available, reason=reason, clusters=shown, evidence=hotspot_evidence())
 
 
 def find_groups(reports: list[PublicReport]) -> list[Hotspot]:
@@ -175,24 +181,49 @@ def best_clusters(spots: np.ndarray) -> np.ndarray:
     """A cluster number for each report, or an empty array when no clusters are clear enough."""
     # Loaded here, because it takes seconds and most starts of the app never need it.
     from sklearn.cluster import KMeans
-    from sklearn.metrics import silhouette_score
     from threadpoolctl import threadpool_limits
 
     cells, cell_of, sizes = np.unique(spots, axis=0, return_inverse=True, return_counts=True)
-    # We know the cell of a report, not its point. Two reports in one cell are on average about 150 m
-    # apart. With 0 m, every cell with a few reports would look like a perfect cluster.
-    apart = np.sqrt(((spots[:, None] - spots) ** 2).sum(axis=2) + CELL_DIAGONAL_M**2 / 6)
-    np.fill_diagonal(apart, 0)
+    apart = report_distances(cells)
 
     best_score, best = MIN_SILHOUETTE, np.array([])
     # One thread is much faster here. The data is small, and many threads mostly wait for each other.
     with threadpool_limits(1, user_api="openmp"):
         for k in range(2, min(MAX_CLUSTERS, len(cells)) + 1):
-            labels = KMeans(k, n_init=10, random_state=42).fit(cells, sample_weight=sizes).labels_[cell_of]
-            score = silhouette_score(apart, labels, metric="precomputed")
+            labels = KMeans(k, n_init=10, random_state=42).fit(cells, sample_weight=sizes).labels_
+            score = silhouette(apart, sizes, labels)
             if score >= best_score:
-                best_score, best = score, labels
+                best_score, best = score, labels[cell_of]
     return best
+
+
+def report_distances(cells: np.ndarray) -> np.ndarray:
+    """How far a report of each cell is from another report of each cell, also of the same cell."""
+    # We know the cell of a report, not its point. Two reports in one cell are on average about 150 m
+    # apart. With 0 m, every cell with a few reports would look like a perfect cluster.
+    apart = np.full((len(cells), len(cells)), CELL_DIAGONAL_M**2 / 6)
+    for along_axis in cells.T:
+        apart += np.subtract.outer(along_axis, along_axis) ** 2
+    return np.sqrt(apart, out=apart)
+
+
+def silhouette(apart: np.ndarray, sizes: np.ndarray, labels: np.ndarray) -> float:
+    """How clear the clusters are, up to 1: the mean silhouette of all reports.
+
+    `labels` has the cluster of each cell. All reports of a cell have the same silhouette, so it is calculated
+    once for each cell and counts as often as the cell has reports (`sizes`). A table of all reports against all
+    reports would need gigabytes when there are thousands.
+    """
+    is_own = labels[:, None] == np.unique(labels)
+    in_cluster = sizes @ is_own
+    totals = apart @ (is_own * sizes[:, None])  # from one report of each cell to all reports of each cluster
+    others = (is_own * in_cluster).sum(axis=1) - 1
+    # A report is not compared with itself.
+    inside = (totals[is_own] - apart.diagonal()) / np.maximum(others, 1)
+    outside = np.where(is_own, np.inf, totals / in_cluster).min(axis=1)
+    scores = (outside - inside) / np.maximum(inside, outside)
+    scores[others == 0] = 0  # by definition, for a cluster of one report
+    return np.average(scores, weights=sizes)
 
 
 def describe_group(reports: list[PublicReport], spots: np.ndarray) -> Hotspot | None:
@@ -246,6 +277,35 @@ def share_in_words(share: float) -> str:
     return "less than 1%" if share < 0.01 else f"{share:.0%}"
 
 
+def layer_evidence(store: GeoStore) -> LayerEvidence:
+    """How much of the city's streets the map knows something about. Two shares that never become one."""
+    coverage = store.manifest.coverage
+    nearly_nothing = ", which is nearly nothing" if coverage.lit < 0.05 else ""
+    return LayerEvidence(
+        walkway=map_evidence(
+            store,
+            coverage.walkway,
+            f"The map says for {share_in_words(coverage.walkway)} of the street length in Peshawar whether "
+            "there is a walkway. A street without a mark has not been mapped. It may have a walkway or not.",
+        ),
+        lit=map_evidence(
+            store,
+            coverage.lit,
+            f"The map says for {share_in_words(coverage.lit)} of the street length in Peshawar whether it is "
+            f"lit{nearly_nothing}. A street without a mark is not a dark street. We do not know its lighting.",
+        ),
+    )
+
+
+def facility_evidence(store: GeoStore) -> Evidence:
+    return map_evidence(
+        store,
+        None,
+        "Volunteers make this map. We do not know how complete it is, so places may be missing and details may be old. "
+        "Places outside the area that SheRoute covers are not counted.",
+    )
+
+
 class StreetMap:
     """The streets of one map snapshot, each one once. Preparing them takes a moment, so make it once."""
 
@@ -280,8 +340,6 @@ class StreetMap:
                 spots = [(round(lon, 5), round(lat, 5)) for lon, lat in line.coords]
                 lines.setdefault(values, []).append(spots)
 
-        coverage = self.store.manifest.coverage
-        nearly_nothing = ", which is nearly nothing" if coverage.lit < 0.05 else ""
         return MapLayers(
             features=[
                 LayerFeature(
@@ -289,20 +347,7 @@ class StreetMap:
                 )
                 for (walkway, lit), spots in sorted(lines.items())
             ],
-            evidence=LayerEvidence(
-                walkway=map_evidence(
-                    self.store,
-                    coverage.walkway,
-                    f"The map says for {share_in_words(coverage.walkway)} of the street length in Peshawar whether "
-                    "there is a walkway. A street without a mark has not been mapped. It may have a walkway or not.",
-                ),
-                lit=map_evidence(
-                    self.store,
-                    coverage.lit,
-                    f"The map says for {share_in_words(coverage.lit)} of the street length in Peshawar whether it is "
-                    f"lit{nearly_nothing}. A street without a mark is not a dark street. We do not know its lighting.",
-                ),
-            ),
+            evidence=layer_evidence(self.store),
         )
 
 
@@ -362,8 +407,7 @@ def reports_indicator(p: Point, reports: list[PublicReport], radius_m: float) ->
         distances = metres_from(p, in_metres(report.cell for report in reports))
         near = [report for report, metres in zip(reports, distances) if metres <= radius_m]
     if near:
-        months = [f"{date.fromisoformat(f'{month}-01'):%B %Y}" for month in sorted({report.month for report in near})]
-        when = f"from {months[0]} to {months[-1]}" if len(months) > 1 else f"from {months[0]}"
+        when = months_in_words(report.month for report in near)
         about = ", ".join(
             f"{count} about {CATEGORY_WORDS[category]}"
             for category, count in count_by_size(report.category for report in near).items()
@@ -371,7 +415,10 @@ def reports_indicator(p: Point, reports: list[PublicReport], radius_m: float) ->
         plain = f"{len(near)} report{'' if len(near) == 1 else 's'} within {in_words(radius_m)}, {when}: {about}."
         why = "Counted from the public reports. Each report counts at the centre of its 250 m map square."
     else:
+        # "No local reports yet" would be false when there are some in another part of the city.
         plain = NO_REPORTS
+        if reports:
+            plain = f"No public report within {in_words(radius_m)}. That does not mean lower risk."
         why = f"There is no public report within {in_words(radius_m)} of this point, so there is nothing to count."
     return Indicator(
         key="reports", label="Community reports", available=bool(near), value=len(near) or None,
@@ -384,12 +431,7 @@ def facility_indicators(p: Point, facilities: FacilityService, radius_m: float) 
     counts = Counter(
         facility.type for facility in facilities.nearby(p, None, radius_m, limit=len(facilities.store.facilities))
     )
-    evidence = map_evidence(
-        facilities.store,
-        None,
-        "Volunteers make this map. We do not know how complete it is, so places may be missing and details may be old. "
-        "Places outside the area that SheRoute covers are not counted.",
-    )
+    evidence = facility_evidence(facilities.store)
     indicators = []
     for key, label, types, one, many in FACILITY_GROUPS:
         count = sum(counts[kind] for kind in types)
@@ -411,7 +453,15 @@ def street_indicator(
     """The street length that is mapped as "yes", next to how much is mapped at all."""
     total, known = sum(metres.values()), metres["yes"] + metres["no"]
     where = f"within {in_words(radius_m)}"
-    if known:
+    # Next to mostly unknown streets, a 0 would read as a fact.
+    unclear = not metres["yes"] and metres["unknown"] > total / 2
+    if known and unclear:
+        plain = (
+            f"{unknown} {in_words(known)} of the {in_words(total)} of streets {where} is mapped {no}. "
+            "For the rest, nobody has mapped it."
+        )
+        why = f"Nobody has mapped {what} for most of the streets {where} of this point."
+    elif known:
         length = in_words(metres["yes"]) if metres["yes"] else "None"
         plain = f"{length} of the {in_words(total)} of streets {where} is mapped {yes}"
         plain += f", and {in_words(metres['no'])} is mapped {no}." if metres["no"] else "."
@@ -423,7 +473,8 @@ def street_indicator(
         missing = f"Nobody has mapped {what}" if total else "There is no street on the map"
         why = f"{missing} {where} of this point."
     return Indicator(
-        key=key, label=f"Mapped {what}", available=known > 0,
-        value=whole_metres(metres["yes"]) if known else None, unit="m" if known else None,
+        key=key, label=f"Mapped {what}", available=known > 0 and not unclear,
+        value=None if unclear or not known else whole_metres(metres["yes"]),
+        unit=None if unclear or not known else "m",
         plain=plain, why=why, evidence=map_evidence(store, known / total if total else None, note),
     )

@@ -572,6 +572,27 @@ def test_the_real_server_loads_the_map_before_the_first_visitor(slow_map):
     assert slow_map.loads == 1
 
 
+@pytest.mark.parametrize("broken", [None, "routes", "streets"])
+def test_the_start_prepares_routes_and_streets_and_no_failure_stops_the_rest(slow_map, monkeypatch, caplog, broken):
+    started = {"routes": Event(), "streets": Event()}
+
+    def step(name):
+        def prepare(store):
+            started[name].set()
+            if name == broken:
+                raise RuntimeError("private-words")
+
+        return prepare
+
+    monkeypatch.setattr("backend.services.route_service.prepare_networks", step("routes"))
+    monkeypatch.setattr("backend.api.map.get_street_map", step("streets"))
+    slow_map.finish.set()
+    with TestClient(create_app()) as client:
+        assert all(event.wait(20) for event in started.values())
+        assert client.get("/api/places/search", params={"q": "cafe"}).json()[0]["name"] == "Cafe"
+    assert "The map could not be loaded" not in caplog.text
+
+
 def test_an_app_made_for_a_test_does_not_load_the_map(slow_map, client):
     assert client.get("/api/health").status_code == 200
     assert not slow_map.started.wait(0.2)

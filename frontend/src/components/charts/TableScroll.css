@@ -1,0 +1,12 @@
+/*
+ * A shadow at the side where a wide table goes on. The white parts move with the table and cover the shadow at the
+ * end, so a table that fits has none. For white cards.
+ */
+.table-scroll {
+  --shade: color-mix(in srgb, var(--color-plum) 30%, transparent);
+  background:
+    linear-gradient(to right, var(--color-white) 0.75rem, transparent) left / 2.5rem 100% no-repeat local,
+    linear-gradient(to left, var(--color-white) 0.75rem, transparent) right / 2.5rem 100% no-repeat local,
+    linear-gradient(to right, var(--shade), transparent) left / 0.75rem 100% no-repeat scroll,
+    linear-gradient(to left, var(--shade), transparent) right / 0.75rem 100% no-repeat scroll;
+}

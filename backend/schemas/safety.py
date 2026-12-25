@@ -2,10 +2,10 @@
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from backend.database.reports import Category, TimeBand
-from backend.geo.store import Status
+from backend.geo.store import FacilityType, Status
 from backend.schemas.common import Evidence, Point
 from backend.schemas.reports import PublicReport
 
@@ -74,3 +74,23 @@ class MapLayers(BaseModel):
     type: Literal["FeatureCollection"] = "FeatureCollection"
     features: list[LayerFeature]
     evidence: LayerEvidence
+
+
+class MapFacility(BaseModel):
+    """A facility as the map shows it. Phone numbers and opening hours are on the page for nearby help."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    type: FacilityType
+    name: str | None
+    name_en: str | None
+    name_ur: str | None
+    label: str  # the name to show, also when the map has none
+    lat: float
+    lon: float
+
+
+class MapFacilities(BaseModel):
+    facilities: list[MapFacility]
+    evidence: Evidence
