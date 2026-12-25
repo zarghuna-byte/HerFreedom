@@ -51,10 +51,15 @@ export function onSignInRequired(listener: (sentAt: number) => void): () => void
 /** Here the same code means a wrong password, or is the answer that `useMe` asked for. */
 const EXPECT_SIGN_IN_REQUIRED = ["/api/auth/login", "/api/auth/me"];
 
-type Options = { signal?: AbortSignal };
+type Options = {
+  signal?: AbortSignal;
+  /** Sends the request without the session cookie, so nothing in it tells who is signed in. */
+  credentials?: "omit";
+};
 
-async function request<T>(method: string, path: string, body: unknown, { signal }: Options = {}): Promise<T> {
-  const init: RequestInit = { method, signal, credentials: "same-origin" };
+async function request<T>(method: string, path: string, body: unknown, options: Options = {}): Promise<T> {
+  const { signal, credentials = "same-origin" } = options;
+  const init: RequestInit = { method, signal, credentials };
   if (body !== undefined) {
     init.headers = { "Content-Type": "application/json" };
     init.body = JSON.stringify(body);
