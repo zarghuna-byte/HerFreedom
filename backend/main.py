@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from sqlalchemy.orm import sessionmaker
 
+from backend.api import facilities, places
 from backend.api.errors import BY_STATUS, ApiError, add_error_handlers
 from backend.api.security_headers import SecurityHeadersMiddleware
 from backend.config import REPO_ROOT, Settings
@@ -41,6 +42,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/api/health")
     def health() -> dict[str, str]:
         return {"status": "ok"}
+
+    app.include_router(places.router)
+    app.include_router(facilities.router)
 
     # Add API routers above this line. This route answers every /api path that is left,
     # so that an unknown one gets a JSON error and never the frontend's index.html.
