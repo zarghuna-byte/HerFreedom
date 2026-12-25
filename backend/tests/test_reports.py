@@ -27,6 +27,9 @@ from backend.tests.conftest import free_port, running_server, server_command
 HERE = {"lat": 34.01234, "lon": 71.55678}
 CELL = {"lat": 34.01125, "lon": 71.55625}
 NEXT_CELL = {"lat": 34.01234, "lon": 71.55978}
+HOME = "192.0.2.1"  # one internet connection that several people share
+FEBRUARY = datetime(2026, 1, 31, 19, 0, tzinfo=UTC)  # the first moment of February in Peshawar
+MARCH = datetime(2026, 2, 28, 19, 0, tzinfo=UTC)
 PASSWORD = "a long test password"
 PUBLIC_KEYS = {"id", "category", "cell", "month", "time_band", "verification"}
 
@@ -76,9 +79,31 @@ def moderator(app, client, clock, db) -> TestClient:
 
 
 @pytest.fixture
-def decide(moderator):
-    def decide(report_id: str, action: str):
-        return moderator.post(f"/api/moderation/reports/{report_id}", json={"action": action})
+def ask(moderator):
+    """Send a request as the moderator, who signs in again when her session has ended."""
+
+    def ask(method: str, path: str, **request):
+        reply = moderator.request(method, path, **request)
+        if reply.status_code == 401:
+            moderator.post("/api/auth/login", json={"email": "moderator@example.org", "password": PASSWORD})
+            reply = moderator.request(method, path, **request)
+        return reply
+
+    return ask
+
+
+@pytest.fixture
+def queue(ask):
+    def queue(**params) -> list[dict]:
+        return ask("GET", "/api/moderation/reports", params=params).json()["reports"]
+
+    return queue
+
+
+@pytest.fixture
+def decide(ask):
+    def decide(report_id: str, action: str, **more):
+        return ask("POST", f"/api/moderation/reports/{report_id}", json={"action": action} | more)
 
     return decide
 
@@ -154,9 +179,11 @@ def test_the_stored_row_holds_only_coarse_facts(send, rows):
         "supporting_text": "Seen by two people",
         "text_removed": False,
         "submitted_on": date(2026, 1, 15),
+        "over_limit": False,
         "status": "pending",
         "verification": None,
         "moderated_on": None,
+        "public_from": None,
     }
 
 
@@ -373,51 +400,196 @@ def test_account_export_and_deletion_know_nothing_of_reports(client, clock, rows
     assert len(rows()) == 1
 
 
-# Limits, duplicates and the hidden field
+# The limit for one address
 
 
-def test_the_sixth_report_in_an_hour_is_refused_for_that_address_only(send, rows):
-    for n in range(5):
-        assert send("192.0.2.1", description=f"Text {n}").status_code == 201
-    message = assert_refused(send("192.0.2.1", description="Text 6"), "rate_limited", status=429)
-    assert "5 reports" in message
-    assert len(rows()) == 5
-    assert send("192.0.2.2", description="Text 6").status_code == 201
+def test_after_five_reports_an_address_gets_the_same_reply_but_goes_to_the_end_of_the_queue(send, rows, queue, clock):
+    replies = [send(HOME, description=f"Text {n}") for n in range(7)]
+    assert {(reply.status_code, reply.content) for reply in replies} == {(201, replies[0].content)}
+    assert all(reply.headers == replies[0].headers for reply in replies)
+    assert {row.description: row.over_limit for row in rows()} == {f"Text {n}": n >= 5 for n in range(7)}
+    clock.now += timedelta(days=1)
+    send(description="From elsewhere")
+    listed = [(report["description"], report["over_limit"]) for report in queue()]
+    assert listed[5] == ("From elsewhere", False)
+    assert set(listed[6:]) == {("Text 5", True), ("Text 6", True)}
 
 
-def test_the_limit_ends_after_an_hour(send, monkeypatch):
-    now = 1000.0
-    monkeypatch.setattr("backend.services.rate_limit.monotonic", lambda: now)
-    assert [send("192.0.2.1").status_code for _ in range(6)] == [201] * 5 + [429]
-    now += 3600
-    assert send("192.0.2.1").status_code == 201
+@pytest.mark.parametrize("action", ["approve_unverified", "reject"])
+def test_the_decision_clears_the_mark(send, rows, decide, action):
+    for n in range(6):
+        send(HOME, description=f"Text {n}")
+    [marked] = [row.id for row in rows() if row.over_limit]
+    assert decide(marked, action).json()["over_limit"] is False
+    assert not any(row.over_limit for row in rows())
 
 
-def test_a_refused_report_does_not_use_up_the_limit(send):
-    for _ in range(6):
-        assert send("192.0.2.1", happened_on="2026-01-20").status_code == 422
-    assert send("192.0.2.1").status_code == 201
+@pytest.mark.parametrize("sent_before", [0, 3, 4, 5, 9])
+def test_someone_at_home_cannot_notice_her_report(send, rows, sent_before):
+    probes = [
+        {"extra_notes": "x"},
+        {"extra_notes": "x", "description": "Hers", "category": "street_harassment"},
+        {"description": "His"},  # a duplicate of his own
+        {"happened_on": "2026-01-20"},
+        {"point": {"lat": 33.6844, "lon": 73.0479}},
+        {"category": "gossip"},
+    ]
+    for n in range(sent_before):
+        send(HOME, description=f"His {n}")
+    his = send(HOME, description="His")
+
+    def answers():
+        replies = [send(HOME, **probe) for probe in probes * 3]
+        return [(reply.status_code, reply.headers, reply.content) for reply in replies]
+
+    before = answers()
+    hers = send(HOME, category="street_harassment", description="Hers")
+    assert answers() == before
+    # Neither a guess at her exact words nor one more report of his own looks different.
+    guess = send(HOME, category="street_harassment", description="Hers")
+    one_more = send(HOME, description="One more of his")
+    assert hers.status_code == 201
+    assert hers.content == his.content == guess.content == one_more.content
+    assert [row.description for row in rows()].count("Hers") == 1
+
+
+def test_someone_at_home_cannot_keep_her_report_out(send, rows):
+    for n in range(30):
+        send(HOME, description=f"His {n}")
+        send(HOME, extra_notes="x")
+    assert send(HOME, category="street_harassment", description="Hers").status_code == 201
+    assert "Hers" in {row.description for row in rows()}
+
+
+def test_only_stored_reports_count(send, rows):
+    for _ in range(4):
+        send(HOME)  # stored once
+        send(HOME, extra_notes="x")
+        send(HOME, happened_on="2026-01-20")
+    for n in range(4):
+        send(HOME, description=f"Text {n}")
+    assert [row.over_limit for row in rows()] == [False] * 5
+    send(HOME, description="Text 5")
+    assert sum(row.over_limit for row in rows()) == 1
+
+
+def test_addresses_of_one_ipv6_network_count_together(send, rows):
+    for n in range(6):
+        send(f"2001:db8::{n + 1}", description=f"Text {n}")
+    send("2001:db8:0:1::1", description="Another network")
+    assert {row.description for row in rows() if row.over_limit} == {"Text 5"}
+
+
+def test_the_count_starts_again_on_the_hour(send, rows, clock):
+    clock.now += timedelta(minutes=20)
+    for n in range(6):
+        send(HOME, description=f"Text {n}")
+    clock.now += timedelta(minutes=39, seconds=59)
+    send(HOME, description="Still the same hour")
+    clock.now += timedelta(seconds=1)
+    send(HOME, description="The next hour")
+    assert {row.description for row in rows() if row.over_limit} == {"Text 5", "Still the same hour"}
 
 
 def test_the_limit_keeps_no_address_and_forgets_its_salt_each_day(app, send, clock):
-    send("192.0.2.1")
+    limit = app.state.report_limit
+    send(HOME, description="One")
+    salt = limit._salt
     clock.now += timedelta(hours=11, minutes=59)
-    send("192.0.2.1")
+    send(HOME, description="Two")
+    assert limit._salt == salt
     clock.now += timedelta(minutes=1)  # midnight in Peshawar
-    send("192.0.2.1")
-    keys = list(app.state.report_limit._limiter._hits)
-    assert len(keys) == 2
+    send(HOME, description="Three")
+    assert limit._salt != salt
+    keys = [*limit._accepted._hits, *limit._stored._hits]
+    assert len(set(keys)) == 3
     assert all(len(key) == 64 for key in keys)
-    assert sha256(b"192.0.2.1").hexdigest() not in keys
-    assert "192.0.2.1" not in str(vars(app.state.report_limit))
+    assert sha256(HOME.encode()).hexdigest() not in keys
 
 
 def test_two_running_apps_name_an_address_differently():
     now = datetime(2026, 1, 15, tzinfo=UTC)
-    limits = [report_service.ReportLimit(), report_service.ReportLimit()]
-    assert all(limit.allows("192.0.2.1", now) for limit in limits)
-    first, second = (list(limit._limiter._hits) for limit in limits)
-    assert first != second
+    first, second = report_service.ReportLimit(), report_service.ReportLimit()
+    assert first._key(HOME, now) != second._key(HOME, now)
+
+
+# A flood of reports
+
+
+def test_all_addresses_share_two_hundred_reports_over_the_limit():
+    now = datetime(2026, 1, 15, 7, 0, tzinfo=UTC)
+    limit = report_service.ReportLimit()
+
+    def accepted(address: str, reports: int) -> int:
+        return sum(limit.accepts(address, now) for _ in range(reports))
+
+    assert accepted("a", 105) == 105
+    assert accepted("b", 110) == 105
+    assert accepted("a", 1) == 0
+    assert accepted("c", 10) == 5
+    now += timedelta(hours=1)
+    assert accepted("a", 300) == 205
+
+
+@pytest.fixture
+def small_allowance(app, monkeypatch):
+    """The whole site takes 3 reports an hour over the limit, not 200."""
+    monkeypatch.setattr(report_service, "OVER_LIMIT_REPORTS_PER_HOUR", 3)
+    app.state.report_limit = report_service.ReportLimit()
+
+
+@pytest.fixture
+def flood(small_allowance, send, clock, monkeypatch):
+    """Since five past twelve another address has used up the whole allowance."""
+    monkeypatch.setattr("backend.services.rate_limit.monotonic", lambda: clock.now.timestamp())
+    clock.now += timedelta(minutes=5)
+    for n in range(8):
+        assert send("192.0.2.99", description=f"Flood {n}").status_code == 201
+
+
+def test_in_a_flood_only_reports_over_the_limit_are_refused(flood, send, rows):
+    message = assert_refused(send("192.0.2.99", description="Flood 8"), "rate_limited", status=429)
+    assert "not saved" in message
+    assert len(rows()) == 8
+    for n in range(5):
+        assert send(HOME, description=f"Text {n}").status_code == 201
+    assert_refused(send(HOME, description="Text 5"), "rate_limited", status=429)
+    assert len(rows()) == 13
+
+
+def test_in_a_flood_a_refusal_does_not_tell_that_an_equal_report_exists(flood, send):
+    send(description="Hers")
+    guess, other = send("192.0.2.99", description="Hers"), send("192.0.2.99", description="Something else")
+    assert (guess.status_code, guess.content) == (other.status_code, other.content)
+    assert guess.status_code == 429
+
+
+def test_in_a_flood_the_hidden_field_tells_nothing(flood, send):
+    assert {send(address, extra_notes="x").status_code for address in (HOME, "192.0.2.99") for _ in range(7)} == {201}
+
+
+@pytest.mark.parametrize("texts", [["His"] * 9, [f"His {n}" for n in range(9)]])
+def test_repeating_a_report_uses_up_as_much_as_a_new_one(small_allowance, send, texts):
+    # If it were free, he could repeat his own report until the answer changes, and that would be
+    # the second in which she sent hers.
+    assert [send(HOME, description=text).status_code for text in texts] == [201] * 8 + [429]
+
+
+def test_in_a_flood_places_come_back_on_the_hour(flood, send, clock):
+    # If they came back one hour after each report, he could read from that when she sent hers.
+    clock.now += timedelta(minutes=5)
+    send(HOME, description="Hers")
+    clock.now += timedelta(minutes=20)
+    for n in range(4):
+        assert send(HOME, description=f"His {n}").status_code == 201
+    assert send(HOME, description="His 4").status_code == 429
+    clock.now += timedelta(minutes=29, seconds=59)
+    assert send(HOME, description="His 4").status_code == 429
+    clock.now += timedelta(seconds=1)  # one o'clock
+    assert [send(HOME, description=f"His {n}").status_code for n in range(5)] == [201] * 5
+
+
+# Duplicates and the hidden field
 
 
 @pytest.mark.parametrize("texts", [{}, {"description": "The same text", "supporting_text": "And more"}])
@@ -474,11 +646,21 @@ def test_a_report_waits_for_an_equal_one_that_is_being_stored(app, client, clock
     assert len(rows()) == 1
 
 
-def test_a_report_without_text_is_no_duplicate_of_one_whose_text_was_erased(add, send, rows, clock, app):
-    add(description="A text")
+@pytest.mark.parametrize("text", ["A text", None])
+def test_a_new_report_is_no_duplicate_of_one_that_was_erased(add, send, rows, clock, app, text):
+    # Erasing leaves the first day of the month and no text, and that says nothing about the real ones.
+    add(description=text, happened_on="2026-01-10")
     clock.now += timedelta(days=30)
     housekeeping.run_jobs(app.state.session_factory, clock.now)
-    assert send().status_code == 201
+    assert send(happened_on="2026-01-01").status_code == 201
+    assert len(rows()) == 2
+
+
+def test_a_rejected_report_does_not_block_an_equal_new_one(add, send, rows):
+    add("reject", description=None)
+    send()
+    assert [row.status for row in rows()].count("pending") == 1
+    send()
     assert len(rows()) == 2
 
 
@@ -488,13 +670,6 @@ def test_the_hidden_field_gets_the_same_reply_and_stores_nothing(send, rows):
     assert (trapped.status_code, trapped.content) == (normal.status_code, normal.content)
     assert trapped.headers == normal.headers
     assert [row.description for row in rows()] == ["A real report"]
-
-
-def test_duplicates_and_trapped_reports_count_for_the_limit(send):
-    # If they did not, the limit would tell her that somebody had already sent the same report.
-    for changes in ({}, {}, {}, {"extra_notes": "x"}, {"extra_notes": "x"}):
-        assert send("192.0.2.1", **changes).status_code == 201
-    assert send("192.0.2.1").status_code == 429
 
 
 # The public list
@@ -517,29 +692,62 @@ def test_an_approved_report_shows_only_the_public_facts(add, client):
     assert "private-words" not in response.text
 
 
-def test_rejected_reports_stay_hidden(add, shown):
+def test_rejected_reports_stay_hidden(add, shown, clock):
     for category in ("poor_lighting", *SENSITIVE, *SENSITIVE):
         add("reject", category=category)
     assert shown() == set()
+    clock.now = FEBRUARY
+    assert shown() == set()
 
 
-def test_sensitive_reports_appear_when_the_cell_holds_three(add, shown):
+@pytest.mark.parametrize("decided", [datetime(2026, 1, 15, 7, 0, tzinfo=UTC), FEBRUARY - timedelta(seconds=1)])
+def test_sensitive_reports_appear_together_when_the_next_month_begins(add, shown, clock, decided):
+    clock.now = decided
+    ids = {add(category="street_harassment") for _ in range(3)}
+    assert shown() == set()
+    clock.now = FEBRUARY - timedelta(seconds=1)
+    assert shown() == set()
+    clock.now = FEBRUARY
+    assert shown() == ids
+
+
+def test_a_report_decided_in_december_appears_in_january(add, rows, clock):
+    clock.now = datetime(2025, 12, 31, 7, 0, tzinfo=UTC)
+    add(category="street_harassment", happened_on="2025-12-30")
+    assert rows()[0].public_from == date(2026, 1, 1)
+
+
+def test_sensitive_reports_need_three_in_the_cell(add, shown, clock):
     # Both sensitive categories and all dates count together.
     first = add(category="street_harassment", happened_on="2025-06-01")
-    assert shown() == set()
     second = add("approve_verified", category="concerning_conditions", time="23:00")
+    clock.now = FEBRUARY
     assert shown() == set()
     third = add(category="street_harassment")
+    # The third one waits for its own month, and until then it does not count either.
+    assert shown() == set()
+    clock.now = MARCH
     assert shown() == {first, second, third}
 
 
-def test_only_approved_sensitive_reports_of_the_same_cell_count(add, shown):
+def test_a_new_sensitive_report_in_an_open_cell_waits_too(add, shown, clock):
+    ids = {add(category="street_harassment") for _ in range(3)}
+    clock.now = FEBRUARY
+    late = add(category="street_harassment")
+    assert shown() == ids
+    clock.now = MARCH
+    assert shown() == ids | {late}
+
+
+def test_only_approved_sensitive_reports_of_the_same_cell_count(add, shown, clock):
     for _ in range(2):
         add(category="street_harassment")
     add(None, category="street_harassment")
     add("reject", category="street_harassment")
     add(category="street_harassment", point=NEXT_CELL)
     lighting = add(category="poor_lighting")
+    assert shown() == {lighting}  # it appears at once
+    clock.now = FEBRUARY
     assert shown() == {lighting}
 
 
@@ -555,7 +763,7 @@ FILTERS = [
 ]
 
 
-def test_no_answer_changes_when_there_are_hidden_reports(add, client):
+def test_no_answer_changes_when_there_are_hidden_reports(add, client, clock):
     add(category="poor_lighting")
 
     def answers():
@@ -566,13 +774,18 @@ def test_no_answer_changes_when_there_are_hidden_reports(add, client):
     for action in ("approve_unverified", "approve_verified", "reject", None):
         add(action, category="street_harassment")
     assert answers() == before
+    clock.now = FEBRUARY
+    assert answers() == before  # two are approved
+    add(category="concerning_conditions")
+    assert answers() == before  # and now three, but one of them has to wait
 
 
-def test_filters_work_on_what_is_already_public(add, shown):
+def test_filters_work_on_what_is_already_public(add, shown, clock):
     old = add(category="street_harassment", happened_on="2025-12-31")
     night = add(category="street_harassment", time="23:00")
     conditions = add(category="concerning_conditions")
     lighting = add(category="poor_lighting", happened_on="2025-12-01")
+    clock.now = FEBRUARY
     assert shown(category="concerning_conditions") == {conditions}
     assert shown(category="street_harassment") == {old, night}
     assert shown(time_band="night") == {night}
@@ -590,17 +803,24 @@ def test_date_filters_work_by_whole_months_so_they_cannot_find_the_day(add, show
     assert shown(date_from="0001-01-01", date_to="9999-12-31") == {report}
 
 
-def test_a_changed_decision_that_leaves_two_hides_them_again(add, decide, shown):
+def test_a_changed_decision_that_leaves_two_hides_them_again(add, decide, shown, clock):
     ids = [add(category="street_harassment") for _ in range(3)]
+    clock.now = FEBRUARY
     assert shown() == set(ids)
+    decide(ids[0], "approve_verified")
+    assert shown() == set(ids)  # it was public already, so it does not wait again
     decide(ids[0], "reject")
     assert shown() == set()
     decide(ids[0], "approve_verified")
+    assert shown() == set()
+    clock.now = MARCH
     assert shown() == set(ids)
 
 
-def test_a_deletion_that_leaves_two_hides_them_again(add, db, shown):
+def test_a_deletion_that_leaves_two_hides_them_again(add, db, shown, clock):
     ids = [add(category="concerning_conditions") for _ in range(3)]
+    clock.now = FEBRUARY
+    assert shown() == set(ids)
     db.execute(delete(Report).where(Report.id == ids[1]))
     db.commit()
     assert shown() == set()
@@ -624,6 +844,19 @@ def test_public_reports_can_be_called_by_other_features(add, client, db):
     assert report.cell == snap_to_cell(Point(**HERE))
     assert report.verification == "verified"
     assert public_reports(db, category="other") == []
+
+
+def test_other_features_can_say_which_day_it_is(add, client, db, monkeypatch):
+    for _ in range(3):
+        add(category="street_harassment")
+    db.rollback()
+    assert public_reports(db, today=date(2026, 1, 31)) == []
+    assert len(public_reports(db, today=date(2026, 2, 1))) == 3
+    # Without a day it is today in Peshawar.
+    monkeypatch.setattr(report_service, "get_now", lambda: FEBRUARY - timedelta(seconds=1))
+    assert public_reports(db) == []
+    monkeypatch.setattr(report_service, "get_now", lambda: FEBRUARY)
+    assert len(public_reports(db)) == 3
 
 
 @pytest.mark.parametrize("filters", [{"category": "private-words"}, {"time_band": "noon"}, {"date_from": "soon"}])
@@ -667,12 +900,40 @@ def test_the_queue_shows_moderators_the_whole_report(add, moderator):
                 "supporting_text": "Seen by two people",
                 "text_removed": False,
                 "submitted_on": "2026-01-15",
+                "over_limit": False,
                 "status": "pending",
                 "verification": None,
                 "moderated_on": None,
+                "public_from": None,
+                "same_cell": [],
             }
         ],
     }
+
+
+def test_a_sensitive_report_comes_with_the_other_sensitive_ones_of_its_cell(add, queue, decide, clock):
+    earlier = add(category="street_harassment", happened_on="2025-12-30", time="23:00")
+    clock.now += timedelta(days=5)
+    for _ in range(2):
+        add(category="concerning_conditions")
+    add("reject", category="concerning_conditions")
+    add(category="street_harassment", point=NEXT_CELL)
+    add(None, category="poor_lighting")
+    hers = add(None, category="street_harassment")
+
+    old = {"submitted_on": "2026-01-15", "category": "street_harassment", "month": "2025-12", "time_band": "night"}
+    new = {"submitted_on": "2026-01-20", "category": "concerning_conditions", "month": "2026-01", "time_band": "afternoon"}
+    others = [
+        old | {"status": "approved", "count": 1},
+        new | {"status": "approved", "count": 2},  # two on one day
+        new | {"status": "rejected", "count": 1},
+    ]
+    carried = {report["category"]: report["same_cell"] for report in queue()}
+    assert carried == {"street_harassment": others, "poor_lighting": []}
+    assert decide(hers, "approve_unverified").json()["same_cell"] == others
+    [seen_from_earlier] = [report["same_cell"] for report in queue(status="approved") if report["id"] == earlier]
+    assert new | {"category": "street_harassment", "status": "approved", "count": 1} in seen_from_earlier
+    assert sum(group["count"] for group in seen_from_earlier) == 4
 
 
 def test_the_queue_lists_one_status_with_the_oldest_day_first(add, moderator, clock):
@@ -714,7 +975,7 @@ def test_decisions(add, decide, client, rows, clock, action, status, verificatio
     clock.now = datetime(2026, 1, 20, 20, 0, tzinfo=UTC)
     reply = decide(report_id, action)
     assert reply.status_code == 200
-    expected = {"status": status, "verification": verification, "moderated_on": "2026-01-21"}
+    expected = {"status": status, "verification": verification, "moderated_on": "2026-01-21", "public_from": None}
     assert reply.json() | expected == reply.json()
     assert reply.json()["id"] == report_id
     assert (rows()[0].status, rows()[0].verification) == (status, verification)
@@ -728,9 +989,41 @@ def test_a_decision_can_be_changed_later(add, decide, client):
         assert [report["verification"] for report in client.get("/api/reports").json()] == expected
 
 
+def test_a_moderator_can_correct_the_category_to_a_sensitive_one(add, decide, shown, clock):
+    report_id = add(None, category="other", description="A man followed me.")
+    reply = decide(report_id, "approve_unverified", category="street_harassment").json()
+    assert (reply["category"], reply["public_from"]) == ("street_harassment", "2026-02-01")
+    assert shown() == set()
+    clock.now = FEBRUARY
+    assert shown() == set()  # alone in its cell
+    more = {add(category="street_harassment") for _ in range(2)}
+    clock.now = MARCH
+    assert shown() == {report_id} | more
+
+
+def test_correcting_a_public_report_to_a_sensitive_category_hides_it_at_once(add, decide, shown):
+    report_id = add(category="other")
+    assert shown() == {report_id}
+    decide(report_id, "approve_unverified", category="concerning_conditions")
+    assert shown() == set()
+
+
+def test_correcting_a_sensitive_category_to_another_one_shows_it_at_once(add, decide, shown):
+    report_id = add(category="street_harassment")
+    reply = decide(report_id, "approve_verified", category="poor_lighting").json()
+    assert (reply["category"], reply["public_from"]) == ("poor_lighting", None)
+    assert shown(category="poor_lighting") == {report_id}
+
+
+def test_a_decision_without_a_category_keeps_it(add, decide):
+    report_id = add(None, category="broken_facility")
+    assert decide(report_id, "approve_unverified", category=None).json()["category"] == "broken_facility"
+
+
 def test_a_wrong_decision_is_refused(add, decide, rows):
     report_id = add(None)
     assert_refused(decide(report_id, "pending"), "invalid_input")
+    assert_refused(decide(report_id, "reject", category="gossip"), "invalid_input")
     assert_refused(decide("0" * 32, "reject"), "not_found", status=404)
     assert rows()[0].status == "pending"
 
@@ -739,16 +1032,13 @@ def test_a_wrong_decision_is_refused(add, decide, rows):
 
 
 @pytest.fixture
-def texts_after(app, clock, moderator):
+def texts_after(app, clock, queue):
     """Move the clock, run the job and list the texts that moderators can still read."""
 
     def texts_after(status: str = "pending", **step):
         clock.now += timedelta(**step)
         housekeeping.run_jobs(app.state.session_factory, clock.now)
-        # Sessions last 7 days, so the moderator signs in again.
-        moderator.post("/api/auth/login", json={"email": "moderator@example.org", "password": PASSWORD})
-        page = moderator.get("/api/moderation/reports", params={"status": status}).json()
-        return [(r["description"], r["supporting_text"], r["text_removed"]) for r in page["reports"]]
+        return [(r["description"], r["supporting_text"], r["text_removed"]) for r in queue(status=status)]
 
     return texts_after
 
@@ -768,16 +1058,61 @@ def test_changing_the_decision_does_not_keep_the_text_longer(add, decide, texts_
     assert texts_after("approved", days=10) == [(None, None, True)]
 
 
-def test_texts_nobody_moderates_are_erased_after_ninety_days(add, decide, texts_after):
+def test_texts_nobody_moderates_are_erased_after_ninety_days(add, decide, texts_after, rows):
     report_id = add(None, supporting_text="Text two")
     assert texts_after(days=89) == [("Text number 1", "Text two", False)]
     assert texts_after(days=1) == [(None, None, True)]
+    # It can still be decided, and that day is erased later too.
     assert decide(report_id, "approve_unverified").json()["text_removed"] is True
+    assert rows()[0].moderated_on == date(2026, 4, 15)
+    assert texts_after("approved", days=30) == [(None, None, True)]
+    assert rows()[0].moderated_on is None
 
 
-def test_a_report_that_never_had_a_text_is_not_marked(add, texts_after):
-    add(None, description=None)
-    assert texts_after(days=90) == [(None, None, False)]
+@pytest.mark.parametrize("action, days", [("approve_unverified", 30), ("reject", 30), (None, 90)])
+@pytest.mark.parametrize("text", ["A text", None])
+def test_with_the_text_go_the_days(send, rows, decide, texts_after, action, days, text):
+    for n in range(5):
+        send(HOME, description=f"Text {n}", category="other")
+    send(HOME, description=text, category="street_harassment")
+    [report_id] = [row.id for row in rows() if row.category == "street_harassment"]
+    if action:
+        decide(report_id, action)
+    texts_after(days=days)
+    [row] = [row for row in rows() if row.id == report_id]
+    stored = {column.key: getattr(row, column.key) for column in inspect(Report).columns}
+    assert stored == {
+        "id": report_id,
+        "category": "street_harassment",
+        "cell_lat": CELL["lat"],
+        "cell_lon": CELL["lon"],
+        "happened_on": date(2026, 1, 1),  # only the month is left
+        "time_band": "afternoon",
+        "description": None,
+        "supporting_text": None,
+        "text_removed": text is not None,
+        "submitted_on": None,
+        "over_limit": action is None,  # it stays at the end of the queue until somebody decides
+        "status": {"approve_unverified": "approved", "reject": "rejected", None: "pending"}[action],
+        "verification": "unverified" if action == "approve_unverified" else None,
+        "moderated_on": None,
+        "public_from": date(2026, 2, 1) if action == "approve_unverified" else None,
+    }
+
+
+def test_erasing_does_not_change_what_the_public_sees(add, client, clock, texts_after):
+    # Decided on the first of a month with 31 days, the text goes one day before the report appears.
+    clock.now = datetime(2026, 1, 1, 7, 0, tzinfo=UTC)
+    for day in (3, 20, 31):
+        add(category="street_harassment", happened_on=f"2025-12-{day:02}")
+    clock.now = FEBRUARY
+    before = client.get("/api/reports").json()
+    assert len(before) == 3
+    clock.now = datetime(2026, 1, 1, 7, 0, tzinfo=UTC)
+    assert texts_after("approved", days=30) == [(None, None, True)] * 3
+    assert client.get("/api/reports").json() == []
+    clock.now = FEBRUARY
+    assert client.get("/api/reports").json() == before
 
 
 def test_an_erased_text_is_gone_from_the_database_file(add, texts_after, settings):

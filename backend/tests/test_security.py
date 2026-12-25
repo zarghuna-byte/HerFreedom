@@ -80,6 +80,17 @@ def test_the_route_check_sees_routes_from_routers(full_app):
     assert {("DELETE", "/api/account"), ("POST", "/api/auth/login"), ("GET", "/")} <= set(registered_routes(full_app))
 
 
+def test_a_signed_in_user_is_refused_on_every_moderation_route(full_app):
+    routes = {(method, path) for method, path in registered_routes(full_app) if path.startswith("/api/moderation")}
+    assert {("GET", "/api/moderation/reports"), ("POST", "/api/moderation/reports/{report_id}")} <= routes
+    with TestClient(full_app) as user:
+        user.post("/api/auth/register", json=ACCOUNT)
+        answers = {
+            (method, path): user.request(method, re.sub(r"{[^}]*}", "1", path)).status_code for method, path in routes
+        }
+    assert {route: status for route, status in answers.items() if status != 403} == {}
+
+
 @pytest.fixture
 def probes(app, client):
     @app.get("/moderators-only")
