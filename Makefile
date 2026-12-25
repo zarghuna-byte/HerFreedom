@@ -50,3 +50,9 @@ geo:
 .PHONY: ml
 ml:
 	env OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 .venv/bin/python -m backend.ml.evaluate
+
+# Run the five notebooks from top to bottom and save what they show in the same files. They need the raw files, so run
+# `make ml` first. The settings are the same as there, so the numbers are too.
+.PHONY: notebooks
+notebooks:
+	env OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 .venv/bin/python -m notebooks.run

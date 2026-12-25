@@ -2,7 +2,6 @@ import { useQuery } from "@tanstack/react-query";
 import type { Map as LeafletMap } from "leaflet";
 import { type ComponentProps, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { Link } from "react-router";
 
 import { Button } from "../../components/common/Button";
 import { ErrorState } from "../../components/common/ErrorState";
@@ -13,7 +12,7 @@ import { FACILITY_TYPE_KEYS, facilityLegend, type FacilityType } from "../../com
 import { AREA_LEGEND, GROUP_LEGEND, SQUARE_LEGEND, streetLegend } from "../../components/maps/layer-signs";
 import { Legend } from "../../components/maps/Legend";
 import { facilitiesQuery, hotspotsQuery, incidentsQuery } from "../../components/maps/map-queries";
-import { PATTERN_NOTE, squaresOf } from "../../components/maps/map-words";
+import { asOfNow, PATTERN_NOTE, squaresOf } from "../../components/maps/map-words";
 import { lazyMap, MapSlot } from "../../components/maps/MapSlot";
 import { PlaceSearch } from "../../components/maps/PlaceSearch";
 import { api, type ApiError } from "../../services/api";
@@ -30,7 +29,7 @@ type Schemas = components["schemas"];
 const NO_PLACES: PublicPlace[] = []; // always the same one, so that nothing is drawn again because of it
 
 // On a laptop, a short answer to a press fits on the screen under the map.
-const MAP_HEIGHT = "h-[clamp(14rem,50dvh,24rem)] lg:h-[clamp(14rem,calc(100dvh-28rem),34rem)]";
+const MAP_HEIGHT = "h-[clamp(14rem,50dvh,24rem)] lg:h-[clamp(14rem,calc(100dvh-29.5rem),34rem)]";
 
 type Place = {
   point: Point;
@@ -53,7 +52,6 @@ export default function SafetyMap() {
   const [place, setPlace] = useState<Place | null>(null);
   const [center, setCenter] = useState<Point>(); // changes only for a place that can be out of view
   const [map, setMap] = useState<LeafletMap | null>(null); // null until the file of the map is here
-  const topOfPage = useRef<HTMLDivElement>(null);
   const placeHeading = useRef<HTMLHeadingElement>(null);
   const summaryHeading = useRef<HTMLHeadingElement>(null);
   const listHeading = useRef<HTMLHeadingElement>(null);
@@ -78,6 +76,7 @@ export default function SafetyMap() {
   );
   const groups = (shown.groups && hotspots.data?.clusters) || [];
   const features = streets.data?.features ?? [];
+  const chosen = selected && asOfNow(selected, squares, groups);
 
   const notOnMap = [
     { name: "reports", isOn: shown.reports, query: incidents },
@@ -131,18 +130,14 @@ export default function SafetyMap() {
     [map],
   );
 
-  function loadReportsAgain() {
-    topOfPage.current!.focus({ preventScroll: true }); // the button goes away
-    void incidents.refetch();
-  }
-
   return (
     // With large text on a small phone, a long word breaks instead of making the page wider than the screen.
     <div className="space-y-6 wrap-anywhere">
       <h1 className="text-3xl">Safety Map</h1>
 
-      <div ref={topOfPage} tabIndex={-1} className="space-y-2">
-        <div className="rounded-card bg-amber-soft p-4 text-amber">
+      <div className="space-y-2">
+        {/* It has room for its longest words at each width, so that the map does not move when they change. */}
+        <div className="flex min-h-44 flex-col justify-center rounded-card bg-amber-soft p-4 text-amber min-[22rem]:min-h-38 min-[24rem]:min-h-32 sm:min-h-26 lg:min-h-20">
           <p role="status" className="font-semibold">
             {shown.reports ? incidents.data?.plain : "You turned the reports off, so the map does not show them."}
           </p>
@@ -151,20 +146,12 @@ export default function SafetyMap() {
             <p className="font-semibold">The reports are loading. The map does not show them yet.</p>
           )}
           <p>An empty part of the map does not mean lower risk. Many events are never reported.</p>
-          {incidents.data?.reports.length === 0 && !filterQuery && (
-            <p className="mt-1">
-              Did you see a problem?{" "}
-              <Link to="/app/reports" className="font-semibold underline underline-offset-4">
-                Report a problem
-              </Link>
-            </p>
-          )}
         </div>
         {missing.includes("reports") && (
           <ErrorState
             title="The reports did not load"
             message={incidents.error!.message}
-            onRetry={loadReportsAgain}
+            onRetry={() => void incidents.refetch()}
           />
         )}
       </div>
@@ -182,15 +169,21 @@ export default function SafetyMap() {
               Go to the lists
             </Button>
           </div>
-          {/* It always has room for the words about groups, so that the map does not move when they arrive. */}
+          {/* Room for the longest words here too. Next to the words about groups, the first two lines are short. */}
           <div
             role="status"
-            className={`mb-2 flex min-h-22 flex-col justify-center rounded-control px-3 py-2 sm:min-h-16 ${
+            className={`mb-2 flex min-h-34 flex-col justify-center rounded-control px-3 py-2 min-[22rem]:min-h-28 sm:min-h-22 lg:min-h-28 xl:min-h-22 ${
               notOnMap.length > 0 ? "bg-amber-soft text-amber" : "bg-blush"
             }`}
           >
-            {loading.length > 0 && <p>{`Still loading: ${loading.join(", ")}. Not on the map yet.`}</p>}
-            {missing.length > 0 && <p>{`Not on the map, because it did not load: ${missing.join(", ")}.`}</p>}
+            {loading.length > 0 && (
+              <p>{`Still loading: ${loading.join(", ")}.${groups.length > 0 ? "" : " Not on the map yet."}`}</p>
+            )}
+            {missing.length > 0 && (
+              <p>
+                {`${groups.length > 0 ? "Did not load" : "Not on the map, because it did not load"}: ${missing.join(", ")}.`}
+              </p>
+            )}
             {!shown.groups ? (
               <p>You turned the groups of reports off, so the map does not show them.</p>
             ) : groups.length > 0 ? (
@@ -215,7 +208,7 @@ export default function SafetyMap() {
               walkways={shown.walkways ? features : []}
               lighting={shown.lighting ? features : []}
               landmarks={allFacilities}
-              selected={selected}
+              selected={chosen}
               place={place}
               center={center}
               onSelect={setSelected}
@@ -225,6 +218,7 @@ export default function SafetyMap() {
               answer={
                 <ChosenOnMap
                   selected={selected}
+                  chosen={chosen}
                   place={place}
                   facilities={allFacilities}
                   onGoToSummary={() => summaryHeading.current!.focus()}

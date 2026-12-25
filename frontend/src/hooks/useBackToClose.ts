@@ -1,27 +1,29 @@
-import { use, useEffect, useEffectEvent } from "react";
+import { use, useEffect, useEffectEvent, useRef } from "react";
 import { UNSAFE_DataRouterContext, useLocation } from "react-router";
 
 type SecondEntry = {
   /** Whether the router shows the page that the browser is on. */
   routerIsHere: () => boolean;
   close?: () => void;
-  /** Runs when the page is alone in the history again. */
+  /** Runs when the browser has left this entry. */
   next?: () => void;
 };
 
-let onTop: SecondEntry | null = null;
+/** One for each thing that is open, such as the emergency numbers over Rumi's chat. The last one is on top. */
+const openEntries: SecondEntry[] = [];
 
-// The router must not see a step between the two entries of its page, because it would stop loading the
+// The router must not see a step between the entries of its page, because it would stop loading the
 // next page. It must see the step if that next page has arrived in the meantime. The browser calls the
 // listeners in the order they were added, and this file loads before the router starts.
 window.addEventListener(
   "popstate",
   (event) => {
-    const entry = onTop;
-    onTop = null;
+    const entry = openEntries.pop();
     if (entry?.routerIsHere()) event.stopImmediatePropagation();
     entry?.close?.();
     entry?.next?.();
+    const below = openEntries.at(-1);
+    if (below && !below.close) window.history.back(); // it was closed while the other one was on top
   },
   { capture: true },
 );
@@ -32,9 +34,12 @@ window.addEventListener(
  *
  * A link inside must open its page with the function that this returns: it closes and then runs `next`.
  * Otherwise the new page comes on top of the second entry, and going back takes two steps.
+ *
+ * `isUnderDialogs` is for what stays under a dialog even when it comes second, as the chat when a tablet is turned.
  */
-export function useBackToClose(open: boolean, onClose: () => void) {
+export function useBackToClose(open: boolean, onClose: () => void, { isUnderDialogs = false } = {}) {
   const close = useEffectEvent(onClose);
+  const own = useRef<SecondEntry>(null);
   const { key } = useLocation(); // a page that arrives while it is open needs its own second entry
   // Only the router itself knows at any moment which page it shows. `useLocation` is a render behind.
   const { router } = use(UNSAFE_DataRouterContext)!;
@@ -45,19 +50,24 @@ export function useBackToClose(open: boolean, onClose: () => void) {
       routerIsHere: () => (window.history.state?.key ?? "default") === router.state.location.key,
       close: () => close(),
     };
+    // Whatever is still in the list is from a page before. It was closing there when this page arrived.
+    if (!window.history.state?.isSecondEntry) openEntries.length = 0;
     window.history.pushState({ ...window.history.state, isSecondEntry: true }, "");
-    onTop = entry;
+    if (isUnderDialogs) openEntries.unshift(entry);
+    else openEntries.push(entry);
+    own.current = entry;
     return () => {
-      if (onTop !== entry) return; // the Back button has closed it
-      if (!window.history.state?.isSecondEntry) return void (onTop = null); // a new page has arrived
-      // It was closed in another way, so the second entry has to go too.
+      const place = openEntries.indexOf(entry);
+      if (place === -1) return; // the Back button has closed it
+      if (!window.history.state?.isSecondEntry) return void openEntries.splice(place, 1); // a new page has arrived
+      // It was closed in another way, so the second entry has to go too. Under another one it has to wait.
       entry.close = undefined;
-      window.history.back();
+      if (entry === openEntries.at(-1)) window.history.back();
     };
-  }, [open, key, router]);
+  }, [open, key, router, isUnderDialogs]);
 
   return (next: () => void) => {
-    if (onTop) onTop.next = next;
+    if (own.current && openEntries.includes(own.current)) own.current.next = next;
     onClose();
   };
 }

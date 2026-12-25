@@ -2,7 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { beforeEach, expect, test, vi } from "vitest";
 
 import { ACCOUNT, renderApp, stubMe } from "../../test-utils";
-import { FACILITIES, GROUPS, hotspots, incidents, SUMMARY as AREA } from "../SafetyMap/fixtures";
+import { FACILITIES, GROUPS, hotspots, incidents, REPORTS, SUMMARY as AREA } from "../SafetyMap/fixtures";
 import {
   EMPTY,
   FEW,
@@ -549,7 +549,7 @@ test("answers that never fit do not make the page ask without end", async () => 
   await comeBack();
   await waitFor(() => expect(asked("summary")).toBe(3));
   await act(() => new Promise((resolve) => setTimeout(resolve, 200)));
-  expect([asked("summary"), asked("me")]).toEqual([3, 2]);
+  expect([asked("summary"), asked("me")]).toEqual([3, 3]); // one of them because she came back to the tab
 });
 
 test("when the session has ended, the trip goes away and the page asks who is there", async () => {
@@ -829,6 +829,44 @@ test("a press on a square shows its reports and asks nothing about the area", as
   const chosen = region("Map").getByRole("status", { name: "Chosen on the map" });
   expect(textOf(chosen)).toMatch(/^2 reports in a square about \d+ m from City Hospital/);
   expect(asked("area")).toBe(0);
+});
+
+test("when the reports load again, the chosen square and the chosen group are those of now", async () => {
+  const { answer } = await openPage({
+    summary: () => MANY,
+    incidents: () => incidents(REPORTS.slice(0, 2)),
+    hotspots: () => hotspots(GROUPS),
+  });
+  const map = within(await theMap());
+  const chosen = () => textOf(region("Map").getByRole("status", { name: "Chosen on the map" }));
+  fireEvent.click((await map.findAllByRole("button", { name: /^1 report in a square about 400 m/ }))[0]!);
+  expect(chosen()).toMatch(/^1 report in/);
+  answer("incidents", () => incidents(REPORTS));
+  await comeBack();
+  const square = await map.findByRole("button", { name: /^2 reports in/ });
+  expect(square.getAttribute("aria-pressed")).toBe("true");
+  expect(chosen()).toMatch(/^2 reports in.*Something broken/);
+
+  answer("incidents", () => incidents([REPORTS[1]!]));
+  await comeBack();
+  await waitFor(() => expect(map.queryByRole("button", { name: /^2 reports in/ })).toBeNull());
+  expect(chosen()).toBe(
+    "The reports loaded again, and now none is in the square that you chose. That does not mean lower risk.",
+  );
+
+  fireEvent.click(map.getAllByRole("button", { name: /^Group B/ })[0]!);
+  answer("hotspots", () => hotspots([{ ...GROUPS[1]!, count: 30 }, GROUPS[0]!])); // now it has the first letter
+  await comeBack();
+  const [group] = await map.findAllByRole("button", { name: /^Group A.*: 30 reports/ }); expect(group!.getAttribute("aria-pressed")).toBe("true");
+  expect(chosen()).toMatch(/^Group A.*: 30 reports/);
+
+  answer("hotspots", () => hotspots([GROUPS[0]!]));
+  await comeBack();
+  await waitFor(() => expect(map.queryByRole("button", { name: /: 30 reports/ })).toBeNull());
+  expect(chosen()).toBe(
+    "The reports loaded again, and the group that you chose has changed or is gone. That does not mean lower risk.",
+  );
+  expect(map.queryAllByRole("button", { pressed: true })).toEqual([]);
 });
 
 test("when only the groups fail, the reports stay on the map and she can ask for the rest", async () => {

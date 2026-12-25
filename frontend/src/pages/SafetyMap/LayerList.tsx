@@ -1,5 +1,5 @@
 import type { UseQueryResult } from "@tanstack/react-query";
-import { memo, type ReactNode, useId, useMemo, useRef } from "react";
+import { memo, type ReactNode, useId, useMemo } from "react";
 import { Link } from "react-router";
 
 import { Button } from "../../components/common/Button";
@@ -61,25 +61,13 @@ type LoadedProps<Data> = { query: Query<Data>; what: string; children: (data: Da
 
 /** Loading, failed or loaded. Neither of the first two may read as "there is nothing". */
 function Loaded<Data>({ query, what, children }: LoadedProps<Data>) {
-  const box = useRef<HTMLDivElement>(null);
-
-  function tryAgain() {
-    box.current!.focus({ preventScroll: true }); // the button goes away
-    void query.refetch();
+  if (query.data !== undefined) return children(query.data);
+  if (query.error) {
+    const { message } = query.error;
+    return <ErrorState title={`The ${what} did not load`} message={message} onRetry={() => void query.refetch()} />;
   }
-
-  return (
-    <div ref={box} tabIndex={-1} className="space-y-3">
-      {query.data !== undefined ? (
-        children(query.data)
-      ) : query.error ? (
-        <ErrorState title={`The ${what} did not load`} message={query.error.message} onRetry={tryAgain} />
-      ) : (
-        // No `role="status"`: the line above the map already tells a screen reader.
-        <p>Loading the {what}.</p>
-      )}
-    </div>
-  );
+  // No `role="status"`: the line above the map already tells a screen reader.
+  return <p>Loading the {what}.</p>;
 }
 
 /** Long lists start closed, so that the next layer is not far away. */
@@ -122,7 +110,14 @@ export function ReportsInList({ query, squares, facilities, shown, onChange, onS
           {({ plain, evidence }) => (
             <>
               <p>{plain}</p>
-              {squares.length > 0 && (
+              {squares.length === 0 ? (
+                <p>
+                  Did you see a problem?{" "}
+                  <Link to="/app/reports" className="font-semibold underline decoration-berry underline-offset-4">
+                    Report a problem
+                  </Link>
+                </p>
+              ) : (
                 <LongList title={`${squares.length === 1 ? "1 square" : `${squares.length} squares`} with reports, the newest first`}>
                   {squares.map((square) => (
                     <SquareInList key={square.reports[0]!.id} square={square} facilities={facilities} onShow={onShow} />

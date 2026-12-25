@@ -10,7 +10,7 @@ import type { PublicPlace, Selected } from "../../components/maps/details";
 import { AREA_LEGEND, GROUP_LEGEND, SQUARE_LEGEND } from "../../components/maps/layer-signs";
 import { Legend } from "../../components/maps/Legend";
 import { facilitiesQuery, hotspotsQuery, incidentsQuery } from "../../components/maps/map-queries";
-import { PATTERN_NOTE, squaresOf } from "../../components/maps/map-words";
+import { asOfNow, PATTERN_NOTE, squaresOf } from "../../components/maps/map-words";
 import { lazyMap } from "../../components/maps/MapSlot";
 import { NearMapSlot } from "../../components/maps/NearMapSlot";
 import type { Point } from "../../services/area";
@@ -37,6 +37,7 @@ export function CityMapSection() {
   const squares = useMemo(() => (incidents.data ? squaresOf(incidents.data.reports) : NOTHING), [incidents.data]);
   const facilities: PublicPlace[] = places.data?.facilities ?? NOTHING;
   const groups = hotspots.data?.clusters ?? NOTHING;
+  const chosen = selected && asOfNow(selected, squares, groups);
 
   const layers = [
     { name: "reports", query: incidents },
@@ -120,7 +121,7 @@ export function CityMapSection() {
               walkways={NOTHING}
               lighting={NOTHING}
               landmarks={facilities}
-              selected={selected}
+              selected={chosen}
               place={place}
               center={undefined}
               onSelect={setSelected}
@@ -130,6 +131,7 @@ export function CityMapSection() {
               answer={
                 <ChosenOnMap
                   selected={selected}
+                  chosen={chosen}
                   place={place}
                   facilities={facilities}
                   onGoToSummary={() => summaryHeading.current!.focus()}

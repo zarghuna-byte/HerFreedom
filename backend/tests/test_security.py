@@ -44,6 +44,7 @@ PUBLIC_ROUTES = {
     ("GET", "/api/map/facilities"),
     ("POST", "/api/map/area-summary"),  # a POST, so that the point is not in the address
     ("GET", "/api/shared-trips/{token:path}"),  # the token in the link is the permission
+    ("POST", "/api/chatbot/message"),
     ("GET", "/api/dashboard/summary"),  # her own trip and routes are added only for a signed-in user
     ("GET", "/api/insights"),
     ("GET", "/api/insights/reports.csv"),

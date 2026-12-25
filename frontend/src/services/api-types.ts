@@ -618,6 +618,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/chatbot/message": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Message */
+        post: operations["message_api_chatbot_message_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/dashboard/summary": {
         parameters: {
             query?: never;
@@ -752,6 +769,38 @@ export interface components {
             code: number;
             /** Label */
             label: string;
+        };
+        /** ChatLink */
+        ChatLink: {
+            /** Label */
+            label: string;
+            /**
+             * Path
+             * @enum {string}
+             */
+            path: "/" | "/app" | "/app/route" | "/app/map" | "/app/risk" | "/app/help" | "/app/check-in" | "/app/reports" | "/app/insights" | "/app/settings" | "/app/moderation" | "/sign-in" | "/register";
+        };
+        /** ChatMessage */
+        ChatMessage: {
+            /** Message */
+            message: string;
+            /** Page */
+            page?: string | null;
+        };
+        /** ChatReply */
+        ChatReply: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "answer" | "urgent" | "fallback";
+            /** Reply */
+            reply: string;
+            emergency: components["schemas"]["EmergencyNote"];
+            /** Suggestions */
+            suggestions: string[];
+            /** Links */
+            links: components["schemas"]["ChatLink"][];
         };
         /** CheckIn */
         CheckIn: {
@@ -1090,6 +1139,17 @@ export interface components {
             confirmed: boolean;
         };
         /**
+         * EmergencyNote
+         * @description Show `text` and `local` above the numbers.
+         */
+        EmergencyNote: {
+            /** Text */
+            text: string;
+            local: components["schemas"]["LocalLine"] | null;
+            /** Contacts */
+            contacts: components["schemas"]["EmergencyContact"][];
+        };
+        /**
          * Evidence
          * @description Where a result comes from and how complete its data is.
          */
@@ -1383,6 +1443,19 @@ export interface components {
              * @enum {string}
              */
             lit: "yes" | "no" | "unknown";
+        };
+        /**
+         * LocalLine
+         * @description "Call these numbers" in the language of her message.
+         */
+        LocalLine: {
+            /**
+             * Lang
+             * @enum {string}
+             */
+            lang: "ur" | "ur-Latn" | "ps";
+            /** Text */
+            text: string;
         };
         /** MapFacilities */
         MapFacilities: {
@@ -3242,6 +3315,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MlResults"];
+                };
+            };
+        };
+    };
+    message_api_chatbot_message_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChatMessage"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatReply"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
