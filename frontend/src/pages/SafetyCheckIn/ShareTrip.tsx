@@ -17,6 +17,8 @@ type ShareTripProps = {
   signedOut: boolean;
   /** She pressed "Stop sharing", and it is not certain that the link is gone. */
   stopped: boolean;
+  /** Her next check-in can put a position on the link. */
+  addsPosition: boolean;
   /** There can be a link that this page does not know. */
   mayHaveLink: boolean;
   /** How the last press in this part went. */
@@ -34,6 +36,7 @@ export function ShareTrip({
   now,
   signedOut,
   stopped,
+  addsPosition,
   mayHaveLink,
   outcome,
   isStopping,
@@ -62,7 +65,7 @@ export function ShareTrip({
                 it, stop sharing.
               </p>
             )}
-            <WhatTheLinkShows trip={trip} now={now} stopped={stopped} />
+            <WhatTheLinkShows trip={trip} now={now} addsPosition={addsPosition} />
           </div>
           {link && <SendLink url={link} contact={contact} />}
           {!signedOut && (
@@ -93,16 +96,16 @@ export function ShareTrip({
   );
 }
 
-type WhatTheLinkShowsProps = { trip: Trip; now: number; stopped: boolean };
+type WhatTheLinkShowsProps = { trip: Trip; now: number; addsPosition: boolean };
 
-function WhatTheLinkShows({ trip: { share_location, last_location }, now, stopped }: WhatTheLinkShowsProps) {
+function WhatTheLinkShows({ trip: { share_location, last_location }, now, addsPosition }: WhatTheLinkShowsProps) {
   const lastPlace = last_location && `The link shows where you were at ${whenOf(last_location.at, now)}.`;
   return (
     <p>
       Everyone who has the link sees your destination, your arrival time and whether you are late.{" "}
       {!share_location
         ? "It never shows your position or your check-ins."
-        : stopped
+        : !addsPosition
           ? `${lastPlace ?? "There is no position on it."} No new position is added.`
           : lastPlace
             ? `${lastPlace} It changes with your next position. A check-in without a position is not on it.`
@@ -186,6 +189,10 @@ function SendLink({ url, contact }: { url: string; contact: Contact | undefined 
       <div className="text-sm">
         <p>SheRoute sends nothing. You press send in your own app, and this is the whole text:</p>
         <p className="mt-1 rounded-control bg-pearl px-3 py-2 wrap-anywhere">{message}</p>
+        <p className="mt-2">
+          As soon as you press “WhatsApp”, WhatsApp sees this text{phone && " and the phone number"}, and the history of
+          your browser can keep {phone ? "them" : "it"}.
+        </p>
       </div>
     </div>
   );

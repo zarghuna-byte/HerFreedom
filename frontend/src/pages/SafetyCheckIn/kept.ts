@@ -42,11 +42,6 @@ type Kept = {
   /** The last answer about her trip, and when it came. Shown again when the session has ended. */
   known: { trip: Trip | null; at: number } | null;
   contacts: Contact[] | undefined;
-  /**
-   * She pressed "Stop sharing" for this trip. From then on no position is asked for or sent, also when the request
-   * fails, until the link is gone or she makes a new one. Each press is another object.
-   */
-  stopped: { tripId: string } | null;
   /** From SafeRoute, brought by a guest who is signing in. */
   brought: Destination | null;
 };
@@ -57,7 +52,6 @@ const NOTHING: Kept = {
   link: null,
   known: null,
   contacts: undefined,
-  stopped: null,
   brought: null,
 };
 
@@ -81,12 +75,26 @@ function subscribe(listener: () => void) {
   return () => void listeners.delete(listener);
 }
 
-export const forgetKept = (client: QueryClient) => write(client, NOTHING);
+/**
+ * For the moment when she takes her trip off the screen, and when she may be signed out without a reply that says so:
+ * then it looks as if the session had ended by itself, and the next person at this tab would see her trip. The account
+ * stays, because if she is still signed in, Check-in loads the trip again and goes on.
+ */
+export function forgetTrip(client: QueryClient) {
+  write(client, { ...NOTHING, accountId: read(client).accountId });
+  void client.resetQueries({ queryKey: ["trips"] });
+}
+
+/** For another page that has seen that the link is gone. A guest must not read that it still works. */
+export function keepLinkGone(client: QueryClient, accountId: string, trip: Trip | null) {
+  const before = read(client);
+  if (before.accountId === accountId && before.known) write(client, { ...before, known: { trip, at: Date.now() } });
+}
 
 onPersonChange((client, accountId) => {
   const { accountId: owner, known } = read(client);
   if (owner === null) return;
-  if (owner !== accountId) return forgetKept(client);
+  if (owner !== accountId) return write(client, NOTHING);
   // The same person, for example with a new password. The queries have forgotten everything, and the line about a late
   // trip on the other pages reads the trip there.
   if (known?.trip) client.setQueryData(tripKey(owner), known.trip, { updatedAt: known.at });
@@ -101,14 +109,14 @@ export function ownerOfKeptTrip(client: QueryClient): string | null {
 export const keepWhileSigningIn = (client: QueryClient, brought: Destination) =>
   write(client, { ...read(client), brought });
 
-type Changes = { draft?: Partial<Draft> } & Partial<Pick<Kept, "link" | "known" | "contacts" | "stopped">>;
+type Changes = { draft?: Partial<Draft> } & Partial<Pick<Kept, "link" | "known" | "contacts">>;
 export type KeptOfHer = ReturnType<typeof useKept>;
 
 /** `brought` is a destination that arrived with this visit to the page. It replaces the one in the form. */
 export function useKept(accountId: string, brought: Destination | null) {
   const client = useQueryClient();
   const all = useSyncExternalStore(subscribe, () => read(client));
-  const { draft, link, known, contacts, stopped } = all.accountId === accountId ? all : NOTHING;
+  const { draft, link, known, contacts } = all.accountId === accountId ? all : NOTHING;
 
   const change = useCallback(
     ({ draft, ...changes }: Changes) => {
@@ -121,10 +129,10 @@ export function useKept(accountId: string, brought: Destination | null) {
 
   useLayoutEffect(() => {
     const before = read(client);
-    const mine = before.accountId === accountId ? before : NOTHING;
+    const mine = before.accountId === accountId ? before : { ...NOTHING, accountId };
     const destination = brought ?? before.brought;
     const draft = destination ? { ...mine.draft, destination, search: destination.name } : mine.draft;
-    write(client, { ...mine, accountId, draft, brought: null });
+    write(client, { ...mine, draft, brought: null });
   }, [client, accountId, brought]);
 
   /** For work that goes on after a wait. Null when this is not the memory of the same person any more. */
@@ -133,5 +141,5 @@ export function useKept(accountId: string, brought: Destination | null) {
     return now.accountId === accountId ? now : null;
   };
 
-  return { draft, link, known, contacts, stopped, change, latest };
+  return { draft, link, known, contacts, change, latest };
 }

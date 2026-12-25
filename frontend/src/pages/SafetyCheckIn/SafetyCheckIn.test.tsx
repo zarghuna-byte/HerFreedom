@@ -182,6 +182,7 @@ const positionsIn = (sent: [string, unknown][]) =>
 
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+  localStorage.clear();
   Element.prototype.scrollIntoView = vi.fn();
   return () => {
     vi.useRealTimers();
@@ -962,6 +963,507 @@ test("Stop sharing also counts for a new link that is still being made", async (
   expect(browser.asked).not.toHaveBeenCalled();
 });
 
+test("Stop sharing still counts for the new link when the page has seen in between that the old one is gone", async () => {
+  const browser = stubGeolocation();
+  const { press, server, text } = await openPage({ trip: trip(WITH_POSITION) });
+  await activeTrip();
+  const oldLinkIsGone = hold(server, "/api/trips/stop-sharing");
+  await press("Make a new link");
+  await press("Stop sharing");
+  const newLinkIsMade = hold(server, "/api/trips/share");
+  await oldLinkIsGone();
+  await later(1);
+  await waitFor(() => expect(localStorage).toHaveLength(0));
+  server.instead = stopFails(noNetwork); // for the new link
+  await newLinkIsMade();
+  await waitFor(() => expect(text()).toMatch(/We could not stop sharing, so the link may still work/));
+  await press("I'm OK");
+  await waitFor(() => expect(text()).toMatch(/Your check-in is saved/));
+  expect(browser.asked).not.toHaveBeenCalled();
+});
+
+// "Make a new link" also ends the old one. She may want to cut somebody off, so it counts from the press on.
+
+const tooMany = () => refuse(429, "rate_limited", "Too many tries in a short time.");
+const NOT_STOPPED = [
+  ["does not reach the server", noNetwork],
+  ["is refused", tooMany],
+] as const;
+const STOPS = [["works", undefined], ...NOT_STOPPED] as const;
+const stopFails = (how: () => Response) => (path: string) => (path === "/api/trips/stop-sharing" ? how() : undefined);
+
+/** The old link may still work. That stays visible, and her check-in is saved without her position. */
+async function keepsHerPositionBack(
+  { main, press, server, text }: Awaited<ReturnType<typeof openPage>>,
+  browser: ReturnType<typeof stubGeolocation>,
+  asked: number,
+) {
+  const isVisible = () => expect(main().getByRole("alert").textContent).toMatch(/old link (may )?still works?/);
+  isVisible();
+  expect(text()).toMatch(/You asked for a new link, and the old one may still work, so your position does not go on it\./);
+  expect(text()).toMatch(/No new position is added\./);
+  const before = server.sent.length;
+  await press("I'm OK");
+  await waitFor(() => expect(server.sent).toHaveLength(before + 1));
+  await waitFor(() =>
+    expect(text()).toContain("Your check-in is saved without your position, because the old link may still work."),
+  );
+  isVisible();
+  expect(text()).not.toMatch(/also puts your position|changes with your next position|your position is on the link/);
+  expect(browser.asked).toHaveBeenCalledTimes(asked);
+  expect(positionsIn(server.sent)).toEqual([]);
+}
+
+/** The next try works, and with the new link she shares her position again. */
+async function sharesAgain(
+  { main, press, server, text }: Awaited<ReturnType<typeof openPage>>,
+  browser: ReturnType<typeof stubGeolocation>,
+) {
+  server.instead = () => undefined;
+  await press("Make a new link");
+  await main().findByRole("textbox", { name: "Link to this trip" });
+  await waitFor(() => expect(text()).toMatch(/also puts your position on the link/));
+  expect(text()).not.toMatch(/old link may still work|the old one may still work/);
+  browser.asked.mockClear();
+  await press("I'm OK");
+  await waitFor(() => expect(browser.asked).toHaveBeenCalledTimes(1));
+  await act(async () => browser.answer(HERE));
+  await waitFor(() => expect(positionsIn(server.sent)).toHaveLength(1));
+}
+
+test.each(NOT_STOPPED)("a new link, when the stop of the old one %s: from then on no position", async (_, how) => {
+  const browser = stubGeolocation();
+  const page = await openPage({ trip: trip(WITH_POSITION) });
+  await activeTrip();
+  page.server.instead = stopFails(how);
+  await page.press("Make a new link");
+  await page.main().findByRole("alert");
+  await keepsHerPositionBack(page, browser, 0);
+  await sharesAgain(page, browser);
+});
+
+test("a refused stop of the old link: the page says that the old link may still work", async () => {
+  const { main, press, server } = await openPage({ trip: trip(SHARED) });
+  await activeTrip();
+  server.instead = stopFails(tooMany);
+  await press("Make a new link");
+  expect((await main().findByRole("alert")).textContent).toBe(
+    "There is no new link, and the old link may still work. Too many tries in a short time.",
+  );
+});
+
+test("a new link when the trip is not open any more: nothing says that the old link may still work", async () => {
+  const { main, press, server, text } = await openPage({ trip: trip(SHARED) });
+  await activeTrip();
+  server.instead = noReload;
+  server.trip = null;
+  await press("Make a new link");
+  expect((await main().findByRole("alert")).textContent).toBe("There is no new link. You have no open trip.");
+  server.instead = () => undefined;
+  await later(1);
+  await form();
+  expect(text()).toMatch(/is not open any more/);
+});
+
+test.each(STOPS)(
+  "Make a new link, then I'm OK before the reply: no position, also when the stop %s",
+  async (_, how) => {
+    const browser = stubGeolocation();
+    const page = await openPage({ trip: trip(WITH_POSITION) });
+    const { main, press, server, text } = page;
+    await activeTrip();
+    const answered = hold(server, "/api/trips/stop-sharing");
+    await press("Make a new link");
+    expect(text()).not.toMatch(/also puts your position|changes with your next position/);
+    await press("I'm OK");
+    await answered(how);
+    await waitFor(() => expect(text()).toMatch(/Your check-in is saved/));
+    expect(browser.asked).not.toHaveBeenCalled();
+    expect(positionsIn(server.sent)).toEqual([]);
+    if (how) return keepsHerPositionBack(page, browser, 0);
+    expect(main().getByRole("textbox", { name: "Link to this trip" })).toBeDefined();
+    expect(text()).toContain("Your check-in is saved. Nobody else sees this check-in.");
+    expect(text()).not.toMatch(/may still work/);
+  },
+);
+
+test.each(STOPS)(
+  "I'm OK, then Make a new link before the position is there: no position, also when the stop %s",
+  async (_, how) => {
+    const browser = stubGeolocation();
+    const page = await openPage({ trip: trip(WITH_POSITION) });
+    const { main, press, server, text } = page;
+    await activeTrip();
+    const checkedIn = hold(server, "/api/trips/checkin");
+    await press("I'm OK");
+    expect(browser.asked).toHaveBeenCalledTimes(1);
+    await press("Make a new link");
+    await act(async () => browser.answer(HERE)); // while both requests are on their way
+    if (how) server.instead = stopFails(how);
+    await checkedIn();
+    if (how) {
+      await main().findByRole("alert");
+      expect(text()).toContain("Your check-in is saved without your position, because the old link may still work.");
+      return keepsHerPositionBack(page, browser, 1);
+    }
+    await main().findByRole("textbox", { name: "Link to this trip" });
+    expect(positionsIn(server.sent)).toEqual([]);
+  },
+);
+
+test("a position that waits behind another request is not sent when she asks for a new link before its turn", async () => {
+  const browser = stubGeolocation();
+  const page = await openPage({ trip: trip(WITH_POSITION) });
+  const { main, press, server, text } = page;
+  await activeTrip();
+  await press("I'm OK");
+  await waitFor(() => expect(text()).toMatch(/Adding your position/));
+  const answered = hold(server, "/api/trips/checkin");
+  await press("Add 15 minutes");
+  await act(async () => browser.answer(HERE));
+  await press("Make a new link");
+  server.instead = stopFails(noNetwork);
+  await answered();
+  await main().findByRole("alert");
+  expect(positionsIn(server.sent)).toEqual([]);
+  expect(text()).toContain("Your check-in is saved without your position, because the old link may still work.");
+  await keepsHerPositionBack(page, browser, 1);
+});
+
+test("a position that was on its way when she asked for a new link is not called visible on the new one", async () => {
+  const browser = stubGeolocation();
+  const { main, press, server, text } = await openPage({ trip: trip(WITH_POSITION) });
+  await activeTrip();
+  await press("I'm OK");
+  await waitFor(() => expect(text()).toMatch(/Adding your position/));
+  const answered = hold(server, "/api/trips/checkin");
+  await act(async () => browser.answer(HERE));
+  await press("Make a new link");
+  await answered();
+  await main().findByRole("textbox", { name: "Link to this trip" });
+  expect(text()).toMatch(/There is none on it yet/);
+  expect(text()).not.toMatch(/your position is on the link/);
+});
+
+test("a position that was on its way is on the old link when the stop fails, and the page says so", async () => {
+  const browser = stubGeolocation();
+  const { main, press, server, text } = await openPage({ trip: trip(WITH_POSITION) });
+  await activeTrip();
+  await press("I'm OK");
+  await waitFor(() => expect(text()).toMatch(/Adding your position/));
+  const answered = hold(server, "/api/trips/checkin");
+  await act(async () => browser.answer(HERE));
+  await press("Make a new link");
+  server.instead = stopFails(noNetwork);
+  await answered();
+  await main().findByRole("alert");
+  expect(text()).toContain("Your check-in is saved, and your position is on the link.");
+  expect(text()).not.toMatch(/saved without your position/);
+});
+
+test.each(NOT_STOPPED)("a new link, when the stop %s: it also counts after a visit to another page", async (_, how) => {
+  const browser = stubGeolocation();
+  const page = await openPage({ trip: trip(WITH_POSITION) });
+  const { go, main, press, server } = page;
+  await activeTrip();
+  server.instead = stopFails(how);
+  await press("Make a new link");
+  await main().findByRole("alert");
+  await go("/app/settings");
+  await go("/app/check-in");
+  await activeTrip();
+  expect(main().getByRole("alert").textContent).toBe(
+    "You asked for a new link, but the old link may still work. Press “Make a new link” again, or stop sharing.",
+  );
+  await keepsHerPositionBack(page, browser, 0);
+  await sharesAgain(page, browser);
+});
+
+test("a new link that she asks for and then leaves the page: the old link counts as before, until it is gone", async () => {
+  const browser = stubGeolocation();
+  const { go, main, press, server, text } = await openPage({ trip: trip(WITH_POSITION) });
+  await activeTrip();
+  const answered = hold(server, "/api/trips/stop-sharing");
+  await press("Make a new link");
+  await go("/app/settings");
+  await go("/app/check-in");
+  await activeTrip();
+  await press("I'm OK");
+  await waitFor(() => expect(text()).toMatch(/saved without your position, because the old link may still work/));
+  expect(browser.asked).not.toHaveBeenCalled();
+  await answered();
+  await main().findByRole("textbox", { name: "Link to this trip" });
+  expect(text()).not.toMatch(/may still work/);
+  await press("I'm OK");
+  await waitFor(() => expect(browser.asked).toHaveBeenCalledTimes(1));
+});
+
+test("when the trip loads again without a link, the old link is gone, and a later link shares her position", async () => {
+  const browser = stubGeolocation();
+  const { press, server, text } = await openPage({ trip: trip(WITH_POSITION) });
+  await activeTrip();
+  const lose = loseReply(server, "/api/trips/stop-sharing");
+  await press("Make a new link");
+  await lose();
+  await waitFor(() => expect(text()).toContain("Nobody can see this trip, because it has no link."));
+  await press("I'm OK");
+  await waitFor(() => expect(text()).toContain("Your check-in is saved. Nobody else sees this check-in."));
+  server.trip = trip(WITH_POSITION); // made on another device
+  await later(1);
+  await waitFor(() => expect(text()).toMatch(/also puts your position on the link/));
+  await press("I'm OK");
+  await waitFor(() => expect(browser.asked).toHaveBeenCalledTimes(1));
+});
+
+test("a guest whose new link failed is told to sign in, because there is no button to press again", async () => {
+  const { go, main, press, server, text } = await openPage({ trip: trip(WITH_POSITION) });
+  await activeTrip();
+  server.instead = stopFails(noNetwork);
+  await press("Make a new link");
+  await main().findByRole("alert");
+  await endSession(server);
+  await go("/app/help");
+  await go("/app/check-in");
+  await activeTrip();
+  expect(main().getByRole("alert").textContent).toBe(
+    "You asked for a new link, but the old link may still work. Sign in to stop sharing.",
+  );
+  expect(text()).not.toMatch(/Press “Make a new link” again/);
+});
+
+test.each(["Stop sharing", "Make a new link"])(
+  "%s that failed still counts when she has taken the trip off the screen and signs in again",
+  async (button) => {
+    const browser = stubGeolocation();
+    const { go, main, press, server, text } = await openPage({ trip: trip(WITH_POSITION) });
+    await activeTrip();
+    server.instead = stopFails(noNetwork);
+    await press(button);
+    await main().findByRole("alert");
+    await endSession(server);
+    await main().findByRole("heading", { name: "You are signed out on this device" });
+    await press("Remove this from the screen");
+    expect(text()).not.toMatch(/Saddar/);
+    server.me = ACCOUNT;
+    await go("/app/help");
+    await later(2);
+    await go("/app/check-in");
+    await activeTrip();
+    expect(main().getByRole("alert").textContent).toMatch(/the (old )?link may still work/);
+    await press("I'm OK");
+    await waitFor(() => expect(text()).toMatch(/Your check-in is saved/));
+    expect(browser.asked).not.toHaveBeenCalled();
+    expect(positionsIn(server.sent)).toEqual([]);
+  },
+);
+
+test("Stop sharing after a new link that failed: when that fails too, there is no way around it", async () => {
+  const browser = stubGeolocation();
+  const page = await openPage({ trip: trip(WITH_POSITION) });
+  await activeTrip();
+  page.server.instead = stopFails(noNetwork);
+  await page.press("Make a new link");
+  await page.main().findByRole("alert");
+  await page.press("Stop sharing");
+  await waitFor(() => expect(page.text()).toMatch(/We could not stop sharing, so the link may still work/));
+  expect(page.main().queryByRole("button", { name: "Make a new link" })).toBeNull();
+  await staysStopped(page, browser, 0);
+});
+
+// The press is kept in the browser: phones load a tab again by themselves, and she can have a second one open.
+
+const PRESSES = [
+  { button: "Stop sharing", stored: "stop", says: "You pressed “Stop sharing”, but the link may still work." },
+  { button: "Make a new link", stored: "new link", says: "You asked for a new link, but the old link may still work." },
+];
+const KEY = "sheroute.press.trip-1";
+
+/** An open trip that shares her position, and `button` did not reach the server. */
+async function failToEndTheLink(button: string) {
+  const browser = stubGeolocation();
+  const page = await openPage({ trip: trip(WITH_POSITION) });
+  await activeTrip();
+  page.server.instead = stopFails(noNetwork);
+  await page.press(button);
+  await page.main().findByRole("alert");
+  return { ...page, browser };
+}
+
+/** She presses "I'm OK". It is saved, and nothing asks for her position. */
+async function checksInWithoutPosition(
+  { main, press, server, text }: Pick<Awaited<ReturnType<typeof openPage>>, "main" | "press" | "server" | "text">,
+  browser: ReturnType<typeof stubGeolocation>,
+  says: string,
+) {
+  await press("I'm OK");
+  await waitFor(() => expect(text()).toMatch(/Your check-in is saved/));
+  expect(main().getByRole("alert").textContent).toContain(says);
+  expect(text()).not.toMatch(/also puts your position|your position is on the link/);
+  expect(browser.asked).not.toHaveBeenCalled();
+  expect(positionsIn(server.sent)).toEqual([]);
+}
+
+test.each(PRESSES)("$button that failed still counts after the page is loaded again", async ({ button, stored, says }) => {
+  const { browser, server, unmount } = await failToEndTheLink(button);
+  expect({ ...localStorage }).toEqual({ [KEY]: stored }); // the id of the trip and which button, nothing else
+  unmount();
+  const page = tools(renderApp("/app/check-in"));
+  await activeTrip();
+  expect(page.main().getByRole("alert").textContent).toContain(says);
+  await checksInWithoutPosition({ ...page, server }, browser, says);
+});
+
+test.each(PRESSES)("$button in another tab changes the words here, until the link is gone", async ({ stored, says }) => {
+  const browser = stubGeolocation();
+  const page = await openPage({ trip: trip(WITH_POSITION) });
+  await activeTrip();
+  expect(page.text()).toMatch(/also puts your position on the link/);
+  const inAnotherTab = (change: () => void) =>
+    act(async () => {
+      change();
+      window.dispatchEvent(new StorageEvent("storage"));
+    });
+  await inAnotherTab(() => localStorage.setItem(KEY, stored));
+  expect(page.main().getByRole("alert").textContent).toContain(says);
+  await checksInWithoutPosition(page, browser, says);
+  await inAnotherTab(() => localStorage.removeItem(KEY));
+  expect(page.main().queryByRole("alert")).toBeNull();
+  expect(page.text()).toMatch(/also puts your position on the link/);
+});
+
+test.each(PRESSES)("$button in another tab counts at the next check-in, also when this tab did not hear of it", async ({ stored, says }) => {
+  const browser = stubGeolocation();
+  const page = await openPage({ trip: trip(WITH_POSITION) });
+  await activeTrip();
+  localStorage.setItem(KEY, stored);
+  await checksInWithoutPosition(page, browser, says);
+});
+
+test("“Add 15 minutes” sends no position and shows a press from another tab", async () => {
+  const { main, press, server } = await openPage({ trip: trip(WITH_POSITION) });
+  await activeTrip();
+  localStorage.setItem(KEY, "stop");
+  await press("Add 15 minutes");
+  await main().findByText(/Your arrival time is now/);
+  expect(main().getByRole("alert").textContent).toContain(PRESSES[0]!.says);
+  expect(positionsIn(server.sent)).toEqual([]);
+});
+
+test("a position that the phone finds after a press in another tab is not sent", async () => {
+  const browser = stubGeolocation();
+  const { press, server, text } = await openPage({ trip: trip(WITH_POSITION) });
+  await activeTrip();
+  await press("I'm OK");
+  await waitFor(() => expect(text()).toMatch(/Adding your position/));
+  localStorage.setItem(KEY, "stop");
+  await act(async () => browser.answer(HERE));
+  await waitFor(() => expect(text()).not.toMatch(/Adding your position/));
+  expect(positionsIn(server.sent)).toEqual([]);
+});
+
+test("Stop sharing in another tab while a new link is being made here still counts for the new link", async () => {
+  const browser = stubGeolocation();
+  const page = await openPage({ trip: trip(WITH_POSITION) });
+  await activeTrip();
+  const newLinkIsMade = hold(page.server, "/api/trips/share");
+  await page.press("Make a new link");
+  await waitFor(() => expect(localStorage).toHaveLength(0)); // the old link is gone
+  localStorage.setItem(KEY, "stop");
+  await newLinkIsMade();
+  await page.main().findByRole("textbox", { name: "Link to this trip" });
+  await checksInWithoutPosition(page, browser, PRESSES[0]!.says);
+});
+
+test("a press for another trip counts for nothing, and it stays for that trip", async () => {
+  const browser = stubGeolocation();
+  localStorage.setItem("sheroute.press.trip-0", "stop");
+  const { main, press, server, text } = await openPage({ trip: trip(WITH_POSITION) });
+  await activeTrip();
+  expect(main().queryByRole("alert")).toBeNull();
+  await press("I'm OK");
+  await waitFor(() => expect(browser.asked).toHaveBeenCalledTimes(1));
+  await act(async () => browser.answer(HERE));
+  await waitFor(() => expect(positionsIn(server.sent)).toHaveLength(1));
+  await press("Stop sharing");
+  await waitFor(() => expect(text()).toContain("Nobody can see this trip"));
+  expect({ ...localStorage }).toEqual({ "sheroute.press.trip-0": "stop" });
+});
+
+type Failed = Awaited<ReturnType<typeof failToEndTheLink>>;
+const LINK_IS_GONE: [string, (page: Failed) => Promise<void>][] = [
+  ["a stop works", ({ press }) => press("Stop sharing")],
+  ["she ends the trip", ({ press }) => press("I've arrived")],
+  [
+    "the trip loads without a link",
+    ({ server }) => {
+      server.trip = trip();
+      return later(1);
+    },
+  ],
+];
+
+test.each(PRESSES.flatMap(({ button }) => LINK_IS_GONE.map(([when, end]) => ({ button, when, end }))))(
+  "$button that failed is forgotten when $when",
+  async ({ button, end }) => {
+    const page = await failToEndTheLink(button);
+    expect(localStorage).toHaveLength(1);
+    page.server.instead = () => undefined;
+    await end(page);
+    await waitFor(() => expect(localStorage).toHaveLength(0));
+  },
+);
+
+// Someone else can have signed in in another tab. Then the server answers about that person.
+const NOT_ABOUT_HER = [
+  { about: "no open trip", answer: null },
+  { about: "another trip", answer: trip({ ...WITH_POSITION, id: "trip-2", destination_name: "Hayatabad" }) },
+];
+const NEXT = PRESSES.flatMap(({ button }) =>
+  [...new Set(["a look at the page", "I've arrived", "Stop sharing", button])].flatMap((next) =>
+    NOT_ABOUT_HER.map((one) => ({ button, next, ...one })),
+  ),
+);
+
+test.each(NEXT)("$button that failed is not forgotten when the answer to $next is about $about", async ({ next, answer, button }) => {
+  const { main, press, server } = await failToEndTheLink(button);
+  server.instead = () => undefined;
+  server.trip = answer;
+  await (next === "a look at the page" ? later(1) : press(next));
+  const hasTrip = answer && next !== "I've arrived";
+  await main().findByRole("heading", { name: hasTrip ? "Your trip to Hayatabad" : "Start a trip" });
+  await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+  expect(localStorage.getItem(KEY)).not.toBeNull();
+});
+
+test("a new link that works after one that failed forgets the press", async () => {
+  const { main, press, server } = await failToEndTheLink("Make a new link");
+  server.instead = () => undefined;
+  await press("Make a new link");
+  await main().findByRole("textbox", { name: "Link to this trip" });
+  expect(localStorage).toHaveLength(0);
+});
+
+test.each(PRESSES)("$button also counts in a browser that refuses to store anything", async ({ button, says }) => {
+  const refuses = () => {
+    throw new DOMException("The operation is insecure.", "SecurityError");
+  };
+  for (const method of ["getItem", "setItem", "removeItem"] as const) {
+    vi.spyOn(Storage.prototype, method).mockImplementation(refuses);
+  }
+  const { browser, ...page } = await failToEndTheLink(button);
+  await page.go("/app/settings");
+  await page.go("/app/check-in");
+  await activeTrip();
+  await checksInWithoutPosition(page, browser, says);
+  page.server.instead = () => undefined;
+  await page.press("Stop sharing");
+  await waitFor(() => expect(page.text()).toContain("The link no longer works."));
+  expect(page.main().queryByRole("alert")).toBeNull();
+  page.server.trip = trip(WITH_POSITION); // made on another device
+  await later(1);
+  await waitFor(() => expect(page.text()).toMatch(/also puts your position on the link/));
+});
+
 // Sharing from her own phone
 
 async function startWithLink(contacts = [SANA], contact = "Sana", options?: Parameters<typeof renderApp>[1]) {
@@ -991,6 +1493,10 @@ test("she sends the link herself, and sees the whole text before that", async ()
   expect(whatsapp.getAttribute("href")).toBe(`https://wa.me/923012345678?text=${encodeURIComponent(message)}`);
   expect(whatsapp.getAttribute("rel")).toBe("noreferrer");
 
+  expect(text()).toContain(
+    "As soon as you press “WhatsApp”, WhatsApp sees this text and the phone number, and the history of your browser can keep them.",
+  );
+
   await press("Copy link");
   expect(await navigator.clipboard.readText()).toBe(url);
   expect(main().getByText("The link is copied.")).toBeDefined();
@@ -1003,9 +1509,10 @@ test.each([
   ["a contact without a number", [NO_PHONE], "Hira"],
   ["no contact", [], ""],
 ])("%s: her own apps ask her whom to send it to", async (_, contacts, name) => {
-  const { main } = await startWithLink(contacts, name);
+  const { main, text } = await startWithLink(contacts, name);
   expect(main().getByRole("link", { name: "Text message" }).getAttribute("href")).toMatch(/^sms:\?&body=/);
   expect(main().getByRole("link", { name: /^WhatsApp/ }).getAttribute("href")).toMatch(/^https:\/\/wa\.me\/\?text=/);
+  expect(text()).toContain("WhatsApp sees this text, and the history of your browser can keep it.");
 });
 
 test("the address of the link is still there after a visit to another page", async () => {

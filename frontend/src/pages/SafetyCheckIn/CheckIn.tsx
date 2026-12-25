@@ -12,9 +12,9 @@ import { api, type ApiError } from "../../services/api";
 import { toServerTime } from "../../services/clock";
 import { whenOf } from "../../services/karachi-time";
 import { ActiveTrip } from "./ActiveTrip";
-import { type Destination, EMPTY_DRAFT, useKept } from "./kept";
+import { type Destination, EMPTY_DRAFT, type Link as TripLink, useKept } from "./kept";
 import { Intro, StartForm } from "./StartForm";
-import { type Contact, FROM_HERE, type Trip, tripKey, type TripWithLink } from "./trip";
+import { type Contact, FROM_HERE, loadTrip, type Trip, tripKey, type TripWithLink } from "./trip";
 import { useFocusAfter } from "./useFocusAfter";
 
 const REFRESH_MS = 30_000;
@@ -37,7 +37,7 @@ export function CheckIn({ accountId, me, brought, onForget }: CheckInProps) {
 
   const current = useQuery<Trip | null, ApiError>({
     queryKey: tripKey(accountId),
-    queryFn: ({ signal }) => api.get("/api/trips/current", { signal }),
+    queryFn: ({ signal }) => loadTrip(signal),
     enabled: me.status === "signed-in",
     refetchInterval: REFRESH_MS,
     gcTime: Infinity, // still there when she comes back to this page without a network
@@ -79,20 +79,19 @@ export function CheckIn({ accountId, me, brought, onForget }: CheckInProps) {
     if (isFromDraft) change({ draft: EMPTY_DRAFT });
   }, [isFromDraft, change]);
 
-  /** Shows the trip that came with a reply. */
-  async function show(next: Trip | null) {
-    change({ known: { trip: next, at: Date.now() } }); // she can have left the page in the meantime
+  /** Shows the trip that came with a reply, also when she has left the page in the meantime. */
+  async function show(next: Trip | null, changes: { link?: TripLink | null } = {}) {
+    if (!kept.latest()?.known) return; // she may have signed out in the meantime, so nothing of hers comes back
+    change({ ...changes, known: { trip: next, at: Date.now() } });
     const queryKey = tripKey(accountId);
     await client.cancelQueries({ queryKey }); // an answer from before must not replace it
-    // Without earlier data the session has ended in the meantime, and nothing of her may come back.
+    // Without earlier data the session has ended by itself.
     client.setQueryData<Trip | null>(queryKey, (before) => (before === undefined ? undefined : next));
   }
 
   /** A trip that has a new link comes with the address of it. */
-  async function showWithLink({ share_url, ...next }: TripWithLink) {
-    change({ link: share_url === null ? null : { tripId: next.id, since: next.shared_since, url: share_url } });
-    await show(next);
-  }
+  const showWithLink = ({ share_url, ...next }: TripWithLink) =>
+    show(next, { link: share_url === null ? null : { tripId: next.id, since: next.shared_since, url: share_url } });
 
   function refresh() {
     void current.refetch();
@@ -100,7 +99,7 @@ export function CheckIn({ accountId, me, brought, onForget }: CheckInProps) {
   }
 
   if (!known) {
-    if (signedOut) return <SignedOut onForget={onForget} />;
+    if (signedOut) return <SignedOut />; // nothing of hers is on the screen
     if (!current.error) return <Skeleton label="Loading your trip" lines={6} />;
     return (
       <ErrorState
@@ -204,8 +203,8 @@ export function CheckIn({ accountId, me, brought, onForget }: CheckInProps) {
   );
 }
 
-/** Her session ended while the page was open. */
-function SignedOut({ onForget, children }: { onForget: () => void; children?: ReactNode }) {
+/** Her session ended while the page was open. `onForget` is for a page that still shows something of hers. */
+function SignedOut({ onForget, children }: { onForget?: () => void; children?: ReactNode }) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     // The button that she pressed is gone, and the focus with it.
@@ -221,9 +220,11 @@ function SignedOut({ onForget, children }: { onForget: () => void; children?: Re
         <Link to="/sign-in" state={FROM_HERE} className={buttonClass("primary")}>
           Sign in
         </Link>
-        <Button variant="secondary" onClick={onForget}>
-          Remove this from the screen
-        </Button>
+        {onForget && (
+          <Button variant="secondary" onClick={onForget}>
+            Remove this from the screen
+          </Button>
+        )}
       </div>
     </Card>
   );

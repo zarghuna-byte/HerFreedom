@@ -230,7 +230,7 @@ test("the privacy section names what others can see and claims nothing that is n
   const { main } = await openLandingPage();
   const text = main.getByRole("heading", { level: 2, name: /^What stays private/ }).closest("section")!.textContent!;
   for (const fact of [
-    /OpenStreetMap.s servers.*your IP address and the area/,
+    /OpenStreetMap.s servers.*your IP address, the area.*and that the request comes from SheRoute.s address/,
     /not linked to your account/,
     /several exist close together/,
     /first of the month after approval/,

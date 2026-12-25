@@ -26,7 +26,7 @@ const PRIVATE = [
 const SEEN = [
   {
     title: "By the map service",
-    text: "Map pictures come from OpenStreetMap’s servers. They see your IP address and the area you are looking at. A directions link opens openstreetmap.org, so that site also sees your destination.",
+    text: "Map pictures come from OpenStreetMap’s servers. They see your IP address, the area that you are looking at, and that the request comes from SheRoute’s address. A directions link opens openstreetmap.org, so that site also sees your destination.",
   },
   {
     title: "By everyone",

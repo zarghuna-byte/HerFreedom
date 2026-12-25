@@ -38,6 +38,7 @@ test("a request can go without cookies", async () => {
 
 test.each([
   ["post", "POST"],
+  ["put", "PUT"],
   ["patch", "PATCH"],
   ["del", "DELETE"],
 ] as const)("%s sends a JSON body", async (name, method) => {
