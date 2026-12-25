@@ -250,3 +250,24 @@ test("after a change of account, the page loads its public data again, but not t
   await waitFor(() => expect(asked).toHaveLength(6));
   expect(asked.slice(4).sort()).toEqual(["places", "trips of account-2"]);
 });
+
+test("when the session ends, a form behind public data stays on the screen", async () => {
+  stubOthers({}, signInRequired);
+  const shown: unknown[] = [];
+  const load = vi.fn(() => new Promise<string[]>(() => {})).mockResolvedValueOnce(["Saddar"]); // slow if asked again
+  const usePage = () => {
+    const areas = useQuery({ queryKey: ["areas"], queryFn: load, meta: { public: true } });
+    shown.push(areas.data);
+  };
+  const { client, statusIs } = renderMe(usePage);
+  await statusIs("signed-in");
+  await waitFor(() => expect(shown.at(-1)).toEqual(["Saddar"]));
+  client.setQueryData(["trips", ACCOUNT.id], ["her trip"]);
+  shown.length = 0;
+
+  await act(() => expect(api.post("/api/reports")).rejects.toThrow());
+  await statusIs("guest");
+  await settle();
+  expect(shown).not.toContain(undefined);
+  expect(client.getQueryData(["trips", ACCOUNT.id])).toBeUndefined();
+});

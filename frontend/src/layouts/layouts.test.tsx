@@ -98,6 +98,53 @@ test("choosing a page in More closes it and moves the focus to the new page", as
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 })));
 });
 
+test("the Back button closes More, and a page chosen there is one step from the page before", async () => {
+  stubMe("guest");
+  const { user, router } = renderApp("/", { width: "phone", browserHistory: true });
+  await pageLoads();
+  await act(() => router.navigate("/app/route"));
+  const pageIs = (path: string) =>
+    waitFor(() => {
+      expect(window.location.pathname).toBe(path);
+      expect(router.state.location.pathname).toBe(path);
+    });
+  const openMore = async () => user.click(await screen.findByRole("button", { name: "More" }));
+
+  await openMore();
+  window.history.back();
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await pageIs("/app/route");
+
+  // The first time, the file of the page has to load. The second time, it is there at once.
+  for (const _ of ["loads", "is there"]) {
+    await openMore();
+    await user.click(screen.getByRole("link", { name: "Settings & Privacy" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await pageIs("/app/settings");
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    await pageIs("/app/settings");
+    window.history.back();
+    await pageIs("/app/route");
+  }
+  window.history.back();
+  await pageIs("/");
+});
+
+test("choosing the current page in More only closes it", async () => {
+  stubMe("guest");
+  const { user, router } = renderApp("/", { width: "phone", browserHistory: true });
+  await pageLoads();
+  await act(() => router.navigate("/app/settings"));
+  await user.click(await screen.findByRole("button", { name: "More" }));
+  await user.click(screen.getByRole("link", { name: "Settings & Privacy" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+  expect(window.location.pathname).toBe("/app/settings");
+  window.history.back();
+  await waitFor(() => expect(router.state.location.pathname).toBe("/"));
+  expect(window.location.pathname).toBe("/");
+});
+
 test("with the keyboard on a wide screen: skip link, pages, account, Emergency, then the page", async () => {
   stubMe("guest");
   const { user } = renderApp("/app/route");

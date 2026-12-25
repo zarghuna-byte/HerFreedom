@@ -1,4 +1,5 @@
 import time
+from functools import partial
 
 import pytest
 from fastapi import FastAPI
@@ -10,8 +11,7 @@ from backend.services import housekeeping
 
 # Taken before the `quiet_housekeeping` fixture replaces it.
 from backend.services.housekeeping import running
-from backend.tests.conftest import running_server
-from backend.tests.test_foundation import free_port, server_command
+from backend.tests.conftest import free_port, running_server, server_command
 
 
 @pytest.fixture
@@ -70,6 +70,15 @@ def test_a_failing_job_saves_nothing_and_stops_no_other_job(app, clock, jobs, no
     assert notes() == [clock.now.isoformat()]
     assert f"{__name__}.write_then_fail" in caplog.text
     assert "ValueError" in caplog.text
+    assert "private-words" not in caplog.text
+
+
+def test_a_failing_job_without_a_name_stops_no_other_job(app, clock, jobs, notes, caplog):
+    housekeeping.register_job(partial(fail, now="private-words"))
+    housekeeping.register_job(write_note)
+    run_jobs(app, clock)
+    assert notes() == [clock.now.isoformat()]
+    assert "A housekeeping job failed" in caplog.text
     assert "private-words" not in caplog.text
 
 

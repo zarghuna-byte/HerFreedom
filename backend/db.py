@@ -34,10 +34,12 @@ def make_engine(database_url: str) -> Engine:
     # hide_parameters keeps report and trip details out of error logs.
     engine = create_engine(database_url, hide_parameters=True)
     if engine.dialect.name == "sqlite":
-        # SQLite ignores foreign keys unless each connection asks for them.
+        # SQLite ignores foreign keys unless each connection asks for them. It also leaves deleted
+        # text readable in the database file unless it is told to overwrite it.
         @event.listens_for(engine, "connect")
-        def turn_on_foreign_keys(connection, _record) -> None:
+        def set_up_connection(connection, _record) -> None:
             connection.execute("PRAGMA foreign_keys=ON")
+            connection.execute("PRAGMA secure_delete=ON")
 
     return engine
 

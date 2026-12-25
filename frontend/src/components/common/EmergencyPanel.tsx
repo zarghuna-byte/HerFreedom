@@ -2,8 +2,8 @@ import { createContext, type ReactNode, type Ref, use, useEffect, useRef, useSta
 
 // Part of the main bundle, so the numbers are there without a network.
 import bundledContacts from "../../content/emergency-contacts.json";
-import type { components } from "../../services/api-types";
 import { useBackToClose } from "../../hooks/useBackToClose";
+import type { components } from "../../services/api-types";
 import { Badge } from "./Badge";
 import { Button } from "./Button";
 import { Dialog } from "./Dialog";
@@ -73,11 +73,15 @@ const checkedOn = new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeZone
 function ContactItem({ contact }: { contact: EmergencyContact }) {
   return (
     <li className="py-2">
-      <div className="flex items-center justify-between gap-3">
-        <h3 className="text-lg">{contact.name}</h3>
+      {/* With large text, the number goes under the name. */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <div className="min-w-0 flex-1 basis-32">
+          <h3 className="text-lg leading-tight">{contact.name}</h3>
+          {contact.hours_label && <Badge tone="amber">{contact.hours_label}</Badge>}
+        </div>
         <a
           href={`tel:${contact.number.replace(/[^\d+]/g, "")}`}
-          className="inline-flex min-h-12 shrink-0 items-center gap-2 rounded-control bg-berry-strong px-4 text-2xl font-bold tracking-wide text-white hover:bg-plum"
+          className="inline-flex min-h-12 max-w-full items-center gap-2 rounded-control bg-berry-strong px-4 text-2xl font-bold tracking-wide text-white hover:bg-plum"
         >
           <Icon name="phone" />
           <span className="sr-only">Call {contact.name},</span> {contact.number}

@@ -49,7 +49,8 @@ export function useMe(): Me {
 
 /**
  * Call this after signing in, registering, signing out, changing the password and deleting the account.
- * `null` means guest. Nothing that was loaded before stays in memory.
+ * `null` means guest. Nothing that was loaded before stays in memory, except a query with
+ * `meta: { public: true }`. Use that only for data that is the same for everyone.
  *
  * The key of a query with personal data must carry the account id: `["trips", account.id]`.
  */
@@ -67,10 +68,10 @@ export function updateAccount(client: QueryClient, account: Account) {
   if (lastAnswer(client)?.id === account.id) changeAccount(client, account);
 }
 
-/** Cancels and removes every query except "who is signed in". What is on the screen loads again. */
+/** Cancels and removes every query except "who is signed in" and public data. What is on the screen loads again. */
 function forgetLoadedData(client: QueryClient, next: Account | null) {
   const cache = client.getQueryCache();
-  const queries = cache.findAll({ predicate: (query) => query.queryHash !== hashKey(ME) });
+  const queries = cache.findAll({ predicate: (query) => query.queryHash !== hashKey(ME) && !query.meta?.public });
   for (const query of queries) {
     query.reset();
     if (query.getObserversCount() === 0) cache.remove(query);
