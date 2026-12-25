@@ -244,6 +244,14 @@ test("a marker has a name and an icon, and shows when it is chosen", async () =>
   expect(onPick).not.toHaveBeenCalled(); // a press on a marker is not a press on the map
 });
 
+test("the answer to a press stands between the map and its notes", () => {
+  const { container } = renderMap({ answer: <p>The answer</p> });
+  const answer = screen.getByText("The answer");
+  expect(container.compareDocumentPosition(answer)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  const notes = document.getElementById(container.getAttribute("aria-describedby")!)!;
+  expect(answer.compareDocumentPosition(notes)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+});
+
 test("a marker without a press is a picture with a name", () => {
   renderMap({ children: <MapPin point={{ lat: 34, lon: 71.52 }} label="Your position" /> });
   expect(screen.getByRole("img", { name: "Your position" })).toBeDefined();
