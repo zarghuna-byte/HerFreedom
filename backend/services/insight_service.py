@@ -129,14 +129,27 @@ def hotspots_indicator(found: HotspotResult) -> Indicator:
 
 
 def hotspots_not_ready(reason: str) -> Indicator:
+    return no_hotspots(
+        reason, "SheRoute compares all public reports with each other to find hotspots, which takes a moment."
+    )
+
+
+def hotspots_failed() -> Indicator:
+    return no_hotspots(
+        "We cannot show hotspots right now. The rest of SheRoute works as usual.",
+        "Something went wrong on our side. That says nothing about any place in Peshawar.",
+    )
+
+
+def no_hotspots(plain: str, why: str) -> Indicator:
     return Indicator(
         key="hotspots",
         label="Hotspots on the map",
         available=False,
         value=None,
         unit=None,
-        plain=reason,
-        why="SheRoute compares all public reports with each other to find hotspots, which takes a moment.",
+        plain=plain,
+        why=why,
         evidence=hotspot_evidence(),
     )
 

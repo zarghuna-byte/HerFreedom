@@ -9,7 +9,7 @@ import threading
 import time
 from collections import OrderedDict
 from collections.abc import Iterable
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from datetime import UTC, date, datetime
 from itertools import count, product
 from math import cos, pi, sin
@@ -765,6 +765,72 @@ def test_a_failed_calculation_is_not_kept(client, publish, kept, monkeypatch):
     with monkeypatch.context() as broken:
         broken.setattr(map_api.safety_service, "hotspots", fail)
         for _ in range(map_api.CALCULATIONS_AT_MOST + 1):
+            with pytest.raises(RuntimeError, match="made up"):
+                client.get("/api/map/hotspots")
+    assert client.get("/api/map/hotspots").json()["clusters"][0]["count"] == 30
+
+
+def test_a_calculation_that_fails_when_nobody_waits_is_not_kept(kept, monkeypatch, caplog):
+    reports, may_finish = group(30, 0, 0, 60), threading.Event()
+    chosen, facts = map_api.Chosen(reports, 30), b"facts"
+
+    def fail(*_args):
+        assert may_finish.wait(30)
+        raise RuntimeError("private-words")
+
+    async def leave_and_come_back():
+        leaves = asyncio.create_task(map_api.hotspots(chosen, facts))
+        await asyncio.sleep(0.05)
+        leaves.cancel()
+        await asyncio.sleep(0.05)
+        assert facts in kept
+        may_finish.set()
+        for _ in range(500):
+            if facts not in kept:
+                break
+            await asyncio.sleep(0.01)
+        assert facts not in kept
+        monkeypatch.undo()
+        monkeypatch.setattr(map_api, "_latest_hotspots", kept)
+        return await map_api.hotspots(chosen, facts)
+
+    monkeypatch.setattr(map_api.safety_service, "hotspots", fail)
+    assert asyncio.run(leave_and_come_back()) == hotspots(reports, 30)
+    assert "RuntimeError" in caplog.text  # nobody saw it fail, so the log has to say it
+    assert "private-words" not in caplog.text
+
+
+def test_a_calculation_that_fails_removes_only_itself(kept, monkeypatch):
+    may_finish, newer = threading.Event(), Future()
+
+    def fail(*_args):
+        assert may_finish.wait(30)
+        raise RuntimeError("made up")
+
+    async def replaced_while_it_runs():
+        visitor = asyncio.create_task(map_api.hotspots(map_api.Chosen([], 0), b"facts"))
+        await asyncio.sleep(0.05)
+        kept[b"facts"] = newer
+        may_finish.set()
+        with pytest.raises(RuntimeError):
+            await visitor
+
+    monkeypatch.setattr(map_api.safety_service, "hotspots", fail)
+    asyncio.run(replaced_while_it_runs())
+    assert kept == {b"facts": newer}
+
+
+def test_a_calculation_that_cannot_start_gives_its_place_back(client, publish, kept, monkeypatch):
+    publish(30)
+
+    class NoThread:
+        def submit(self, *_args):
+            raise RuntimeError("made up")
+
+    monkeypatch.setattr(map_api, "_places", threading.BoundedSemaphore(1))
+    with monkeypatch.context() as broken:
+        broken.setattr(map_api, "_calculator", NoThread())
+        for _ in range(2):
             with pytest.raises(RuntimeError, match="made up"):
                 client.get("/api/map/hotspots")
     assert client.get("/api/map/hotspots").json()["clusters"][0]["count"] == 30

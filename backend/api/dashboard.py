@@ -1,6 +1,7 @@
 """The Command Center. Everyone gets the public part, and a signed-in user also her own trip and routes."""
 
 import asyncio
+import logging
 from typing import Annotated, NamedTuple
 
 from fastapi import APIRouter, Depends
@@ -17,6 +18,7 @@ from backend.services import insight_service, recent_route_service, trip_service
 from backend.services.report_service import day_in_peshawar
 
 router = APIRouter(prefix="/api/dashboard", tags=["dashboard"])
+logger = logging.getLogger(__name__)
 
 # With thousands of new reports, the search for hotspots takes longer than anyone waits for a page.
 HOTSPOTS_WAIT_S = 3
@@ -65,18 +67,19 @@ def prepared(mine: Annotated[Hers | None, Depends(hers)], everything: AllReports
 
 
 async def hotspots_indicator(reports: Chosen, facts: bytes) -> Indicator:
-    """The hotspots of the Safety Map. When they are not there soon, only this indicator says so."""
+    """The hotspots of the Safety Map. When they are late or fail, only this indicator says so."""
     try:
-        async with asyncio.timeout(HOTSPOTS_WAIT_S):
+        async with asyncio.timeout(HOTSPOTS_WAIT_S) as limit:
             found = await map_api.hotspots(reports, facts)
-    except TimeoutError:  # the calculation goes on, and the map and the next visitors get its result
-        return insight_service.hotspots_not_ready(
-            "SheRoute is still looking for hotspots in the latest reports. Please try again in a few seconds."
-        )
-    except ApiError as error:
-        if error.code != "too_busy":
-            raise
-        return insight_service.hotspots_not_ready(error.detail)
+    except Exception as error:
+        if limit.expired():  # the calculation goes on, and the map and the next visitors get its result
+            return insight_service.hotspots_not_ready(
+                "SheRoute is still looking for hotspots in the latest reports. Please try again in a few seconds."
+            )
+        if isinstance(error, ApiError) and error.code == "too_busy":
+            return insight_service.hotspots_not_ready(error.detail)
+        logger.error("The summary has no hotspots (%s).", type(error).__name__)
+        return insight_service.hotspots_failed()
     return insight_service.hotspots_indicator(found)
 
 

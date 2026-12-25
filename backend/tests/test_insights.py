@@ -1,5 +1,6 @@
 """The Command Center and Reports & Insights. All reports here are made up, and only in a test database."""
 
+import asyncio
 import csv
 import json
 import re
@@ -14,6 +15,7 @@ from fastapi.testclient import TestClient
 
 from backend.api import dashboard
 from backend.api import map as map_api
+from backend.api.errors import ApiError
 from backend.api.geo_deps import get_store
 from backend.config import REPO_ROOT
 from backend.database.reports import Report
@@ -26,7 +28,7 @@ from backend.schemas.routes import RouteCompareRequest
 from backend.services import auth_service, insight_service, recent_route_service
 from backend.services.safety_service import NO_REPORTS, hotspots
 from backend.tests.test_auth import register
-from backend.tests.test_safety import calculations, facility, kept, publish, small_map, use_map
+from backend.tests.test_safety import calculations, facility, kept, publish, small_map, use_map, wait_until
 
 SUMMARY, INSIGHTS, CSV = PATHS = ("/api/dashboard/summary", "/api/insights", "/api/insights/reports.csv")
 PUBLIC_KEYS = {"indicators", "recent_reports", "trend"}
@@ -350,6 +352,88 @@ def test_a_long_search_for_hotspots_does_not_hold_the_page(ask, indicator, publi
     [calculation] = kept.values()  # nobody started it again, and the next visitor gets its result
     calculation.result(timeout=30)
     assert ask() == usual
+
+
+@pytest.mark.parametrize("error", [
+    RuntimeError("private-words"), MemoryError("private-words"), TimeoutError("private-words"),
+    ApiError(503, "results_missing", "private-words"),
+])
+def test_when_the_hotspots_fail_she_keeps_the_rest_of_the_page(
+    ask, member, publish, start_trip, save_route, kept, monkeypatch, caplog, error
+):
+    her = member("amina", route_history=True)
+    publish(30)
+    start_trip(her)
+    save_route(her, 3)
+    usual = ask(browser=her)
+    kept.clear()
+
+    def fail(*_args):
+        raise error
+
+    with monkeypatch.context() as broken:
+        broken.setattr(map_api.safety_service, "hotspots", fail)
+        summary = ask(browser=her)
+    assert without_hotspots(summary) == without_hotspots(usual)
+    assert summary["current_trip"] and summary["recent_routes"] and summary["trend"]["available"]
+    failed = summary["indicators"][1]
+    assert (failed["key"], failed["available"], failed["value"], failed["unit"]) == ("hotspots", False, None, None)
+    assert failed["plain"] == "We cannot show hotspots right now. The rest of SheRoute works as usual."
+    assert failed["why"].startswith("Something went wrong on our side.") and "moment" not in failed["why"]
+    assert type(error).__name__ in caplog.text
+    assert "private-words" not in caplog.text + json.dumps(summary)
+    assert ask(browser=her) == usual  # the next visit looks again
+
+
+def test_hotspots_that_fail_after_the_wait_are_looked_for_again(ask, indicator, publish, kept, monkeypatch):
+    publish(30)
+    usual = ask()
+    kept.clear()
+    may_finish = threading.Event()
+
+    def fail(*_args):
+        assert may_finish.wait(30)
+        raise RuntimeError("made up")
+
+    with monkeypatch.context() as broken:
+        broken.setattr(map_api.safety_service, "hotspots", fail)
+        broken.setattr(dashboard, "HOTSPOTS_WAIT_S", 0.05)
+        assert "still looking for hotspots" in indicator("hotspots")["plain"]
+        may_finish.set()
+        wait_until(lambda: not kept)
+    assert ask() == usual
+
+
+def test_when_no_search_can_start_only_the_hotspots_say_so(ask, indicator, publish, kept, monkeypatch):
+    publish(30)
+    usual = ask()
+    kept.clear()
+
+    class NoThread:
+        def submit(self, *_args):
+            raise RuntimeError("made up")
+
+    monkeypatch.setattr(map_api, "_places", threading.BoundedSemaphore(1))
+    with monkeypatch.context() as broken:
+        broken.setattr(map_api, "_calculator", NoThread())
+        for _ in range(2):  # the second time, a lost place would say "too busy"
+            assert indicator("hotspots")["plain"].startswith("We cannot show hotspots right now.")
+    assert ask() == usual
+
+
+def test_a_visitor_who_leaves_ends_her_request(kept, monkeypatch):
+    may_finish = threading.Event()
+    monkeypatch.setattr(map_api.safety_service, "hotspots", lambda *_: may_finish.wait(30))
+
+    async def leave():
+        request = asyncio.create_task(dashboard.hotspots_indicator(map_api.Chosen([], 0), b"facts"))
+        await asyncio.sleep(0.05)
+        request.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await request
+        may_finish.set()
+
+    asyncio.run(leave())
 
 
 def test_the_reports_are_read_once_and_no_connection_waits_for_the_hotspots(app, member, publish, monkeypatch):
