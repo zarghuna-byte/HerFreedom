@@ -5,7 +5,8 @@ export API_PORT WEB_PORT
 SHEROUTE_ALLOWED_ORIGINS ?= http://localhost:$(API_PORT),http://127.0.0.1:$(API_PORT),http://localhost:$(WEB_PORT),http://127.0.0.1:$(WEB_PORT)
 
 # Keep the access log off. It would record visitors' IP addresses and the pages they open.
-SERVER = exec env SHEROUTE_ALLOWED_ORIGINS="$(SHEROUTE_ALLOWED_ORIGINS)" .venv/bin/uvicorn backend.main:create_app --factory --no-access-log --host 127.0.0.1 --port $(API_PORT)
+# Keep proxy headers off. Without a proxy, any visitor can write them and so get around the login limit.
+SERVER = exec env SHEROUTE_ALLOWED_ORIGINS="$(SHEROUTE_ALLOWED_ORIGINS)" .venv/bin/uvicorn backend.main:create_app --factory --no-access-log --no-proxy-headers --host 127.0.0.1 --port $(API_PORT)
 
 .PHONY: setup dev dev-api dev-web start test
 

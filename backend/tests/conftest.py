@@ -1,5 +1,6 @@
 import os
 import signal
+import socket
 import subprocess
 import time
 import urllib.error
@@ -95,3 +96,20 @@ def running_server(command: str, base_url: str, folder: Path) -> Iterator[Path]:
         finally:
             os.killpg(server.pid, signal.SIGTERM)
             server.wait(timeout=10)
+
+
+def run_make(*args: str, cwd: Path = REPO_ROOT) -> str:
+    # `make test` runs these tests, and its own flags must not reach this make.
+    env = {k: v for k, v in os.environ.items() if k not in ("MAKEFLAGS", "MFLAGS", "MAKELEVEL")}
+    return subprocess.run(["make", *args], cwd=cwd, env=env, check=True, capture_output=True, text=True).stdout
+
+
+def server_command(target: str, port: int) -> str:
+    [command] = [line for line in run_make("-n", target, f"API_PORT={port}").splitlines() if "uvicorn" in line]
+    return command
+
+
+def free_port() -> int:
+    with socket.socket() as free:
+        free.bind(("127.0.0.1", 0))
+        return free.getsockname()[1]
