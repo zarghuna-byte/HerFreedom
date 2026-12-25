@@ -124,3 +124,48 @@ test("a request that takes too long is an ApiError", async () => {
   const error = await errorFrom(api.get("/api/places/search?q=ab", { signal: AbortSignal.timeout(5) }));
   expect(error).toMatchObject({ code: "offline", status: 0 });
 });
+
+const CSV = "\ufeffcategory,month\r\npoor_lighting,2026-11\r\n";
+const csvReply = (init?: ResponseInit) =>
+  new Response(CSV, { headers: { "Content-Type": "text/csv; charset=utf-8" }, ...init });
+
+test("file returns the bytes as the server sent them", async () => {
+  const fetchMock = answerWith(csvReply());
+  const file = await api.file("/api/insights/reports.csv", "text/csv");
+  // With the mark at the start, which Excel needs and which reading the reply as text removes.
+  expect([...new Uint8Array(await file.arrayBuffer())]).toEqual([...new TextEncoder().encode(CSV)]);
+  const [url, init] = fetchMock.mock.calls[0]!;
+  expect(url).toBe("/api/insights/reports.csv");
+  expect(init).toMatchObject({ method: "GET", credentials: "same-origin" });
+});
+
+test.each([
+  ["a web page", "text/html", "<html>Sign in to this Wi-Fi</html>"],
+  ["JSON", "application/json", '{"status":"ok"}'],
+  ["an empty body", "text/plain", ""],
+])("file does not take %s for the file", async (_name, type, body) => {
+  answerWith(new Response(body, { headers: { "Content-Type": type } }));
+  const error = await errorFrom(api.file("/api/insights/reports.csv", "text/csv"));
+  expect(error).toMatchObject({ code: "server_error", status: 200 });
+  expect(error.message).toBe("SheRoute did not answer as expected. Please try again in a few minutes.");
+});
+
+test("file gives the message of the server when it fails", async () => {
+  const detail = { code: "server_error", message: "Something went wrong on our side." };
+  answerWith(Response.json({ detail }, { status: 500 }));
+  expect(await errorFrom(api.file("/api/insights/reports.csv", "text/csv"))).toMatchObject({ ...detail, status: 500 });
+  // A file type does not make an error a file.
+  answerWith(csvReply({ status: 502, headers: { "Content-Type": "text/csv" } }));
+  expect(await errorFrom(api.file("/api/insights/reports.csv", "text/csv"))).toMatchObject({ status: 502 });
+});
+
+test("a connection lost during a file is offline, and no half file comes back", async () => {
+  const body = new ReadableStream({
+    start: (stream) => {
+      stream.enqueue(new TextEncoder().encode("category,"));
+      stream.error(new TypeError("network error"));
+    },
+  });
+  answerWith(new Response(body, { headers: { "Content-Type": "text/csv" } }));
+  expect((await errorFrom(api.file("/api/insights/reports.csv", "text/csv"))).code).toBe("offline");
+});

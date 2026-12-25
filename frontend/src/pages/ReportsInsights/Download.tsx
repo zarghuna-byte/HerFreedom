@@ -1,0 +1,51 @@
+import { useMutation } from "@tanstack/react-query";
+
+import type { Insights } from ".";
+import { Button } from "../../components/common/Button";
+import { Card } from "../../components/common/Card";
+import { ErrorState } from "../../components/common/ErrorState";
+import { api, type ApiError } from "../../services/api";
+import { Licence } from "./Sources";
+
+const FILE_NAME = "sheroute-public-reports.csv";
+
+/** Not a plain link: when the server fails, a link would open or save its error message in place of the file. */
+export function Download({ source }: { source?: Insights["sources"][number] }) {
+  const { mutate, isPending, isSuccess, error, submittedAt } = useMutation<void, ApiError>({
+    mutationFn: async () => save(await api.file("/api/insights/reports.csv", "text/csv")),
+  });
+  return (
+    <section aria-labelledby="download-heading" className="space-y-5">
+      <h2 id="download-heading" className="text-2xl">
+        Download the public reports
+      </h2>
+      <Card className="space-y-4">
+        <p className="max-w-prose">
+          The file has one line for each public report: the category, the centre of its 250 m map square, the month, the
+          time of day, and whether a moderator checked it against a second source. It has no names, no descriptions, no
+          exact places and no exact days. It is a CSV file, which spreadsheet programs can open.
+        </p>
+        {source && <Licence {...source} />}
+        <div>
+          <Button busy={isPending} onClick={() => mutate()}>
+            Download the file
+          </Button>
+          <p role="status" className="mt-3 empty:mt-0">
+            {isPending && "Getting the file."}
+            {isSuccess && `Your browser has the file: ${FILE_NAME}`}
+          </p>
+        </div>
+        {/* The key gives each failure a new element, or a screen reader would not tell a second one. */}
+        {error && <ErrorState key={submittedAt} title="The file was not downloaded" message={error.message} />}
+      </Card>
+    </section>
+  );
+}
+
+function save(file: Blob) {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(file);
+  link.download = FILE_NAME;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60_000); // later, because the browser may still read it
+}

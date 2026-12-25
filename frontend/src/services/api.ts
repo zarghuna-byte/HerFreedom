@@ -57,8 +57,13 @@ type Options = {
   credentials?: "omit";
 };
 
-async function request<T>(method: string, path: string, body: unknown, options: Options = {}): Promise<T> {
-  const { signal, credentials = "same-origin" } = options;
+type RequestOptions = Options & {
+  /** The page wants a file of this type, such as "text/csv". Then every other reply is a failure. */
+  fileType?: string;
+};
+
+async function request<T>(method: string, path: string, body: unknown, options: RequestOptions = {}): Promise<T> {
+  const { signal, credentials = "same-origin", fileType } = options;
   const init: RequestInit = { method, signal, credentials };
   if (body !== undefined) {
     init.headers = { "Content-Type": "application/json" };
@@ -71,6 +76,9 @@ async function request<T>(method: string, path: string, body: unknown, options: 
   try {
     response = await fetch(path, init);
     noteServerTime(response.headers);
+    if (fileType && response.ok && response.headers.get("Content-Type")?.startsWith(fileType)) {
+      return (await response.blob()) as T;
+    }
     text = await response.text();
   } catch (error) {
     // The page cancelled the request itself. Running out of time is a failure like any other.
@@ -78,9 +86,10 @@ async function request<T>(method: string, path: string, body: unknown, options: 
     throw new ApiError("offline", "We could not reach SheRoute. Check your internet connection and try again.", 0);
   }
 
-  if (response.ok && text === "") return undefined as T;
+  const isAnswer = response.ok && !fileType;
+  if (isAnswer && text === "") return undefined as T;
   const data = parseJson(text);
-  if (response.ok && data !== undefined) return data as T;
+  if (isAnswer && data !== undefined) return data as T;
 
   const detail = (data as { detail?: { code?: unknown; message?: unknown } } | null | undefined)?.detail;
   if (typeof detail?.code === "string" && typeof detail.message === "string") {
@@ -113,4 +122,7 @@ export const api = {
   post: <T = unknown>(path: string, body?: unknown, options?: Options) => request<T>("POST", path, body, options),
   patch: <T = unknown>(path: string, body?: unknown, options?: Options) => request<T>("PATCH", path, body, options),
   del: <T = unknown>(path: string, body?: unknown, options?: Options) => request<T>("DELETE", path, body, options),
+  /** A file such as "text/csv", with the bytes as the server sent them. */
+  file: (path: string, type: string, options?: Options) =>
+    request<Blob>("GET", path, undefined, { ...options, fileType: type }),
 };
