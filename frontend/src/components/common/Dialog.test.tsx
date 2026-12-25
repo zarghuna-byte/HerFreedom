@@ -380,3 +380,9 @@ test("the upper of two dialogs that open in the same moment gets the focus", asy
   await user.keyboard("{Escape}");
   expect(document.activeElement).toBe(screen.getByRole("button", { name: "Open both" }));
 });
+
+test("a focused element does not hide under the title, however tall that is", () => {
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(280); // jsdom has no layout
+  render(<Dialog open onClose={() => {}} title="Emergency numbers" children="Numbers" />);
+  expect(parseFloat(screen.getByRole("dialog").style.scrollPaddingTop)).toBeGreaterThan(280);
+});

@@ -26,13 +26,27 @@ export class ApiError extends Error {
   /** The HTTP status, or 0 when there was no reply. */
   readonly status: number;
 
-  constructor(code: ErrorCode, message: string, status: number) {
-    super(message);
+  constructor(code: ErrorCode, message: string, status: number, options?: ErrorOptions) {
+    super(message, options);
     this.name = "ApiError";
     this.code = code;
     this.status = status;
   }
 }
+
+const signInRequiredListeners = new Set<(sentAt: number) => void>();
+
+/**
+ * Runs `listener` when a request shows that nobody is signed in any more. `sentAt` is when that request
+ * started. Returns the function that stops it.
+ */
+export function onSignInRequired(listener: (sentAt: number) => void): () => void {
+  signInRequiredListeners.add(listener);
+  return () => void signInRequiredListeners.delete(listener);
+}
+
+/** Here the same code means a wrong password, or is the answer that `useMe` asked for. */
+const EXPECT_SIGN_IN_REQUIRED = ["/api/auth/login", "/api/auth/me"];
 
 type Options = { signal?: AbortSignal };
 
@@ -43,6 +57,7 @@ async function request<T>(method: string, path: string, body: unknown, { signal 
     init.body = JSON.stringify(body);
   }
 
+  const sentAt = Date.now();
   let response: Response;
   let text: string;
   try {
@@ -62,6 +77,9 @@ async function request<T>(method: string, path: string, body: unknown, { signal 
   if (typeof detail?.code === "string" && typeof detail.message === "string") {
     // A code that this version does not know can come from a newer backend.
     const code = SERVER_CODES.find((known) => known === detail.code) ?? "server_error";
+    if (code === "sign_in_required" && !EXPECT_SIGN_IN_REQUIRED.includes(path)) {
+      for (const listener of signInRequiredListeners) listener(sentAt);
+    }
     throw new ApiError(code, detail.message, response.status);
   }
   // Not our error shape, so something between the browser and the API answered.

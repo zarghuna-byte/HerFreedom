@@ -1,0 +1,18 @@
+/*
+ * The hero's one moment of movement: the streets grow from points into lines, once, in under two seconds.
+ * The keyframes hold only the start, so without the animation the drawing is complete.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  .streets-appear path {
+    animation: streets-appear 1.8s cubic-bezier(0.3, 0, 0.2, 1);
+  }
+}
+
+@keyframes streets-appear {
+  from {
+    stroke-dasharray: 0 420;
+  }
+  to {
+    stroke-dasharray: 420 0;
+  }
+}
