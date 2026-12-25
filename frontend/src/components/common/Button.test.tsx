@@ -39,3 +39,14 @@ test("a busy button ignores presses, says so and keeps the focus", async () => {
   button.focus();
   expect(document.activeElement).toBe(button);
 });
+
+test("aria-disabled and aria-busy from the page are kept", () => {
+  render(
+    <Button aria-disabled aria-busy>
+      Lower exposure
+    </Button>,
+  );
+  const button = screen.getByRole("button", { name: "Lower exposure" });
+  expect(button.getAttribute("aria-disabled")).toBe("true");
+  expect(button.getAttribute("aria-busy")).toBe("true");
+});

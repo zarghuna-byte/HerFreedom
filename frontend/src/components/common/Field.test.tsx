@@ -49,3 +49,19 @@ test("a checkbox is switched by its label", async () => {
   expect(checkbox.checked).toBe(true);
   expect(describedBy(checkbox)).toEqual(["You can stop at any time."]);
 });
+
+test("a description from the page is kept beside the hint and the error", () => {
+  render(
+    <>
+      <p id="rules">Shown to your contact.</p>
+      <Field label="Name" hint="First name is enough." error="Enter a name." aria-describedby="rules" />
+      <Field label="Phone" aria-invalid />
+    </>,
+  );
+  expect(describedBy(screen.getByLabelText("Name"))).toEqual([
+    "Shown to your contact.",
+    "First name is enough.",
+    "Enter a name.",
+  ]);
+  expect(screen.getByLabelText("Phone").getAttribute("aria-invalid")).toBe("true");
+});

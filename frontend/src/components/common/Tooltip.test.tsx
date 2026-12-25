@@ -1,8 +1,12 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { Tooltip } from "./Tooltip";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 const TEXT = "How much of the area is mapped.";
 
@@ -59,4 +63,22 @@ test("a tap opens it and a tap elsewhere closes it", async () => {
 test("the button is described by the text, also while it is hidden", () => {
   const { button } = renderTooltip();
   expect(document.getElementById(button.getAttribute("aria-describedby")!)!.textContent).toBe(TEXT);
+});
+
+test.each([
+  ["below when there is room in the dialog", 200, "100%"],
+  ["above when it would pass the bottom of the dialog", 460, "auto"],
+])("the text opens %s", async (_name, buttonTop, top) => {
+  // A dialog from 100 to 500 in a window that is 768 high, and a text that is 80 high.
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(80);
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    return this.getAttribute("role") === "dialog" ? new DOMRect(0, 100, 500, 400) : new DOMRect(20, buttonTop, 44, 30);
+  });
+  render(
+    <div role="dialog" aria-label="Details">
+      <Tooltip term="coverage">{TEXT}</Tooltip>
+    </div>,
+  );
+  await userEvent.tab();
+  expect(screen.getByRole("tooltip").style.top).toBe(top);
 });

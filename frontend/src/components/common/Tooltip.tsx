@@ -44,8 +44,9 @@ export function Tooltip({ term, children }: TooltipProps) {
     const centred = button.left + button.width / 2 - text.offsetWidth / 2;
     const left = Math.max(frame.left + 8, Math.min(centred, frame.right - 8 - text.offsetWidth));
     text.style.left = `${left - button.left}px`;
-    const fitsBelow = button.bottom + text.offsetHeight <= window.innerHeight;
-    const above = !fitsBelow && button.top >= text.offsetHeight;
+    const fitsBelow = button.bottom + text.offsetHeight <= Math.min(frame.bottom, window.innerHeight);
+    const fitsAbove = button.top - text.offsetHeight >= Math.max(frame.top, 0);
+    const above = !fitsBelow && fitsAbove;
     text.style.top = above ? "auto" : "100%";
     text.style.bottom = above ? "100%" : "auto";
   }, [open]);

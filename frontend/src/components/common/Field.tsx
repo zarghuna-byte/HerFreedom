@@ -27,8 +27,10 @@ export function Field({ as = "input", label, hint, error, className = "", ...res
     <Control
       {...props}
       id={id}
-      aria-describedby={[hint && hintId, error && errorId].filter(Boolean).join(" ") || undefined}
-      aria-invalid={error ? true : undefined}
+      aria-describedby={
+        [props["aria-describedby"], hint && hintId, error && errorId].filter(Boolean).join(" ") || undefined
+      }
+      aria-invalid={error ? true : props["aria-invalid"]}
       className={
         isTick
           ? "size-6 shrink-0 cursor-pointer accent-berry-strong"
