@@ -32,6 +32,18 @@ const NOT_ADDED = `Your check-in is saved. Your position was not added to the li
 /** The server can have got the request all the same. With any other error, it did not do what was asked. */
 const isUnclear = ({ code }: ApiError) => code === "offline" || code === "server_error";
 
+/** After every failure the page loads the trip again, so what the server has is soon above the text. */
+const notDone = (refused: string, unclear: string) => (error: ApiError) =>
+  `${isUnclear(error) ? unclear : refused} ${error.message}`;
+const NOT_SAVED = notDone(
+  "Your check-in was not saved.",
+  "We do not know whether your check-in was saved. Look at the last check-in above before you press again.",
+);
+const NOT_CHANGED = notDone(
+  "Your arrival time was not changed.",
+  "We do not know whether your arrival time was changed. Look at the arrival above before you press again.",
+);
+
 type Action = "ok" | "position" | "later" | "arrived" | "stop" | "link";
 
 type ActiveTripProps = {
@@ -106,7 +118,7 @@ export function ActiveTrip({
   }, [found]);
 
   function checkIn() {
-    run("ok", "Your check-in was not saved.", async () => {
+    run("ok", NOT_SAVED, async () => {
       clear("position"); // that was about the check-in before
       try {
         await show(await post<Trip>("/api/trips/checkin", {}));
@@ -131,7 +143,7 @@ export function ActiveTrip({
   }
 
   function addTime() {
-    run("later", "Your arrival time was not changed.", async () => {
+    run("later", NOT_CHANGED, async () => {
       // Up to a whole minute, because that is what the page shows.
       const later = Math.ceil((Math.max(arrival, serverNow()) + 15 * MINUTE) / MINUTE) * MINUTE;
       await show(await post<Trip>("/api/trips/checkin", { expected_arrival: new Date(later).toISOString() }));
@@ -186,7 +198,9 @@ export function ActiveTrip({
   // Not only in the results, because those are gone when she comes back from another page.
   const stopFailed = stopped && trip.share_enabled && !isBusy("stop") && {
     failed: true,
-    text: results.stop?.text ?? "You pressed “Stop sharing” here, but the link may still work. Press it again.",
+    text: signedOut
+      ? "You pressed “Stop sharing” here, but the link may still work. Sign in to stop sharing."
+      : (results.stop?.text ?? "You pressed “Stop sharing” here, but the link may still work. Press it again."),
   };
 
   return (

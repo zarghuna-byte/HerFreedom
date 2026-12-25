@@ -226,8 +226,9 @@ export function StartForm({
 export function Intro() {
   return (
     <p>
-      Say where you are going and when you expect to arrive. When that time has passed, SheRoute shows you a text,
-      without a sound. SheRoute never contacts anyone: you share your trip yourself, from your own phone.
+      Say where you are going and when you expect to arrive. When that time has passed, SheRoute shows you a text at
+      the top of the page, without a sound. SheRoute never contacts anyone: you share your trip yourself, from your own
+      phone.
     </p>
   );
 }
@@ -244,9 +245,9 @@ export const POSITION_ON_LINK =
 export function Reminders() {
   return (
     <p className="rounded-control bg-amber-soft px-4 py-3 text-amber">
-      The reminder is a text without a sound. You see it only while you look at SheRoute in this tab: not in another
-      app, and not on a locked phone. When you load SheRoute again or sign in again, open this page first. SheRoute
-      never contacts anyone.
+      The reminder is a text at the top of the page, without a sound. You see it only while you look at SheRoute in this
+      tab: not in another app, and not on a locked phone. When you load SheRoute again or sign in again, open this page
+      first. SheRoute never contacts anyone.
     </p>
   );
 }
