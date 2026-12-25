@@ -796,9 +796,10 @@ def contacts_by_number() -> dict[str, dict]:
     return {contact["number"]: contact for contact in json.loads(CONTACTS_FILE.read_text(encoding="utf-8"))}
 
 
-def test_the_contacts_file_lists_the_five_numbers(contacts_by_number):
-    assert list(contacts_by_number) == ["1122", "15", "911", "1099", "0800-22227"]
-    assert len({contact["id"] for contact in contacts_by_number.values()}) == 5
+def test_the_contacts_file_lists_the_six_numbers(contacts_by_number):
+    # An ambulance comes first, and the line that is not for emergencies comes last.
+    assert list(contacts_by_number) == ["1122", "15", "911", "1099", "0800-22227", "0800-22444"]
+    assert len({contact["id"] for contact in contacts_by_number.values()}) == 6
 
 
 def test_every_contact_says_where_and_when_it_was_checked(contacts_by_number):
@@ -821,10 +822,12 @@ def test_only_a_government_page_confirms_a_number(contacts_by_number):
 
 
 def test_unclear_hours_are_said_plainly(contacts_by_number):
-    for contact in contacts_by_number.values():
-        unclear = contact["number"] in ("1099", "0800-22227")
-        assert contact["hours_label"] == ("Hours not clear" if unclear else None)
-        assert ("The hours are not clear." in contact["hours_note"]) is unclear
+    labels = {number: contact["hours_label"] for number, contact in contacts_by_number.items() if contact["hours_label"]}
+    assert labels == {
+        "1099": "Hours not clear", "0800-22227": "Hours not clear", "0800-22444": "Only on weekdays, during the day",
+    }
+    for number, contact in contacts_by_number.items():
+        assert ("The hours are not clear." in contact["hours_note"]) is (labels.get(number) == "Hours not clear")
     assert "may be office hours" in contacts_by_number["1099"]["hours_note"]
 
 
@@ -852,6 +855,15 @@ def test_911_is_not_confirmed_and_says_who_reports_the_hours(contacts_by_number)
     assert "News reports" in contact["hours_note"] and "Dawn" in contact["hours_note"]
     for service in ("police", "Rescue 1122", "domestic violence"):
         assert service in contact["for"]
+
+
+def test_the_counselling_line_is_not_shown_as_an_emergency_line(contacts_by_number):
+    contact = contacts_by_number["0800-22444"]
+    assert contact["confirmed"] is False
+    assert "Not an emergency line and not a suicide crisis line." in contact["for"]
+    for words in ("Monday to Friday", "9:30 to 17:00", "In Ramadan", "15:00"):
+        assert words in contact["hours_note"]
+    assert contact["hours_source_url"] == contact["source_url"] == "https://rozan.org/rozan-counseling-helpline/"
 
 
 def test_the_api_gives_the_contacts_from_the_file(client, contacts_by_number):

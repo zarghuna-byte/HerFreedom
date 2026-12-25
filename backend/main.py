@@ -10,6 +10,7 @@ from sqlalchemy.orm import sessionmaker
 from backend.api import (
     account,
     auth,
+    chatbot,
     contacts,
     dashboard,
     facilities,
@@ -102,6 +103,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(shared_trips.router)
     app.include_router(routes.router)
     app.include_router(models.router)
+    app.include_router(chatbot.router)
     app.include_router(dashboard.router)
     app.include_router(insights.router)
 

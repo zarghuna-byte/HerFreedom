@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Outlet, ScrollRestoration, useLocation, useMatches, useNavigation } from "react-router";
 
+import { RumiProvider } from "../components/chatbot/RumiProvider";
 import { EmergencyProvider } from "../components/common/EmergencyPanel";
 import { useAccountChecks } from "../hooks/useMe";
 
@@ -13,7 +14,7 @@ export type RouteHandle = {
 
 /**
  * Around both layouts. Tells the browser and screen readers when the page changes. Holds what must not
- * stop when one layout replaces the other: the emergency panel and the checks of the account.
+ * stop when one layout replaces the other: the emergency panel, the chat with Rumi and the checks of the account.
  */
 export function RootLayout() {
   useAccountChecks();
@@ -49,7 +50,9 @@ export function RootLayout() {
           <span className="sr-only">Loading the page</span>
         </div>
       )}
-      <Outlet />
+      <RumiProvider>
+        <Outlet />
+      </RumiProvider>
       <ScrollRestoration />
     </EmergencyProvider>
   );

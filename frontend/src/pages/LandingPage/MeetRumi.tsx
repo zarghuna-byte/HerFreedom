@@ -1,11 +1,14 @@
 import { RumiMascot } from "../../components/chatbot/RumiMascot";
+import { useRumi } from "../../components/chatbot/RumiProvider";
 import { Button } from "../../components/common/Button";
 import { useOpenEmergencyPanel } from "../../components/common/EmergencyPanel";
 import samples from "../../content/rumi-samples.json";
+import welcome from "../../content/rumi-welcome.json";
 import { Section } from "./Section";
 
 export function MeetRumi() {
   const openEmergencyPanel = useOpenEmergencyPanel();
+  const { open: openChat } = useRumi();
   return (
     <Section title="Meet Rumi, your guide" id="rumi" className="bg-blush">
       {(heading) => (
@@ -16,16 +19,20 @@ export function MeetRumi() {
             <div className="mt-7 flex flex-wrap-reverse gap-3 sm:gap-4">
               <RumiMascot mood="idle" size={160} className="h-auto w-[112px] shrink-0 sm:w-[160px]" />
               <p className="mb-6 max-w-sm flex-1 basis-40 self-start rounded-card rounded-bl-none bg-white px-4 py-3 leading-relaxed sm:mb-10 sm:px-5 sm:py-4">
-                Hello, I am Rumi. I explain in simple words what a page shows, how to plan a route and what happens to
-                your data.
+                {welcome.greeting}
               </p>
             </div>
             <p className="mt-6 max-w-prose leading-relaxed">
               Rumi is a guide, not an emergency service. If you are in danger, call for help first.
             </p>
-            <Button variant="secondary" className="mt-4" aria-haspopup="dialog" onClick={openEmergencyPanel}>
-              See emergency numbers
-            </Button>
+            <div className="mt-4 flex flex-wrap gap-3">
+              <Button aria-haspopup="dialog" onClick={openChat}>
+                Ask Rumi a question
+              </Button>
+              <Button variant="secondary" aria-haspopup="dialog" onClick={openEmergencyPanel}>
+                See emergency numbers
+              </Button>
+            </div>
           </div>
           <div className="self-start rounded-card bg-white px-5 py-3 shadow-raised sm:px-7 sm:py-4">
             {samples.map(({ id, question, answer }, index) => (

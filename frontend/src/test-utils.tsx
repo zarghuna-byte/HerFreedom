@@ -48,21 +48,50 @@ export function stubGeolocation() {
 
 type AppOptions = {
   width?: "phone" | "wide";
+  /** The user points with a finger, not with a mouse. */
+  touch?: boolean;
+  /** The user has asked the device for less movement. */
+  reducedMotion?: boolean;
   /** For tests of the Back button: `window.history.back()` then works as in a browser. */
   browserHistory?: boolean;
 };
 
 /** Shows the whole app at `path`. Call `stubMe` first. */
-export function renderApp(path: string, { width = "wide", browserHistory = false }: AppOptions = {}) {
+export function renderApp(
+  path: string,
+  { width = "wide", touch = false, reducedMotion = false, browserHistory = false }: AppOptions = {},
+) {
   // jsdom has no Tailwind, so this hides what the real style sheet hides at that width.
   const style = document.createElement("style");
-  style.textContent = width === "wide" ? ".lg\\:hidden { display: none }" : ".hidden { display: none }";
   document.head.append(style);
   onTestFinished(() => style.remove());
+
+  // jsdom has no `matchMedia`. This answers each question that the app asks, and an unknown one fails the test.
+  const answers: Record<string, boolean> = {
+    "(pointer: coarse)": touch,
+    "(prefers-reduced-motion: reduce)": reducedMotion,
+  };
+  const screenTurns = new EventTarget();
+  window.matchMedia = (query) => {
+    if (!(query in answers)) throw new Error(`test-utils.tsx has no answer to ${query}`);
+    const listen = screenTurns.addEventListener.bind(screenTurns);
+    const ignore = screenTurns.removeEventListener.bind(screenTurns);
+    return { matches: answers[query], addEventListener: listen, removeEventListener: ignore } as MediaQueryList;
+  };
+  /** As when someone turns a tablet. */
+  function setWidth(width: "phone" | "wide") {
+    style.textContent = width === "wide" ? ".lg\\:hidden { display: none }" : ".hidden { display: none }";
+    // All of them together, so no page is told that it is narrow and wide at once.
+    answers["(width < 64rem)"] = width === "phone";
+    answers["(min-width: 64rem)"] = width === "wide";
+    answers["(min-width: 1024px) and (min-height: 680px)"] = width === "wide";
+    screenTurns.dispatchEvent(new Event("change"));
+  }
+  setWidth(width);
 
   vi.spyOn(window, "scrollTo").mockImplementation(() => {}); // jsdom cannot scroll
   if (browserHistory) window.history.pushState(null, "", path);
   const router = browserHistory ? createBrowserRouter(routes) : createMemoryRouter(routes, { initialEntries: [path] });
   onTestFinished(() => router.dispose());
-  return { router, user: userEvent.setup(), ...render(<App router={router} />) };
+  return { router, setWidth, user: userEvent.setup(), ...render(<App router={router} />) };
 }

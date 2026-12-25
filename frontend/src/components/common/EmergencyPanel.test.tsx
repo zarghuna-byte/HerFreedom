@@ -12,7 +12,7 @@ vi.mock("../../pages/SafetyMap", async () => {
   return { default: () => <h1>The slow page</h1> };
 });
 
-const UNCONFIRMED = "Listed by third parties. Not confirmed.";
+const UNCONFIRMED = "Not confirmed on a government page.";
 
 const contact = (changes: Partial<EmergencyContact>): EmergencyContact => ({
   id: "help",
@@ -45,7 +45,9 @@ test.each(["/app/route", "/"])("with no network, the panel on %s still lists eve
     if (expected.hours_label) expect(item.getByText(expected.hours_label)).toBeDefined();
     expect(item.queryByText(UNCONFIRMED) === null).toBe(expected.confirmed);
   });
-  expect(panel.getByText(/SheRoute does not contact these services/)).toBeDefined();
+  // After the list: with large text on a phone, a paragraph above it leaves no room for the first number.
+  const note = panel.getByText(/SheRoute does not contact these services/);
+  expect(items.at(-1)!.compareDocumentPosition(note)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 });
 
 test("only a number that is not confirmed carries the label", () => {

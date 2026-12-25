@@ -58,5 +58,17 @@
     "source_url": "https://swkpk.gov.pk/bolohelpline.php",
     "checked_on": "2026-12-25",
     "confirmed": true
+  },
+  {
+    "id": "rozan-helpline",
+    "name": "Rozan Counseling Helpline",
+    "number": "0800-22444",
+    "for": "Counselling for emotional and mental health, and for abuse. Not an emergency line and not a suicide crisis line.",
+    "hours_label": "Only on weekdays, during the day",
+    "hours_note": "Its own website says Monday to Friday, 9:30 to 17:00. In Ramadan it closes at 15:00.",
+    "hours_source_url": "https://rozan.org/rozan-counseling-helpline/",
+    "source_url": "https://rozan.org/rozan-counseling-helpline/",
+    "checked_on": "2026-12-25",
+    "confirmed": false
   }
 ]

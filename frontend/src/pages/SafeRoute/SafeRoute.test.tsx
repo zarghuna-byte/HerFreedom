@@ -864,8 +864,6 @@ test.each([
   ["phone", "start"], // the map can be higher than the room above the bar, and "nearest" then shows its lower edge
   ["wide", "nearest"], // the map is beside the cards already
 ] as const)("on a %s screen, “Show on the map” goes to the %s edge of the map", async (width, block) => {
-  vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(min-width: 64rem)" && width === "wide" }));
-  onTestFinished(() => void vi.unstubAllGlobals());
   const { map, press } = await openWithAnswer({}, { width });
   await press("Show option B on the map");
   expect(broughtIntoView().at(-1)).toBe(map);
