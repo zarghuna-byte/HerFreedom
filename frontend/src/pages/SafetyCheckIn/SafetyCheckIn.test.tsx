@@ -1400,20 +1400,6 @@ const LINK_IS_GONE: [string, (page: Failed) => Promise<void>][] = [
       return later(1);
     },
   ],
-  [
-    "there is no open trip any more",
-    ({ server }) => {
-      server.trip = null;
-      return later(1);
-    },
-  ],
-  [
-    "another trip is open",
-    ({ server }) => {
-      server.trip = trip({ ...WITH_POSITION, id: "trip-2" });
-      return later(1);
-    },
-  ],
 ];
 
 test.each(PRESSES.flatMap(({ button }) => LINK_IS_GONE.map(([when, end]) => ({ button, when, end }))))(
@@ -1426,6 +1412,28 @@ test.each(PRESSES.flatMap(({ button }) => LINK_IS_GONE.map(([when, end]) => ({ b
     await waitFor(() => expect(localStorage).toHaveLength(0));
   },
 );
+
+// Someone else can have signed in in another tab. Then the server answers about that person.
+const NOT_ABOUT_HER = [
+  { about: "no open trip", answer: null },
+  { about: "another trip", answer: trip({ ...WITH_POSITION, id: "trip-2", destination_name: "Hayatabad" }) },
+];
+const NEXT = PRESSES.flatMap(({ button }) =>
+  [...new Set(["a look at the page", "I've arrived", "Stop sharing", button])].flatMap((next) =>
+    NOT_ABOUT_HER.map((one) => ({ button, next, ...one })),
+  ),
+);
+
+test.each(NEXT)("$button that failed is not forgotten when the answer to $next is about $about", async ({ next, answer, button }) => {
+  const { main, press, server } = await failToEndTheLink(button);
+  server.instead = () => undefined;
+  server.trip = answer;
+  await (next === "a look at the page" ? later(1) : press(next));
+  const hasTrip = answer && next !== "I've arrived";
+  await main().findByRole("heading", { name: hasTrip ? "Your trip to Hayatabad" : "Start a trip" });
+  await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+  expect(localStorage.getItem(KEY)).not.toBeNull();
+});
 
 test("a new link that works after one that failed forgets the press", async () => {
   const { main, press, server } = await failToEndTheLink("Make a new link");

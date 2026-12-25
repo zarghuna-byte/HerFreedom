@@ -37,7 +37,7 @@ export function CheckIn({ accountId, me, brought, onForget }: CheckInProps) {
 
   const current = useQuery<Trip | null, ApiError>({
     queryKey: tripKey(accountId),
-    queryFn: ({ signal }) => loadTrip(client, accountId, signal),
+    queryFn: ({ signal }) => loadTrip(signal),
     enabled: me.status === "signed-in",
     refetchInterval: REFRESH_MS,
     gcTime: Infinity, // still there when she comes back to this page without a network

@@ -35,7 +35,10 @@ export function keepPress(tripId: string, press: Press) {
   for (const listener of listeners) listener();
 }
 
-/** Call it when the link is known to be gone. */
+/**
+ * Call it with the id from an answer that shows that the link of that trip is gone. "No open trip" does not show it:
+ * someone else can have signed in in another tab, and then the answer is about that person.
+ */
 export function forgetPress(tripId: string) {
   notStored.delete(tripId);
   try {

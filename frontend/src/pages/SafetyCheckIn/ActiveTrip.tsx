@@ -45,7 +45,7 @@ const NOT_ENDED = notDone(
   "We do not know whether your trip ended. If it is still here in a moment, press “I've arrived” again.",
 );
 
-/** Null when there is no open trip any more. It has ended then, and its link with it. */
+/** Null when there is no open trip any more. It has ended then, and its link with it. See `forgetPress`. */
 const unlessEnded = <T,>(request: Promise<T>) =>
   request.catch((error: ApiError) => {
     if (error.code !== "not_found") throw error;
@@ -171,8 +171,8 @@ export function ActiveTrip({
     setPosition("not wanted");
     onEnd();
     run("arrived", NOT_ENDED, async () => {
-      await unlessEnded(post("/api/trips/complete"));
-      forgetPress(trip.id);
+      const ended = await unlessEnded(post<{ id: string }>("/api/trips/complete"));
+      if (ended) forgetPress(ended.id);
       await show(null);
       return "";
     });
@@ -183,8 +183,9 @@ export function ActiveTrip({
     setPosition("not wanted"); // a position that is found from now on is not sent
     run("stop", "We could not stop sharing, so the link may still work.", async () => {
       keepPress(trip.id, "stop"); // it also counts for a link that was made while this waited for its turn
-      await show(await unlessEnded(post<Trip>("/api/trips/stop-sharing")));
-      forgetPress(trip.id);
+      const unshared = await unlessEnded(post<Trip>("/api/trips/stop-sharing"));
+      await show(unshared);
+      if (unshared) forgetPress(unshared.id);
       clear("position"); // it can have been on its way when she pressed
       clear("link"); // whatever came of it, there is none now
       setMayHaveLink(false);
@@ -198,7 +199,7 @@ export function ActiveTrip({
     const mine = press ?? "new link";
     if (replaces) keepPress(trip.id, mine);
     /** Not when she has pressed "Stop sharing" in the meantime. */
-    const forgetMine = () => readPress(trip.id) === mine && forgetPress(trip.id);
+    const forgetMine = ({ id }: Trip) => readPress(id) === mine && forgetPress(id);
     setPosition("not wanted");
     let isAsked = false; // for the new link. Before that, the old one is stopped.
     const failed = (error: ApiError) =>
@@ -216,8 +217,9 @@ export function ActiveTrip({
     run("link", failed, async () => {
       // The server makes no second link while there is one.
       if (replaces) {
-        await show(await post<Trip>("/api/trips/stop-sharing"));
-        forgetMine();
+        const unshared = await post<Trip>("/api/trips/stop-sharing");
+        await show(unshared);
+        forgetMine(unshared);
         clear("position"); // it was on the old link
       }
       isAsked = true;
@@ -226,7 +228,7 @@ export function ActiveTrip({
         setMayHaveLink(isUnclear(error));
         throw error;
       });
-      forgetMine();
+      forgetMine(shared);
       await showWithLink(shared);
       return trip.share_enabled ? "You have a new link. The old link no longer works." : "You have a new link.";
     });

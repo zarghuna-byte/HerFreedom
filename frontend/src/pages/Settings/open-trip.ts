@@ -7,7 +7,7 @@ import { loadTrip, type Trip, tripKey } from "../SafetyCheckIn/trip";
 export const openTrip = (accountId: string) =>
   queryOptions<Trip | null, ApiError>({
     queryKey: tripKey(accountId),
-    queryFn: ({ client }) => loadTrip(client, accountId, timeLimit()),
+    queryFn: () => loadTrip(timeLimit()),
   });
 
 /** After this error from a request that ends her session. With any other one she is still signed in. */

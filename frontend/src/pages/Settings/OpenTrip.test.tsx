@@ -616,6 +616,28 @@ test("a stop that failed still counts after someone else has used Check-in at th
   await pressStillCounts(app, "Stop sharing");
 });
 
+test("a stop that failed still counts after someone else has signed in in another tab", async () => {
+  const app = await failToEndTheLink("Stop sharing");
+  // The answer about the trip comes before this tab knows who is signed in now.
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  const send = fetch;
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    if (url === "/api/auth/me") await released;
+    return send(url, init);
+  });
+  app.server.account = BILAL;
+  await comeBackToTheTab();
+  await main().findByRole("heading", { name: "Start a trip" });
+  expect(screen.getByRole("link", { name: `Signed in as ${ACCOUNT.display_name}` })).toBeDefined();
+  await act(async () => release());
+  await screen.findByRole("link", { name: "Signed in as Bilal" });
+
+  await signOut(app);
+  await signIn(app);
+  await pressStillCounts(app, "Stop sharing");
+});
+
 test.each(LEAVING)("$what that fails does not undo a press on Stop sharing", async (one) => {
   const app = await failToEndTheLink("Stop sharing");
   app.server.answers[one.request] = noReply;
