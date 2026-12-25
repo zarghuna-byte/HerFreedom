@@ -30,6 +30,19 @@ class Settings(BaseSettings):
     # Goes into the Content-Security-Policy header, so only a scheme and host are allowed.
     tile_host: str = Field("https://tile.openstreetmap.org", pattern=r"^https?://[A-Za-z0-9.*:-]+$")
 
+    @field_validator("data_dir")
+    @classmethod
+    def data_dir_in_project(cls, value: Path) -> Path:
+        return REPO_ROOT / value  # an absolute path stays as it is
+
+    @field_validator("database_url")
+    @classmethod
+    def sqlite_file_in_project(cls, value: str) -> str:
+        prefix, _, file = value.partition("sqlite:///")
+        if prefix or not file or file == ":memory:":
+            return value
+        return f"sqlite:///{REPO_ROOT / file}"
+
     @field_validator("allowed_origins", mode="before")
     @classmethod
     def split_origins(cls, value: object) -> object:

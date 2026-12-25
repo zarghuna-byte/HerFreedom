@@ -1,0 +1,178 @@
+import { act, screen, waitFor, within } from "@testing-library/react";
+import type { UserEvent } from "@testing-library/user-event";
+import { expect, test, vi } from "vitest";
+
+import { renderApp, stubMe } from "../test-utils";
+
+// Stand-ins, so that these tests stay the same while the real pages are built.
+const { Page } = vi.hoisted(() => ({
+  Page: () => (
+    <>
+      <h1>A page</h1>
+      <button>Something to do</button>
+    </>
+  ),
+}));
+vi.mock("../pages/LandingPage", () => ({ default: Page }));
+vi.mock("../pages/SafeRoute", () => ({ default: Page }));
+vi.mock("../pages/SharedTrip", () => ({ default: Page }));
+vi.mock("../pages/Settings", () => ({ default: Page }));
+
+const MAIN_PAGES = [
+  "Command Center",
+  "SafeRoute",
+  "Safety Map",
+  "Risk Intelligence",
+  "Nearby Help",
+  "Safety Check-in",
+  "Community Reports",
+  "Reports & Insights",
+  "Settings & Privacy",
+];
+
+const names = (elements: HTMLElement[]) => elements.map((element) => element.textContent);
+const navigation = () => within(screen.getByRole("navigation", { name: "Main" }));
+const pageLoads = () => screen.findByRole("heading", { level: 1 });
+
+async function tabThrough(user: UserEvent, count: number) {
+  const stops: (string | null)[] = [];
+  for (let stop = 0; stop < count; stop++) {
+    await user.tab();
+    stops.push(document.activeElement!.textContent);
+  }
+  return stops;
+}
+
+test("the sidebar lists the pages in order and marks the current one", async () => {
+  stubMe("guest");
+  renderApp("/app/route");
+  await pageLoads();
+  const links = navigation().getAllByRole("link");
+  expect(names(links)).toEqual(MAIN_PAGES);
+  expect(names(links.filter((link) => link.getAttribute("aria-current") === "page"))).toEqual(["SafeRoute"]);
+});
+
+test("a moderator also gets the moderation page, after the settings", async () => {
+  stubMe({ role: "moderator" });
+  renderApp("/app/route");
+  await waitFor(() => expect(names(navigation().getAllByRole("link"))).toEqual([...MAIN_PAGES, "Moderation"]));
+});
+
+test("a signed-in user who is not a moderator does not get it", async () => {
+  stubMe({ role: "user" });
+  renderApp("/app/route");
+  expect(await screen.findByRole("link", { name: "Signed in as Amina" })).toBeDefined();
+  expect(names(navigation().getAllByRole("link"))).toEqual(MAIN_PAGES);
+});
+
+test("on a phone, the bar has four pages, and More has the rest", async () => {
+  stubMe("guest");
+  const { user } = renderApp("/app/settings", { width: "phone" });
+  await pageLoads();
+  expect(names(navigation().getAllByRole("link"))).toEqual(["SafeRoute", "Map", "Help", "Check-in"]);
+  const more = navigation().getByRole("button", { name: "More" });
+  expect(more.getAttribute("aria-current")).toBe("true"); // the current page is in there
+
+  await user.click(more);
+  const links = within(screen.getByRole("dialog", { name: "More pages" })).getAllByRole("link");
+  expect(names(links)).toEqual([
+    "Command Center",
+    "Risk Intelligence",
+    "Community Reports",
+    "Reports & Insights",
+    "Settings & Privacy",
+  ]);
+  expect(names(links.filter((link) => link.getAttribute("aria-current") === "page"))).toEqual(["Settings & Privacy"]);
+});
+
+test("choosing a page in More closes it and moves the focus to the new page", async () => {
+  stubMe("guest");
+  const { user, router } = renderApp("/app/route", { width: "phone" });
+  await pageLoads();
+  const more = navigation().getByRole("button", { name: "More" });
+  expect(more.hasAttribute("aria-current")).toBe(false);
+  await user.click(more);
+  await user.click(screen.getByRole("link", { name: "Settings & Privacy" }));
+  await waitFor(() => expect(router.state.location.pathname).toBe("/app/settings"));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 })));
+});
+
+test("with the keyboard on a wide screen: skip link, pages, account, Emergency, then the page", async () => {
+  stubMe("guest");
+  const { user } = renderApp("/app/route");
+  await pageLoads();
+  await screen.findByRole("link", { name: "Sign in" });
+  expect(await tabThrough(user, 14)).toEqual([
+    "Skip to main content",
+    "SheRoute home page",
+    ...MAIN_PAGES,
+    "Sign in",
+    "Emergency",
+    "Something to do",
+  ]);
+});
+
+test("with the keyboard on a phone: skip link, account, bar, Emergency, then the page", async () => {
+  stubMe("guest");
+  const { user } = renderApp("/app/route", { width: "phone" });
+  await pageLoads();
+  await screen.findByRole("link", { name: "Sign in" });
+  expect(await tabThrough(user, 10)).toEqual([
+    "Skip to main content",
+    "SheRoute home page",
+    "Sign in",
+    "SafeRoute",
+    "Map",
+    "Help",
+    "Check-in",
+    "More",
+    "Emergency",
+    "Something to do",
+  ]);
+});
+
+test.each(["/app/route", "/"])("the skip link on %s jumps over the navigation", async (path) => {
+  stubMe("guest");
+  const { user } = renderApp(path);
+  await pageLoads();
+  await user.tab();
+  await user.keyboard("{Enter}");
+  expect(document.activeElement).toBe(screen.getByRole("main"));
+  expect(await tabThrough(user, 1)).toEqual(["Something to do"]);
+});
+
+test("the public pages link to the app and to signing in, without the app's navigation", async () => {
+  stubMe("guest");
+  renderApp("/t/some-token");
+  await pageLoads();
+  const header = within(screen.getByRole("banner"));
+  expect(header.getByRole("link", { name: "Open app" }).getAttribute("href")).toBe("/app");
+  expect((await header.findByRole("link", { name: "Sign in" })).getAttribute("href")).toBe("/sign-in");
+  expect(screen.queryByRole("navigation", { name: "Main" })).toBeNull();
+});
+
+test("a signed-in user is not asked to sign in on the public pages", async () => {
+  stubMe({});
+  const { router } = renderApp("/app/route");
+  await screen.findByRole("link", { name: "Signed in as Amina" });
+  await act(() => router.navigate("/"));
+  await screen.findByRole("link", { name: "Open app" });
+  expect(screen.queryByRole("link", { name: "Sign in" })).toBeNull();
+});
+
+test("the sign-in link remembers the page", async () => {
+  stubMe("guest");
+  const { user, router } = renderApp("/app/route?to=1");
+  await user.click(await screen.findByRole("link", { name: "Sign in" }));
+  await waitFor(() => expect(router.state.location.pathname).toBe("/sign-in"));
+  expect(router.state.location.state).toEqual({ from: "/app/route?to=1" });
+});
+
+test("with no network, nobody is told that they are signed out", async () => {
+  stubMe("offline");
+  renderApp("/app/route");
+  await pageLoads();
+  expect(await screen.findAllByText("Account not loaded")).not.toHaveLength(0);
+  expect(screen.queryByRole("link", { name: "Sign in" })).toBeNull();
+});
