@@ -32,3 +32,7 @@ To use other ports: `make dev API_PORT=9000 WEB_PORT=9001`.
 ```sh
 make test
 ```
+
+## Map data
+
+The roads, facilities and places come from OpenStreetMap, © OpenStreetMap contributors, under the ODbL. They are saved in [data/geographic](data/geographic/README.md), so the app does not download them. `make geo` rebuilds them.

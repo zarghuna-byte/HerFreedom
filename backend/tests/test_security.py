@@ -32,6 +32,7 @@ PUBLIC_ROUTES = {
     ("POST", "/api/auth/logout"),
     ("POST", "/api/reports"),
     ("GET", "/api/reports"),
+    ("GET", "/api/shared-trips/{token:path}"),  # the token in the link is the permission
     # Unknown API paths. They answer 404.
     *((method, "/api/{path:path}") for method in ("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")),
     # The built frontend: its files, and index.html for every page.
@@ -339,6 +340,11 @@ def test_an_error_that_counts_as_false_is_hidden_too(app, caplog):
             logger.exception("Third")
     assert len(re.findall(r"\.EmptyError$", caplog.text, re.MULTILINE)) == 3
     assert "private-words" not in caplog.text
+
+
+def test_a_log_line_may_say_that_there_is_no_error(app, caplog):
+    logging.getLogger("any.library").error("A plain line", exc_info=False)
+    assert caplog.messages == ["A plain line"]
 
 
 def test_crash_report_survives_errors_that_point_at_each_other():

@@ -37,6 +37,14 @@ def test_health_answers_head_requests(client):
     assert response.headers["content-type"] == "application/json"
 
 
+# Evidence
+
+
+@pytest.mark.parametrize("coverage", [float("nan"), -0.01, -1.0, float("-inf")])
+def test_a_coverage_that_makes_no_sense_is_no_evidence(coverage):
+    assert evidence_level(coverage) == "none"
+
+
 # Area and cells
 
 
@@ -141,6 +149,28 @@ def test_rate_limiter_forgets_old_keys(monkeypatch):
     now = 1060.0
     limiter.hit("new visitor")
     assert set(limiter._hits) == {"new visitor"}
+
+
+def test_rate_limiter_takes_back_only_the_newest_use(monkeypatch):
+    now = 1000.0
+    monkeypatch.setattr("backend.services.rate_limit.monotonic", lambda: now)
+    limiter = RateLimiter(2, 60)
+    limiter.take_back("a")  # nothing to take back yet
+    limiter.hit("a")
+    now = 1030.0
+    limiter.hit("a")
+    limiter.take_back("a")
+    assert [limiter.hit("a"), limiter.hit("a")] == [True, False]
+    limiter.take_back("a")
+    now = 1060.0  # the use at 1000 no longer counts
+    assert [limiter.hit("a"), limiter.hit("a"), limiter.hit("a")] == [True, True, False]
+
+
+def test_rate_limiter_forgets_a_key_when_its_only_use_is_taken_back():
+    limiter = RateLimiter(2, 60)
+    limiter.hit("a")
+    limiter.take_back("a")
+    assert not limiter._hits
 
 
 # Errors

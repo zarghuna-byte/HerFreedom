@@ -48,7 +48,7 @@ Moderator = Annotated[User, Depends(require_moderator)]
 
 
 def client_address(request: Request) -> str:
-    """The address that a rate limit counts. Never store or log it.
+    """The address that a limit counts. Never store or log it.
 
     One IPv6 customer has at least a /64 network, so all its addresses count as one.
     """
@@ -71,12 +71,18 @@ def check_password(request: Request, db: Session, email: str, user: User | None,
     again when it is used, but `user` is no longer part of it: change her with an UPDATE.
     """
     state = request.app.state
-    key = auth_service.attempt_key(state.settings.secret_key, client_address(request), email)
+    address = client_address(request)
+    key = auth_service.attempt_key(state.settings.secret_key, address, email)
     # Counted before the check, so that many tries at the same moment cannot slip through.
     if not state.login_limiter.hit(key):
         raise ApiError(429, *BY_STATUS[429])
     db.close()
-    if not auth_service.password_matches(user, password):
+    try:
+        matches = auth_service.password_matches(user, password, address)
+    except auth_service.TooBusy:
+        state.login_limiter.take_back(key)  # no password was checked
+        raise
+    if not matches:
         return False
     state.login_limiter.clear(key)
     return True

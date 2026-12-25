@@ -8,7 +8,7 @@ SHEROUTE_ALLOWED_ORIGINS ?= http://localhost:$(API_PORT),http://127.0.0.1:$(API_
 # Keep proxy headers off. Without a proxy, any visitor can write them and so get around the login limit.
 SERVER = exec env SHEROUTE_ALLOWED_ORIGINS="$(SHEROUTE_ALLOWED_ORIGINS)" .venv/bin/uvicorn backend.main:create_app --factory --no-access-log --no-proxy-headers --host 127.0.0.1 --port $(API_PORT)
 
-.PHONY: setup dev dev-api dev-web start test
+.PHONY: setup dev dev-api dev-web start test geo
 
 # Install everything the app needs.
 setup: .env
@@ -39,3 +39,7 @@ test:
 	.venv/bin/python -m pytest backend
 	cd frontend && npm test
 	cd frontend && npm run typecheck
+
+# Rebuild the map snapshot in data/geographic from OpenStreetMap. Only this needs the map server.
+geo:
+	.venv/bin/python -m backend.geo.build_peshawar

@@ -5,11 +5,12 @@ Nothing here commits. The endpoint does that once, at the end, so a failure chan
 
 import hmac
 import secrets
+from collections import Counter
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import datetime, timedelta
 from hashlib import sha256
-from threading import BoundedSemaphore
+from threading import BoundedSemaphore, Lock
 from typing import Any
 
 from argon2 import PasswordHasher
@@ -35,34 +36,43 @@ NO_ACCOUNT_HASH = hasher.hash(secrets.token_urlsafe())
 HASHES_AT_ONCE = 4
 # Those who wait each hold one of the server's 40 worker threads. The other half stays free.
 HASHES_WAITING = 16
+# Running or waiting. So one visitor cannot keep the others from signing in.
+HASHES_FOR_ONE_ADDRESS = 4
 
 _running = BoundedSemaphore(HASHES_AT_ONCE)
-_room = BoundedSemaphore(HASHES_AT_ONCE + HASHES_WAITING)
+# How many places each address holds now. Only in memory, and gone when the work is done. Never log it.
+_places: Counter[str] = Counter()
+_places_lock = Lock()
 
 
 class TooBusy(Exception):
-    """Too many passwords are waiting already. The visitor gets 429."""
+    """Too many passwords are waiting already, from everyone or from this address. The visitor gets 429."""
 
 
 @contextmanager
-def password_turn() -> Iterator[None]:
-    if not _room.acquire(blocking=False):
-        raise TooBusy
+def password_turn(address: str) -> Iterator[None]:
+    with _places_lock:
+        if _places.total() >= HASHES_AT_ONCE + HASHES_WAITING or _places[address] >= HASHES_FOR_ONE_ADDRESS:
+            raise TooBusy
+        _places[address] += 1
     try:
         with _running:
             yield
     finally:
-        _room.release()
+        with _places_lock:
+            _places[address] -= 1
+            if not _places[address]:
+                del _places[address]
 
 
-def hash_password(password: str) -> str:
-    with password_turn():
+def hash_password(password: str, address: str) -> str:
+    with password_turn(address):
         return hasher.hash(password)
 
 
-def password_matches(user: User | None, password: str) -> bool:
+def password_matches(user: User | None, password: str, address: str) -> bool:
     try:
-        with password_turn():
+        with password_turn(address):
             hasher.verify(user.password_hash if user else NO_ACCOUNT_HASH, password)
     except VerifyMismatchError:
         return False
@@ -85,8 +95,12 @@ class AccountChanged(Exception):
     """The password changed, or the account was deleted, while this request was running. The visitor gets 401."""
 
 
-def create_user(db: Session, email: str, password: str, display_name: str, role: Role = "user") -> User:
-    user = User(email=email, display_name=display_name, password_hash=hash_password(password), role=role)
+def create_user(
+    db: Session, email: str, password: str, display_name: str, role: Role = "user", address: str = ""
+) -> User:
+    """An endpoint must give the visitor's address. The command line has none."""
+    password_hash = hash_password(password, address)
+    user = User(email=email, display_name=display_name, password_hash=password_hash, role=role)
     db.add(user)
     try:
         db.flush()
@@ -99,9 +113,9 @@ def find_user(db: Session, email: str) -> User | None:
     return db.scalar(select(User).where(User.email == email))
 
 
-def change_password(db: Session, user: User, new_password: str) -> None:
+def change_password(db: Session, user: User, new_password: str, address: str) -> None:
     """Also ends every session of the user."""
-    new_hash = hash_password(new_password)
+    new_hash = hash_password(new_password, address)
     still_the_same = (User.id == user.id, User.password_hash == user.password_hash)
     if db.execute(update(User).where(*still_the_same).values(password_hash=new_hash)).rowcount == 0:
         raise AccountChanged

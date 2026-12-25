@@ -42,7 +42,8 @@ class UnavailablePreference(BaseModel):
 
 
 def evidence_level(coverage: float | None) -> EvidenceLevel:
-    if not coverage:
+    # `not ... > 0` is also true for NaN, which every comparison answers with False.
+    if coverage is None or not coverage > 0:
         return "none"
     if coverage >= 0.8:
         return "high"

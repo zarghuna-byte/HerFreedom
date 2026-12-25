@@ -6,7 +6,7 @@ from urllib.parse import urlsplit
 from fastapi import APIRouter, Request, Response
 from sqlalchemy.orm import Session
 
-from backend.api.deps import SESSION_COOKIE, CurrentUser, Database, Now, check_password
+from backend.api.deps import SESSION_COOKIE, CurrentUser, Database, Now, check_password, client_address
 from backend.api.errors import ApiError
 from backend.database.users import User
 from backend.schemas.accounts import Account, Registration, SignIn
@@ -41,7 +41,9 @@ def remove_session_cookie(request: Request, response: Response) -> None:
 @router.post("/register", status_code=201)
 def register(body: Registration, request: Request, response: Response, db: Database, now: Now) -> Account:
     try:
-        user = auth_service.create_user(db, body.email, body.password, body.display_name)
+        user = auth_service.create_user(
+            db, body.email, body.password, body.display_name, address=client_address(request)
+        )
     except auth_service.EmailTaken:
         raise ApiError(
             409,
