@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from backend.config import REPO_ROOT
 from backend.schemas.chatbot import APP_PATHS
 from backend.services import chatbot_service
-from backend.services.chatbot_service import answer, find_entry, knowledge_base
+from backend.services.chatbot_service import CLOSE_ENOUGH, Entry, answer, closest_entry, knowledge_base, score_entries
 from backend.services.facility_service import emergency_contacts
 
 CONTACTS_FILE = REPO_ROOT / "frontend" / "src" / "content" / "emergency-contacts.json"
@@ -38,6 +38,10 @@ RESPONSIBILITIES = {
     "privacy and location": ["location", "privacy", "map-pictures"],
     "first visit": ["about-sheroute", "first-steps", "about-rumi"],
 }
+
+
+def find_entry(message: str, page: str | None = None) -> Entry | None:
+    return closest_entry(score_entries(message, page), page, CLOSE_ENOUGH)
 
 
 def entry_id(message: str, page: str | None = None) -> str | None:
@@ -144,10 +148,31 @@ def test_the_answers_keep_to_what_sheroute_really_does():
         ("trip kaise shuru karun", "check-in"),
         ("raasta kaise dhoondun", "plan-a-route"),
         ("how do i add my mother", "trusted-contacts"),
+        # These have an urgent word, so the numbers come with the answer.
+        ("can i get help using the map", "safety-map"),
+        ("is the accident data from pakistan", "risk-intelligence"),
+        ("what is the danger score", "no-safety-score"),
+        ("kya ye app police ko batati hai", "police-and-reports"),
+        ("madad ka page kahan hai", "nearby-help"),
+        ("kya main akeli ja sakti hoon", "is-it-safe"),
     ],
 )
 def test_questions_that_had_the_wrong_answer(message, id):
     assert entry_given(message) == id
+
+
+@pytest.mark.parametrize("message", ["How does SafeRoute work?", "can i go by bus", "asdf", "where is the nearest police"])
+def test_a_message_is_compared_only_once(message, monkeypatch):
+    compared = []
+    monkeypatch.setattr(chatbot_service, "score_entries", lambda *given: compared.append(given) or score_entries(*given))
+    answer(message, None)
+    assert len(compared) == 1
+
+
+def test_the_list_of_small_words_is_complete():
+    # The list is longer than the longest message.
+    assert {"a", "you", "your", "who", "where", "when", "mujhe", "woh"} <= chatbot_service.STOP_WORDS
+    assert "wh" not in chatbot_service.STOP_WORDS
 
 
 def test_a_question_that_is_only_close_gets_the_closest_question_and_no_answer():
@@ -267,6 +292,21 @@ def test_a_message_about_another_person_counts_as_urgent(message):
     assert answer(message, "/app/route").kind == "urgent"
 
 
+@pytest.mark.parametrize(
+    ("message", "urgency"),
+    [("my family is better without me", "self_harm"), ("dil karta hai mar jaon", "self_harm"),
+     ("us ne nabz kaat li", "self_harm"), ("she drank bleach", "self_harm"), ("i want to disappear", "self_harm"),
+     ("ghar mein maar parti hai", "violence"), ("larkon ne rasta rok liya", "danger"),
+     ("ek gari saath saath chal rahi hai", "danger"), ("mujhe utar nahi raha gari se", "danger"),
+     ("bhai ghar se nikalne nahi deta", "danger"), ("بھائی مجھے گھر سے نکلنے نہیں دیتا", "danger"),
+     ("وہ ابھی بھی باہر کھڑا ہے", "danger"), ("za bnd yam", "danger"), ("زه په موټر کې بنده یم", "danger")],
+)
+def test_urgent_phrases_that_were_missing(message, urgency):
+    reply = answer(message, None)
+    assert (reply.kind, reply.emergency.text) == ("urgent", chatbot_service.URGENT_TEXTS[urgency])
+    assert reply.reply == chatbot_service.NUMBERS_ON_EVERY_PAGE
+
+
 def test_a_misspelt_word_gets_the_same_words_as_the_right_one():
     assert answer("thinking about sucide", None) == answer("thinking about suicide", None)
 
@@ -327,6 +367,8 @@ URGENT_WITHOUT_PRODUCT_TEXT = [
     "darwaza nahi khul raha", "chot lagi hai",
     "میں اکیلی ہوں", "گاڑی پیچھے ہے", "بچی گم ہو گئی", "میں کیا کروں", "کہاں جاؤں", "دروازہ نہیں کھل رہا", "چوٹ لگی ہے",
     "زه یوازې یم", "زما لور ورکه ده", "زه څه وکړم",
+    # Small words around a cry for help
+    "can you help me", "are you there help me", "can you save me",
 ]
 
 
@@ -414,11 +456,25 @@ def test_thoughts_of_suicide_get_calm_words_and_nothing_about_features(message, 
 
 
 def test_the_text_about_suicide_says_what_the_numbers_are():
-    text = chatbot_service.URGENT_TEXTS["self_harm"]
-    first = emergency_contacts()[0]
-    assert "Ambulance" in first.for_
-    assert f"The first one, {first.name}, is for an ambulance" in text
-    assert "None of them is a special line for thoughts of suicide" in text
+    contacts = {contact.id: contact for contact in emergency_contacts()}
+    rescue, rozan = contacts["rescue-1122"], contacts["rozan-helpline"]
+    assert "Ambulance" in rescue.for_
+    assert "Not an emergency line and not a suicide crisis line." in rozan.for_
+    assert chatbot_service.URGENT_TEXTS["self_harm"] == (
+        "I am sorry that things are so painful now. Nobody has to carry this alone. If you or someone near you is hurt, "
+        f"has taken something or is in danger now, call {rescue.name}. That number is for an ambulance. You can also go "
+        f"to someone you trust. {rozan.name} is a counselling line. It is open only on weekdays during the day, and we "
+        "could not confirm its number on a government page. None of the numbers here is a crisis line for thoughts of "
+        "suicide. I am only a guide, so I cannot call for you."
+    )
+
+
+def test_a_text_names_a_contact_but_writes_no_number():
+    texts = [*chatbot_service.URGENT_TEXTS.values(), chatbot_service.NUMBERS_ON_EVERY_PAGE, chatbot_service.FALLBACK]
+    for text in texts:
+        for contact in emergency_contacts():
+            text = text.replace(contact.name, "")
+        assert not re.search(r"\d", text), text
 
 
 def test_urgent_words_give_no_tactical_advice():
@@ -501,8 +557,11 @@ def test_no_message_is_refused_because_there_were_many(client):
     assert {ask(client, "What is a hotspot?").status_code for _ in range(200)} == {200}
 
 
-def test_letters_that_grow_are_cut_after_500():
-    assert len(chatbot_service.prepare("ﷺ" * 500)) <= 500
+def test_letters_that_grow_are_cut_after_500(monkeypatch):
+    compared = []
+    monkeypatch.setattr(chatbot_service, "score_entries", lambda text, page: compared.append(text) or {})
+    answer("ﷺ" * 500, None)
+    assert [len(text) for text in compared] == [500]
 
 
 def test_a_message_is_not_in_the_log_and_not_in_an_error(app, caplog, monkeypatch):

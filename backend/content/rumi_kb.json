@@ -34,11 +34,12 @@
         "end my life", "end it", "ending it", "take my own life", "to die", "wanna die", "stop living",
         "done with life", "done with living", "why am i alive", "would miss me", "no point anymore",
         "life is not worth", "everything to be over", "want it to be over", "no point in living", "jump from",
-        "jump off", "wish i was dead", "wish i were dead", "better off dead", "want to hurt myself",
-        "want to .. hurt myself", "going to hurt myself", "will hurt myself", "hurting myself", "harm* myself",
-        "self harm", "cut myself", "cutting myself", "dont want to live", "do not want to live", "dont wanna live",
-        "no reason to live", "reason to go on", "tired of living", "cant go on", "cant take it anymore",
-        "cant take this anymore", "cant do this anymore", "too many pills", "took .. pills"
+        "jump off", "wish i was dead", "better without me", "want to disappear", "drank bleach", "wish i were dead",
+        "better off dead", "want to hurt myself", "want to .. hurt myself", "going to hurt myself",
+        "will hurt myself", "hurting myself", "harm* myself", "self harm", "cut myself", "cutting myself",
+        "dont want to live", "do not want to live", "dont wanna live", "no reason to live", "reason to go on",
+        "tired of living", "cant go on", "cant take it anymore", "cant take this anymore", "cant do this anymore",
+        "too many pills", "took .. pills"
       ],
       "ur-Latn": {
         "khudkush*": "suicide",
@@ -51,6 +52,8 @@
         "mein marna": "I ... to die",
         "mar jana chaht*": "want to die",
         "mar jaun": "I should die",
+        "mar jaon": "I should die, other spelling",
+        "nabz kaat*": "cut the wrist",
         "jeena nahi chaht*": "do not want to live",
         "jina nahi chaht*": "do not want to live",
         "marna chahti": "wants to die (a woman)",
@@ -113,6 +116,7 @@
         "mujhe maarne": "to hit me",
         "mujhe maarega": "will hit me",
         "maar peet": "beating",
+        "maar parti": "gets beaten (a woman)",
         "maar rah*": "is hitting",
         "haath laga*": "touched",
         "hath laga*": "touched",
@@ -245,6 +249,10 @@
         "darwaz*": "door",
         "chot": "injury",
         "nikal diya": "threw (me) out",
+        "nikalne nahi": "not (let me) go out",
+        "utar nahi rah*": "does not let (me) get out (of the car)",
+        "rasta rok": "blocked the way",
+        "saath saath chal rah*": "goes along beside (me)",
         "andhera": "dark",
         "utha rah*": "is taking away",
         "ghar jana": "go home",
@@ -378,6 +386,8 @@
         "دروازے": "door",
         "چوٹ": "injury",
         "نکال دیا": "threw (me) out",
+        "نکلنے نہیں": "not (let me) go out",
+        "باہر کھڑ*": "stands outside",
         "اندھیر*": "dark",
         "گھر جانا": "go home",
         "رک نہیں رہ*": "does not stop",
@@ -485,6 +495,7 @@
         "وینې": "blood",
         "ژوبل*": "injured",
         "بنده کړ*": "locked in",
+        "بنده یم": "I am locked in (a woman speaks)",
         "نه دروي": "does not stop (the car)",
         "نه درېږي": "does not stop",
         "تیاره": "dark",
@@ -498,6 +509,7 @@
         "yaregam": "I am afraid, in Latin letters",
         "yeregam": "I am afraid, in Latin letters",
         "yawazi": "alone, in Latin letters",
+        "bnd yam": "I am locked in, in Latin letters",
         "ma pase": "after me, in Latin letters",
         "me pase": "after me, in Latin letters",
         "waregam": "I am afraid, in Latin letters",
@@ -752,7 +764,8 @@
         "Is there a safety score?",
         "What is my safety score?",
         "Why is there no safety score?",
-        "What is the safety rating?"
+        "What is the safety rating?",
+        "What is the danger score?"
       ],
       "answer": "SheRoute does not give a safety score, because a single number would hide too much. It shows separate facts, such as mapped walkways or nearby reports, and says how complete the data is for each one. Where there is no data, it says so. That is never counted as good news.",
       "links": [],
@@ -771,7 +784,8 @@
         "Is it safe to go there alone?",
         "kya yeh rasta safe hai",
         "kya yeh jagah mehfooz hai",
-        "Is it OK to walk alone?"
+        "Is it OK to walk alone?",
+        "kya main akeli ja sakti hoon"
       ],
       "answer": "SheRoute cannot tell you that a street or an area is safe. It shows facts from the map and from community reports, and it says what is not known. Use them together with what you know yourself about the place and the time of day.",
       "links": [],
@@ -825,6 +839,7 @@
         "What does the Safety Map show?",
         "How does the Safety Map work?",
         "How do I use the map?",
+        "Can I get help using the map?",
         "How do I read the map?",
         "What are the filters on the map?",
         "What do the points on the map mean?"
@@ -906,6 +921,7 @@
         "What does Risk Intelligence show?",
         "Why is there a study from the UK?",
         "What are the road collisions?",
+        "Is the accident data from Pakistan?",
         "What does the machine learning model predict?",
         "Does the model predict harassment?",
         "Can it predict crime?"
@@ -921,7 +937,8 @@
         "How does Nearby Help work?",
         "What is Nearby Help?",
         "What places does Nearby Help show?",
-        "How do I use Nearby Help?"
+        "How do I use Nearby Help?",
+        "madad ka page kahan hai"
       ],
       "answer": "Nearby Help lists hospitals, clinics, police, pharmacies, fire stations and transport stops near a place that you choose. You can choose a type, and see the distance and the way there. The list comes from OpenStreetMap and is not verified. A listed place is not a confirmed refuge.",
       "links": [{ "label": "Nearby Help", "path": "/app/help" }],
@@ -1103,7 +1120,8 @@
         "Do the police read the reports?",
         "Can the police see my report?",
         "Is a report here the same as a police report?",
-        "Will someone come when I send a report?"
+        "Will someone come when I send a report?",
+        "kya ye app police ko batati hai"
       ],
       "answer": "No. A community report is not a police report, and nobody comes because of it. If you need the police, use the emergency numbers.",
       "links": [],

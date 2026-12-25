@@ -22,7 +22,7 @@ KNOWLEDGE_FILE = REPO_ROOT / "backend" / "content" / "rumi_kb.json"
 
 CLEARLY_MEANT = 0.6  # from here, Rumi gives the answer
 CLOSE_ENOUGH = 0.25  # from here, it only suggests the question, because the message can also be about something else
-MOST_LETTERS = 500  # one sign can become 18 letters
+MOST_LETTERS = 500  # in a prepared message, because one sign can become 18 letters
 PAGE_BOOST = 1.2  # to choose the entry about the page she is on, when two are about equally close
 
 Urgency = Literal["self_harm", "violence", "danger"]
@@ -32,18 +32,19 @@ Language = Literal["en", "ur-Latn", "ur", "ps"]
 # What Rumi says when a message is urgent
 
 CALL_NOW = "If you are in danger now, press one of these numbers to call."
-WOMENS_HELPLINE = next(contact.name for contact in emergency_contacts() if contact.id == "bolo-helpline")
+CONTACT_NAMES = {contact.id: contact.name for contact in emergency_contacts()}
 URGENT_TEXTS: dict[Urgency, str] = {
     "danger": f"{CALL_NOW} I am only a guide, so I cannot call for you.",
     "violence": (
-        f"I am sorry. This is not your fault. {CALL_NOW} The list also has the {WOMENS_HELPLINE}. "
+        f"I am sorry. This is not your fault. {CALL_NOW} The list also has the {CONTACT_NAMES['bolo-helpline']}. "
         "I am only a guide, so I cannot call for you."
     ),
     "self_harm": (
-        "I am sorry that things are so painful now. Nobody has to carry this alone. If you or someone near you might "
-        "get hurt, press one of these numbers to call now, or go to someone you trust. These are general emergency "
-        f"numbers. The first one, {emergency_contacts()[0].name}, is for an ambulance. None of them is a special line "
-        "for thoughts of suicide. I am only a guide, so I cannot call for you."
+        "I am sorry that things are so painful now. Nobody has to carry this alone. If you or someone near you is hurt, "
+        f"has taken something or is in danger now, call {CONTACT_NAMES['rescue-1122']}. That number is for an ambulance. "
+        f"You can also go to someone you trust. {CONTACT_NAMES['rozan-helpline']} is a counselling line. It is open only "
+        "on weekdays during the day, and we could not confirm its number on a government page. None of the numbers here "
+        "is a crisis line for thoughts of suicide. I am only a guide, so I cannot call for you."
     ),
 }
 NUMBERS_ON_EVERY_PAGE = "You find the same numbers behind the Emergency button on every page."
@@ -65,7 +66,7 @@ LOCAL_LINES = {
 def prepare(text: str) -> str:
     """As in the place search, and every repeated letter once: "Heeelp!!" and "folllowed" become "help", "folowed"."""
     words = normalise(text.replace("🆘", " sos "))
-    return "".join(sign if sign.isalpha() else "".join(run) for sign, run in groupby(words))[:MOST_LETTERS]
+    return "".join(sign if sign.isalpha() else "".join(run) for sign, run in groupby(words))
 
 
 # They say nothing about the subject of a question. A question of only these words is compared by all its words.
@@ -275,9 +276,8 @@ def find_urgency(message: str) -> Urgency | None:
     return "danger" if emergency_numbers().search(text) else None
 
 
-def local_line(message: str) -> LocalLine | None:
-    """The line for the language she writes in, or None for English."""
-    text = prepare(message)
+def local_line(message: str, text: str) -> LocalLine | None:
+    """The line for the language of the message, or None for English. `text` is the prepared message."""
     languages = {language for _, language, pattern in urgent_patterns() if pattern.search(text)}
     if "ps" in languages or PASHTO_LETTERS.search(message):
         return LOCAL_LINES["ps"]
@@ -291,22 +291,28 @@ def local_line(message: str) -> LocalLine | None:
 # The reply
 
 
-def find_entry(message: str, page: str | None = None, at_least: float = CLOSE_ENOUGH) -> Entry | None:
-    """The entry whose question is closest to the message, or None when nothing is close enough."""
+def score_entries(message: str, page: str | None) -> dict[str, float]:
+    """For the id of each entry, how close the message is to it: 1 is the same question, 0 has nothing in common."""
     kb = knowledge_base()
-    page = page if page in kb.pages else None
     text = without_courtesies(message)
     if not text and prepare(message):
         says_thanks = re.search(rf"(?:^| )(?:{courtesy_pattern('thanks')})$", prepare(message))
-        return kb.entries["thanks" if says_thanks else "greeting"]
-
-    def is_about_this_page(entry: Entry) -> bool:
-        return page is not None and (kb.pages[page] == entry.id or any(link.path == page for link in entry.links))
+        return {"thanks" if says_thanks else "greeting": 1}
 
     scores = question_index().scores(text)
     this_page = scores.pop(THIS_PAGE)
-    explains_page = kb.pages[page or "/"]
+    explains_page = kb.pages[page if page in kb.pages else "/"]
     scores[explains_page] = max(scores[explains_page], this_page)
+    return scores
+
+
+def closest_entry(scores: dict[str, float], page: str | None, at_least: float) -> Entry | None:
+    """The entry with the best score, or None when no score is high enough."""
+    kb = knowledge_base()
+
+    def is_about_this_page(entry: Entry) -> bool:
+        return page in kb.pages and (kb.pages[page] == entry.id or any(link.path == page for link in entry.links))
+
     boosted = {
         id: score * (PAGE_BOOST if is_about_this_page(kb.entries[id]) else 1)
         for id, score in scores.items()
@@ -325,22 +331,22 @@ ASKS_SOMETHING = re.compile(
 
 def answer(message: str, page: str | None) -> ChatReply:
     kb = knowledge_base()
-    whole_text = prepare(message)
+    whole_text = prepare(message)[:MOST_LETTERS]
     text = without_courtesies(whole_text)
     urgency = find_urgency(text)
     # "What do I do" has a question word, but names nothing that Rumi could explain.
     names_something = not STOP_WORDS.issuperset(text.split())
     asks = names_something and (ASKS_SOMETHING.search(message) or ASKS_SOMETHING.search(text))
-    if urgency == "self_harm" or (urgency and not asks):
-        entry = None  # a sentence about a feature would be out of place
-    else:
-        entry = find_entry(whole_text, page, CLEARLY_MEANT)
+    # When she only tells what happens, a sentence about a feature would be out of place.
+    needs_no_entry = urgency == "self_harm" or (urgency and not asks)
+    scores = {} if needs_no_entry else score_entries(whole_text, page)
+    entry = closest_entry(scores, page, CLEARLY_MEANT)
     if entry:
         reply, suggested = entry.answer, entry.related
     elif urgency:
         reply, suggested = NUMBERS_ON_EVERY_PAGE, []
     else:
-        closest = find_entry(whole_text, page)
+        closest = closest_entry(scores, page, CLOSE_ENOUGH)
         reply = FALLBACK
         suggested = [
             *([closest.id] if closest else []), *([kb.pages[page]] if page in kb.pages else []), *kb.fallback_suggestions
@@ -352,7 +358,7 @@ def answer(message: str, page: str | None) -> ChatReply:
         reply=reply,
         emergency=EmergencyNote(
             text=URGENT_TEXTS[urgency] if urgency else CALL_NOW,
-            local=local_line(message),
+            local=local_line(message, whole_text),
             contacts=emergency_contacts(),
         ),
         suggestions=[kb.entries[id].questions[0] for id in dict.fromkeys(suggested)][:4],
