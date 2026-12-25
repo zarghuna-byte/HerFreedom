@@ -6,7 +6,7 @@ No text here may say that a route is safe.
 """
 
 from collections import Counter
-from collections.abc import Hashable, Iterator, Sequence
+from collections.abc import Callable, Container, Hashable, Iterator, Sequence
 from functools import cached_property, lru_cache
 from heapq import heappop, heappush
 from itertools import chain, combinations, count, groupby
@@ -255,6 +255,10 @@ def prepare_networks(store: GeoStore) -> None:
 # Routes
 
 
+def is_main_road(tags: dict[str, Any]) -> bool:
+    return tags["highway"].removesuffix("_link") in MAIN_ROADS
+
+
 class Route:
     """A way through the network, and the preferences that lead to it."""
 
@@ -270,9 +274,12 @@ class Route:
 
     def share(self, tag: str, *values: str) -> float:
         """The share of the length, 0 to 1, where the tag has one of these values."""
+        return self.share_where(lambda tags: tags[tag] in values)
+
+    def share_where(self, fits: Callable[[dict[str, Any]], bool]) -> float:
+        """The share of the length, 0 to 1, on roads with fitting tags."""
         tags = self.network.tags
-        part = sum(length for piece, length in zip(self.pieces, self.lengths) if tags[piece.road][tag] in values)
-        return part / self.length
+        return sum(length for piece, length in zip(self.pieces, self.lengths) if fits(tags[piece.road])) / self.length
 
     def percentages(self, tag: str) -> dict[str, str]:
         """The shares with yes, no and unknown in words that add up to 100%, and those with yes or no together."""
@@ -284,13 +291,7 @@ class Route:
     @cached_property
     def main_road_share(self) -> float:
         """The share of the length along main roads without a mapped walkway."""
-        tags = self.network.tags
-        part = sum(
-            length
-            for piece, length in zip(self.pieces, self.lengths)
-            if tags[piece.road]["highway"].removesuffix("_link") in MAIN_ROADS and tags[piece.road]["walkway"] != "yes"
-        )
-        return part / self.length
+        return self.share_where(lambda tags: is_main_road(tags) and tags["walkway"] != "yes")
 
     def seconds(self, mode: Mode) -> float:
         if mode == "walk":
@@ -414,6 +415,8 @@ def find_routes(
 
 
 def in_words(metres: float) -> str:
+    if not metres:
+        return "0 m"
     return f"{metres / 1000:.1f} km" if metres >= 995 else f"{max(10, round(metres, -1)):.0f} m"
 
 
@@ -442,6 +445,10 @@ def percent_value(share: float) -> float:
     return 100 * share if share in (0, 1) else min(99.9, max(0.1, round(100 * share, 1)))
 
 
+def capitalised(text: str) -> str:
+    return text[0].upper() + text[1:]
+
+
 def shares_in_words(route: Route, tag: str, marked_yes: str, marked_no: str) -> str:
     """Like "40% of this route is marked as lit. 10% is marked as not lit. For 50% the map does not say.\""""
     words = route.percentages(tag)
@@ -450,7 +457,7 @@ def shares_in_words(route: Route, tag: str, marked_yes: str, marked_no: str) -> 
         lines.append(f"{words['no']} {marked_no}.")
     if route.share(tag, "unknown"):
         lines.append(f"For {words['unknown']} the map does not say.")
-    return " ".join(line[0].upper() + line[1:] for line in lines)
+    return " ".join(map(capitalised, lines))
 
 
 def joined(words: list[str]) -> str:
@@ -542,17 +549,25 @@ def make_indicators(route: Route, reports: list[PublicReport]) -> list[Indicator
     )
 
     walkway_known = route.share("walkway", "yes", "no")
+    # Next to mostly unknown streets, a 0 would read as a fact.
+    walkway_unclear = not route.share("walkway", "yes") and route.share("walkway", "unknown") > 0.5
+    if not walkway_known:
+        about_walkways = "The map does not say if the streets on this route have a walkway."
+    elif walkway_unclear:
+        words = route.percentages("walkway")
+        about_walkways = (
+            f"The map does not say for {words['unknown']} of this route. "
+            f"{capitalised(words['no'])} is marked as having no walkway."
+        )
+    else:
+        about_walkways = shares_in_words(route, "walkway", "has a mapped walkway", "is marked as having none")
     pedestrian = Indicator(
         key="pedestrian",
         label="Mapped walkways",
-        available=walkway_known > 0,
-        value=percent_value(route.share("walkway", "yes")) if walkway_known else None,
+        available=not walkway_unclear,
+        value=None if walkway_unclear else percent_value(route.share("walkway", "yes")),
         unit="%",
-        plain=(
-            shares_in_words(route, "walkway", "has a mapped walkway", "is marked as having none")
-            if walkway_known
-            else "The map does not say if the streets on this route have a walkway."
-        ),
+        plain=about_walkways,
         why=(
             "Sidewalks, crossings and streets for people on foot count as walkways. "
             "Not mapped does not mean that there is no walkway."
@@ -622,15 +637,8 @@ def make_reasons(this: str, routes: dict[str, Route], mode: Mode) -> list[str]:
     ]:
         lines.append(" ".join([f"This route is {in_words(route.length)} long.", *longer_or_shorter]))
 
-    # Walkways are no part of the choice for driving.
-    walkway = route.share("walkway", "yes")
-    more_or_less = {
-        f"option {id}": other
-        for id, other in others.items()
-        if mode == "walk" and abs(other.share("walkway", "yes") - walkway) >= NOTABLE_DIFFERENCE
-    }
-    if more_or_less:
-        lines.append(walkway_reason({"this route": route} | more_or_less))
+    if mode == "walk":  # walkways are no part of the choice for driving
+        lines += walkway_reasons(route, {f"option {id}": other for id, other in others.items()})
 
     if more_or_fewer := [
         f"{len(other.facilities)} on option {id}"
@@ -644,18 +652,58 @@ def make_reasons(this: str, routes: dict[str, Route], mode: Mode) -> list[str]:
     return lines
 
 
-def walkway_reason(routes: dict[str, Route]) -> str:
-    """Compares the mapped walkways, and tells what the map does not say. Unknown never counts as none."""
+def walkway_reasons(this: Route, others: dict[str, Route]) -> list[str]:
+    """Compares what the map says about walkways. A walkway that is not known counts neither as mapped nor as none."""
+
+    def differing(share: Callable[[Route], float]) -> dict[str, Route]:
+        return {name: other for name, other in others.items() if abs(share(other) - share(this)) >= NOTABLE_DIFFERENCE}
+
+    def main_road_metres(route: Route) -> float:
+        return route.main_road_share * route.length
+
+    mapped = differing(lambda route: route.share("walkway", "yes"))
+    by_main_road = {
+        name: other
+        for name, other in differing(lambda route: route.main_road_share).items()
+        if abs(main_road_metres(other) - main_road_metres(this)) >= NOTABLE_METRES
+    }
+    # The line about main roads is clearer, so the same roads are not told again as a share without a walkway.
+    elsewhere = differing(
+        lambda route: route.share_where(lambda tags: tags["walkway"] == "no" and not is_main_road(tags))
+    )
+    none = {
+        name: other
+        for name, other in differing(lambda route: route.share("walkway", "no")).items()
+        if name not in by_main_road or name in elsewhere
+    }
+
+    lines = []
+    if mapped:
+        mapped = {"this route": this} | mapped
+        lines.append(f"A mapped walkway covers {walkway_shares('yes', mapped)}")
+    if none:
+        lines.append(f"Marked as having no walkway: {walkway_shares('no', {'this route': this} | none, told=mapped)}")
+    if by_main_road:
+        metres = [
+            f"{in_words(main_road_metres(route))} of {name}"
+            for name, route in ({"this route": this} | by_main_road).items()
+        ]
+        lines.append(f"Main roads where the map shows no walkway: {joined(metres)}.")
+    return lines
+
+
+def walkway_shares(value: str, routes: dict[str, Route], told: Container[str] = ()) -> str:
+    """The share of each route with this value, and what is not known, unless a line before has told that."""
     known, unknown = [], []
     for name, route in routes.items():
         shares = route.percentages("walkway")
         if not route.share("walkway", "yes", "no"):
             unknown.append(name)
-        elif route.share("walkway", "unknown") >= NOTABLE_DIFFERENCE:
-            known.append(f"{shares['yes']} of {name} (not known for {shares['unknown']})")
+        elif name not in told and route.share("walkway", "unknown") >= NOTABLE_DIFFERENCE:
+            known.append(f"{shares[value]} of {name} (not known for {shares['unknown']})")
         else:
-            known.append(f"{shares['yes']} of {name}")
-    line = f"A mapped walkway covers {joined(known)}."
+            known.append(f"{shares[value]} of {name}")
+    line = f"{joined(known)}."
     return f"{line} The map does not say for {joined(unknown)}." if unknown else line
 
 

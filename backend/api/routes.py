@@ -5,7 +5,7 @@ import hmac
 import logging
 from collections.abc import AsyncIterator
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime
+from datetime import date, datetime
 from hashlib import sha256
 from threading import BoundedSemaphore
 
@@ -35,9 +35,22 @@ _comparing = ThreadPoolExecutor(COMPARING_AT_ONCE, thread_name_prefix="compare-r
 _places = BoundedSemaphore(COMPARING_AT_ONCE + WAITING)
 
 
-async def a_place() -> AsyncIterator[None]:
+def limiter_key(request: Request) -> str:
+    """Names one address without keeping it."""
+    secret_key = request.app.state.settings.secret_key
+    return hmac.new(secret_key.encode(), f"route comparison\n{client_address(request)}".encode(), sha256).hexdigest()
+
+
+async def a_place(request: Request) -> AsyncIterator[None]:
     """One of the places for comparisons that run or wait. With none left, the visitor gets 503 at once."""
+    # The limiter keeps only a hash of the address, in memory, and forgets it soon after the minute.
+    limiter, key = request.app.state.route_limiter, limiter_key(request)
+    if not limiter.hit(key):
+        raise ApiError(
+            429, "rate_limited", "You compared many routes in a short time. Please wait a minute and try again."
+        )
     if not _places.acquire(blocking=False):
+        limiter.take_back(key)  # nothing was compared
         raise ApiError(
             503, "too_busy", "Many people are comparing routes right now. Please try again in a few seconds."
         )
@@ -47,14 +60,8 @@ async def a_place() -> AsyncIterator[None]:
         _places.release()
 
 
-def limiter_key(request: Request) -> str:
-    """Names one address without keeping it."""
-    secret_key = request.app.state.settings.secret_key
-    return hmac.new(secret_key.encode(), f"route comparison\n{client_address(request)}".encode(), sha256).hexdigest()
-
-
-def read_reports(db: Session) -> list[PublicReport]:
-    reports = report_service.public_reports(db)
+def read_reports(db: Session, today: date) -> list[PublicReport]:
+    reports = report_service.public_reports(db, today=today)
     db.close()  # gives the connection back, because the comparison takes long
     return reports
 
@@ -72,16 +79,11 @@ def save_recent_route(db: Session, user_id: str, body: RouteCompareRequest, opti
 # The place is given back before the reply is sent, so that a slow connection does not hold it.
 @router.post("/compare", dependencies=[Depends(a_place, scope="function")])
 async def compare_routes(
-    body: RouteCompareRequest, request: Request, store: Store, now: Now, db: Database, user: OptionalUser
+    body: RouteCompareRequest, store: Store, now: Now, db: Database, user: OptionalUser
 ) -> RouteCompareResponse:
     history_of = user.id if user and user.route_history else None
     db.close()  # looking up the user opened a connection
-    # The limiter keeps only a hash of the address, in memory, and forgets it soon after the minute.
-    if not request.app.state.route_limiter.hit(limiter_key(request)):
-        raise ApiError(
-            429, "rate_limited", "You compared many routes in a short time. Please wait a minute and try again."
-        )
-    reports = await run_in_threadpool(read_reports, db)
+    reports = await run_in_threadpool(read_reports, db, report_service.day_in_peshawar(now))
     comparison = await asyncio.get_running_loop().run_in_executor(
         _comparing, route_service.compare, body, store, reports
     )
