@@ -37,6 +37,7 @@ PUBLIC_ROUTES = {
     ("GET", "/api/models/metrics"),
     ("POST", "/api/reports"),
     ("GET", "/api/reports"),
+    ("POST", "/api/routes/compare"),
     ("GET", "/api/shared-trips/{token:path}"),  # the token in the link is the permission
     # Unknown API paths. They answer 404.
     *((method, "/api/{path:path}") for method in ("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")),

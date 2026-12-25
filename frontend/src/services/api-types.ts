@@ -475,6 +475,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/routes/compare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Compare Routes */
+        post: operations["compare_routes_api_routes_compare_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/routes/recent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Recent Routes */
+        get: operations["recent_routes_api_routes_recent_get"];
+        put?: never;
+        post?: never;
+        /** Delete Recent Routes */
+        delete: operations["delete_recent_routes_api_routes_recent_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/models/metrics": {
         parameters: {
             query?: never;
@@ -880,6 +915,27 @@ export interface components {
             /** Plain */
             plain: string;
         };
+        /**
+         * Indicator
+         * @description One result with its meaning, its reason and its evidence.
+         */
+        Indicator: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Available */
+            available: boolean;
+            /** Value */
+            value: number | null;
+            /** Unit */
+            unit: string | null;
+            /** Plain */
+            plain: string;
+            /** Why */
+            why: string;
+            evidence: components["schemas"]["Evidence"];
+        };
         /** LastLocation */
         LastLocation: {
             /** Lat */
@@ -1126,6 +1182,35 @@ export interface components {
              */
             verification: "verified" | "unverified";
         };
+        /**
+         * RecentRouteOut
+         * @description One comparison that a signed-in user made. It has all that is needed to repeat it.
+         */
+        RecentRouteOut: {
+            origin: components["schemas"]["Point"];
+            destination: components["schemas"]["Point"];
+            /** Origin Name */
+            origin_name: string | null;
+            /** Destination Name */
+            destination_name: string | null;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "walk" | "drive";
+            /**
+             * Preference
+             * @enum {string}
+             */
+            preference: "shortest" | "lower_exposure" | "infrastructure" | "balanced";
+            /** Option Count */
+            option_count: number;
+            /**
+             * Compared At
+             * Format: date-time
+             */
+            compared_at: string;
+        };
         /** Registration */
         Registration: {
             /** Email */
@@ -1146,6 +1231,80 @@ export interface components {
         ReportReceived: {
             /** Message */
             message: string;
+        };
+        /** RouteCompareRequest */
+        RouteCompareRequest: {
+            origin: components["schemas"]["Point"];
+            destination: components["schemas"]["Point"];
+            /**
+             * Mode
+             * @default walk
+             * @enum {string}
+             */
+            mode: "walk" | "drive";
+            /**
+             * Preference
+             * @default balanced
+             * @enum {string}
+             */
+            preference: "shortest" | "lower_exposure" | "infrastructure" | "balanced";
+            /** Origin Name */
+            origin_name?: string | null;
+            /** Destination Name */
+            destination_name?: string | null;
+        };
+        /** RouteCompareResponse */
+        RouteCompareResponse: {
+            /** Options */
+            options: components["schemas"]["RouteOption"][];
+            /** Recommended Id */
+            recommended_id: string;
+            /** Unavailable Preferences */
+            unavailable_preferences: components["schemas"]["UnavailablePreference"][];
+            /** Disclaimer */
+            disclaimer: string;
+        };
+        /** RouteOption */
+        RouteOption: {
+            /**
+             * Id
+             * @enum {string}
+             */
+            id: "A" | "B" | "C";
+            /** Matched Preferences */
+            matched_preferences: ("shortest" | "lower_exposure" | "infrastructure" | "balanced")[];
+            /** Distance M */
+            distance_m: number;
+            /** Duration S */
+            duration_s: number;
+            /** Indicators */
+            indicators: components["schemas"]["Indicator"][];
+            /** Why */
+            why: string[];
+            /** Limitations */
+            limitations: string[];
+            /** Segments */
+            segments: components["schemas"]["RouteSegment"][];
+            /** Facilities */
+            facilities: components["schemas"]["FacilityOut"][];
+        };
+        /**
+         * RouteSegment
+         * @description A part of a route where the street and its details stay the same.
+         */
+        RouteSegment: {
+            /** Name */
+            name: string | null;
+            /** Length M */
+            length_m: number;
+            /** Highway */
+            highway: string;
+            /** Walkway */
+            walkway: string;
+            /** Lit */
+            lit: string;
+            /** Geometry */
+            geometry: components["schemas"]["Point"][];
         };
         /**
          * SameCell
@@ -1323,6 +1482,13 @@ export interface components {
             max_features: number | "sqrt";
             /** Macro F1 */
             macro_f1: number;
+        };
+        /** UnavailablePreference */
+        UnavailablePreference: {
+            /** Preference */
+            preference: string;
+            /** Reason */
+            reason: string;
         };
         /** ValidationError */
         ValidationError: {
@@ -2207,6 +2373,77 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    compare_routes_api_routes_compare_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RouteCompareRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RouteCompareResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    recent_routes_api_routes_recent_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecentRouteOut"][];
+                };
+            };
+        };
+    };
+    delete_recent_routes_api_routes_recent_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
