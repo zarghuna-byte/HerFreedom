@@ -1,3 +1,4 @@
+import subprocess
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -363,6 +364,22 @@ def test_make_runs_the_server_without_an_access_log(target):
     command = server_command(target, 9999)
     assert "--no-access-log" in command
     assert "http://localhost:9999" in command
+
+
+@pytest.mark.parametrize("target", ["dev", "start"])
+@pytest.mark.parametrize(
+    "before, after",
+    [
+        ("ulimit -S -n 256", "4096"),  # as on a Mac
+        ("ulimit -S -n 10000", "10000"),  # never lower than it was
+        ("ulimit -S -n 256; ulimit -H -n 512", "256"),  # it cannot be raised, and the server starts all the same
+    ],
+)
+def test_make_lets_the_server_open_enough_files(target, before, after):
+    first, server, _ = server_command(target, 9999).partition("exec env ")
+    assert server  # `exec`, so that Ctrl+C reaches the server itself
+    shell = subprocess.run(f"{before}; {first} ulimit -S -n", shell=True, capture_output=True, text=True)
+    assert (shell.stdout.strip(), shell.stderr) == (after, "")
 
 
 def test_a_request_writes_no_ip_or_path_to_the_logs(tmp_path):
