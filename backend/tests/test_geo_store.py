@@ -1,6 +1,5 @@
 """The committed Peshawar snapshot, and the rules that build it. Nothing here uses the network."""
 
-import json
 import math
 import re
 import shutil
@@ -11,13 +10,14 @@ import geopandas as gpd
 import networkx as nx
 import pytest
 import shapely
+from pydantic import ValidationError
 from shapely.geometry import LineString, Point as Spot, box
 
 from backend.config import REPO_ROOT
 from backend.geo.area import PESHAWAR_BBOX, in_peshawar
 from backend.geo.build_peshawar import (
-    EXCLUSIONS_FILE,
     SVG_FILE,
+    ReviewedEntry,
     agree,
     closed_road_notes,
     find_facilities,
@@ -25,6 +25,7 @@ from backend.geo.build_peshawar import (
     find_roads,
     lit_status,
     near_facility,
+    read_reviewed_entries,
     review_notes,
     street_svg,
     tidy_network,
@@ -188,15 +189,19 @@ def test_ids_are_unique_and_fit_in_a_web_address(store):
 
 
 def test_places_that_cannot_help_are_left_out(store):
-    entries = json.loads(EXCLUSIONS_FILE.read_text(encoding="utf-8"))
-    assert all(entry["name"] and entry["reason"] for entry in entries)
-    keep_as_place = {entry["osm_id"].replace("/", "-"): entry["keep_as_place"] for entry in entries}
-    assert len(keep_as_place) == len(entries) >= 29
-
-    assert [facility for facility in store.facilities if facility.id in keep_as_place] == []
-    listed = [place for place in store.places if place.id in keep_as_place]
-    assert {place.id for place in listed} == {osm_id for osm_id, keep in keep_as_place.items() if keep}
+    left_out = {osm_id: entry for osm_id, entry in read_reviewed_entries().items() if entry.show_as is None}
+    assert len(left_out) >= 29
+    assert [facility for facility in store.facilities if facility.id in left_out] == []
+    listed = [place for place in store.places if place.id in left_out]
+    assert {place.id for place in listed} == {osm_id for osm_id, entry in left_out.items() if entry.keep_as_place}
     assert {place.kind for place in listed} == {"office"}
+
+
+def test_special_clinics_are_not_listed_as_hospitals(store):
+    shown_as = {osm_id: entry.show_as for osm_id, entry in read_reviewed_entries().items() if entry.show_as}
+    assert {"node-6370499888", "way-1234550242", "way-1595508489"} <= set(shown_as)
+    assert {f.id: f.type for f in store.facilities if f.id in shown_as} == shown_as
+    assert {place.id: place.kind for place in store.places if place.id in shown_as} == shown_as
 
 
 def test_good_entries_next_to_an_excluded_one_stay(store):
@@ -513,6 +518,17 @@ def test_a_second_mapping_fills_missing_details():
     assert (facility.name_en, facility.phone, facility.opening_hours) == ("Mission", "1", "24/7")
 
 
+def reviewed(**decisions: dict) -> dict[str, ReviewedEntry]:
+    """Reviewed entries by id, such as `reviewed(node_1={"keep_as_place": False})`."""
+    return {
+        key.replace("_", "-"): ReviewedEntry(osm_id=key.replace("_", "/"), name="Name", reason="Reason", **decision)
+        for key, decision in decisions.items()
+    }
+
+
+LEAVE_OUT = {"keep_as_place": False}
+
+
 def test_an_excluded_entry_never_replaces_or_hides_a_good_one():
     # Without the list, the point would join the larger area of the same name.
     frame = features(
@@ -520,7 +536,7 @@ def test_an_excluded_entry_never_replaces_or_hides_a_good_one():
         ("node/2", spot(0.001, 0.001), {**HOSPITAL, "name": "Mission"}),
     )
     assert [facility.id for facility in find_facilities(frame)] == ["way-1"]
-    excluded = {"way-1": False}
+    excluded = reviewed(way_1=LEAVE_OUT)
     [facility] = find_facilities(frame, excluded)
     assert (facility.id, facility.phone) == ("node-2", None)
     assert [place.id for place in find_places(frame, excluded)] == ["node-2"]
@@ -531,9 +547,29 @@ def test_an_excluded_entry_can_stay_as_a_place_that_is_not_police():
         ("node/1", spot(0, 0), {"amenity": "police", "name": "Central Jail"}),
         ("node/2", spot(0.01, 0), {"amenity": "police", "name": "Check Post"}),
     )
-    excluded = {"node-1": True, "node-2": False}
+    excluded = reviewed(node_1={"keep_as_place": True}, node_2=LEAVE_OUT)
     assert find_facilities(frame, excluded) == []
     assert [(place.id, place.kind) for place in find_places(frame, excluded)] == [("node-1", "office")]
+
+
+def test_an_entry_can_be_shown_as_another_type():
+    frame = features(
+        ("node/1", spot(0, 0), {**HOSPITAL, "name": "Skin Clinic", "phone": "1"}),
+        ("node/2", spot(0.01, 0), {**HOSPITAL, "name": "Mission Hospital"}),
+    )
+    changed = reviewed(node_1={"show_as": "clinic"})
+    assert [(f.id, f.type, f.phone) for f in find_facilities(frame, changed)] == [
+        ("node-1", "clinic", "1"), ("node-2", "hospital", None),
+    ]
+    assert [(p.id, p.kind) for p in find_places(frame, changed)] == [("node-1", "clinic"), ("node-2", "hospital")]
+
+
+@pytest.mark.parametrize(
+    "decision", [{}, {"keep_as_place": False, "show_as": "clinic"}, {"show_as": "bakery"}, {"shown_as": "clinic"}]
+)
+def test_a_reviewed_entry_is_left_out_or_shown_as_another_type(decision):
+    with pytest.raises(ValidationError):
+        reviewed(node_1=decision)
 
 
 def test_the_build_lists_entries_for_a_person_to_review():
@@ -547,7 +583,7 @@ def test_the_build_lists_entries_for_a_person_to_review():
         ("way/6", area(0.05, 0), {**HOSPITAL, "name": "Mission Hospital"}),
         ("node/7", spot(0.06, 0), {**police, "name": "Old check post"}),
     )
-    excluded = {"node-7": False, "node-99": False}
+    excluded = reviewed(node_7=LEAVE_OUT, node_99=LEAVE_OUT)
     notes = review_notes(frame, find_facilities(frame, excluded), excluded)
     assert [re.search(r"(node|way)/\d+", note).group() for note in notes] == ["node/99", "way/4", "node/1", "node/2"]
     assert "node-1" in {facility.id for facility in find_facilities(frame, excluded)}  # listed, not removed
