@@ -122,7 +122,14 @@ export function ReportsInList({ query, squares, facilities, shown, onChange, onS
           {({ plain, evidence }) => (
             <>
               <p>{plain}</p>
-              {squares.length > 0 && (
+              {squares.length === 0 ? (
+                <p>
+                  Did you see a problem?{" "}
+                  <Link to="/app/reports" className="font-semibold underline decoration-berry underline-offset-4">
+                    Report a problem
+                  </Link>
+                </p>
+              ) : (
                 <LongList title={`${squares.length === 1 ? "1 square" : `${squares.length} squares`} with reports, the newest first`}>
                   {squares.map((square) => (
                     <SquareInList key={square.reports[0]!.id} square={square} facilities={facilities} onShow={onShow} />
