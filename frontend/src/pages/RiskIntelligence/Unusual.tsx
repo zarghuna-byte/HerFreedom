@@ -54,8 +54,9 @@ export function Unusual({ anomalies, dataset }: Pick<MlResults, "anomalies" | "d
           }}
         >
           <BarList
-            items={conditions.slice(0, SHOWN).map(({ name, ofUnusual, ofAll }) => ({
+            items={conditions.slice(0, SHOWN).map(({ name, times, ofUnusual, ofAll }) => ({
               label: name,
+              note: `${times.toFixed(1)} times as common`,
               value: ofUnusual,
               compareWith: ofAll,
             }))}

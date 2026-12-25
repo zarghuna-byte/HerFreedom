@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
+import { Link } from "react-router";
 
 import { Icon } from "../../components/common/Icon";
+import { LABEL_ID, STUDY_NAME } from "./study";
 
 /** The parts of the page, in their order, for the links to them. The keys are in the address after `#`. */
 export const SECTIONS = {
@@ -17,6 +19,9 @@ export const SECTIONS = {
 
 export type SectionId = keyof typeof SECTIONS;
 
+/** The heading of the links to the sections. */
+export const LIST_ID = "on-this-page";
+
 type SectionProps = {
   id: SectionId;
   /** Explained under "Three kinds of results". */
@@ -28,28 +33,57 @@ export function Section({ id, kind, children }: SectionProps) {
   return (
     <section aria-labelledby={id} className="space-y-5">
       <div className="space-y-2">
-        <h2 id={id} tabIndex={-1} className="text-2xl outline-none">
+        <h2 id={id} tabIndex={-1} aria-describedby={LABEL_ID} className="text-2xl outline-none">
           {SECTIONS[id]}
         </h2>
-        {kind && <p className="text-sm font-semibold">Kind of result: {kind}</p>}
+        {/* The label at the top of the page can be out of sight, and paper shows it on the first page only. */}
+        <p className="flex flex-wrap gap-x-5 text-sm font-semibold">
+          <span>{STUDY_NAME}</span>
+          {kind && <span>Kind of result: {kind}</span>}
+        </p>
       </div>
       {children}
+      {id !== "limits" && (
+        <Link
+          to={`#${LIST_ID}`}
+          onClick={() => focusSection(LIST_ID)}
+          className="inline-flex min-h-11 items-center gap-2 font-semibold underline decoration-berry underline-offset-4 print:hidden"
+        >
+          <Icon name="chevron" className="rotate-180" />
+          Back to the list of sections
+        </Link>
+      )}
     </section>
   );
 }
 
+/** Moves the focus to a heading, so that the next Tab starts there. The router scrolls to it. */
+export function focusSection(id: string): HTMLElement | null {
+  const section = document.getElementById(id);
+  section?.focus({ preventScroll: true });
+  return section;
+}
+
+export const firstSentence = (text: string) => sentencesOf(text)[0]!;
+
+const sentencesOf = (text: string) => text.split(/(?<=\.) (?=[A-Z0-9])/);
+
+type LongTextProps = {
+  children: string;
+  /** For a text whose `firstSentence` already stands above it. */
+  withoutFirst?: boolean;
+};
+
 /** A long text of the study, word by word, in short paragraphs of two sentences. */
-export function LongText({ children, leads = false }: { children: string; leads?: boolean }) {
-  const sentences = children.split(/(?<=\.) (?=[A-Z0-9])/);
+export function LongText({ children, withoutFirst = false }: LongTextProps) {
+  const sentences = sentencesOf(children);
   const pairs: string[] = [];
   for (let i = 0; i < sentences.length; i += 2) pairs.push(sentences.slice(i, i + 2).join(" "));
+  if (withoutFirst) pairs[0] = sentences[1] ?? "";
   return (
     <p className="lg:columns-2 lg:gap-10">
       {pairs.map((pair, i) => (
-        <span
-          key={i}
-          className={`block break-inside-avoid pb-3 last:pb-0 ${leads && i === 0 ? "font-heading text-xl leading-snug font-semibold [column-span:all]" : ""}`}
-        >
+        <span key={i} className="block break-inside-avoid pb-3 last:pb-0">
           {pair}{" "}
         </span>
       ))}

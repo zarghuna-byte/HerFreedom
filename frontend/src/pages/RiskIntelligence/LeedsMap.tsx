@@ -4,17 +4,18 @@ import { BaseMap } from "../../components/maps/BaseMap";
 import type { Bounds } from "../../services/area";
 import type { MlResults } from "./study";
 
-const LEEDS: Bounds = { west: -1.8, south: 53.7, east: -1.29, north: 53.95 };
+const LEEDS: Bounds = { west: -1.8, south: 53.7, east: -1.29, north: 53.98 };
 
 type LeedsMapProps = { groups: MlResults["hotspots"]["groups"]; className: string };
 
 /** In its own file, so that the page does not wait for Leaflet. */
 export default function LeedsMap({ groups, className }: LeedsMapProps) {
-  const isWide = window.matchMedia?.("(min-width: 1024px)").matches;
+  // Large enough for all circles one step closer. The map is not taller than a part of the screen, see `Leeds`.
+  const isLarge = window.matchMedia?.("(min-width: 1024px) and (min-height: 680px)").matches;
   const center = {
     // From the edges of the circles, or the widest one would be cut off. On a small map they all sit a little lower,
     // because the zoom buttons would cover the one in the north-east.
-    lat: middle(groups.flatMap(({ latitude, radius_m }) => edges(latitude, radius_m))) + (isWide ? 0 : 0.025),
+    lat: middle(groups.flatMap(({ latitude, radius_m }) => edges(latitude, radius_m))) + (isLarge ? 0 : 0.04),
     lon: middle(groups.map(({ longitude }) => longitude)),
   };
   return (
@@ -22,7 +23,7 @@ export default function LeedsMap({ groups, className }: LeedsMapProps) {
       label="Map of the groups of collisions in Leeds"
       bounds={LEEDS}
       center={center}
-      zoom={isWide ? 11 : 10}
+      zoom={isLarge ? 11 : 10}
       picturesFailedHint="The circles and the list still work."
       className={className}
     >

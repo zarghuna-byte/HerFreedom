@@ -75,7 +75,7 @@ export function Quality({
               />
             </ChartFigure>
             <DataTable
-              caption="Share of collisions recorded as serious, by the way the severity was recorded"
+              caption={`Share of collisions recorded as serious, by the way the severity was recorded, ${about}`}
               columns={["Year", "All collisions", "It follows from the injuries", "The police chose it"]}
               rows={years.map((year) => [
                 year,

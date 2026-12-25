@@ -12,7 +12,7 @@ import { Quality } from "./Quality";
 import { Records } from "./Records";
 import { Relied } from "./Relied";
 import { Scores } from "./Scores";
-import { LongText, Section, type SectionId, SECTIONS } from "./Section";
+import { firstSentence, focusSection, LIST_ID, LongText, Section, type SectionId, SECTIONS } from "./Section";
 import type { MlResults } from "./study";
 import { StudyBanner } from "./StudyBanner";
 import { Unusual } from "./Unusual";
@@ -33,7 +33,7 @@ export default function RiskIntelligence() {
 
   return (
     // wrap-anywhere: with very large text on a small phone, a long word breaks instead of being cut off.
-    <div className="space-y-6 wrap-anywhere">
+    <div className="@container space-y-6 wrap-anywhere">
       <h1 ref={heading} tabIndex={-1} className="text-3xl outline-none">
         Risk Intelligence
       </h1>
@@ -61,15 +61,18 @@ function Study({ study }: { study: MlResults }) {
     opened.current = true;
     if (hash) focusSection(hash.slice(1))?.scrollIntoView();
   }, [hash]);
+  const summary = study.classifier.plain_summary;
 
   return (
-    <div className="space-y-14">
+    // Where a line has room for few words only, a word of ten letters or more gets a hyphen where it breaks.
+    <div className="space-y-14 @max-[19rem]:hyphens-auto [hyphenate-limit-chars:10_4_4]">
       <Section id="limits">
         <Card>
-          <LongText leads>{study.classifier.plain_summary}</LongText>
+          <p className="font-heading text-xl leading-snug font-semibold">{firstSentence(summary)}</p>
         </Card>
-        <nav aria-labelledby="on-this-page">
-          <h3 id="on-this-page" className="text-lg">
+        {/* Between the first sentence and the others, because on a phone the whole text fills a screen. */}
+        <nav aria-labelledby={LIST_ID}>
+          <h3 id={LIST_ID} tabIndex={-1} className="text-lg outline-none">
             On this page
           </h3>
           <ul className="mt-2 flex flex-wrap gap-2">
@@ -88,24 +91,21 @@ function Study({ study }: { study: MlResults }) {
               ))}
           </ul>
         </nav>
+        <Card>
+          <h3 className="mb-2 text-lg">More about these limits</h3>
+          <LongText withoutFirst>{summary}</LongText>
+        </Card>
       </Section>
-      <Kinds />
+      <Kinds classifier={study.classifier} />
       <Records patterns={study.patterns} dataset={study.dataset} />
       <Scores classifier={study.classifier} dataset={study.dataset} />
-      <Answers classifier={study.classifier} />
+      <Answers classifier={study.classifier} dataset={study.dataset} />
       <Relied classifier={study.classifier} dataset={study.dataset} />
       <Leeds hotspots={study.hotspots} />
       <Unusual anomalies={study.anomalies} dataset={study.dataset} />
       <Quality {...study} />
     </div>
   );
-}
-
-/** Moves the focus to the heading of a section, so that the next Tab starts there. */
-function focusSection(id: string): HTMLElement | null {
-  const section = document.getElementById(id);
-  section?.focus({ preventScroll: true });
-  return section;
 }
 
 const KINDS = [
@@ -124,7 +124,7 @@ const KINDS = [
   },
 ];
 
-function Kinds() {
+function Kinds({ classifier: { models } }: Pick<MlResults, "classifier">) {
   return (
     <Section id="kinds">
       <dl className="grid gap-4 lg:grid-cols-3">
@@ -135,6 +135,17 @@ function Kinds() {
           </Card>
         ))}
       </dl>
+      <div className="max-w-prose space-y-2">
+        <h3 className="text-lg">Two methods that learn from records</h3>
+        <p>
+          <strong>{models.random_forest.label}</strong> asks many sets of yes-or-no questions about the details of a
+          record and combines their answers.
+        </p>
+        <p>
+          <strong>{models.logistic_regression.label}</strong> gives each detail a weight for each severity, adds the
+          weights up, and answers with the severity that gets the most.
+        </p>
+      </div>
     </Section>
   );
 }

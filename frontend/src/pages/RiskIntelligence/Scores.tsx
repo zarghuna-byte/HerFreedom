@@ -7,13 +7,13 @@ import { count } from "../../components/charts/format";
 import { Card } from "../../components/common/Card";
 import { Tooltip } from "../../components/common/Tooltip";
 import { Limits, Section } from "./Section";
-import { type MlResults, modelsOf, period, score } from "./study";
+import { type MlResults, modelsOf, period, score, testYear } from "./study";
 
 const USES = { train: "Years to learn from", tune: "Year to choose the settings", test: "Year for the scores" };
 
 export function Scores({ classifier, dataset }: Pick<MlResults, "classifier" | "dataset">) {
   const models = modelsOf(classifier);
-  const scoredOn = period(classifier.year_sets.find(({ use }) => use === "test")!.years);
+  const where = `${dataset.area}, ${testYear(classifier)}`;
   return (
     <Section id="scores" kind="Classification">
       <div className="space-y-2">
@@ -35,10 +35,10 @@ export function Scores({ classifier, dataset }: Pick<MlResults, "classifier" | "
       <Card>
         <ChartFigure
           title="Two scores for the three methods"
-          about={`${dataset.area}, ${scoredOn}. Each line ends at 1, the best score there is.`}
+          about={`${where}. Each line ends at 1, the best score there is.`}
           table={{
             columns: ["Method", "Macro-F1", "Balanced accuracy"],
-            rows: models.map(({ name, model }) => [name, score(model.macro_f1), score(model.balanced_accuracy)]),
+            rows: models.map(({ name, macroF1, balancedAccuracy }) => [name, score(macroF1), score(balancedAccuracy)]),
           }}
         >
           <div className="grid gap-x-10 gap-y-8 *:min-w-0 lg:grid-cols-2">
@@ -49,7 +49,7 @@ export function Scores({ classifier, dataset }: Pick<MlResults, "classifier" | "
               </Term>
               <BarList
                 label="Macro-F1"
-                items={models.map(({ name, model }) => ({ label: name, value: model.macro_f1 }))}
+                items={models.map(({ name, macroF1 }) => ({ label: name, value: macroF1 }))}
                 format={score}
                 max={1}
               />
@@ -61,7 +61,7 @@ export function Scores({ classifier, dataset }: Pick<MlResults, "classifier" | "
               </Term>
               <BarList
                 label="Balanced accuracy"
-                items={models.map(({ name, model }) => ({ label: name, value: model.balanced_accuracy }))}
+                items={models.map(({ name, balancedAccuracy }) => ({ label: name, value: balancedAccuracy }))}
                 format={score}
                 max={1}
               />
@@ -89,10 +89,10 @@ export function Scores({ classifier, dataset }: Pick<MlResults, "classifier" | "
         {classifier.classes.map(({ code, label }, i) => (
           <DataTable
             key={code}
-            caption={`${label}: ${count(models[0]!.model.per_class[i]!.support)} collisions`}
+            caption={`${label}: ${count(models[0]!.perClass[i]!.recorded)} collisions, ${where}`}
             columns={["Method", "Recall", "Precision", "F1"]}
-            rows={models.map(({ name, model }) => {
-              const { recall, precision, f1 } = model.per_class[i]!;
+            rows={models.map(({ name, perClass }) => {
+              const { recall, precision, f1 } = perClass[i]!;
               return [name, score(recall), score(precision), score(f1)];
             })}
           />

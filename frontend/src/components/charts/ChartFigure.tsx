@@ -12,7 +12,7 @@ type ChartFigureProps = {
   about: string;
   /** What the chart shows, in words. */
   text?: ReactNode;
-  /** Every number of the chart, as text. See `DataTable`. */
+  /** Every number of the chart, as text. See `DataTable`. Without rows there is no button for it. */
   table: { columns: string[]; rows: string[][] };
   /** The chart. */
   children: ReactNode;
@@ -33,18 +33,22 @@ export function ChartFigure({ title, help, about, text, table, children }: Chart
       <p className="text-sm">{about}</p>
       {text && <p className="mt-3">{text}</p>}
       <div className="mt-5">{children}</div>
-      <Button
-        variant="quiet"
-        aria-expanded={showsTable}
-        className="mt-2 -ml-2 px-2! wrap-normal"
-        onClick={() => setShowsTable(!showsTable)}
-      >
-        <Icon name="chevron" className={showsTable ? "rotate-180" : ""} />
-        <span>
-          All numbers in a table<span className="sr-only">: {title}</span>
-        </span>
-      </Button>
-      {showsTable && <DataTable caption={`${title}. ${about}`} captionHidden {...table} />}
+      {table.rows.length > 0 && (
+        <>
+          <Button
+            variant="quiet"
+            aria-expanded={showsTable}
+            className="mt-2 -ml-2 px-2! wrap-normal"
+            onClick={() => setShowsTable(!showsTable)}
+          >
+            <Icon name="chevron" className={showsTable ? "rotate-180" : ""} />
+            <span>
+              All numbers in a table<span className="sr-only">: {title}</span>
+            </span>
+          </Button>
+          {showsTable && <DataTable caption={`${title}. ${about}`} captionHidden {...table} />}
+        </>
+      )}
     </figure>
   );
 }

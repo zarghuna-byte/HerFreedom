@@ -5,7 +5,7 @@ import { count, percent } from "../../components/charts/format";
 import { Card } from "../../components/common/Card";
 import { EvidenceBadge } from "../../components/common/EvidenceBadge";
 import { Section } from "./Section";
-import { type MlResults, period } from "./study";
+import { type MlResults, period, total } from "./study";
 
 type Pattern = MlResults["patterns"]["hour"];
 
@@ -21,8 +21,13 @@ export function Records({ patterns, dataset }: Pick<MlResults, "patterns" | "dat
   return (
     <Section id="records" kind="Pattern">
       <p className="max-w-prose font-semibold">{patterns.note}</p>
-      <div className="@container">
+      <div className="@container space-y-2">
         <EvidenceBadge evidence={dataset.evidence} />
+        <p className="max-w-prose">{dataset.evidence.note}</p>
+        <p className="max-w-prose">
+          This is about the details in the files, not about how many collisions there were. The files hold only
+          collisions that the police recorded and in which someone was hurt.
+        </p>
       </div>
       <div className="grid items-start gap-5 *:min-w-0 lg:grid-cols-2">
         <Card>
@@ -61,7 +66,7 @@ export function Records({ patterns, dataset }: Pick<MlResults, "patterns" | "dat
 }
 
 function tableOf({ title, counts, no_value }: Pattern) {
-  const known = counts.reduce((sum, item) => sum + item.count, 0);
+  const known = total(counts.map((item) => item.count));
   const rows = counts.map((item) => [item.label, count(item.count), percent(item.count / known)]);
   // A record without a value is not one of the shares, and it is not hidden either.
   if (no_value > 0) rows.push(["No value in the record", count(no_value), "not counted"]);
