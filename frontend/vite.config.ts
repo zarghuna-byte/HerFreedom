@@ -16,6 +16,7 @@ export default defineConfig({
     proxy: { "/api": `http://127.0.0.1:${apiPort}` },
   },
   test: {
+    include: ["src/**/*.test.{ts,tsx}"], // the browser tests in e2e belong to Playwright
     environment: "jsdom",
     globals: true, // lets Testing Library clean up after each test
   },

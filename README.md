@@ -30,8 +30,11 @@ To use other ports: `make dev API_PORT=9000 WEB_PORT=9001`.
 ## Test
 
 ```sh
-make test
+make test   # the API, the components and the types
+make e2e    # the whole app in a browser, on a phone and on a desktop, with a new database each time
 ```
+
+`make e2e` needs the Chromium that belongs to Playwright. If you do not have it: `cd frontend && npx playwright install chromium`. When a test fails, its pictures and its trace are in `frontend/test-results`.
 
 ## Map data
 
