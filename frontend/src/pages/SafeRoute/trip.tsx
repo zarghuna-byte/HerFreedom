@@ -1,7 +1,8 @@
 import { Icon } from "../../components/common/Icon";
+import { isRough } from "../../components/maps/LocationMessage";
 import { SIGN } from "../../components/maps/sign";
 import type { components } from "../../services/api-types";
-import type { Point } from "../../services/area";
+import { distance, type Point } from "../../services/area";
 
 type Schemas = components["schemas"];
 export type Question = Schemas["RouteCompareRequest"];
@@ -24,7 +25,13 @@ export type Stop = {
   point: Point | null;
   /** Only for a place from the search. */
   name: string | null;
+  /** Only for a position that her device found: by how many metres it can be wrong. */
+  accuracy?: number | null;
 };
+
+/** What follows the name of a position. A rough one must not look like an exact one. */
+export const knownTo = (accuracy: number | null = null) =>
+  isRough(accuracy) ? `, known to about ${distance(accuracy!)}` : "";
 
 /** The shape and the colours of an end, on the map and next to it: a ring at the start, a pin at the destination. */
 export const END_SIGNS = {
@@ -38,22 +45,36 @@ export function EndSign({ end }: { end: End }) {
 }
 
 const HELPFUL_PLACES = "hospitals, clinics, police stations and transport stops";
-// The reason is the same sentence as `NO_EXPOSURE_DATA` in the backend. The page needs it before the first comparison.
+// The reason is the same sentence as `NO_EXPOSURE_DATA` in the backend, and a test compares them. The page needs it
+// before the first comparison.
 const NO_EXPOSURE_DATA =
   "Not available. SheRoute does not have enough incident records for Peshawar to compare routes this way.";
 
-/** The labels are the words that the API uses in its sentences. */
-export const PREFERENCES: Record<Preference, { label: string; hint: Record<Mode, string> }> = {
+type PreferenceText = {
+  /** The word that the API uses in its sentences. */
+  label: string;
+  /** Next to the choice in the form. */
+  hint: Record<Mode, string>;
+  /** Follows "The search looks for", under "Why am I seeing this?". The route that it finds can have none of it. */
+  looksFor: Record<Mode, string>;
+};
+
+export const PREFERENCES: Record<Preference, PreferenceText> = {
   balanced: {
     label: "Balanced",
     hint: {
       walk: "Between the two choices below: a short way that also looks for mapped walkways.",
       drive: `Between the two choices below: a short way that also looks for ${HELPFUL_PLACES}.`,
     },
+    looksFor: {
+      walk: `a short way, and accepts some detour for mapped walkways and for nearby ${HELPFUL_PLACES}`,
+      drive: `a short way, and accepts some detour for nearby ${HELPFUL_PLACES}`,
+    },
   },
   shortest: {
     label: "Shortest",
     hint: { walk: "The shortest way on the map.", drive: "The shortest way on the map." },
+    looksFor: { walk: "the shortest way on the map", drive: "the shortest way on the map" },
   },
   infrastructure: {
     label: "Infrastructure",
@@ -61,10 +82,15 @@ export const PREFERENCES: Record<Preference, { label: string; hint: Record<Mode,
       walk: `More mapped walkways, and more ${HELPFUL_PLACES} close by. It can be longer.`,
       drive: `More ${HELPFUL_PLACES} close by. It can be longer.`,
     },
+    looksFor: {
+      walk: `mapped walkways and nearby ${HELPFUL_PLACES}, even when that way is longer`,
+      drive: `nearby ${HELPFUL_PLACES}, even when that way is longer`,
+    },
   },
   lower_exposure: {
     label: "Lower exposure",
     hint: { walk: NO_EXPOSURE_DATA, drive: NO_EXPOSURE_DATA },
+    looksFor: { walk: "", drive: "" }, // the search cannot do this, so no route matches it
   },
 };
 

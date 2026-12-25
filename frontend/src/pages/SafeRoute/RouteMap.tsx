@@ -1,6 +1,6 @@
 import { type FitBoundsOptions, latLngBounds, type Map as LeafletMap } from "leaflet";
 import { type Ref, useEffect, useState } from "react";
-import { useMap } from "react-leaflet";
+import { Pane, useMap } from "react-leaflet";
 
 import { BaseMap } from "../../components/maps/BaseMap";
 import { FacilityMarkers, type MapFacility } from "../../components/maps/FacilityMarkers";
@@ -55,7 +55,10 @@ export default function RouteMap({
         avoid={chosen}
         onSelect={onSelect}
       />
-      <FacilityMarkers facilities={places} selectedId={placeId} onSelect={({ id }) => setPlaceId(id)} />
+      {/* Above the lines (400) and under the other signs (600), so that no place hides the letter of a route. */}
+      <Pane name="places" style={{ zIndex: 590 }}>
+        <FacilityMarkers facilities={places} selectedId={placeId} onSelect={({ id }) => setPlaceId(id)} />
+      </Pane>
       {ENDS.map((end) => {
         const { point, text } = stops[end];
         return (
@@ -75,15 +78,18 @@ export default function RouteMap({
   );
 }
 
-/** Pixels between the points and the sides of the map. The buttons for the zoom are on the right. */
-const ROOM: FitBoundsOptions = { paddingTopLeft: [28, 36], paddingBottomRight: [74, 36] };
+/** Pixels between the points and the sides of the map. The buttons for the zoom are on the right, and grow with the text. */
+function room(): FitBoundsOptions {
+  const textSize = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+  return { paddingTopLeft: [28, 36], paddingBottomRight: [28 + 2.875 * textSize, 36] };
+}
 
 /** Moves the map once, when new routes arrive. After that the view is hers. */
 function ShowRoutes({ options }: { options: Option[] }) {
   const map = useMap();
   useEffect(() => {
     const points = options.flatMap(({ segments }) => segments.flatMap(({ geometry }) => geometry));
-    if (points.length) map.fitBounds(boundsOf(points), { ...ROOM, maxZoom: 17 });
+    if (points.length) map.fitBounds(boundsOf(points), { ...room(), maxZoom: 17 });
   }, [map, options]);
   return null;
 }
@@ -95,7 +101,7 @@ function ShowStops({ points }: { points: Point[] }) {
   useEffect(() => {
     const chosen = JSON.parse(key) as Point[];
     if (!chosen.length || map.getBounds().contains(boundsOf(chosen))) return;
-    map.fitBounds(boundsOf(chosen), { ...ROOM, maxZoom: map.getZoom() });
+    map.fitBounds(boundsOf(chosen), { ...room(), maxZoom: map.getZoom() });
   }, [map, key]);
   return null;
 }

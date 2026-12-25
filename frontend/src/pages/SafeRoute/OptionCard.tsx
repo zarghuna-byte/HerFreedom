@@ -14,7 +14,8 @@ import { duration, lightingOf, type Option, PREFERENCES, type Question, streetNa
 type OptionCardProps = {
   option: Option;
   question: Question;
-  isOnly: boolean;
+  /** How many other routes there are. */
+  others: number;
   /** The limits that belong to this route. Those that all routes share are written above the cards. */
   limitations: string[];
   selected: boolean;
@@ -31,7 +32,7 @@ type OptionCardProps = {
 export function OptionCard({
   option,
   question,
-  isOnly,
+  others,
   limitations,
   selected,
   street,
@@ -42,6 +43,7 @@ export function OptionCard({
   const length = distance(option.distance_m);
   const time = `about ${duration(option.duration_s)} ${question.mode === "walk" ? "on foot" : "by car"}`;
   const [match, reason] = matchOf(option, question);
+  const matches = option.matched_preferences.length > 0;
   const headingId = `option-${id}`;
 
   return (
@@ -59,14 +61,15 @@ export function OptionCard({
       <p className="mt-2">
         <Badge tone="neutral">{match}</Badge>
       </p>
+      {matches && <p className="mt-1 text-sm">This match says nothing about safety.</p>}
       <p className="mt-3 flex flex-wrap items-baseline gap-x-3">
         <strong className="font-heading text-2xl">{length}</strong>
         <span>{time}</span>
       </p>
 
-      {!isOnly && (
+      {others > 0 && (
         <Part title="How it differs">
-          {option.why.length ? <Lines lines={option.why} /> : <p>{noDifference(question)}</p>}
+          {option.why.length ? <Lines lines={option.why} /> : <p>{noDifference(question, others)}</p>}
         </Part>
       )}
       <Part title="What the map and the reports show">
@@ -179,11 +182,11 @@ const BESIDE = "min-w-0 flex-1 basis-28 wrap-anywhere";
 
 /** What the card says about her choice, and the longer answer to "Why am I seeing this?". */
 function matchOf({ matched_preferences: matched }: Option, { preference, mode }: Question): [string, ReactNode] {
-  const { label } = PREFERENCES[preference];
+  const { label, looksFor } = PREFERENCES[preference];
   if (matched.includes(preference)) {
     return [
       `Matches what you asked for: ${label}`,
-      `You asked for “${label}”. ${PREFERENCES[preference].hint[mode]} This route matches that. It says nothing about safety.`,
+      `You asked for “${label}”. The search looks for ${looksFor[mode]}. This is the route that it found. The numbers on the card say what this route has. That can be little or nothing. This match says nothing about safety.`,
     ];
   }
   const others = matched.map((other) => PREFERENCES[other].label);
@@ -195,13 +198,13 @@ function matchOf({ matched_preferences: matched }: Option, { preference, mode }:
   }
   return [
     "Another way to compare with",
-    "This route matches none of your choices. It is here so that you can compare more than one way. It can be longer than the others, or have less on the map. It says nothing about safety.",
+    "This route matches none of your choices. It is here so that you can compare more than one way. It can be longer than another route here, or have less on the map. It says nothing about safety.",
   ];
 }
 
-const noDifference = ({ mode }: Question) =>
+const noDifference = ({ mode }: Question, others: number) =>
   `We found no clear difference in length${mode === "walk" ? ", mapped walkways" : ""} or mapped places between this ` +
-  "route and the others. That does not mean that the routes are the same.";
+  `route and the other${others === 1 ? " one" : "s"}. That does not mean that the routes are the same.`;
 
 /** Why each line is there and how it is counted, then where the map data comes from. */
 function Reliability({ indicators }: Pick<Option, "indicators">) {

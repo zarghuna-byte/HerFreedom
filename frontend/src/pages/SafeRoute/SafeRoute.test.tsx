@@ -1,5 +1,5 @@
-import { QueryCache } from "@tanstack/react-query";
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { MutationCache, QueryCache } from "@tanstack/react-query";
+import { act, fireEvent, isInaccessible, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
 import { api } from "../../services/api";
@@ -198,8 +198,8 @@ async function openPage(answers: Parameters<typeof stubApi>[0] = {}, options?: P
   };
 }
 
-async function openWithAnswer(answers: Parameters<typeof stubApi>[0] = {}) {
-  const page = await openPage(answers);
+async function openWithAnswer(...args: Parameters<typeof openPage>) {
+  const page = await openPage(...args);
   page.chooseBoth();
   await page.compare();
   await page.cards();
@@ -209,6 +209,8 @@ async function openWithAnswer(answers: Parameters<typeof stubApi>[0] = {}) {
 const card = (id: string) => within(screen.getByRole("article", { name: `Option ${id}` }));
 const pageText = () => screen.getByRole("main").textContent;
 const points = ({ origin, destination }: Question) => [origin, destination];
+/** What the page has scrolled to, the last one at the end. */
+const broughtIntoView = () => vi.mocked(Element.prototype.scrollIntoView).mock.contexts as Element[];
 
 // The form
 
@@ -369,6 +371,51 @@ test("her position moves to the other end when that is what she asks for", async
   expect([field("Start").value, field("Destination").value]).toEqual(["Your earlier position", "Your position"]);
 });
 
+test("a rough position says how rough it is: in the field, on the map, after she moves on, and beside the routes", async () => {
+  const { browser, cards, compare, field, main, map, press, pressMap } = await openPage();
+  await press("Use my location as the start");
+  act(() => browser.answer(HERE, 4000));
+  expect(field("Start").value).toBe("Your position, known to about 4 km");
+  expect(within(map).getByRole("img", { name: "Start: Your position, known to about 4 km" })).toBeDefined();
+
+  // The message of the browser now belongs to the destination. What is known about the start stays with the start.
+  await press("Use my location as the destination");
+  act(() => browser.answer({ lat: 34.02, lon: 71.55 }));
+  expect(field("Start").value).toBe("Your earlier position, known to about 4 km");
+  expect(field("Destination").value).toBe("Your position");
+  await compare();
+  await cards();
+  const told = () => main.getAllByText(/^SheRoute knows your/).map(({ textContent }) => textContent);
+  expect(told()).toEqual([
+    "SheRoute knows your start only to about 4 km. These routes can begin that far from the real place.",
+  ]);
+
+  await press("Swap start and destination");
+  await compare();
+  await cards();
+  expect(told()).toEqual([
+    "SheRoute knows your destination only to about 4 km. These routes can end that far from the real place.",
+  ]);
+
+  await press("Destination");
+  pressMap();
+  await compare();
+  await cards();
+  expect(main.queryByText(/^SheRoute knows your/)).toBeNull();
+});
+
+test("a position outside Peshawar is not taken: the page says so and keeps the form", async () => {
+  const { asked, browser, compare, field, main, press, search } = await openPage();
+  await search("Destination", "hayat");
+  await press("Use my location as the start");
+  act(() => browser.answer({ lat: 33.6844, lon: 73.0479 }));
+  const text = main.getByText(/You seem to be outside Peshawar/).textContent;
+  expect(text).toMatch(/search for a place or press on the map/i);
+  expect([field("Start").value, field("Destination").value]).toEqual(["", "Hayatabad"]);
+  await compare();
+  expect(asked).toEqual([]);
+});
+
 test("start and destination can be swapped, also when one is her position", async () => {
   const { asked, browser, cards, compare, field, press, search } = await openPage();
   await press("Use my location as the start");
@@ -404,7 +451,6 @@ test("when she edits the name of a chosen place, the place is no longer chosen",
 
 test("three options show their numbers, their differences and what is not known", async () => {
   const { main } = await openWithAnswer();
-  expect(main.getByText(DISCLAIMER)).toBeDefined();
   expect(main.getByText("3 routes found.")).toBeDefined();
 
   expect(card("A").getByText("7.1 km")).toBeDefined();
@@ -412,7 +458,7 @@ test("three options show their numbers, their differences and what is not known"
   expect(card("A").getByText("Matches what you asked for: Balanced")).toBeDefined();
   expect(card("A").getByText("Difference of A.")).toBeDefined();
   expect(card("A").getByText("Limit of A.")).toBeDefined();
-  expect(card("A").getByText(/It says nothing about safety\.$/)).toBeDefined();
+  expect(card("A").getByText("This match says nothing about safety.")).toBeDefined();
   // An indicator without enough data says so, and still tells what is known.
   const walkways = card("A").getByText("3% of this route has a mapped walkway. For 97% the map does not say.");
   expect(walkways.parentElement!.textContent).toContain("Not available");
@@ -425,6 +471,41 @@ test("three options show their numbers, their differences and what is not known"
   // C matches nothing. It may be worse in every number, so nothing recommends it.
   expect(card("C").getByText("Another way to compare with")).toBeDefined();
   expect(card("C").queryByText(/^Matches/)).toBeNull();
+});
+
+const isBefore = (one: Node, two: Node) =>
+  !!(one.compareDocumentPosition(two) & Node.DOCUMENT_POSITION_FOLLOWING);
+const disclaimers = () => screen.getAllByText(DISCLAIMER).filter((it) => !isInaccessible(it));
+
+test("on a phone the disclaimer is above the cards, and once more after the last one", async () => {
+  await openWithAnswer({}, { width: "phone" });
+  const [above, after, ...more] = disclaimers();
+  const cards = screen.getAllByRole("article");
+  expect(isBefore(above!, cards[0]!)).toBe(true);
+  expect(isBefore(cards.at(-1)!, after!)).toBe(true);
+  expect(more).toEqual([]);
+});
+
+test("on a wide screen the disclaimer is in the column of the map, which stays on the screen", async () => {
+  const { main } = await openWithAnswer();
+  const [forScreenReaders, byTheMap, ...more] = disclaimers();
+  expect(main.getByRole("region", { name: "Map" }).contains(byTheMap!)).toBe(true);
+  // The map comes after the cards in the page, so a screen reader needs it before them too.
+  expect(isBefore(forScreenReaders!, screen.getAllByRole("article")[0]!)).toBe(true);
+  expect(forScreenReaders!.className).toContain("lg:sr-only");
+  expect(more).toEqual([]);
+});
+
+test("the page explains no word that it does not use", async () => {
+  const line = 'The preference you chose, "infrastructure", is not available here, so this is the "balanced" route. Recommended says nothing about safety.';
+  const page = await openWithAnswer();
+  expect(pageText()).not.toMatch(/recommended/i);
+  expect(card("A").getByText("Limit of A.")).toBeDefined();
+  page.unmount();
+
+  await openWithAnswer({ compare: () => answerOf([option("A", { matched_preferences: ["balanced"], limitations: [line] }), B]) });
+  expect(pageText()).not.toMatch(/recommended/i);
+  expect(card("A").queryByText("What to know about this route")).toBeNull();
 });
 
 test("no text and no colour makes a route look safe, or better than it is", async () => {
@@ -466,6 +547,12 @@ test.each([
   expect(card("A").queryByText(/no clear difference/)).toBeNull();
 });
 
+test("with two routes, the page does not speak of several others", async () => {
+  await openWithAnswer({ compare: () => answerOf([option("A", { why: [] }), option("B", { why: [] })]) });
+  expect(card("A").getByText(/between this route and the other one\./)).toBeDefined();
+  expect(pageText()).not.toMatch(/the others/);
+});
+
 test("when her choice is not available here, the page says why and does not call the other route a match", async () => {
   const reason = "The route with more mapped walkways is more than 1.5 times longer.";
   const { cards, chooseBoth, compare, main, user } = await openPage({
@@ -495,6 +582,30 @@ test("Why am I seeing this? tells what is shown, why, and how complete the data 
   expect(dialog.textContent).toContain("Volunteers make this map.");
   expect(dialog.textContent).toContain("25 December 2026");
 });
+
+test.each(["Balanced", "Shortest", "Infrastructure"])(
+  "the longer answer for %s says what the search looks for, and never that the route has it",
+  async (preference) => {
+    // The only route: no mapped walkway, and no place close by.
+    const { cards, chooseBoth, compare, main, user } = await openPage({
+      compare: (question) => answerOf([option("A", { matched_preferences: [question.preference], why: [] })]),
+    });
+    await user.click(main.getByRole("radio", { name: preference }));
+    for (const mode of ["Walk", "Drive"]) {
+      await user.click(main.getByRole("radio", { name: mode }));
+      if (mode === "Walk") chooseBoth();
+      await compare();
+      await cards();
+      await user.click(card("A").getByRole("button", { name: "Why am I seeing this? Option A" }));
+      const dialog = screen.getByRole("dialog", { name: "Option A" });
+      expect(dialog.textContent).toContain(`You asked for “${preference}”. The search looks for `);
+      expect(dialog.textContent).toContain("The numbers on the card say what this route has.");
+      expect(dialog.textContent).not.toMatch(/\bbelow\b|route matches|has more|the others/);
+      if (mode === "Drive") expect(dialog.textContent).not.toMatch(/The search looks for [^.]*walkway/);
+      await user.click(within(dialog).getByRole("button", { name: "Close" }));
+    }
+  },
+);
 
 test("after the answer, the focus goes to the routes, unless she is somewhere else by then", async () => {
   const waiting: ((answer: Answer) => void)[] = [];
@@ -631,6 +742,78 @@ test.each(ERRORS)("%s: its message is there and the form keeps every value", asy
   expect(asked[1]!.question).toEqual(asked[0]!.question);
 });
 
+test("an answer that never comes ends with a message, and she can try again", async () => {
+  let works = false;
+  const page = await openPage({
+    // As the browser does: the request ends when the page stops it, and not before.
+    compare: () =>
+      works
+        ? answerOf([A])
+        : new Promise<Answer>((_, reject) => {
+            const { signal } = page.asked.at(-1)!;
+            signal.addEventListener("abort", () => reject(signal.reason as Error));
+          }),
+  });
+  page.chooseBoth();
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  onTestFinished(() => void vi.useRealTimers());
+  fireEvent.click(page.main.getByRole("button", { name: "Compare routes" }));
+  await act(() => vi.advanceTimersByTimeAsync(40_000)); // a busy server can take this long
+  expect(page.main.getByText(/^Comparing routes/)).toBeDefined();
+  expect(page.main.queryByRole("alert")).toBeNull();
+  await act(() => vi.advanceTimersByTimeAsync(30_000));
+  expect(page.main.queryByText(/^Comparing routes/)).toBeNull();
+  expect(page.main.getByRole("alert").textContent).toContain(OFFLINE);
+  vi.useRealTimers();
+
+  works = true;
+  await page.press("Try again");
+  expect(await page.cards()).toHaveLength(1);
+});
+
+test("an error comes into view while she waits for it, and does not pull her away from something else", async () => {
+  const waiting: (() => void)[] = [];
+  const { chooseBoth, compare, field, main, user } = await openPage({
+    compare: () => new Promise<Response>((resolve) => void waiting.push(() => resolve(refuse(422, "no_route", "No way.")))),
+  });
+  chooseBoth();
+  await compare();
+  await act(async () => waiting[0]!());
+  expect(broughtIntoView().at(-1)!.contains(await main.findByRole("alert"))).toBe(true);
+
+  await user.click(main.getByRole("radio", { name: "Shortest" }));
+  await compare();
+  await user.click(field("Start"));
+  const before = broughtIntoView().length;
+  await act(async () => waiting[1]!());
+  await main.findByRole("alert");
+  expect(broughtIntoView()).toHaveLength(before);
+});
+
+const OUTSIDE = (end: string) => `SheRoute covers Peshawar only, and ${end} is outside it. Please choose a place inside the city.`;
+const NO_ROAD = (end: string) => `Our map has no road within 500 m of ${end}. Please choose a point closer to a road.`;
+test.each([
+  ["outside_area", OUTSIDE("your starting point"), ["Start"]],
+  ["outside_area", OUTSIDE("your destination"), ["Destination"]],
+  ["outside_area", "The position is not inside Peshawar.", []],
+  ["no_road_nearby", NO_ROAD("your starting point"), ["Start"]],
+  ["no_road_nearby", NO_ROAD("your destination"), ["Destination"]],
+  ["same_place", "Your starting point and your destination are at the same place on the road.", []],
+])("%s, “%s”: the page marks the field that is meant", async (code, message, marked) => {
+  const { chooseBoth, compare, field, main, press } = await openPage({ compare: () => refuse(422, code, message) });
+  chooseBoth();
+  await compare();
+  await main.findByRole("alert");
+  const ends = ["Start", "Destination"] as const;
+  const isMarked = (end: (typeof ends)[number]) => field(end).getAttribute("aria-invalid") === "true";
+  expect(ends.filter(isMarked)).toEqual(marked);
+  for (const end of ends.filter(isMarked)) {
+    expect(document.getElementById(field(end).getAttribute("aria-describedby")!)!.textContent).toBe(message);
+  }
+  await press("Swap start and destination");
+  expect(ends.filter(isMarked)).toEqual([]);
+});
+
 test("an error goes away when she changes what it is about", async () => {
   const { chooseBoth, compare, main, press } = await openPage({ compare: () => refuse(422, "no_route", "No way.") });
   chooseBoth();
@@ -652,6 +835,17 @@ test("the route she asked for is marked first, and a card marks its own route", 
   expect(["A", "B", "C"].map((id) => onCard(id).getAttribute("aria-pressed"))).toEqual(["false", "false", "true"]);
   await user.click(within(map).getByRole("button", { name: "Option B" }));
   expect(onCard("B").getAttribute("aria-pressed")).toBe("true");
+});
+
+test("“Show on the map” and “See this street on the map” bring the map itself into view", async () => {
+  const { map, press, user } = await openWithAnswer({}, { width: "phone" });
+  await press("Show option B on the map");
+  expect(broughtIntoView().at(-1)).toBe(map);
+  await user.click(card("A").getByText("Streets on this route (3)"));
+  await user.click(card("A").getAllByRole("radio")[1]!);
+  const before = broughtIntoView().length;
+  await press("See this street on the map");
+  expect(broughtIntoView().slice(before)).toEqual([map]);
 });
 
 test("the page says in words which line is which route", async () => {
@@ -712,10 +906,21 @@ test("the places by the route are listed, and are on the map when she asks for t
   expect(card("B").queryByText(/^Places on the map near/)).toBeNull();
 });
 
+test("the signs of places lie under the letters of the routes", async () => {
+  const { main, map, user } = await openWithAnswer();
+  await user.click(main.getByRole("checkbox", { name: "Show the places near option A" }));
+  const layer = (name: string) => within(map).getByRole("button", { name }).closest<HTMLElement>(".leaflet-pane")!;
+  const place = layer("Tehkal Police Station, Police");
+  expect(place).not.toBe(layer("Option B"));
+  expect(Number(place.style.zIndex)).toBeLessThan(600); // the letters are in the layer for markers, which has 600
+  expect(Number(place.style.zIndex)).toBeGreaterThan(400); // and the lines in the one with 400
+});
+
 // What leaves the page
 
 test("her start, her destination and her choices are not in the address, the history, the storage or a query", async () => {
   const kept = vi.spyOn(QueryCache.prototype, "build");
+  const sent = vi.spyOn(MutationCache.prototype, "build");
   const page = await openPage({}, { browserHistory: true });
   const entries = window.history.length;
   await page.press("Use my location as the start");
@@ -730,9 +935,11 @@ test("her start, her destination and her choices are not in the address, the his
   expect(window.location.href).toMatch(/\/app\/route$/);
   expect(JSON.stringify([window.history.state, page.router.state.location.state])).not.toMatch(secrets);
   expect(JSON.stringify([{ ...localStorage }, { ...sessionStorage }, document.cookie])).not.toMatch(secrets);
-  // The search for a place forgets its own results. Nothing else may ask through TanStack Query.
+  // The search for a place forgets its own results, and the page around this one asks for an open trip. Nothing else
+  // may go through TanStack Query.
   const keys = new Set(kept.mock.calls.map(([, { queryKey }]) => queryKey![0]));
-  expect([...keys].sort()).toEqual(["me", "places"]);
+  expect([...keys].sort()).toEqual(["me", "places", "trips"]);
+  expect(sent).not.toHaveBeenCalled();
 });
 
 test.each([
@@ -742,6 +949,13 @@ test.each([
     async (page: Page) => (await page.press("Use my location as the destination"), act(() => page.browser.answer(HERE))),
     { name: "Point on the map", ...HERE },
   ],
+  [
+    "a rough position",
+    async (page: Page) => (
+      await page.press("Use my location as the destination"), act(() => page.browser.answer(HERE, 4000))
+    ),
+    { name: "Point on the map, known to about 4 km", ...HERE },
+  ],
 ])("a check-in gets the destination and nothing else: %s", async (_, choose, destination) => {
   const page = await openPage();
   page.pressMap();
@@ -749,10 +963,15 @@ test.each([
   expect(page.main.queryByRole("button", { name: "Start a check-in for this trip" })).toBeNull();
   await page.compare();
   await page.cards();
+  const handedOver: unknown[] = [];
+  page.router.subscribe(({ location: { pathname, search, state } }) => {
+    if (pathname === "/app/check-in") handedOver.push({ search, state });
+  });
   await page.press("Start a check-in for this trip");
-  await waitFor(() => expect(page.router.state.location.pathname).toBe("/app/check-in"));
-  const { search, state } = page.router.state.location;
-  expect({ search, state }).toEqual({ search: "", state: { destination } });
+  expect(await screen.findByText(destination.name)).toBeDefined();
+  expect(handedOver[0]).toEqual({ search: "", state: { destination } });
+  // Safety Check-in takes the destination out of the history as soon as it has it.
+  await waitFor(() => expect(handedOver.at(-1)).toEqual({ search: "", state: null }));
 });
 
 test("the end of the session leaves the form and the routes as they were", async () => {

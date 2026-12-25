@@ -1,10 +1,12 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { ComponentProps } from "react";
+import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router";
 import { beforeEach, expect, test, vi } from "vitest";
 
 import type { Point } from "../../services/area";
 import { BaseMap } from "./BaseMap";
+import { FacilitySign } from "./facility-types";
 import { letterPoints, type MapRoute, RouteLayer } from "./RouteLayer";
 
 beforeEach(() => {
@@ -51,6 +53,19 @@ test("each route has its own letter, its own pattern and its own colour", () => 
   expect(new Set(lines.map((path) => path.getAttribute("stroke-dasharray"))).size).toBe(3);
   expect(new Set(lines.map((path) => /stroke-(plum|berry-strong|rose)/.exec(path.getAttribute("class")!)![0])).size).toBe(3);
   for (const id of ["A", "B", "C"]) expect(map.getByLabelText(`Option ${id}`).textContent).toBe(id);
+});
+
+test("a letter is a square and a place is a circle, so B and the H of a hospital are not alike", () => {
+  const { map } = renderLayer();
+  for (const id of ["A", "B", "C"]) expect(map.getByText(id).parentElement!.className).toMatch(/rounded-\[8px\]!/);
+  expect(renderToString(<FacilitySign type="hospital" />)).toMatch(/\brounded-full\b/);
+});
+
+test("the signs do not grow with the text, or they would cover each other and miss their points", () => {
+  const { map } = renderLayer();
+  const letter = map.getByText("A");
+  expect(letter.className).toMatch(/text-\[\d+px\]/);
+  expect(letter.parentElement!.className).toContain("[--spacing:4px]"); // what `size-9` and the icons count in
 });
 
 test("no line has a colour that means good, careful or bad on the other pages", () => {

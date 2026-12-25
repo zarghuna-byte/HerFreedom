@@ -21,6 +21,7 @@ import {
   END_LABELS,
   ENDS,
   EndSign,
+  knownTo,
   lightingOf,
   type Mode,
   type Option,
@@ -35,7 +36,9 @@ import { useComparison } from "./useComparison";
 
 const RouteMap = lazyMap(() => import("./RouteMap"));
 
-const MAP_HEIGHT = "h-64 sm:h-80 lg:h-[clamp(14rem,calc(100dvh-30rem),32rem)]";
+/** On a phone, all of the map fits above the Emergency button, also when the phone lies on its side. */
+const MAP_HEIGHT =
+  "h-[clamp(8rem,calc(100svh-11.75rem),16rem)] sm:h-[clamp(8rem,calc(100svh-11.75rem),20rem)] lg:h-[clamp(14rem,calc(100dvh-35rem),32rem)]";
 
 const EMPTY: Stop = { text: "", point: null, name: null };
 const NOT_ASKED: Location = { point: null, accuracy: null, status: "idle" };
@@ -62,10 +65,13 @@ export default function SafeRoute() {
   const fields = { origin: useRef<HTMLInputElement>(null), destination: useRef<HTMLInputElement>(null) };
   const compareButton = useRef<HTMLButtonElement>(null);
   const routesHeading = useRef<HTMLHeadingElement>(null);
-  const mapSection = useRef<HTMLElement>(null);
+  const errorBox = useRef<HTMLDivElement>(null);
+  const mapBox = useRef<HTMLDivElement>(null);
 
   // The last thing she did counts. So a late answer of the browser does not replace an end that she chose meanwhile.
-  const position = locationIsFor && location.point && { text: "Your position", point: location.point, name: null };
+  const { point, accuracy } = location;
+  const position = locationIsFor &&
+    point && { text: `Your position${knownTo(accuracy)}`, point, name: null, accuracy };
   const trip = position ? { ...stops, [locationIsFor]: position } : stops;
   const { origin, destination } = trip;
 
@@ -83,6 +89,7 @@ export default function SafeRoute() {
       : null;
   const comparison = useComparison(question);
   const answer = comparison.status === "done" ? comparison.answer : null;
+  const error = comparison.status === "failed" ? comparison.error : null;
   const options = answer?.options ?? NO_OPTIONS;
   const selected = options.find(({ id }) => id === (chosen?.id ?? answer?.recommended_id));
   const street = selected?.segments[chosen?.street ?? -1];
@@ -95,10 +102,12 @@ export default function SafeRoute() {
 
   useEffect(() => {
     // Only when she is still waiting there. The focus never leaves a field that she is using.
-    if (!answer || document.activeElement !== compareButton.current) return;
+    if (document.activeElement !== compareButton.current) return;
+    if (error) errorBox.current!.scrollIntoView({ block: "nearest" });
+    if (!answer) return;
     routesHeading.current!.focus({ preventScroll: true });
     routesHeading.current!.scrollIntoView({ block: "start" });
-  }, [answer]);
+  }, [answer, error]);
 
   function choose(end: End, stop: Stop) {
     setStops((before) => ({ ...before, [end]: stop }));
@@ -108,7 +117,10 @@ export default function SafeRoute() {
 
   function askForLocation(end: End) {
     // What is chosen stays until the browser answers, and also when it fails.
-    if (position) setStops({ ...trip, [locationIsFor]: { ...position, text: "Your earlier position" } });
+    if (position) {
+      const earlier = { ...position, text: `Your earlier position${knownTo(accuracy)}` };
+      setStops({ ...trip, [locationIsFor]: earlier });
+    }
     setLocationIsFor(end);
     location.request();
   }
@@ -123,6 +135,7 @@ export default function SafeRoute() {
     const missing = ENDS.find((end) => !trip[end].point);
     setChecked(!!missing);
     if (missing) return fields[missing].current!.focus();
+    compareButton.current!.focus(); // Safari does not do this by itself, and the button "Try again" goes away
     setChosen(null);
     setMoving(null);
     void comparison.compare();
@@ -130,7 +143,8 @@ export default function SafeRoute() {
 
   function showOnMap(id: RouteId) {
     if (id !== selected?.id) setChosen({ id, street: null });
-    mapSection.current!.scrollIntoView({ block: "nearest" });
+    // The map itself, because on a phone there is no room for all that belongs to it.
+    (map?.getContainer() ?? mapBox.current!).scrollIntoView({ block: "nearest" });
   }
 
   function chooseStreet(id: RouteId, index: number) {
@@ -141,8 +155,9 @@ export default function SafeRoute() {
   }
 
   function startCheckIn() {
-    const { point, name } = destination;
-    navigate("/app/check-in", { state: { destination: { name: name ?? "Point on the map", ...point } } });
+    const { point, name, accuracy } = destination;
+    const words = name ?? `Point on the map${knownTo(accuracy)}`;
+    navigate("/app/check-in", { state: { destination: { name: words, ...point } } });
   }
 
   const orPress = map ? ", press on the map" : "";
@@ -193,7 +208,13 @@ export default function SafeRoute() {
                   onSelect={({ lat, lon, name, name_en }) =>
                     choose(end, { text: name_en ?? name, point: { lat, lon }, name: name_en ?? name })
                   }
-                  error={checked && !trip[end].point ? problems[end] : undefined}
+                  error={
+                    checked && !trip[end].point
+                      ? problems[end]
+                      : error && isAbout(error, end)
+                        ? error.message
+                        : undefined
+                  }
                 />
                 <Button variant="quiet" className="-ml-4" onClick={() => askForLocation(end)}>
                   <Icon name="locate" />
@@ -258,19 +279,12 @@ export default function SafeRoute() {
             {comparison.status === "done" &&
               (options.length === 1 ? "1 route found." : `${options.length} routes found.`)}
           </p>
-          {comparison.status === "failed" && (
-            <div className="mt-3">
+          {error && (
+            <div ref={errorBox} className="mt-3">
               <ErrorState
                 title="The routes were not compared"
-                message={comparison.error.message}
-                onRetry={
-                  canTryAgain(comparison.error)
-                    ? () => {
-                        compareButton.current!.focus(); // the button "Try again" goes away
-                        compare();
-                      }
-                    : undefined
-                }
+                message={error.message}
+                onRetry={canTryAgain(error) ? compare : undefined}
               />
             </div>
           )}
@@ -280,6 +294,7 @@ export default function SafeRoute() {
           <Results
             answer={answer}
             question={question}
+            stops={trip}
             selectedId={selected.id}
             selectedStreet={chosen?.street ?? null}
             onShow={showOnMap}
@@ -297,11 +312,18 @@ export default function SafeRoute() {
         )}
 
         <section
-          ref={mapSection}
           aria-labelledby="map-heading"
-          // On a wide screen that is not high, the lines under the map scroll inside this column.
-          className="scroll-mt-4 lg:sticky lg:top-4 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:-m-2 lg:max-h-[calc(100dvh-2rem)] lg:self-start lg:overflow-y-auto lg:p-2"
+          // On a wide screen that is not high, the lines under the map scroll inside this column. Its height
+          // and its margin below keep its top on the screen when she is at the end of the page. The room at the top
+          // is for the disclaimer, so that it never covers what has the focus.
+          className="lg:sticky lg:top-4 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:-mx-2 lg:-mt-2 lg:-mb-12 lg:max-h-[calc(100dvh-5.5rem)] lg:scroll-pt-28 lg:self-start lg:overflow-y-auto lg:p-2 [&_.leaflet-container]:scroll-mt-4"
         >
+          {answer && (
+            // The cards scroll past this column, and it always shows the disclaimer.
+            <p className="sticky top-0 z-10 mb-4 hidden rounded-control bg-amber-soft px-4 py-3 font-semibold text-amber lg:block">
+              {answer.disclaimer}
+            </p>
+          )}
           <h2 id="map-heading" className="text-xl">
             Map
           </h2>
@@ -326,21 +348,23 @@ export default function SafeRoute() {
               ))}
             </div>
           </div>
-          <MapSlot className={MAP_HEIGHT}>
-            <RouteMap
-              ref={setMap}
-              className={MAP_HEIGHT}
-              stops={trip}
-              options={options}
-              selectedId={selected?.id ?? null}
-              selectedStreet={chosen?.street ?? null}
-              onSelect={nextEnd ? undefined : (id, index) => setChosen({ id, street: index })}
-              onPick={
-                nextEnd ? (point) => choose(nextEnd, { text: "Point on the map", point, name: null }) : undefined
-              }
-              places={showsPlaces ? (selected?.facilities ?? []) : []}
-            />
-          </MapSlot>
+          <div ref={mapBox}>
+            <MapSlot className={MAP_HEIGHT}>
+              <RouteMap
+                ref={setMap}
+                className={MAP_HEIGHT}
+                stops={trip}
+                options={options}
+                selectedId={selected?.id ?? null}
+                selectedStreet={chosen?.street ?? null}
+                onSelect={nextEnd ? undefined : (id, index) => setChosen({ id, street: index })}
+                onPick={
+                  nextEnd ? (point) => choose(nextEnd, { text: "Point on the map", point, name: null }) : undefined
+                }
+                places={showsPlaces ? (selected?.facilities ?? []) : []}
+              />
+            </MapSlot>
+          </div>
           <div role="status" className="mt-3 empty:mt-0">
             {selected && street && (
               <div className="rounded-control bg-blush px-4 py-3">
@@ -386,6 +410,11 @@ export default function SafeRoute() {
     </div>
   );
 }
+
+/** The words of the API for the end that it means. A test in the backend holds on to them. */
+const WORDS_FOR = { origin: "your starting point", destination: "your destination" };
+const isAbout = ({ code, message }: ApiError, end: End) =>
+  ["outside_area", "no_road_nearby"].includes(code) && message.includes(WORDS_FOR[end]);
 
 /** Nothing that she chose is wrong, so the same question can work a moment later. */
 const canTryAgain = ({ code }: ApiError) => ["too_busy", "offline", "server_error"].includes(code);

@@ -84,11 +84,11 @@ export function RouteLayer({ routes, selectedId, selectedSegment, avoid = [], on
           key={`${id}-${!!onSelect}`}
           point={letters[index]!}
           label={`Option ${id}`}
-          className={ROUTE_LINES[id].sign}
+          className={`${ROUTE_LINES[id].sign} rounded-[8px]!`} // a square, because the signs of places are round
           selected={id === selectedId}
           onPress={onSelect && (() => onSelect(id, null))}
         >
-          <span className="text-lg font-bold">{id}</span>
+          <span className="text-[18px] font-bold">{id}</span>
         </MapPin>
       ))}
     </>
