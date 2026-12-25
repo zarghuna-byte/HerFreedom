@@ -1,6 +1,6 @@
 import { render } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { createMemoryRouter } from "react-router";
+import { createBrowserRouter, createMemoryRouter } from "react-router";
 import { onTestFinished, vi } from "vitest";
 
 import { App } from "./App";
@@ -27,8 +27,14 @@ export function stubMe(me: Partial<Account> | "guest" | "offline") {
   return fetchMock;
 }
 
+type AppOptions = {
+  width?: "phone" | "wide";
+  /** For tests of the Back button: `window.history.back()` then works as in a browser. */
+  browserHistory?: boolean;
+};
+
 /** Shows the whole app at `path`. Call `stubMe` first. */
-export function renderApp(path: string, { width = "wide" }: { width?: "phone" | "wide" } = {}) {
+export function renderApp(path: string, { width = "wide", browserHistory = false }: AppOptions = {}) {
   // jsdom has no Tailwind, so this hides what the real style sheet hides at that width.
   const style = document.createElement("style");
   style.textContent = width === "wide" ? ".lg\\:hidden { display: none }" : ".hidden { display: none }";
@@ -36,6 +42,8 @@ export function renderApp(path: string, { width = "wide" }: { width?: "phone" | 
   onTestFinished(() => style.remove());
 
   vi.spyOn(window, "scrollTo").mockImplementation(() => {}); // jsdom cannot scroll
-  const router = createMemoryRouter(routes, { initialEntries: [path] });
+  if (browserHistory) window.history.pushState(null, "", path);
+  const router = browserHistory ? createBrowserRouter(routes) : createMemoryRouter(routes, { initialEntries: [path] });
+  onTestFinished(() => router.dispose());
   return { router, user: userEvent.setup(), ...render(<App router={router} />) };
 }

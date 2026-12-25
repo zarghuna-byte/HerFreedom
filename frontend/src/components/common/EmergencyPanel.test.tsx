@@ -1,11 +1,8 @@
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { createBrowserRouter } from "react-router";
-import { expect, onTestFinished, test, vi } from "vitest";
+import { expect, test, vi } from "vitest";
 
-import { App } from "../../App";
 import contacts from "../../content/emergency-contacts.json";
-import { routes } from "../../routes";
 import { renderApp, stubMe } from "../../test-utils";
 import { type EmergencyContact, EmergencyContactList } from "./EmergencyPanel";
 
@@ -22,6 +19,7 @@ const contact = (changes: Partial<EmergencyContact>): EmergencyContact => ({
   name: "Help line",
   number: "0800-12345",
   for: "Advice",
+  hours_label: null,
   hours_note: "The page gives no hours.",
   hours_source_url: null,
   source_url: "https://www.example.org/contact?page=5",
@@ -44,6 +42,7 @@ test.each(["/app/route", "/"])("with no network, the panel on %s still lists eve
     expect(call.getAttribute("href")).toBe(`tel:${expected.number.replaceAll("-", "")}`);
     expect(item.getByText(expected.for)).toBeDefined();
     expect(item.getByText(expected.hours_note)).toBeDefined();
+    if (expected.hours_label) expect(item.getByText(expected.hours_label)).toBeDefined();
     expect(item.queryByText(UNCONFIRMED) === null).toBe(expected.confirmed);
   });
   expect(panel.getByText(/SheRoute does not contact these services/)).toBeDefined();
@@ -68,14 +67,22 @@ test("the hours carry a link to where they come from, if that is known", () => {
   const hours_source_url = "https://www.directory.example/list.pdf";
   render(
     <EmergencyContactList
-      contacts={[contact({ id: "a", hours_source_url }), contact({ id: "b", hours_source_url: null }), contact({ id: "c" })]}
+      contacts={[contact({ id: "a", hours_source_url }), contact({ id: "b", hours_source_url: null })]}
     />,
   );
-  const [known, ...unknown] = screen.getAllByRole("listitem").map((item) => within(item));
+  const [known, unknown] = screen.getAllByRole("listitem").map((item) => within(item));
   const link = known!.getByRole("link", { name: /^directory\.example/ });
   expect(link.getAttribute("href")).toBe(hours_source_url);
   expect(link.getAttribute("rel")).toBe("noreferrer");
-  for (const item of unknown) expect(item.getAllByRole("link")).toHaveLength(2); // the number and its source
+  expect(unknown!.getAllByRole("link")).toHaveLength(2); // the number and its source
+});
+
+test("hours that are not clear show before the number, without a press", () => {
+  render(<EmergencyContactList contacts={[contact({ hours_label: "Hours not clear" })]} />);
+  const label = screen.getByText("Hours not clear");
+  expect(label.closest("details")).toBeNull();
+  const call = screen.getByRole("link", { name: /^Call/ });
+  expect(label.compareDocumentPosition(call)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 });
 
 test("the panel stays open when a page with another layout arrives", async () => {
@@ -96,12 +103,7 @@ test("the panel stays open when a page with another layout arrives", async () =>
 
 test("the Back button closes the panel, and only then changes the page", async () => {
   stubMe("guest");
-  window.history.pushState(null, "", "/app/route");
-  const router = createBrowserRouter(routes);
-  onTestFinished(() => router.dispose());
-  vi.spyOn(window, "scrollTo").mockImplementation(() => {});
-  const user = userEvent.setup();
-  render(<App router={router} />);
+  const { user, router } = renderApp("/app/route", { browserHistory: true });
   await act(() => router.navigate("/t/some-token"));
   const pageIs = (path: string) => {
     expect(window.location.pathname).toBe(path);
@@ -126,12 +128,7 @@ test("the Back button closes the panel, and only then changes the page", async (
 
 test("a page that is loading still arrives when the panel is opened and closed in the meantime", async () => {
   stubMe("guest");
-  window.history.pushState(null, "", "/app/route");
-  const router = createBrowserRouter(routes);
-  onTestFinished(() => router.dispose());
-  vi.spyOn(window, "scrollTo").mockImplementation(() => {});
-  const user = userEvent.setup();
-  render(<App router={router} />);
+  const { user, router } = renderApp("/app/route", { browserHistory: true });
   const button = await screen.findByRole("button", { name: "Emergency" });
 
   let arrive = () => {};
@@ -144,6 +141,20 @@ test("a page that is loading still arrives when the panel is opened and closed i
   expect(router.state.navigation.state).toBe("loading");
   arrive();
   expect(await screen.findByRole("heading", { name: "The slow page" })).toBeDefined();
+});
+
+test("when a page arrives at the moment the panel closes, the address and the page still agree", async () => {
+  stubMe("guest");
+  const { user, router } = renderApp("/t/some-token", { browserHistory: true });
+  await screen.findByRole("heading", { level: 1 });
+  await act(() => router.navigate("/app/route"));
+  await user.click(await screen.findByRole("button", { name: "Emergency" }));
+  fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+  await act(() => router.navigate("/t/some-token"));
+  // Closing the panel goes one step back. A browser can do that after the page has arrived. jsdom drops it.
+  window.history.back();
+  await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+  expect(window.location.pathname).toBe(router.state.location.pathname);
 });
 
 test("the number can be copied", async () => {

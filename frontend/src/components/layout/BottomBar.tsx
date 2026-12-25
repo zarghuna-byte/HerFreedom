@@ -1,6 +1,7 @@
-import { useState } from "react";
-import { NavLink, useLocation } from "react-router";
+import { type MouseEvent, useState } from "react";
+import { NavLink, useLocation, useNavigate } from "react-router";
 
+import { useBackToClose } from "../../hooks/useBackToClose";
 import { Dialog } from "../common/Dialog";
 import { Icon } from "../common/Icon";
 import { useNavItems } from "./navigation";
@@ -16,10 +17,18 @@ const ICON_IMAGE = "size-[20px]! group-aria-[current]:stroke-berry-strong";
 /** The navigation below 1024 px: four pages, and "More" for the others. Large text gives it a second row. */
 export function BottomBar() {
   const [open, setOpen] = useState(false);
+  const closeThen = useBackToClose(open, () => setOpen(false));
   const { pathname } = useLocation();
+  const navigate = useNavigate();
   const items = useNavItems();
   const others = items.filter((item) => !item.barLabel);
   const currentIsInMore = others.some((item) => item.to === pathname);
+
+  function openPage(event: MouseEvent, to: string) {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return setOpen(false); // for example a new tab
+    event.preventDefault();
+    closeThen(() => void navigate(to, { replace: to === pathname }));
+  }
 
   return (
     <nav
@@ -59,7 +68,7 @@ export function BottomBar() {
       </ul>
       <Dialog open={open} onClose={() => setOpen(false)} title="More pages">
         <nav aria-label="More pages">
-          <NavList items={others} onChoose={() => setOpen(false)} />
+          <NavList items={others} onChoose={openPage} />
         </nav>
       </Dialog>
     </nav>
