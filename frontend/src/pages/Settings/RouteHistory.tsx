@@ -1,11 +1,11 @@
 import { type ChangeEvent, useState } from "react";
 
-import { Button } from "../../components/common/Button";
-import { Dialog } from "../../components/common/Dialog";
 import { Field } from "../../components/common/Field";
 import { FormError } from "../../components/common/FormError";
 import type { Account } from "../../hooks/useMe";
 import { usePreferences } from "../../hooks/usePreferences";
+import { isUnclear } from "../../services/api";
+import { RequestDialog } from "./RequestDialog";
 import { Section } from "./Section";
 
 export function RouteHistory({ account }: { account: Account }) {
@@ -44,26 +44,29 @@ export function RouteHistory({ account }: { account: Account }) {
             ? "Route history is on."
             : "Route history is off. Your saved routes are deleted.")}
       </p>
-      {!asking && <FormError error={preferences.error} />}
+      {!asking && (
+        <FormError error={preferences.error}>
+          {isUnclear(preferences.error) && "The change may already be saved."}
+        </FormError>
+      )}
 
-      <Dialog open={asking} onClose={() => setAsking(false)} title="Turn off route history?">
-        <div className="space-y-5">
+      {asking && (
+        <RequestDialog
+          title="Turn off route history?"
+          send="Turn off and delete"
+          danger
+          onSend={() => preferences.mutate({ route_history: false }, { onSuccess: () => setAsking(false) })}
+          running={preferences.isPending}
+          progress="Turning off and deleting…"
+          leave="Keep it on"
+          onClose={() => setAsking(false)}
+        >
           <p>Your saved routes will be deleted. You cannot get them back.</p>
-          <FormError error={preferences.error} />
-          <div className="flex flex-wrap gap-3">
-            <Button
-              variant="danger"
-              busy={preferences.isPending}
-              onClick={() => preferences.mutate({ route_history: false }, { onSuccess: () => setAsking(false) })}
-            >
-              Turn off and delete
-            </Button>
-            <Button variant="secondary" onClick={() => setAsking(false)}>
-              Keep it on
-            </Button>
-          </div>
-        </div>
-      </Dialog>
+          <FormError error={preferences.error}>
+            {isUnclear(preferences.error) && "Your saved routes may already be deleted."}
+          </FormError>
+        </RequestDialog>
+      )}
     </Section>
   );
 }

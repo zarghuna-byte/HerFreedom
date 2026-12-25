@@ -7,7 +7,7 @@ import { PasswordField } from "../../components/common/PasswordField";
 import { type Account, updateAccount } from "../../hooks/useMe";
 import { useTextFields, useTexts } from "../../hooks/useTextFields";
 import { newPasswordError, typedPasswordError } from "../../services/account-rules";
-import { api, type ApiError } from "../../services/api";
+import { api, type ApiError, isUnclear, timeLimit } from "../../services/api";
 import { Section } from "./Section";
 import { useForgetPassword } from "./useForgetPassword";
 
@@ -18,7 +18,7 @@ export function PasswordForm({ account }: { account: Account }) {
   useForgetPassword(() => change(undefined));
 
   const save = useMutation<void, ApiError>({
-    mutationFn: () => api.post("/api/account/password", texts),
+    mutationFn: () => api.post("/api/account/password", texts, { signal: timeLimit() }),
     onSuccess: () => {
       updateAccount(client, account); // this device has a new session
       change(undefined);
@@ -35,7 +35,7 @@ export function PasswordForm({ account }: { account: Account }) {
     if (showErrors(form, errors)) return;
     save.mutate(undefined, {
       onError: (error) => {
-        if (error.status !== 403) return;
+        if (error.status !== 403) return change(undefined);
         change({ current_password: "" });
         showErrors(form, { current_password: error.message });
       },
@@ -55,7 +55,10 @@ export function PasswordForm({ account }: { account: Account }) {
       }
     >
       <form noValidate onSubmit={submit} className="max-w-md space-y-5">
-        <FormError error={save.error?.status === 403 ? null : save.error} />
+        <FormError error={save.error?.status === 403 ? null : save.error}>
+          {isUnclear(save.error) &&
+            "Your password may already be changed. If you are signed out, try the new one first."}
+        </FormError>
         {/* Tells a password manager which account this is. */}
         <input type="text" name="username" autoComplete="username" value={account.email} readOnly hidden />
         <PasswordField {...field("current_password")} label="Current password" autoComplete="current-password" />

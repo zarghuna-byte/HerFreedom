@@ -1,4 +1,4 @@
-import { act, render } from "@testing-library/react";
+import { act, configure, render } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createBrowserRouter, createMemoryRouter } from "react-router";
 import { onTestFinished, vi } from "vitest";
@@ -6,6 +6,9 @@ import { onTestFinished, vi } from "vitest";
 import { App } from "./App";
 import type { Account } from "./hooks/useMe";
 import { routes } from "./routes";
+
+// The first page of a test file can take more than a second to load on a busy computer.
+configure({ asyncUtilTimeout: 5000 });
 
 export const ACCOUNT: Account = {
   id: "account-1",
@@ -21,10 +24,8 @@ export function describedBy(control: HTMLElement): string {
   return ids.map((id) => document.getElementById(id)?.textContent).join(" ");
 }
 
-/** Coming back to the tab makes the app ask again who is signed in, once the last answer is a minute old. */
+/** Coming back to the tab makes the app ask again who is signed in. */
 export async function comeBackToTheTab() {
-  const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 61_000);
-  onTestFinished(() => clock.mockRestore());
   await act(async () => void window.dispatchEvent(new Event("visibilitychange")));
 }
 

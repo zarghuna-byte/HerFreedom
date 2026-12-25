@@ -29,8 +29,8 @@ export function SignInPrompt({ signedOut, hasDraft }: SignInPromptProps) {
       <div className="mt-2 space-y-2">
         {signedOut && (
           <p>
-            If you did not do this yourself: a sign-in ends after 7 days, and changing the password signs out every other
-            device.
+            If you did not do this yourself: a sign-in ends after 7 days, changing the password signs out every other
+            device, and deleting the account signs out all of them.
           </p>
         )}
         {hasDraft && (

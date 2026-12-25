@@ -1,12 +1,15 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { expect, onTestFinished, test, vi } from "vitest";
 
-import { failure, signInRequired, stubServer } from "../../test-server";
+import { failure, signInRequired, stubServer, stubTimeLimits } from "../../test-server";
+import { createQueryClient } from "../../services/query-client";
 import { ACCOUNT, comeBackToTheTab, describedBy, renderApp } from "../../test-utils";
 
 // Stand-ins, so that these tests stay the same while the other pages are built.
 vi.mock("../NearbyHelp", () => ({ default: () => <h1>Find help</h1> }));
 vi.mock("../CommandCenter", () => ({ default: () => <h1>Start here</h1> }));
+
+vi.mock("../../services/query-client", { spy: true }); // it works as usual, and a test can look inside
 
 const main = () => within(screen.getByRole("main"));
 const privacyHeading = () => screen.findByRole("heading", { level: 2, name: "What SheRoute stores" });
@@ -145,6 +148,33 @@ test("a wrong current password belongs to its field, and the new one is not lost
   expect([current.value, next.value]).toEqual(["", "too short no more"]);
 });
 
+test.each([
+  ["a lost connection", () => { throw new TypeError("Failed to fetch"); }, true],
+  ["a fault of the server", () => failure(500, "server_error", "Not now."), true],
+  ["too many tries", () => failure(429, "rate_limited", "Please wait a little."), false],
+])("after %s the passwords are gone, and the page says if the change may have happened", async (_, answer, unclear) => {
+  stubServer(ACCOUNT, { ...EMPTY, "POST /api/account/password": answer });
+  const { user } = renderApp("/app/settings");
+  const current = await screen.findByLabelText<HTMLInputElement>("Current password");
+  const next = screen.getByLabelText<HTMLInputElement>("New password");
+  await user.type(current, "made-up password");
+  await user.type(next, "another made-up one{Enter}");
+  await waitFor(() => expect(focused()).toMatch(/We could not reach SheRoute|Not now|Please wait/));
+  expect([current.value, next.value]).toEqual(["", ""]);
+  const words = "Your password may already be changed. If you are signed out, try the new one first.";
+  expect(focused()!.includes(words)).toBe(unclear);
+});
+
+test("a change of the password that gets no reply does not keep her waiting without an end", async () => {
+  const limits = stubTimeLimits();
+  stubServer(ACCOUNT, { ...EMPTY, "POST /api/account/password": () => new Promise(() => {}) });
+  const { user } = renderApp("/app/settings");
+  await user.type(await screen.findByLabelText("Current password"), "made-up password");
+  await user.type(screen.getByLabelText("New password"), "another made-up one{Enter}");
+  await act(async () => limits.runOut());
+  await waitFor(() => expect(focused()).toContain("Your password may already be changed."));
+});
+
 // Route history
 
 test("route history is off until she turns it on", async () => {
@@ -232,6 +262,41 @@ test("the copy of her data is a file with a neutral name that holds the whole re
   expect(JSON.parse(await file!.text())).toEqual(data);
 });
 
+test("a copy that arrives after she has signed out is not saved", async () => {
+  let arrive!: (data: unknown) => void;
+  const data = new Promise((resolve) => (arrive = resolve));
+  const server = stubServer(ACCOUNT, {
+    ...EMPTY,
+    "GET /api/account/export": () => data,
+    "POST /api/auth/logout": () => void (server.account = null),
+  });
+  const createObjectURL = vi.fn(() => "blob:made-up");
+  vi.stubGlobal("URL", Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() }));
+  const { user } = renderApp("/app/settings");
+  await user.click(await screen.findByRole("button", { name: "Download my data" }));
+  await user.click(screen.getByRole("button", { name: "Sign out" }));
+  await screen.findByText("You are signed out on this device");
+  await act(async () => arrive({ account: ACCOUNT }));
+  await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+  expect(createObjectURL).not.toHaveBeenCalled();
+});
+
+test("the copy does not stay in memory after she has left the page", async () => {
+  stubServer(ACCOUNT, { ...EMPTY, "GET /api/account/export": () => ({ account: ACCOUNT }) });
+  vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: () => "blob:made-up", revokeObjectURL: vi.fn() }));
+  const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+  onTestFinished(() => click.mockRestore());
+  const { user, router } = renderApp("/app/settings");
+  const client = vi.mocked(createQueryClient).mock.results.at(-1)!.value;
+  await user.click(await screen.findByRole("button", { name: "Download my data" }));
+  await screen.findByText(/The file is ready/);
+  expect(client.getMutationCache().getAll()).toHaveLength(1);
+  await act(() => router.navigate("/app/help"));
+  await screen.findByRole("heading", { name: "Find help" });
+  await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+  expect(client.getMutationCache().getAll()).toEqual([]);
+});
+
 // Deleting the account
 
 async function openDeleteDialog() {
@@ -267,6 +332,30 @@ test("a wrong password deletes nothing", async () => {
   expect(document.activeElement).toBe(dialog.getByLabelText("Password"));
   expect(dialog.getByLabelText<HTMLInputElement>("Password").value).toBe("");
   expect(screen.getByText("amina@example.com")).toBeDefined();
+});
+
+test("one failed check of the account clears the password in the dialog", async () => {
+  const server = stubServer(ACCOUNT, EMPTY);
+  const { user, dialog } = await openDeleteDialog();
+  await user.type(dialog.getByLabelText("Password"), "made-up password");
+  server.offline = true;
+  await comeBackToTheTab();
+  await screen.findByText("We could not check your account");
+  expect(dialog.getByLabelText<HTMLInputElement>("Password").value).toBe("");
+});
+
+test("after a lost reply the password is gone, and trying again tells her that she may have deleted it", async () => {
+  const server = stubServer(ACCOUNT, EMPTY); // no answer, as with no network
+  const { user, dialog } = await openDeleteDialog();
+  await user.type(dialog.getByLabelText("Password"), "made-up password{Enter}");
+  await waitFor(() => expect(focused()).toContain("Your account may already be deleted."));
+  expect(dialog.getByLabelText<HTMLInputElement>("Password").value).toBe("");
+
+  server.account = null; // it was deleted
+  server.answers["DELETE /api/account"] = signInRequired;
+  await user.type(dialog.getByLabelText("Password"), "made-up password{Enter}");
+  await screen.findByText("You are signed out on this device");
+  expect(main().getByText(/deleting the account signs out all of them/)).toBeDefined();
 });
 
 test("after deleting she is a guest on a page that confirms it", async () => {

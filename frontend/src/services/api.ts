@@ -34,6 +34,12 @@ export class ApiError extends Error {
   }
 }
 
+/** There was no reply, or none that says what happened. What was asked for may be done all the same. */
+export const isUnclear = (error: ApiError | null) => error?.code === "offline" || error?.code === "server_error";
+
+/** For a request that somebody waits for: without a reply it ends after this time, as if there was no network. */
+export const timeLimit = () => AbortSignal.timeout(15_000);
+
 const signInRequiredListeners = new Set<(sentAt: number) => void>();
 
 /**

@@ -103,7 +103,7 @@ test("without a trip link, the delete dialog says nothing about one", async () =
   stubContacts([SANA]);
   const { user } = renderApp("/app/settings");
   await user.click(await screen.findByRole("button", { name: "Delete Sana" }));
-  await waitFor(() => expect(dialog().queryByRole("status")).toBeNull());
+  await waitFor(() => expect(dialog().queryByText("Checking if you have an open trip")).toBeNull());
   expect(screen.getByRole("dialog").textContent).not.toMatch(/link/i);
   await user.click(dialog().getByRole("button", { name: "Delete contact" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -127,6 +127,30 @@ test("with an open trip link, the dialog says that it still works and offers to 
   expect(server.sent.map(({ request }) => request)).not.toContain("DELETE /api/contacts/c1");
   await user.click(dialog().getByRole("button", { name: "Keep contact" }));
   expect(document.activeElement).toBe(screen.getByRole("button", { name: "Delete Sana" }));
+});
+
+test("when sharing cannot be stopped because the trip has ended, the dialog stops talking about the link", async () => {
+  const server = stubContacts([SANA], { "GET /api/trips/current": () => TRIP });
+  const { user } = renderApp("/app/settings");
+  await user.click(await screen.findByRole("button", { name: "Delete Sana" }));
+  const stop = await dialog().findByRole("button", { name: "Stop sharing my trip" });
+  server.answers["GET /api/trips/current"] = () => null;
+  server.answers["POST /api/trips/stop-sharing"] = () => failure(404, "not_found", "You have no open trip.");
+  await user.click(stop);
+  expect(await dialog().findByText("You have no open trip.")).toBeDefined();
+  await waitFor(() => expect(dialog().queryByText("Your trip link still works")).toBeNull());
+});
+
+test("a contact that is already deleted elsewhere counts as deleted", async () => {
+  const server = stubContacts([SANA]);
+  const { user } = renderApp("/app/settings");
+  await user.click(await screen.findByRole("button", { name: "Delete Sana" }));
+  await waitFor(() => expect(dialog().queryByText("Checking if you have an open trip")).toBeNull());
+  server.answers["GET /api/contacts"] = () => [];
+  server.answers["DELETE /api/contacts/c1"] = () => failure(404, "not_found", "This contact does not exist.");
+  await user.click(dialog().getByRole("button", { name: "Delete contact" }));
+  expect(await screen.findByText("The contact is deleted.")).toBeDefined();
+  expect(screen.queryByText("Sana", { selector: "p" })).toBeNull();
 });
 
 test("the contact cannot be deleted before the dialog knows about the trip link", async () => {

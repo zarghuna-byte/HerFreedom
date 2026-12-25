@@ -36,7 +36,7 @@ const STORED: Entry[] = [
   },
   {
     title: "Route history",
-    what: "Only while route history is on: your last 10 routes, each with the exact start and destination, how you travel, what matters most to you, and the time. The start can be the place where you were.",
+    what: "Only while route history is on: your last 10 routes, each with the exact start and destination and their names, how you travel, what matters most to you, and the time. The start can be the place where you were.",
     why: "So that you can open them again.",
     until: "Until you turn route history off or delete the account.",
   },
@@ -94,21 +94,26 @@ export function PrivacySection() {
         </Part>
         <Part title="What OpenStreetMap can see">
           <p>
-            Map pictures come from OpenStreetMap’s servers. They see your IP address and the area that you are looking at.
-            A directions link opens openstreetmap.org, so that site also sees your destination.
+            Map pictures come from OpenStreetMap’s servers. They see your IP address, the area that you are looking at,
+            and that the request comes from SheRoute’s address. A directions link opens openstreetmap.org, so that site
+            also sees your destination.
           </p>
         </Part>
         <Part title="On this phone or computer">
-          <p>
-            SheRoute keeps the sign-in cookie here and, until you close the tab, how far you scrolled on a page. Your
-            browser keeps its own history and copies of the pages, without your data. They can show that you opened
-            SheRoute, and SheRoute cannot delete them.
+          <p>SheRoute keeps the sign-in cookie here and, until you close the tab, how far you scrolled on a page.</p>
+          <p className="mt-2">
+            Your browser keeps its own history. It can show that you opened SheRoute, where a directions link goes,
+            and a trip link that you opened. If you let the browser save your email address and password, anyone who
+            uses this phone can sign in as you. A copy of your data that you downloaded stays too. SheRoute cannot
+            delete any of these.
           </p>
         </Part>
         <Part title="What we cannot promise">
           <p>
-            Whoever runs the server can read and copy what is stored there, and something that you deleted can stay in the
-            database file until new data takes its place.
+            Whoever runs the server can read and copy what is stored there. When something is deleted, SheRoute
+            overwrites it in the database file. Traces can stay on the server’s disk for a while, because the database
+            makes a temporary copy during each change and removes it without overwriting it. A backup made earlier still
+            holds the data until that backup is deleted.
           </p>
         </Part>
       </div>
@@ -127,7 +132,7 @@ function Fact({ name, children }: { name: string; children: ReactNode }) {
 
 function Part({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="max-w-prose">
+    <div className="max-w-prose wrap-anywhere">
       <h3 className="text-xl">{title}</h3>
       <div className="mt-2">{children}</div>
     </div>

@@ -14,7 +14,11 @@ async function privacyText() {
 /** The source of each fact is in the report of Task 12. When one changes in the code, it changes here too. */
 test.each([
   ["the map pictures", /OpenStreetMap’s servers.*IP address.*area/],
+  ["what the map request tells", /the request comes from SheRoute’s address/],
   ["directions", /openstreetmap\.org.*destination/],
+  ["the history of the browser", /its own history.*you opened SheRoute, where a directions link goes, and a trip link/],
+  ["a password that the browser saved", /anyone who uses this phone can sign in as you/],
+  ["a downloaded copy", /A copy of your data that you downloaded stays too/],
   ["the cookie", /cookie.*7 days/],
   ["trips", /30 days after/],
   ["a trip that nobody ends", /12 hours after/],
@@ -24,14 +28,16 @@ test.each([
   ["reports and accounts", /not linked to an account/],
   ["Rumi", /write to Rumi/],
   ["counters against abuse", /only in the server’s memory/],
-  ["who runs the server", /Whoever runs the server can read/],
+  ["who runs the server", /Whoever runs the server can read and copy/],
+  ["deleted data", /overwrites it in the database file.*Traces can stay.*temporary copy.*without overwriting it/],
+  ["backups", /A backup made earlier still holds the data until that backup is deleted/],
 ])("the privacy section names %s", async (_name, fact) => {
   expect(await privacyText()).toMatch(fact);
 });
 
 test("a saved route holds the exact start, so the page does not say that her location is never stored", async () => {
   const text = await privacyText();
-  expect(text).toMatch(/last 10 routes.*exact start and destination.*where you were/);
+  expect(text).toMatch(/last 10 routes.*exact start and destination and their names.*where you were/);
   const notStored = text.slice(text.indexOf("Not stored"), text.indexOf("Kept in memory"));
   expect(notStored).toMatch(/Your location when you look for help near you/);
   expect(notStored).not.toMatch(/plan a route/);

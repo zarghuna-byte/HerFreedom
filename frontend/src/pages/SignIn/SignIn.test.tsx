@@ -43,6 +43,17 @@ test("the password can be shown, hidden and pasted", async () => {
   expect(password().type).toBe("password");
 });
 
+test("sending the form hides a password that was shown", async () => {
+  stubServer(null, { "POST /api/auth/login": () => new Promise(() => {}) });
+  const { user } = renderApp("/sign-in");
+  await user.type(await email(), "amina@example.com");
+  await user.type(password(), "made-up password");
+  await user.click(screen.getByRole("button", { name: "Show password" }));
+  await user.type(password(), "{Enter}");
+  expect(password().type).toBe("password");
+  expect(password().value).toBe("made-up password");
+});
+
 test("an empty form is not sent, and each error belongs to its field", async () => {
   const server = stubServer(null);
   const { user } = renderApp("/sign-in");

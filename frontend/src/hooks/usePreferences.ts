@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
-import { api, type ApiError } from "../services/api";
+import { api, type ApiError, timeLimit } from "../services/api";
 import type { components } from "../services/api-types";
 import { type Account, updateAccount } from "./useMe";
 
@@ -8,7 +8,7 @@ import { type Account, updateAccount } from "./useMe";
 export function usePreferences() {
   const client = useQueryClient();
   return useMutation<Account, ApiError, components["schemas"]["Preferences"]>({
-    mutationFn: (preferences) => api.patch("/api/account/preferences", preferences),
+    mutationFn: (preferences) => api.patch("/api/account/preferences", preferences, { signal: timeLimit() }),
     // Also removes what was loaded, because turning route history off deletes the saved routes.
     onSuccess: (account) => updateAccount(client, account),
   });

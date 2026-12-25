@@ -28,6 +28,8 @@ const meQuery = queryOptions<Account | null, ApiError>({
     return account;
   },
   staleTime: 60_000,
+  // Someone else can have signed in in another tab, and what she types here would go to that account.
+  refetchOnWindowFocus: "always",
 });
 
 async function askWhoIsSignedIn(signal: AbortSignal): Promise<Account | null> {
@@ -68,7 +70,10 @@ export function updateAccount(client: QueryClient, account: Account) {
   if (lastAnswer(client)?.id === account.id) changeAccount(client, account);
 }
 
-/** Cancels and removes every query except "who is signed in" and public data. What is on the screen loads again. */
+/**
+ * Cancels and removes every query except "who is signed in" and public data. What is on the screen loads again.
+ * Also removes finished mutations, because their replies hold names, addresses and phone numbers.
+ */
 function forgetLoadedData(client: QueryClient, next: Account | null) {
   const cache = client.getQueryCache();
   const queries = cache.findAll({ predicate: (query) => query.queryHash !== hashKey(ME) && !query.meta?.public });
@@ -76,6 +81,8 @@ function forgetLoadedData(client: QueryClient, next: Account | null) {
     query.reset();
     if (query.getObserversCount() === 0) cache.remove(query);
   }
+  const mutations = client.getMutationCache();
+  for (const mutation of mutations.getAll()) if (mutation.state.status !== "pending") mutations.remove(mutation);
   // A page that shows personal data asks for it itself, with the id of the next person in the key.
   const before = lastAnswer(client);
   const isOfSomeoneElse = (key: readonly unknown[]) => !!before && before.id !== next?.id && key.includes(before.id);

@@ -36,10 +36,23 @@ export function stubServer(account: Account | null, answers: Record<string, Answ
     server.sent.push({ request, body });
     const answer = server.answers[request];
     if (!answer) throw new TypeError("Failed to fetch");
-    const reply = await answer(body as never);
+    const cancelled = () =>
+      new Promise((_, reject) => init?.signal?.addEventListener("abort", () => reject(init.signal!.reason)));
+    const reply = await Promise.race([answer(body as never), cancelled()]);
     if (reply instanceof Response) return reply;
     return reply === undefined ? new Response(null, { status: 204 }) : Response.json(reply);
   });
   onTestFinished(() => void vi.unstubAllGlobals());
   return server;
+}
+
+/** The time limit of a request ends when the test says so. */
+export function stubTimeLimits() {
+  const limits: AbortController[] = [];
+  const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation(() => {
+    limits.push(new AbortController());
+    return limits.at(-1)!.signal;
+  });
+  onTestFinished(() => timeout.mockRestore());
+  return { runOut: () => limits.at(-1)!.abort(new DOMException("Too late", "TimeoutError")) };
 }

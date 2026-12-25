@@ -221,6 +221,30 @@ test("someone else signing in in another tab also leaves nothing behind", async 
   expect(keys()).toEqual([["me"]]);
 });
 
+test("a finished request does not keep her data, and one that still runs goes on", async () => {
+  stubMe({});
+  const { client, statusIs } = renderMe();
+  await statusIs("signed-in");
+  const send = (answer: Promise<string>) =>
+    client.getMutationCache().build(client, { mutationFn: () => answer }).execute(undefined);
+  const { arrive, reply } = lateReply();
+  await send(Promise.resolve("+923012345678"));
+  const running = send(reply.then(() => "done"));
+  act(() => changeAccount(client, null));
+  expect(client.getMutationCache().getAll().map(({ state }) => state.status)).toEqual(["pending"]);
+  arrive(new Response());
+  expect(await running).toBe("done");
+});
+
+test("coming back to the tab asks again at once, because someone else can have signed in elsewhere", async () => {
+  stubMe({});
+  const { me, statusIs } = renderMe();
+  await statusIs("signed-in");
+  stubMe(OTHER);
+  await act(async () => void window.dispatchEvent(new Event("visibilitychange")));
+  await waitFor(() => expect(me().account).toEqual(OTHER));
+});
+
 test("the same person after another check keeps what was loaded", async () => {
   stubMe({});
   const { client, statusIs } = renderMe();
