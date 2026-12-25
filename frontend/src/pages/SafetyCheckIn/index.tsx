@@ -9,7 +9,7 @@ import { Skeleton } from "../../components/common/Skeleton";
 import { useMe } from "../../hooks/useMe";
 import { isInside, PESHAWAR } from "../../services/area";
 import { CheckIn } from "./CheckIn";
-import { type Destination, forgetKept, keepWhileSigningIn } from "./kept";
+import { type Destination, forgetKept, keepWhileSigningIn, ownerOfKeptTrip } from "./kept";
 import { Intro } from "./StartForm";
 import { FROM_HERE } from "./trip";
 
@@ -24,7 +24,7 @@ export default function SafetyCheckIn() {
 
   // Whose page this is. A failed check and the end of the session do not change that, so her trip and her text stay
   // on the screen. The `key` below takes everything away when someone else has signed in.
-  const [owner, setOwner] = useState(() => ownerOfLoadedTrip(client));
+  const [owner, setOwner] = useState(() => ownerOfLoadedTrip(client) ?? ownerOfKeptTrip(client));
   if (me.account && me.account.id !== owner) {
     if (owner) setBrought(null);
     setOwner(me.account.id);
@@ -67,6 +67,7 @@ function GuestPrompt({ brought, onSignIn }: { brought: Destination | null; onSig
       <p className="mt-2">
         A trip belongs to your account. So you can check in from any of your devices, and nobody else can change it.
       </p>
+      <p className="mt-2">If you have an open trip, it goes on, and so does its link. Sign in to see it.</p>
       {brought && (
         <p className="mt-2">
           Your destination, <strong dir="auto">{brought.name}</strong>, is filled in after you sign in here.

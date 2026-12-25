@@ -24,7 +24,10 @@ const meQuery = queryOptions<Account | null, ApiError>({
     const account = await askWhoIsSignedIn(signal);
     const before = lastAnswer(client);
     // The session ended, or someone else signed in in another tab.
-    if (before !== undefined && before?.id !== account?.id) forgetLoadedData(client, account);
+    if (before !== undefined && before?.id !== account?.id) {
+      forgetLoadedData(client, account);
+      if (account) tellPersonChange(client, account.id);
+    }
     return account;
   },
   staleTime: 60_000,
@@ -47,6 +50,18 @@ export function useMe(): Me {
   return data ? { status: "signed-in", account: data } : { status: "guest", account: null };
 }
 
+type PersonChange = (client: QueryClient, accountId: string | null) => void;
+const personListeners = new Set<PersonChange>();
+const tellPersonChange: PersonChange = (...change) => personListeners.forEach((listener) => listener(...change));
+
+/**
+ * For personal data that a page keeps in memory after a session has ended by itself. It must go when `listener` is
+ * called: someone signed in and has this id, or the user has signed out or deleted the account (null).
+ */
+export function onPersonChange(listener: PersonChange) {
+  personListeners.add(listener);
+}
+
 /**
  * Call this after signing in, registering, signing out, changing the password and deleting the account.
  * `null` means guest. Nothing that was loaded before stays in memory, except a query with
@@ -55,6 +70,11 @@ export function useMe(): Me {
  * The key of a query with personal data must carry the account id: `["trips", account.id]`.
  */
 export function changeAccount(client: QueryClient, account: Account | null) {
+  switchAccount(client, account);
+  tellPersonChange(client, account?.id ?? null);
+}
+
+function switchAccount(client: QueryClient, account: Account | null) {
   void client.cancelQueries({ queryKey: ME }); // its answer would be about the person before
   forgetLoadedData(client, account);
   client.setQueryData(ME, account);
@@ -91,7 +111,7 @@ export function useAccountChecks() {
       onSignInRequired((sentAt) => {
         const me = client.getQueryState<Account | null>(ME);
         if (me?.status === "success" && (me.data === null || sentAt < me.dataUpdatedAt)) return; // nothing new
-        changeAccount(client, null);
+        switchAccount(client, null); // she did not do this herself, so `onPersonChange` does not hear of it
       }),
     [client],
   );

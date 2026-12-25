@@ -1,7 +1,9 @@
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useLayoutEffect, useSyncExternalStore } from "react";
 
+import { onPersonChange } from "../../hooks/useMe";
 import type { Point } from "../../services/area";
+import type { Contact, Trip } from "./trip";
 
 export type Destination = Point & { name: string };
 
@@ -37,15 +39,32 @@ type Kept = {
   accountId: string | null;
   draft: Draft;
   link: Link | null;
+  /** The last answer about her trip, and when it came. Shown again when the session has ended. */
+  known: { trip: Trip | null; at: number } | null;
+  contacts: Contact[] | undefined;
+  /**
+   * She pressed "Stop sharing" for this trip. From then on no position is asked for or sent, also when the request
+   * fails, until the link is gone or she makes a new one. Each press is another object.
+   */
+  stopped: { tripId: string } | null;
   /** From SafeRoute, brought by a guest who is signing in. */
   brought: Destination | null;
 };
 
-const NOTHING: Kept = { accountId: null, draft: EMPTY_DRAFT, link: null, brought: null };
+const NOTHING: Kept = {
+  accountId: null,
+  draft: EMPTY_DRAFT,
+  link: null,
+  known: null,
+  contacts: undefined,
+  stopped: null,
+  brought: null,
+};
 
 /**
  * What only this tab knows. It is in memory and nowhere else, so it outlives a visit to another page and a session
- * that ended, but not the tab. It belongs to one account: the next person who opens the page starts with nothing.
+ * that ended, but not the tab. It belongs to one account: it goes when she signs out herself, when the account is
+ * deleted and when someone else signs in.
  */
 const kept = new WeakMap<QueryClient, Kept>(); // one client for each app
 const listeners = new Set<() => void>();
@@ -64,19 +83,31 @@ function subscribe(listener: () => void) {
 
 export const forgetKept = (client: QueryClient) => write(client, NOTHING);
 
+onPersonChange((client, accountId) => {
+  const owner = read(client).accountId;
+  if (owner !== null && owner !== accountId) forgetKept(client);
+});
+
+/** Whose trip a guest still sees. */
+export function ownerOfKeptTrip(client: QueryClient): string | null {
+  const { accountId, known } = read(client);
+  return known?.trip ? accountId : null;
+}
+
 export const keepWhileSigningIn = (client: QueryClient, brought: Destination) =>
   write(client, { ...read(client), brought });
 
-export type ChangeKept = (changes: { draft?: Partial<Draft>; link?: Link | null }) => void;
+type Changes = { draft?: Partial<Draft> } & Partial<Pick<Kept, "link" | "known" | "contacts" | "stopped">>;
+export type KeptOfHer = ReturnType<typeof useKept>;
 
 /** `brought` is a destination that arrived with this visit to the page. It replaces the one in the form. */
 export function useKept(accountId: string, brought: Destination | null) {
   const client = useQueryClient();
   const all = useSyncExternalStore(subscribe, () => read(client));
-  const { draft, link } = all.accountId === accountId ? all : NOTHING;
+  const { draft, link, known, contacts, stopped } = all.accountId === accountId ? all : NOTHING;
 
-  const change: ChangeKept = useCallback(
-    ({ draft, ...changes }) => {
+  const change = useCallback(
+    ({ draft, ...changes }: Changes) => {
       const before = read(client);
       // A late answer to the person before must not reach the next one.
       if (before.accountId === accountId) write(client, { ...before, ...changes, draft: { ...before.draft, ...draft } });
@@ -89,8 +120,14 @@ export function useKept(accountId: string, brought: Destination | null) {
     const mine = before.accountId === accountId ? before : NOTHING;
     const destination = brought ?? before.brought;
     const draft = destination ? { ...mine.draft, destination, search: destination.name } : mine.draft;
-    write(client, { accountId, draft, link: mine.link, brought: null });
+    write(client, { ...mine, accountId, draft, brought: null });
   }, [client, accountId, brought]);
 
-  return { draft, link, change };
+  /** For work that goes on after a wait. Null when this is not the memory of the same person any more. */
+  const latest = () => {
+    const now = read(client);
+    return now.accountId === accountId ? now : null;
+  };
+
+  return { draft, link, known, contacts, stopped, change, latest };
 }

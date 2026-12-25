@@ -7,13 +7,15 @@ import { useOpenEmergencyPanel } from "../../components/common/EmergencyPanel";
 import { Icon } from "../../components/common/Icon";
 import { LocationMessage } from "../../components/maps/LocationMessage";
 import { useLocation } from "../../hooks/useLocation";
+import type { ApiError } from "../../services/api";
 import type { Point } from "../../services/area";
 import { serverNow } from "../../services/clock";
 import { dayOf, duration, timeOf, whenOf } from "../../services/karachi-time";
+import type { KeptOfHer } from "./kept";
 import { ShareTrip } from "./ShareTrip";
 import { Reminders } from "./StartForm";
 import type { Contact, Trip, TripWithLink } from "./trip";
-import { post, useActions } from "./useActions";
+import { post, type Result, useActions } from "./useActions";
 
 const MINUTE = 60_000;
 const ALERT_AFTER = 15 * MINUTE; // as in backend/services/trip_service.py
@@ -24,9 +26,18 @@ const ALERT_AFTER = 15 * MINUTE; // as in backend/services/trip_service.py
  */
 const EXACT_ENOUGH = 500;
 
+const NOBODY_SEES = "Nobody else sees this check-in.";
+const NOT_ADDED = `Your check-in is saved. Your position was not added to the link. ${NOBODY_SEES}`;
+
+/** The server can have got the request all the same. With any other error, it did not do what was asked. */
+const isUnclear = ({ code }: ApiError) => code === "offline" || code === "server_error";
+
+type Action = "ok" | "position" | "later" | "arrived" | "stop" | "link";
+
 type ActiveTripProps = {
   trip: Trip;
   contact: Contact | undefined;
+  kept: KeptOfHer;
   /** The address of the present link, or null when there is none or this tab does not know it. */
   link: string | null;
   now: number;
@@ -41,6 +52,7 @@ type ActiveTripProps = {
 export function ActiveTrip({
   trip,
   contact,
+  kept,
   link,
   now,
   signedOut,
@@ -55,7 +67,16 @@ export function ActiveTrip({
   const arrival = Date.parse(trip.expected_arrival);
   const isLate = trip.status === "overdue" || arrival <= now;
 
-  const { run, result, isBusy } = useActions<"ok" | "position" | "later" | "arrived" | "stop" | "link">(refresh);
+  const { run, clear, results, isBusy } = useActions<Action>(refresh);
+
+  // Once she has pressed "Stop sharing", no position is asked for or sent, whatever comes of the request.
+  const stopped = kept.stopped?.tripId === trip.id;
+  const addsPosition = trip.share_location && !stopped;
+  /** Right now, and not as it was at the last render. Also true once she has signed out or taken the trip away. */
+  function hasStopped() {
+    const latest = kept.latest();
+    return !latest || latest.stopped?.tripId === trip.id;
+  }
 
   // A check-in is saved at once. Her position follows when the phone has found it, which can take long or fail. It
   // never goes before the check-in is saved: a page that says "saved" when nothing was would be worse than no page.
@@ -64,10 +85,15 @@ export function ActiveTrip({
   const tooRough = location.status === "ok" && location.accuracy !== null && location.accuracy > EXACT_ENOUGH;
   const found = position === "wanted" && !tooRough ? location.point : null;
   const notFound = position === "wanted" && (tooRough || !["idle", "asking", "ok"].includes(location.status));
+  const isAdding = addsPosition && !isBusy("ok") && ((position === "wanted" && !notFound) || isBusy("position"));
 
   function addPosition(point: Point) {
-    // Without a reply, the server can have got it all the same.
-    run("position", "Your check-in is saved, but we do not know whether your position is on the link.", async () => {
+    const failed = (error: ApiError) =>
+      isUnclear(error)
+        ? `Your check-in is saved, but we do not know whether your position is on the link. ${error.message}`
+        : NOT_ADDED;
+    run("position", failed, async () => {
+      if (hasStopped()) return NOT_ADDED; // while this waited for its turn
       await show(await post<Trip>("/api/trips/checkin", { location: { lat: point.lat, lon: point.lon } }));
       return "Your check-in is saved, and your position is on the link.";
     });
@@ -81,6 +107,7 @@ export function ActiveTrip({
 
   function checkIn() {
     run("ok", "Your check-in was not saved.", async () => {
+      clear("position"); // that was about the check-in before
       try {
         await show(await post<Trip>("/api/trips/checkin", {}));
       } catch (error) {
@@ -89,11 +116,18 @@ export function ActiveTrip({
       }
       // She can have stopped sharing in the meantime.
       setPosition((before) => (before === "after the check-in" ? "wanted" : before));
-      return "Your check-in is saved.";
+      return `Your check-in is saved. ${NOBODY_SEES}`; // not shown when her position follows
     });
-    if (!trip.share_location) return;
-    setPosition("after the check-in");
-    location.request();
+    const adds = trip.share_location && !hasStopped();
+    setPosition(adds ? "after the check-in" : "not wanted");
+    if (adds) location.request();
+  }
+
+  /** What to say about the last check-in that is saved. */
+  function savedCheckIn() {
+    if (isAdding) return "Your check-in is saved. Adding your position to the link.";
+    if (notFound) return NOT_ADDED;
+    return whatWorked(results.position ?? results.ok);
   }
 
   function addTime() {
@@ -116,23 +150,45 @@ export function ActiveTrip({
   }
 
   function stopSharing() {
+    const stop = { tripId: trip.id };
+    kept.change({ stopped: stop });
     setPosition("not wanted"); // a position that is found from now on is not sent
     run("stop", "We could not stop sharing, so the link may still work.", async () => {
-      await show(await post<Trip>("/api/trips/stop-sharing"));
+      try {
+        await show(await post<Trip>("/api/trips/stop-sharing"));
+      } catch (error) {
+        if ((error as ApiError).code !== "not_found") throw error;
+        await show(null); // there is no open trip any more, and its link has ended with it
+      }
+      forgetStop(stop);
+      clear("position"); // it can have been on its way when she pressed
       return "The link no longer works.";
     });
   }
 
   function makeLink(shareLocation: boolean) {
+    const stop = kept.latest()?.stopped;
     setPosition("not wanted");
     run("link", "There is no new link.", async () => {
       if (trip.share_enabled) await show(await post<Trip>("/api/trips/stop-sharing"));
-      await showWithLink(await post<TripWithLink>("/api/trips/share", { share_location: shareLocation }));
+      const shared = await post<TripWithLink>("/api/trips/share", { share_location: shareLocation });
+      forgetStop(stop);
+      await showWithLink(shared);
       return trip.share_enabled ? "You have a new link. The old link no longer works." : "You have a new link.";
     });
   }
 
-  const aboutSharing = result?.name === "stop" || result?.name === "link";
+  /** Not when she has pressed "Stop sharing" once more in the meantime. */
+  function forgetStop(stop: KeptOfHer["stopped"] | undefined) {
+    if (kept.latest()?.stopped === stop) kept.change({ stopped: null });
+  }
+
+  // Not only in the results, because those are gone when she comes back from another page.
+  const stopFailed = stopped && trip.share_enabled && !isBusy("stop") && {
+    failed: true,
+    text: results.stop?.text ?? "You pressed “Stop sharing” here, but the link may still work. Press it again.",
+  };
+
   return (
     <>
       <Card as="section" aria-labelledby="trip-heading">
@@ -149,52 +205,64 @@ export function ActiveTrip({
           {trip.last_checkin_at ? `Last check-in at ${whenOf(trip.last_checkin_at, now)}` : "No check-in yet"}
         </p>
 
+        {!signedOut && (
+          // Above everything that can be long, so that no fixed button of the app is over them on a small phone.
+          <div className="mt-4 flex flex-wrap gap-3">
+            <Button busy={isBusy("ok")} onClick={checkIn} aria-describedby={aboutOkId} className="w-full">
+              <Icon name="check" />
+              I'm OK
+            </Button>
+            <Button variant="secondary" busy={isBusy("arrived")} onClick={arrive} className="grow">
+              I've arrived
+            </Button>
+            <Button variant="secondary" busy={isBusy("later")} onClick={addTime} className="grow">
+              Add 15 minutes
+            </Button>
+          </div>
+        )}
+        <Outcome
+          worked={[savedCheckIn(), whatWorked(results.later)]}
+          failures={[results.ok, results.position, results.later, results.arrived]}
+        />
+        {addsPosition && !signedOut && (location.status !== "ok" || tooRough) && (
+          <div className="mt-2">
+            <LocationMessage location={location}>To try again, press “I'm OK” once more.</LocationMessage>
+          </div>
+        )}
+
         {isLate && (
           // Without a text that changes each minute, or a screen reader would read it out again and again.
-          <div role="alert" className="mt-4 flex gap-3 rounded-card bg-amber-soft p-4 text-amber">
+          <div role="alert" className="mt-4 flex flex-wrap gap-x-3 gap-y-1 rounded-card bg-amber-soft p-4 text-amber">
             <Icon name="alert" className="mt-0.5" />
-            <div>
+            {/* With large text there is no room beside the sign, and this goes under it. */}
+            <div className="min-w-0 grow basis-48 wrap-anywhere">
               <p className="font-semibold">Your arrival time has passed</p>
               <p>SheRoute has told nobody. If someone should know, tell them yourself.</p>
             </div>
           </div>
         )}
-
-        {!signedOut && (
-          // The two that matter most come first, so that no fixed button of the app is over them on a phone.
-          <div className="mt-4 grid gap-3 sm:grid-cols-3">
-            <Button busy={isBusy("ok")} onClick={checkIn} aria-describedby={aboutOkId}>
-              <Icon name="check" />
-              I'm OK
-            </Button>
-            <Button variant="secondary" busy={isBusy("arrived")} onClick={arrive}>
-              I've arrived
-            </Button>
-            <Button variant="secondary" busy={isBusy("later")} onClick={addTime}>
-              Add 15 minutes
-            </Button>
-          </div>
-        )}
-        <Outcome result={aboutSharing ? null : result} />
-        {trip.share_location && !signedOut && (location.status !== "ok" || tooRough) && (
-          <div className="mt-2">
-            {notFound && <p className="font-semibold">Your position was not added to the link.</p>}
-            <LocationMessage location={location}>To try again, press “I'm OK” once more.</LocationMessage>
-          </div>
-        )}
         {!signedOut && (
           <div className="mt-3 space-y-2 text-sm">
             <p id={aboutOkId}>
-              {trip.share_location &&
-                "“I'm OK” also puts your position on the link. Everyone who has the link can see it until your next " +
-                  "position, until you stop sharing or until the trip ends. "}
+              {addsPosition
+                ? "“I'm OK” also puts your position on the link. Everyone who has the link can see it until your next " +
+                  "position, until you stop sharing or until the trip ends. "
+                : "“I'm OK” saves a check-in that nobody else sees. "}
+              {stopFailed &&
+                trip.share_location &&
+                "You pressed “Stop sharing”, so your position does not go on the link any more. "}
               “I'm OK” does not change your arrival time.
             </p>
             <p>“Add 15 minutes” changes it. “I've arrived” ends the trip and its link.</p>
           </div>
         )}
         {isLate && (
-          <Button variant="danger" className="mt-4 w-full sm:w-auto" aria-haspopup="dialog" onClick={openEmergencyPanel}>
+          <Button
+            variant="danger"
+            className="mt-4 w-full flex-wrap sm:w-auto"
+            aria-haspopup="dialog"
+            onClick={openEmergencyPanel}
+          >
             <Icon name="phone" />
             Open emergency numbers
           </Button>
@@ -207,7 +275,13 @@ export function ActiveTrip({
         link={link}
         now={now}
         signedOut={signedOut}
-        outcome={<Outcome result={aboutSharing ? result : null} />}
+        stopped={stopped}
+        outcome={
+          <Outcome
+            worked={[whatWorked(results.stop), whatWorked(results.link)]}
+            failures={[stopFailed || undefined, results.link]}
+          />
+        }
         isStopping={isBusy("stop")}
         isMaking={isBusy("link")}
         onStop={stopSharing}
@@ -223,16 +297,22 @@ export function ActiveTrip({
   );
 }
 
-function Outcome({ result }: { result: { text: string; failed: boolean } | null }) {
+const whatWorked = (result: Result | undefined) => (result && !result.failed ? result.text : "");
+
+/** A failure has its own place, so that something that works later does not hide it. */
+function Outcome({ worked, failures }: { worked: string[]; failures: (Result | undefined)[] }) {
   return (
     <>
       <p role="status" className="mt-3 font-semibold text-mint empty:mt-0">
-        {result && !result.failed && result.text}
+        {worked.filter(Boolean).join(" ")}
       </p>
-      {result?.failed && (
-        <p role="alert" className="mt-3 font-semibold text-red">
-          {result.text}
-        </p>
+      {failures.map(
+        (result, place) =>
+          result?.failed && (
+            <p key={place} role="alert" className="mt-3 font-semibold text-red">
+              {result.text}
+            </p>
+          ),
       )}
     </>
   );

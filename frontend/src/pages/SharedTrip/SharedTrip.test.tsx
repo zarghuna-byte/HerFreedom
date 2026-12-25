@@ -132,6 +132,19 @@ test("when the link ends while the page is open, everything about the trip goes 
   await main.findByRole("heading", { name: "This link has ended" });
 });
 
+test("a 404 that is not from SheRoute does not end the page", async () => {
+  const { main, server, text } = await openPage({ ...TRIP, last_location: PLACE });
+  await mapOf(main);
+  server.answer = () => new Response("<h1>Not Found</h1>", { status: 404, headers: { "Content-Type": "text/html" } });
+  await later(31);
+  await main.findByText(/This page could not be refreshed/);
+  expect(text()).toContain("Saddar");
+  expect(main.queryByRole("heading", { name: "This link has ended" })).toBeNull();
+  server.answer = { ...TRIP, last_location: PLACE };
+  await later(31);
+  await waitFor(() => expect(text()).toMatch(/Recorded at 17:55/));
+});
+
 test.each([
   ["429", TOO_MANY, /Too many tries/],
   ["no network", OFFLINE, /could not reach SheRoute/],

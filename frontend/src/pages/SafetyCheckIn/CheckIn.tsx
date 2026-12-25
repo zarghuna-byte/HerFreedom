@@ -31,7 +31,8 @@ type CheckInProps = {
 export function CheckIn({ accountId, me, brought, onForget }: CheckInProps) {
   const client = useQueryClient();
   const now = useNow();
-  const { draft, link, change } = useKept(accountId, brought);
+  const kept = useKept(accountId, brought);
+  const { draft, link, change } = kept;
   const signedOut = me.status === "guest";
 
   const current = useQuery<Trip | null, ApiError>({
@@ -48,23 +49,29 @@ export function CheckIn({ accountId, me, brought, onForget }: CheckInProps) {
   });
 
   // The queries forget their answers when the session ends. This page does not.
-  const [known, setKnown] = useState<{ trip: Trip | null; at: number; before: Trip | null } | null>(null);
-  if (current.data !== undefined && (current.data !== known?.trip || current.dataUpdatedAt !== known.at)) {
-    setKnown({ trip: current.data, at: current.dataUpdatedAt, before: known?.trip ?? known?.before ?? null });
-  }
-  const [contacts, setContacts] = useState(contactList.data);
-  if (contactList.data && contactList.data !== contacts) setContacts(contactList.data);
+  const { data, dataUpdatedAt } = current;
+  const known = data === undefined ? kept.known : { trip: data, at: dataUpdatedAt };
+  const contacts = contactList.data ?? kept.contacts;
+  useEffect(() => {
+    if (data !== undefined) change({ known: { trip: data, at: dataUpdatedAt } });
+  }, [data, dataUpdatedAt, change]);
+  useEffect(() => {
+    if (contactList.data) change({ contacts: contactList.data });
+  }, [contactList.data, change]);
 
   const [endedHere, setEndedHere] = useState<string | null>(null);
   const [wasOpenAlready, setWasOpenAlready] = useState(false);
 
   const trip = known?.trip;
+  const [before, setBefore] = useState<Trip | null>(null);
+  if (trip && trip !== before) setBefore(trip);
   const heading = useRef<HTMLHeadingElement>(null);
   const notice = useRef<HTMLParagraphElement>(null);
   useFocusAfter(known ? (trip?.id ?? "form") : undefined, trip ? heading : notice);
 
   /** Shows the trip that came with a reply. */
   async function show(next: Trip | null) {
+    change({ known: { trip: next, at: Date.now() } }); // she can have left the page in the meantime
     const queryKey = tripKey(accountId);
     await client.cancelQueries({ queryKey }); // an answer from before must not replace it
     // Without earlier data the session has ended in the meantime, and nothing of her may come back.
@@ -135,6 +142,7 @@ export function CheckIn({ accountId, me, brought, onForget }: CheckInProps) {
             key={trip.id}
             trip={trip}
             contact={contacts?.find(({ id }) => id === trip.contact_id)}
+            kept={kept}
             link={link?.tripId === trip.id && link.since === trip.shared_since ? link.url : null}
             now={now}
             signedOut={signedOut}
@@ -152,13 +160,13 @@ export function CheckIn({ accountId, me, brought, onForget }: CheckInProps) {
         </>
       ) : (
         <>
-          {known.before && (
+          {before && (
             <p ref={notice} tabIndex={-1} className="rounded-control bg-mint-soft px-4 py-3 text-mint outline-none">
-              Your trip to <span dir="auto">{known.before.destination_name}</span>{" "}
-              {endedHere === known.before.id
+              Your trip to <span dir="auto">{before.destination_name}</span>{" "}
+              {endedHere === before.id
                 ? "has ended."
                 : "is not open any more. You ended it on another device, or it closed by itself 12 hours after the arrival time."}
-              {known.before.share_enabled && " Its link no longer works."}
+              {before.share_enabled && " Its link no longer works."}
             </p>
           )}
           <Intro />

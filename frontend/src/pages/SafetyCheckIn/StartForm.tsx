@@ -38,7 +38,7 @@ export function StartForm({
 }: StartFormProps) {
   const { destination, arrival } = draft;
   const [tried, setTried] = useState(false);
-  const { run, result, isBusy } = useActions<"start">(onFailed);
+  const { run, results, isBusy } = useActions<"start">(onFailed);
   const place = useRef<HTMLInputElement>(null);
   const time = useRef<HTMLInputElement>(null);
   const contactField = useRef<HTMLSelectElement>(null);
@@ -212,9 +212,9 @@ export function StartForm({
             Start trip
           </Button>
         )}
-        {result?.failed && (
+        {results.start?.failed && (
           <p role="alert" className="font-semibold text-red">
-            {result.text}
+            {results.start.text}
           </p>
         )}
       </form>
@@ -226,8 +226,8 @@ export function StartForm({
 export function Intro() {
   return (
     <p>
-      Say where you are going and when you expect to arrive. This page reminds you when that time has passed. SheRoute
-      never contacts anyone: you share your trip yourself, from your own phone.
+      Say where you are going and when you expect to arrive. When that time has passed, SheRoute shows you a text,
+      without a sound. SheRoute never contacts anyone: you share your trip yourself, from your own phone.
     </p>
   );
 }
@@ -237,12 +237,16 @@ export const POSITION_ON_LINK =
   "Your position goes on the link each time you press “I'm OK”, and at no other time. Everyone who has the link can " +
   "see it until your next position, until you stop sharing or until the trip ends.";
 
-/** Shown before the trip and during it. */
+/**
+ * Shown before the trip and during it. The other pages of the app know the trip only from this page, and only in the
+ * same tab, so this promises no more.
+ */
 export function Reminders() {
   return (
     <p className="rounded-control bg-amber-soft px-4 py-3 text-amber">
-      Reminders work only while SheRoute is open, and only on this page. When the page is closed or your phone is locked,
-      nothing reminds you. SheRoute never contacts anyone.
+      The reminder is a text without a sound. You see it only while you look at SheRoute in this tab: not in another
+      app, and not on a locked phone. When you load SheRoute again or sign in again, open this page first. SheRoute
+      never contacts anyone.
     </p>
   );
 }

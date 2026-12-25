@@ -15,6 +15,8 @@ type ShareTripProps = {
   link: string | null;
   now: number;
   signedOut: boolean;
+  /** She pressed "Stop sharing", and it is not certain that the link is gone. */
+  stopped: boolean;
   /** How the last press in this part went. */
   outcome: ReactNode;
   isStopping: boolean;
@@ -29,6 +31,7 @@ export function ShareTrip({
   link,
   now,
   signedOut,
+  stopped,
   outcome,
   isStopping,
   isMaking,
@@ -55,7 +58,7 @@ export function ShareTrip({
                 the link can still open it. If you did not make it, stop sharing.
               </p>
             )}
-            <WhatTheLinkShows trip={trip} now={now} />
+            <WhatTheLinkShows trip={trip} now={now} stopped={stopped} />
           </div>
           {link && <SendLink url={link} contact={contact} />}
           {!signedOut && (
@@ -63,14 +66,16 @@ export function ShareTrip({
               <Button variant="secondary" busy={isStopping} onClick={onStop}>
                 Stop sharing
               </Button>
-              {!link && (
+              {!link && !stopped && (
                 <Button variant="secondary" busy={isMaking} onClick={() => onMake(trip.share_location)}>
                   Make a new link
                 </Button>
               )}
             </div>
           )}
-          {!link && !signedOut && <p className="text-sm">With a new link, the old one stops working.</p>}
+          {!link && !signedOut && !stopped && (
+            <p className="text-sm">With a new link, the old one stops working.</p>
+          )}
         </div>
       ) : (
         <div className="mt-2 space-y-3">
@@ -82,15 +87,20 @@ export function ShareTrip({
   );
 }
 
-function WhatTheLinkShows({ trip: { share_location, last_location }, now }: { trip: Trip; now: number }) {
+type WhatTheLinkShowsProps = { trip: Trip; now: number; stopped: boolean };
+
+function WhatTheLinkShows({ trip: { share_location, last_location }, now, stopped }: WhatTheLinkShowsProps) {
+  const lastPlace = last_location && `The link shows where you were at ${whenOf(last_location.at, now)}.`;
   return (
     <p>
       Everyone who has the link sees your destination, your arrival time and whether you are late.{" "}
       {!share_location
-        ? "It never shows your position."
-        : last_location
-          ? `The link shows where you were at ${whenOf(last_location.at, now)}. It changes with your next position.`
-          : "Your position is added when you press “I'm OK”. There is none on it yet."}
+        ? "It never shows your position or your check-ins."
+        : stopped
+          ? `${lastPlace ?? "There is no position on it."} No new position is added.`
+          : lastPlace
+            ? `${lastPlace} It changes with your next position. A check-in without a position is not on it.`
+            : "Your position is added when you press “I'm OK”. There is none on it yet."}
     </p>
   );
 }

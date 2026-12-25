@@ -37,7 +37,8 @@ export default function SharedTrip() {
     refetchInterval: REFRESH_MS,
     gcTime: 0,
   });
-  if (shared.error?.status === 404 && !hasEnded) setEnded(token!);
+  // Not the status: a server on the way can answer 404 as well.
+  if (shared.error?.code === "not_found" && !hasEnded) setEnded(token!);
 
   const { data: trip, error } = shared;
   return (
