@@ -15,7 +15,7 @@ export type ButtonVariant = keyof typeof VARIANTS;
 export function buttonClass(variant: ButtonVariant = "primary"): string {
   return (
     "inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-control border px-4 py-2 " +
-    "text-center font-semibold transition-colors duration-150 aria-disabled:cursor-progress " +
+    "text-center font-semibold transition-colors duration-150 aria-busy:cursor-progress " +
     "disabled:cursor-not-allowed disabled:border-dashed disabled:border-berry disabled:bg-blush disabled:text-plum " +
     `disabled:shadow-none ${VARIANTS[variant]}`
   );
@@ -33,8 +33,8 @@ export function Button({ variant, busy = false, className = "", onClick, childre
       type="button"
       {...props}
       className={`${buttonClass(variant)} ${className}`}
-      aria-busy={busy || undefined}
-      aria-disabled={busy || undefined}
+      aria-busy={busy || props["aria-busy"]}
+      aria-disabled={busy || props["aria-disabled"]}
       onClick={(event) => {
         if (busy) return event.preventDefault(); // also stops a form from being sent twice
         // Safari does not focus a button that is clicked. A dialog needs that to return the focus.

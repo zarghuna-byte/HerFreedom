@@ -1,6 +1,3 @@
-import os
-import socket
-import subprocess
 import urllib.error
 import urllib.request
 from datetime import UTC, datetime, timedelta, timezone
@@ -22,7 +19,7 @@ from backend.geo.area import PESHAWAR_BBOX, cell_key, in_peshawar, snap_to_cell
 from backend.main import create_app
 from backend.schemas.common import Point, evidence_level
 from backend.services.rate_limit import RateLimiter
-from backend.tests.conftest import TEST_SECRET, running_server
+from backend.tests.conftest import TEST_SECRET, free_port, run_make, running_server, server_command
 
 BROWSER = {"Accept": "text/html,application/xhtml+xml,*/*;q=0.8"}
 
@@ -152,6 +149,28 @@ def test_rate_limiter_forgets_old_keys(monkeypatch):
     now = 1060.0
     limiter.hit("new visitor")
     assert set(limiter._hits) == {"new visitor"}
+
+
+def test_rate_limiter_takes_back_only_the_newest_use(monkeypatch):
+    now = 1000.0
+    monkeypatch.setattr("backend.services.rate_limit.monotonic", lambda: now)
+    limiter = RateLimiter(2, 60)
+    limiter.take_back("a")  # nothing to take back yet
+    limiter.hit("a")
+    now = 1030.0
+    limiter.hit("a")
+    limiter.take_back("a")
+    assert [limiter.hit("a"), limiter.hit("a")] == [True, False]
+    limiter.take_back("a")
+    now = 1060.0  # the use at 1000 no longer counts
+    assert [limiter.hit("a"), limiter.hit("a"), limiter.hit("a")] == [True, True, False]
+
+
+def test_rate_limiter_forgets_a_key_when_its_only_use_is_taken_back():
+    limiter = RateLimiter(2, 60)
+    limiter.hit("a")
+    limiter.take_back("a")
+    assert not limiter._hits
 
 
 # Errors
@@ -309,28 +328,11 @@ def test_files_outside_the_build_are_not_served(built_client):
 # Make targets
 
 
-def run_make(*args: str, cwd: Path = REPO_ROOT) -> str:
-    # `make test` runs these tests, and its own flags must not reach this make.
-    env = {k: v for k, v in os.environ.items() if k not in ("MAKEFLAGS", "MFLAGS", "MAKELEVEL")}
-    return subprocess.run(["make", *args], cwd=cwd, env=env, check=True, capture_output=True, text=True).stdout
-
-
-def server_command(target: str, port: int) -> str:
-    [command] = [line for line in run_make("-n", target, f"API_PORT={port}").splitlines() if "uvicorn" in line]
-    return command
-
-
 @pytest.mark.parametrize("target", ["dev", "start"])
 def test_make_runs_the_server_without_an_access_log(target):
     command = server_command(target, 9999)
     assert "--no-access-log" in command
     assert "http://localhost:9999" in command
-
-
-def free_port() -> int:
-    with socket.socket() as free:
-        free.bind(("127.0.0.1", 0))
-        return free.getsockname()[1]
 
 
 def test_a_request_writes_no_ip_or_path_to_the_logs(tmp_path):

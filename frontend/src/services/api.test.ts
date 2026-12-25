@@ -56,6 +56,12 @@ test("an error reply becomes an ApiError with the code, message and status", asy
   expect(error).toMatchObject({ code: "outside_area", message: "Choose a place in Peshawar.", status: 422 });
 });
 
+test("a code that this version does not know becomes server_error and keeps the message", async () => {
+  answerWith(Response.json({ detail: { code: "brand_new", message: "Please choose a later time." } }, { status: 409 }));
+  const error = await errorFrom(api.post("/api/trips/start", {}));
+  expect(error).toMatchObject({ code: "server_error", message: "Please choose a later time.", status: 409 });
+});
+
 test.each([
   ["a web page", "<html>Bad gateway</html>", 502],
   ["an empty body", "", 500],
@@ -97,4 +103,18 @@ test("a request that the page cancels is not reported as offline", async () => {
   await expect(api.get("/api/places/search?q=ab", { signal: controller.signal })).rejects.toMatchObject({
     name: "AbortError",
   });
+});
+
+test("a request that takes too long is an ApiError", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(
+      (_url: string, init: RequestInit) =>
+        new Promise((_resolve, reject) => {
+          init.signal!.addEventListener("abort", () => reject(init.signal!.reason));
+        }),
+    ),
+  );
+  const error = await errorFrom(api.get("/api/places/search?q=ab", { signal: AbortSignal.timeout(5) }));
+  expect(error).toMatchObject({ code: "offline", status: 0 });
 });

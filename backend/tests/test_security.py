@@ -1,3 +1,5 @@
+import asyncio
+import json
 import logging
 import re
 import urllib.error
@@ -5,18 +7,18 @@ import urllib.request
 from collections.abc import Iterator
 
 import pytest
-from fastapi import FastAPI
+from fastapi import FastAPI, Request, Response
 from fastapi.routing import iter_route_contexts
 from fastapi.testclient import TestClient
 from pydantic import BaseModel
 from sqlalchemy import update
 
 from backend.api.crash_log import crash_report
-from backend.api.deps import CurrentUser, Moderator, OptionalUser
+from backend.api.deps import CurrentUser, Moderator, OptionalUser, client_address
+from backend.api.security_headers import SecurityHeadersMiddleware
 from backend.database.users import User
 from backend.main import create_app
-from backend.tests.conftest import running_server
-from backend.tests.test_foundation import free_port, server_command
+from backend.tests.conftest import free_port, running_server, server_command
 
 ACCOUNT = {"email": "amina@example.org", "password": "a long test password", "display_name": "Amina"}
 
@@ -124,6 +126,7 @@ def test_a_made_up_session_is_a_guest(client, cookie):
         ("POST", "/api/auth/logout"),
         ("PATCH", "/api/account/preferences"),
         ("DELETE", "/api/account"),
+        ("POST", "/api/account/password"),
         ("PUT", "/api/not-built-yet"),
     ],
 )
@@ -147,6 +150,80 @@ def test_changes_from_our_own_pages_and_tools_are_allowed(client, headers):
 
 def test_reading_is_not_limited_by_origin(client):
     assert client.get("/api/health", headers={"Origin": "https://evil.example"}).status_code == 200
+
+
+# Nothing from the API stays on a shared device
+
+
+@pytest.mark.parametrize("path", ["/api/health", "/api/nope", "/api/auth/me"])
+def test_api_replies_are_not_stored(client, path):
+    assert client.get(path).headers["cache-control"] == "no-store"
+
+
+def test_refused_and_crashed_requests_are_not_stored_either(app):
+    @app.get("/probe")
+    def probe():
+        raise RuntimeError
+
+    with TestClient(app, raise_server_exceptions=False) as client:
+        refused = client.post("/api/auth/logout", headers={"Origin": "https://evil.example"})
+        crashed = client.get("/probe")
+    assert (refused.status_code, crashed.status_code) == (403, 500)
+    assert refused.headers["cache-control"] == crashed.headers["cache-control"] == "no-store"
+
+
+def test_a_route_can_choose_its_own_cache_rule():
+    app = FastAPI()
+    app.add_middleware(SecurityHeadersMiddleware, tile_host="https://tile.openstreetmap.org")
+
+    @app.get("/api/snapshot")
+    def snapshot(response: Response):
+        response.headers["Cache-Control"] = "public, max-age=3600"
+
+    assert TestClient(app).get("/api/snapshot").headers.get_list("cache-control") == ["public, max-age=3600"]
+
+
+def test_pages_may_be_stored(full_app):
+    with TestClient(full_app) as client:
+        assert "no-store" not in client.get("/", headers={"Accept": "text/html"}).headers.get("cache-control", "")
+
+
+# Who a rate limit counts
+
+
+@pytest.mark.parametrize(
+    "host, counted_as",
+    [
+        ("203.0.113.9", "203.0.113.9"),
+        ("2001:db8:1:2:aaaa::1", "2001:db8:1:2::/64"),
+        ("2001:db8:1:2:bbbb::2", "2001:db8:1:2::/64"),
+        ("2001:db8:1:3::1", "2001:db8:1:3::/64"),
+        ("fe80::1%en0", "fe80::/64"),
+        ("::ffff:203.0.113.9", "203.0.113.9"),  # IPv4 written as IPv6: not one network for everybody
+        ("testclient", "testclient"),
+    ],
+)
+def test_client_address(host, counted_as):
+    assert client_address(Request({"type": "http", "client": (host, 50000)})) == counted_as
+
+
+def test_client_address_can_be_missing(client):
+    assert client_address(Request({"type": "http", "client": None})) == ""
+
+
+def test_a_header_cannot_choose_the_address_that_is_limited(tmp_path):
+    port = free_port()
+    base = f"http://127.0.0.1:{port}"
+    body = json.dumps({"email": "amina@example.org", "password": "not the password"}).encode()
+    statuses = []
+    with running_server(server_command("start", port), base, tmp_path):
+        for number in range(12):
+            headers = {"Content-Type": "application/json", "X-Forwarded-For": f"203.0.113.{number}"}
+            with pytest.raises(urllib.error.HTTPError) as error:
+                urllib.request.urlopen(urllib.request.Request(f"{base}/api/auth/login", body, headers))
+            statuses.append(error.value.code)
+            error.value.close()
+    assert statuses == [401] * 10 + [429] * 2
 
 
 # Crash logs
@@ -180,6 +257,17 @@ def crashing_app() -> FastAPI:
     async def group(words: str):
         raise ExceptionGroup(words, [ValueError(words)])
 
+    async def background_work(words: str):
+        raise LookupError(words)
+
+    @app.get("/crash/task")
+    async def task(words: str):
+        asyncio.create_task(background_work(words))
+
+    @app.get("/crash/callback")
+    async def callback(words: str):
+        asyncio.get_running_loop().call_soon(int, words)
+
     return app
 
 
@@ -193,11 +281,14 @@ def test_crash_logs_name_the_error_and_the_code_but_never_the_values(tmp_path):
                 urllib.request.urlopen(f"{base}/crash/{path}?words=private-words")
             assert error.value.code == 500
             error.value.close()
+        for path in ("task", "callback"):
+            urllib.request.urlopen(f"{base}/crash/{path}?words=private-words").close()
     log = log_path.read_text()
     assert log.count("Exception in ASGI application") == 4
-    for name in ("ResponseValidationError", "ValidationError", "KeyError", "RuntimeError", "ExceptionGroup", "ValueError"):
+    assert log.count("A background task failed") == 2
+    for name in ("ResponseValidationError", "ValidationError", "KeyError", "RuntimeError", "ExceptionGroup", "ValueError", "LookupError"):
         assert re.search(rf"^\s*[\w.]*\b{name}$", log, re.MULTILINE), name
-    for function in ("wrong_model", "chain", "group"):
+    for function in ("wrong_model", "chain", "group", "background_work"):
         assert re.search(rf'test_security\.py", line \d+, in {function}$', log, re.MULTILINE), function
     assert "private-words" not in log
     assert "/crash/" not in log
@@ -213,6 +304,33 @@ def test_every_logger_hides_error_messages(app, caplog):
     assert "ValueError" in caplog.text
     assert "test_every_logger_hides_error_messages" in caplog.text
     assert "private-words" not in caplog.text
+
+
+class EmptyError(Exception):
+    """Counts as false, because its length is 0."""
+
+    def __len__(self) -> int:
+        return 0
+
+
+def test_an_error_that_counts_as_false_is_hidden_too(app, caplog):
+    logger = logging.getLogger("any.library")
+    try:
+        raise EmptyError("private-" + "words")
+    except EmptyError as error:
+        logger.exception("First")
+        logger.error("Second", exc_info=error)
+        try:
+            raise RuntimeError from error
+        except RuntimeError:
+            logger.exception("Third")
+    assert len(re.findall(r"\.EmptyError$", caplog.text, re.MULTILINE)) == 3
+    assert "private-words" not in caplog.text
+
+
+def test_a_log_line_may_say_that_there_is_no_error(app, caplog):
+    logging.getLogger("any.library").error("A plain line", exc_info=False)
+    assert caplog.messages == ["A plain line"]
 
 
 def test_crash_report_survives_errors_that_point_at_each_other():

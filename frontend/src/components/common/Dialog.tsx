@@ -1,7 +1,8 @@
-import { type KeyboardEvent, type ReactNode, useId, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { Icon } from "./Icon";
+import { addDialog, findReturnTargets, handleDialogKey, restoreFocus } from "./open-dialogs";
 
 type DialogProps = {
   open: boolean;
@@ -18,45 +19,24 @@ export function Dialog({ open, ...props }: DialogProps) {
 function OpenDialog({ onClose, title, children }: Omit<DialogProps, "open">) {
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
-  // Read before anything inside takes the focus.
-  const [opener] = useState(() => document.activeElement as HTMLElement | null);
+  const [returnTo] = useState(findReturnTargets);
+  const close = useEffectEvent(onClose);
 
-  useLayoutEffect(() => {
-    const panel = panelRef.current!;
-    if (!panel.contains(document.activeElement)) panel.focus();
-    // Nothing behind the dialog can be clicked, focused or read out.
-    const behind = [...document.body.children].filter(
-      (element) => !element.contains(panel) && !element.hasAttribute("inert"),
-    );
-    for (const element of behind) element.setAttribute("inert", "");
-    return () => {
-      for (const element of behind) element.removeAttribute("inert");
-      opener?.focus();
-    };
-  }, [opener]);
-
-  function handleKeyDown(event: KeyboardEvent) {
-    if (event.key !== "Escape" && event.key !== "Tab") return;
-    // React also passes this event to a dialog that this one was opened from.
-    event.stopPropagation();
-    if (event.key === "Escape") return onClose();
-
-    const panel = panelRef.current!;
-    const controls = tabbableIn(panel);
-    const first = controls[0];
-    const last = controls.at(-1);
-    const focused = document.activeElement;
-    if (event.shiftKey ? focused === first || focused === panel : focused === last) {
-      event.preventDefault();
-      (event.shiftKey ? last : first)?.focus();
-    }
-  }
+  useLayoutEffect(() => addDialog({ panel: panelRef.current!, close: () => close(), returnTo }), [returnTo]);
+  // Not in the effect above: its clean-up runs while the closing dialogs are still on the page.
+  useEffect(() => () => restoreFocus(returnTo), [returnTo]);
 
   return (
     <div
       // Above the map, whose controls go up to 1000.
       className="fixed inset-0 z-[2000] flex items-end justify-center bg-plum/50 sm:items-center sm:p-6"
-      onKeyDown={handleKeyDown}
+      // React would pass these on to the page around the opener, for example to its form.
+      onClick={(event) => event.stopPropagation()}
+      onSubmit={(event) => event.stopPropagation()}
+      onKeyDown={(event) => {
+        event.stopPropagation(); // this also keeps the key from the listener on the document
+        handleDialogKey(event.nativeEvent);
+      }}
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) event.preventDefault(); // keeps the focus inside
       }}
@@ -85,14 +65,5 @@ function OpenDialog({ onClose, title, children }: Omit<DialogProps, "open">) {
         <div className="px-5 pt-2 pb-6 sm:px-6">{children}</div>
       </div>
     </div>
-  );
-}
-
-function tabbableIn(panel: HTMLElement): HTMLElement[] {
-  const candidates = panel.querySelectorAll<HTMLElement>(
-    "a[href], button, input, select, textarea, summary, [tabindex]",
-  );
-  return [...candidates].filter(
-    (element) => element.tabIndex >= 0 && !element.matches(":disabled") && (element.checkVisibility?.() ?? true),
   );
 }

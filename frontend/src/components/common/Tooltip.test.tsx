@@ -1,8 +1,14 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { Tooltip } from "./Tooltip";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  Reflect.deleteProperty(document, "elementsFromPoint"); // jsdom has none, one test adds it
+});
 
 const TEXT = "How much of the area is mapped.";
 
@@ -59,4 +65,64 @@ test("a tap opens it and a tap elsewhere closes it", async () => {
 test("the button is described by the text, also while it is hidden", () => {
   const { button } = renderTooltip();
   expect(document.getElementById(button.getAttribute("aria-describedby")!)!.textContent).toBe(TEXT);
+});
+
+/** jsdom has no layout. This gives a place to a dialog, the button and a text that is 120 by 80. */
+function renderInDialog(dialog: { top: number; bottom: number }, buttonTop: number) {
+  const place = { buttonTop };
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    const role = this.getAttribute("role");
+    if (role === "dialog") return new DOMRect(0, dialog.top, 500, dialog.bottom - dialog.top);
+    if (role === "tooltip") return new DOMRect(parseFloat(this.style.left) || 0, parseFloat(this.style.top) || 0, 120, 80);
+    return new DOMRect(200, place.buttonTop, 44, 44);
+  });
+  render(
+    <div role="dialog" aria-label="Details">
+      <Tooltip term="coverage">{TEXT}</Tooltip>
+    </div>,
+  );
+  return place;
+}
+
+const textTop = () => screen.getByRole("tooltip").getBoundingClientRect().top;
+
+test.each([
+  ["below when there is room in the dialog", { top: 100, bottom: 500 }, 200, 244],
+  ["above when it would pass the bottom of the dialog", { top: 100, bottom: 500 }, 440, 360],
+  ["below, past the edge, when the dialog is too short", { top: 300, bottom: 420 }, 340, 384],
+  ["above, past the edge, when a short dialog is at the bottom of the screen", { top: 640, bottom: 768 }, 690, 610],
+])("the text opens %s", async (_name, dialog, buttonTop, expected) => {
+  renderInDialog(dialog, buttonTop); // the window is 768 high
+  await userEvent.tab();
+  expect(textTop()).toBe(expected);
+});
+
+test("the text stays on the screen when there is no room above or below the button", async () => {
+  vi.stubGlobal("innerHeight", 150);
+  renderInDialog({ top: 10, bottom: 150 }, 60);
+  await userEvent.tab();
+  expect(textTop()).toBe(70);
+});
+
+test("the text follows the button, and is hidden while the button is scrolled out of sight", async () => {
+  let inSight = true;
+  document.elementsFromPoint = () => (inSight ? [screen.getByRole("button")] : []);
+  const place = renderInDialog({ top: 100, bottom: 500 }, 200);
+  await userEvent.tab();
+  const text = screen.getByRole("tooltip");
+  place.buttonTop = 150;
+  await waitFor(() => expect(textTop()).toBe(194));
+  inSight = false;
+  await waitFor(() => expect(text.style.visibility).toBe("hidden"));
+  inSight = true;
+  await waitFor(() => expect(text.style.visibility).toBe(""));
+});
+
+test("nothing keeps running once the text is closed", async () => {
+  const { user } = renderTooltip();
+  await user.tab();
+  await user.keyboard("{Escape}");
+  const nextFrame = vi.spyOn(window, "requestAnimationFrame");
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(nextFrame).not.toHaveBeenCalled();
 });

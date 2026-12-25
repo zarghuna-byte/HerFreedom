@@ -1,21 +1,24 @@
 /** Every call to the backend goes through here, so every failure is an `ApiError`. */
 
-export type ErrorCode =
-  | "invalid_input"
-  | "not_found"
-  | "sign_in_required"
-  | "not_allowed"
-  | "bad_origin"
-  | "rate_limited"
-  | "outside_area"
-  | "no_road_nearby"
-  | "no_route"
-  | "same_place"
-  | "trip_active"
-  | "location_sharing_off"
-  | "results_missing"
-  | "server_error"
-  | "offline"; // set here, never sent by the backend
+const SERVER_CODES = [
+  "invalid_input",
+  "not_found",
+  "sign_in_required",
+  "not_allowed",
+  "bad_origin",
+  "rate_limited",
+  "outside_area",
+  "no_road_nearby",
+  "no_route",
+  "same_place",
+  "trip_active",
+  "location_sharing_off",
+  "results_missing",
+  "server_error",
+] as const;
+
+/** `offline` is set here when there is no reply. The backend never sends it. */
+export type ErrorCode = (typeof SERVER_CODES)[number] | "offline";
 
 /** The message is plain English and can be shown to the user as it is. */
 export class ApiError extends Error {
@@ -46,7 +49,8 @@ async function request<T>(method: string, path: string, body: unknown, { signal 
     response = await fetch(path, init);
     text = await response.text();
   } catch (error) {
-    if (signal?.aborted) throw error; // the page cancelled the request itself
+    // The page cancelled the request itself. Running out of time is a failure like any other.
+    if (signal?.aborted && signal.reason?.name !== "TimeoutError") throw error;
     throw new ApiError("offline", "We could not reach SheRoute. Check your internet connection and try again.", 0);
   }
 
@@ -56,7 +60,9 @@ async function request<T>(method: string, path: string, body: unknown, { signal 
 
   const detail = (data as { detail?: { code?: unknown; message?: unknown } } | null | undefined)?.detail;
   if (typeof detail?.code === "string" && typeof detail.message === "string") {
-    throw new ApiError(detail.code as ErrorCode, detail.message, response.status);
+    // A code that this version does not know can come from a newer backend.
+    const code = SERVER_CODES.find((known) => known === detail.code) ?? "server_error";
+    throw new ApiError(code, detail.message, response.status);
   }
   // Not our error shape, so something between the browser and the API answered.
   throw new ApiError(

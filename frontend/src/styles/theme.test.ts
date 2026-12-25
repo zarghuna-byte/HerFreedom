@@ -113,6 +113,25 @@ test("the contrast check finds a bad pair", () => {
   expect(pairsIn("text-berry text-3xl")[0]!.minimum).toBe(3);
 });
 
+/** Text colours with an opacity, such as `text-plum/60`. They would pass the check above although they are paler. */
+function fadedTextIn(source: string): string[] {
+  const names = Object.keys(colors).join("|");
+  return source.match(new RegExp(`(?<![\\w-])text-(?:${names})/[\\w[(.%-]+`, "g")) ?? [];
+}
+
+test("no text colour is faded", () => {
+  const faded = Object.entries(sources).flatMap(([file, source]) => fadedTextIn(source).map((name) => ({ file, name })));
+  expect(faded).toEqual([]);
+});
+
+test("the check for faded text finds each form and allows line heights", () => {
+  expect(fadedTextIn('"p-2 text-plum/60 hover:text-berry-strong/[0.8]"')).toEqual([
+    "text-plum/60",
+    "text-berry-strong/[0.8",
+  ]);
+  expect(fadedTextIn('"text-sm/6 bg-plum/50 text-plum"')).toEqual([]);
+});
+
 test("body text is readable on every light background", () => {
   expect(css).toMatch(/body\s*{[^}]*color: var\(--color-plum\)/);
   for (const background of ["white", "pearl", "blush"]) {
