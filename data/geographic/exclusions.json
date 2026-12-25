@@ -11,7 +11,7 @@
 {"osm_id": "node/4481034702", "name": "Army Check Point", "keep_as_place": false, "reason": "An army checkpoint, not a police station."},
 {"osm_id": "node/4572635390", "name": "Army Check Point", "keep_as_place": false, "reason": "An army checkpoint, not a police station."},
 {"osm_id": "node/4572654289", "name": "Army Check Point", "keep_as_place": false, "reason": "An army checkpoint, not a police station."},
-{"osm_id": "node/4481034198", "name": "Central Jail Peshawar", "keep_as_place": true, "reason": "A prison, not a police station."},
+{"osm_id": "node/4481034198", "name": "Central Jail Peshawar", "keep_as_place": false, "reason": "A prison, not a police station. The map also has it as way/1238332921, which stays as a place."},
 {"osm_id": "node/4515384590", "name": "Peshawar Driving license Office", "keep_as_place": true, "reason": "An office for driving licences, not a police station."},
 {"osm_id": "node/1224404664", "name": "FIA Headquarters Peshawar", "keep_as_place": true, "reason": "The headquarters of an agency, not a police station."},
 {"osm_id": "node/4186870400", "name": "FC Headquarters Hayatabad", "keep_as_place": true, "reason": "The headquarters of a security force, not a police station."},
@@ -25,5 +25,7 @@
 {"osm_id": "way/1235589467", "name": "Hospital Ground", "keep_as_place": false, "reason": "The name describes open ground, not a hospital."},
 {"osm_id": "node/4476250689", "name": "Agha Khan laboratory Collection Point", "keep_as_place": false, "reason": "Collects samples for a laboratory. It does not treat patients."},
 {"osm_id": "node/6450683494", "name": "Shaukat Khanum Collection Centre", "keep_as_place": false, "reason": "Collects samples for a laboratory. It does not treat patients."},
-{"osm_id": "node/6450693688", "name": "excel labs", "keep_as_place": false, "reason": "A laboratory. It does not treat patients."}
+{"osm_id": "node/6450693688", "name": "excel labs", "keep_as_place": false, "reason": "A laboratory. It does not treat patients."},
+{"osm_id": "node/6260489785", "name": "Base MI Room", "keep_as_place": false, "reason": "A medical room inside a military base, not open to everyone."},
+{"osm_id": "way/851309849", "name": "ٹرانسپشاور ڈپو (TransPeshawar Depot)", "keep_as_place": false, "reason": "A depot for buses, not a stop. The station next to it, way/851309847, stays."}
 ]

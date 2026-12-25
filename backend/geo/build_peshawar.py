@@ -151,6 +151,19 @@ def tidy_network(raw: nx.MultiDiGraph, mode: Mode) -> tuple[gpd.GeoDataFrame, gp
     return nodes, edges
 
 
+def closed_road_notes(raw: nx.MultiDiGraph, mode: Mode) -> list[str]:
+    """The roads that `is_open` drops, for a person to check. The bus-only road is expected, so it is not listed."""
+    closed = {
+        tags["osmid"]: tags.get("name", "no name")
+        for _, _, tags in raw.edges(data=True)
+        if not is_open(tags, mode) and tags["highway"] != "busway"
+    }
+    return [
+        f"Closed road left out of the {mode} network: {name}, https://www.openstreetmap.org/way/{way}"
+        for way, name in sorted(closed.items())
+    ]
+
+
 def near_facility(edges: gpd.GeoDataFrame, facilities: list[Facility]) -> pd.Series:
     """True for each edge with at least half of its length close to a hospital, clinic, police or transport."""
     helpful = [facility for facility in facilities if facility.type in NEAR_FACILITY_TYPES]
@@ -431,7 +444,8 @@ def main() -> None:
     SVG_FILE.parent.mkdir(parents=True, exist_ok=True)
     SVG_FILE.write_text(street_svg(networks["drive"][1]), encoding="utf-8")
     print(manifest.model_dump_json(indent=2))
-    for note in review_notes(features, facilities, excluded):
+    closed_roads = [note for mode, graph in raw.items() for note in closed_road_notes(graph, mode)]
+    for note in review_notes(features, facilities, excluded) + closed_roads:
         print("Please review.", note)
 
 

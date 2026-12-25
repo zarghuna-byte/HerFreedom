@@ -33,12 +33,12 @@ Most streets have no mapped lighting and no mapped sidewalk. `unknown` means tha
 ## What we changed
 
 - Roads closed to the public and the bus-only road of the BRT are left out.
-- Only the largest connected part of each network is kept.
+- Only the largest connected part of each network is kept. This drops some real roads, so **the network is not complete**. For example, part of the Peshawar Northern Bypass is missing from the driving network, because the map shows the bridges at both ends of that part as under construction.
 - Pieces of road between two junctions are joined. When the pieces disagree, `walkway` and `lit` become `unknown`.
 - A facility mapped as an area gets one point inside the area.
-- A real place that is mapped twice appears once.
+- A real place that is mapped twice with the same kind appears once. A place that is mapped twice with different kinds, such as a bank and its cash machine, can still appear twice.
 - `name` is copied from the map. `name_en` and `name_ur` are filled only when the map has a separate English or Urdu name. Nothing is translated or guessed, so mistakes on the map appear here too.
-- Entries in `exclusions.json` are not facilities, because nobody can walk in there and get help.
+- Entries in `exclusions.json` are not facilities, because people cannot walk in there and get help, or board a bus there.
 
 ## The exclusions list
 
@@ -49,7 +49,7 @@ The map marks some check points as police and some numbered buildings as hospita
 - `keep_as_place`: `true` when people may still want to travel there, such as a licence office. It then stays in `places.json` with the kind `office`. `false` leaves it out completely.
 - `reason`: why it is not a facility.
 
-To change the list, edit the file and run `make geo`. To bring an entry back, delete it from the list. At the end the build prints entries that a person should check: ids on the list that are no longer on the map, police entries with "check" or "jail" in the name, and hospitals or clinics with no letters in the name. It never removes an entry on its own.
+To change the list, edit the file and run `make geo`. To bring an entry back, delete it from the list. At the end the build prints entries that a person should check: ids on the list that are no longer on the map, police entries with "check" or "jail" in the name, and hospitals or clinics with no letters in the name. It never removes an entry on its own. It also prints each road that it left out as closed, except the bus-only road.
 
 ## Rebuild
 

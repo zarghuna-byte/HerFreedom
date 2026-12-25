@@ -19,6 +19,7 @@ from backend.geo.build_peshawar import (
     EXCLUSIONS_FILE,
     SVG_FILE,
     agree,
+    closed_road_notes,
     find_facilities,
     find_places,
     find_roads,
@@ -190,7 +191,7 @@ def test_places_that_cannot_help_are_left_out(store):
     entries = json.loads(EXCLUSIONS_FILE.read_text(encoding="utf-8"))
     assert all(entry["name"] and entry["reason"] for entry in entries)
     keep_as_place = {entry["osm_id"].replace("/", "-"): entry["keep_as_place"] for entry in entries}
-    assert len(keep_as_place) == len(entries) >= 27
+    assert len(keep_as_place) == len(entries) >= 29
 
     assert [facility for facility in store.facilities if facility.id in keep_as_place] == []
     listed = [place for place in store.places if place.id in keep_as_place]
@@ -199,8 +200,14 @@ def test_places_that_cannot_help_are_left_out(store):
 
 
 def test_good_entries_next_to_an_excluded_one_stay(store):
-    # A police station and a clinic, each within 60 m of an excluded entry.
-    assert {"node-4515365490", "node-6450693687"} <= {facility.id for facility in store.facilities}
+    # A police station, a clinic and a bus station, each within 60 m of an excluded entry.
+    good = {"node-4515365490", "node-6450693687", "way-851309847"}
+    assert good <= {facility.id for facility in store.facilities}
+
+
+def test_the_central_jail_is_one_place(store):
+    jails = [(place.id, place.kind) for place in store.places if "Central Jail" in place.name]
+    assert jails == [("way-1238332921", "prison")]
 
 
 def test_a_place_that_is_a_facility_has_the_same_id(store):
@@ -368,6 +375,18 @@ def test_closed_roads_are_left_out(tags, walk, drive):
     for mode, expected in (("walk", walk), ("drive", drive)):
         nodes, _ = tidy_network(graph, mode)
         assert (3 in nodes.index) == expected
+
+
+def test_the_build_lists_closed_roads_that_are_not_bus_roads():
+    closed = {"access": "no"}
+    graph = raw_graph(
+        *BLOCK, ([2, 3, 4], {**closed, "name": "Depot Road"}), ([4, 5], closed), ([5, 6], {"highway": "busway"}),
+        ([6, 7], {**closed, "foot": "yes"}),
+    )
+    walk, drive = closed_road_notes(graph, "walk"), closed_road_notes(graph, "drive")
+    assert [re.search(r"way/\d+", note).group() for note in walk] == ["way/5", "way/6"]
+    assert "Depot Road" in walk[0]
+    assert [re.search(r"way/\d+", note).group() for note in drive] == ["way/5", "way/6", "way/8"]
 
 
 def test_only_the_largest_connected_part_is_kept():
