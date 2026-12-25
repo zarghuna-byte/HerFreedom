@@ -5,8 +5,7 @@ UK road-collision study. Not about Peshawar and not about harassment.
 The models learn from 2021 to 2023, and 2024 chooses the settings of the forest. Only `split_by_year`
 touches 2025 in this file. `backend/ml/evaluate.py` scores the finished models on it.
 
-The study was run more than once. After the first 2025 scores, only the wording and the data-quality counts were
-changed, not a setting, a feature or a model.
+The severity models were run more than once. No setting, feature or model was changed after the first 2025 scores.
 """
 
 from collections.abc import Sequence

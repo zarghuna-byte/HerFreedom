@@ -621,6 +621,36 @@ export interface components {
             /** Route History */
             route_history: boolean;
         };
+        /** Anomalies */
+        Anomalies: {
+            /**
+             * Meaning
+             * @constant
+             */
+            meaning: "Unusual means rare in the records. It does not mean dangerous.";
+            /** Method */
+            method: string;
+            /** Years */
+            years: number[];
+            /** Records */
+            records: number;
+            /** Flagged */
+            flagged: number;
+            /** Contamination */
+            contamination: number;
+            /** Conditions */
+            conditions: components["schemas"]["Condition"][];
+            /** Minimum Flagged */
+            minimum_flagged: number;
+            /** Minimum Times */
+            minimum_times: number;
+            repeat_check: components["schemas"]["RepeatCheck"];
+            missing: components["schemas"]["MissingDetails"];
+            /** Plain Summary */
+            plain_summary: string;
+            /** Limitations */
+            limitations: string[];
+        };
         /**
          * AreaQuestion
          * @description A point that someone chose. It comes in a body, because servers often write addresses into a log.
@@ -702,6 +732,42 @@ export interface components {
             /** Limitations */
             limitations: string[];
         };
+        /** CollisionGroup */
+        CollisionGroup: {
+            /** Number */
+            number: number;
+            /** Latitude */
+            latitude: number;
+            /** Longitude */
+            longitude: number;
+            /** Radius M */
+            radius_m: number;
+            /** Collisions */
+            collisions: number;
+            /** Severity */
+            severity: components["schemas"]["SeverityCount"][];
+        };
+        /** Condition */
+        Condition: {
+            /** Flagged */
+            flagged: number;
+            /** Flagged Share */
+            flagged_share: number;
+            /** All Records */
+            all_records: number;
+            /** All Share */
+            all_share: number;
+            /** Key */
+            key: string;
+            /** Code */
+            code: number;
+            /** Detail */
+            detail: string;
+            /** Value */
+            value: string;
+            /** Times */
+            times: number;
+        };
         /** ContactIn */
         ContactIn: {
             /** Name */
@@ -717,6 +783,20 @@ export interface components {
             name: string;
             /** Phone */
             phone: string | null;
+        };
+        /**
+         * CountShare
+         * @description How common something is among the unusual records and among all records.
+         */
+        CountShare: {
+            /** Flagged */
+            flagged: number;
+            /** Flagged Share */
+            flagged_share: number;
+            /** All Records */
+            all_records: number;
+            /** All Share */
+            all_share: number;
         };
         /** CurrentTripOut */
         CurrentTripOut: {
@@ -978,6 +1058,29 @@ export interface components {
             /** Max Features */
             max_features: number | "sqrt";
         };
+        /**
+         * GroupChoice
+         * @description How many groups K-Means should make. The best silhouette wins, and a tie goes to fewer groups.
+         */
+        GroupChoice: {
+            /** Scores */
+            scores: components["schemas"]["GroupCountScore"][];
+            /** Chosen */
+            chosen: number;
+            /** At Edge */
+            at_edge: boolean;
+            /** Collisions Scored */
+            collisions_scored: number;
+            /** Plain */
+            plain: string;
+        };
+        /** GroupCountScore */
+        GroupCountScore: {
+            /** Groups */
+            groups: number;
+            /** Silhouette */
+            silhouette: number;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -1018,6 +1121,35 @@ export interface components {
             /** Clusters */
             clusters: components["schemas"]["Hotspot"][];
             evidence: components["schemas"]["Evidence"];
+        };
+        /**
+         * Hotspots
+         * @description Groups of collisions in one city. A centre is the middle of a large area, not a spot.
+         */
+        Hotspots: {
+            /** Method */
+            method: string;
+            /** Area */
+            area: string;
+            /** Area Code */
+            area_code: string;
+            /** Years */
+            years: number[];
+            /** Collisions */
+            collisions: number;
+            choice: components["schemas"]["GroupChoice"];
+            stability: components["schemas"]["Stability"];
+            nearby_check: components["schemas"]["NearbyCheck"];
+            /** Groups */
+            groups: components["schemas"]["CollisionGroup"][];
+            /** Radius Note */
+            radius_note: string;
+            /** Severity Note */
+            severity_note: string;
+            /** Plain Summary */
+            plain_summary: string;
+            /** Limitations */
+            limitations: string[];
         };
         /** Importance */
         Importance: {
@@ -1136,6 +1268,17 @@ export interface components {
             features: components["schemas"]["LayerFeature"][];
             evidence: components["schemas"]["LayerEvidence"];
         };
+        /**
+         * MissingDetails
+         * @description What the form does not say. It is reported apart, because it is not a condition on the road.
+         */
+        MissingDetails: {
+            blank: components["schemas"]["CountShare"];
+            unclear: components["schemas"]["CountShare"];
+            blanks_kept: components["schemas"]["CountShare"];
+            /** Plain */
+            plain: string;
+        };
         /** MlResults */
         MlResults: {
             /**
@@ -1152,10 +1295,8 @@ export interface components {
             data_quality: components["schemas"]["DataQuality"];
             patterns: components["schemas"]["Patterns"];
             classifier: components["schemas"]["Classifier"];
-            /** Hotspots */
-            hotspots?: null;
-            /** Anomalies */
-            anomalies?: null;
+            hotspots: components["schemas"]["Hotspots"];
+            anomalies: components["schemas"]["Anomalies"];
         };
         /**
          * ModelComparison
@@ -1233,6 +1374,23 @@ export interface components {
              * @default []
              */
             same_cell: components["schemas"]["SameCell"][];
+        };
+        /**
+         * NearbyCheck
+         * @description How many collisions of a later year were close to a centre. No other part of the section uses that year.
+         */
+        NearbyCheck: {
+            /** Year */
+            year: number;
+            /** Collisions */
+            collisions: number;
+            /** Distance M */
+            distance_m: number;
+            /** Share */
+            share: number;
+            random_points: components["schemas"]["RandomPoints"];
+            /** Plain */
+            plain: string;
         };
         /**
          * NewReport
@@ -1371,6 +1529,26 @@ export interface components {
             verification: "verified" | "unverified";
         };
         /**
+         * RandomPoints
+         * @description The baseline of the check: earlier collisions picked at random stand in for the centres.
+         */
+        RandomPoints: {
+            /** Draws */
+            draws: number;
+            /** Points */
+            points: number;
+            /** Mean Share */
+            mean_share: number;
+            /** Spread */
+            spread: number;
+            /** Lowest Share */
+            lowest_share: number;
+            /** Highest Share */
+            highest_share: number;
+            /** Draws At Least As Good */
+            draws_at_least_as_good: number;
+        };
+        /**
          * RecentRouteOut
          * @description One comparison that a signed-in user made. It has all that is needed to repeat it.
          */
@@ -1407,6 +1585,15 @@ export interface components {
             password: string;
             /** Display Name */
             display_name: string;
+        };
+        /** RepeatCheck */
+        RepeatCheck: {
+            /** Seeds */
+            seeds: number[];
+            /** Mean Overlap */
+            mean_overlap: number;
+            /** Plain */
+            plain: string;
         };
         /** ReportQueue */
         ReportQueue: {
@@ -1521,6 +1708,15 @@ export interface components {
             /** Count */
             count: number;
         };
+        /** SeverityCount */
+        SeverityCount: {
+            /** Label */
+            label: string;
+            /** Count */
+            count: number;
+            /** Share */
+            share: number;
+        };
         /** ShareStart */
         ShareStart: {
             /**
@@ -1555,6 +1751,20 @@ export interface components {
             email: string;
             /** Password */
             password: string;
+        };
+        /**
+         * Stability
+         * @description The same groups from other random starts, compared in pairs. 1 means equal, 0 means no more than luck.
+         */
+        Stability: {
+            /** Seeds */
+            seeds: number[];
+            /** Mean Adjusted Rand */
+            mean_adjusted_rand: number;
+            /** Lowest Adjusted Rand */
+            lowest_adjusted_rand: number;
+            /** Plain */
+            plain: string;
         };
         /**
          * TripOut
