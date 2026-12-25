@@ -305,7 +305,7 @@ def test_export_has_the_account_and_no_password_hash(client, db):
     user = register(client).json()
     response = client.get("/api/account/export")
     assert response.status_code == 200
-    assert response.json() == {"account": user}
+    assert response.json() == {"account": user, "recent_routes": []}
     assert db.scalar(select(User.password_hash)) not in response.text
     assert "password" not in response.text
     assert "argon2" not in response.text
