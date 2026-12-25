@@ -218,6 +218,7 @@ type ExchangeProps = {
 };
 
 function Exchange({ turn, newestRef, onAsk, onLink }: ExchangeProps) {
+  const { draft } = useRumi();
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
       <p
@@ -236,7 +237,10 @@ function Exchange({ turn, newestRef, onAsk, onLink }: ExchangeProps) {
         )}
         {turn.state === "failed" && (
           <WithoutAnswer>
-            <p>{turn.reason} Your question is still in the box.</p>
+            <p>
+              {turn.reason}
+              {draft.trim() === turn.question && " Your question is still in the box."}
+            </p>
             <Button variant="secondary" className="mt-3" onClick={() => onAsk(turn.question)}>
               Try again
             </Button>

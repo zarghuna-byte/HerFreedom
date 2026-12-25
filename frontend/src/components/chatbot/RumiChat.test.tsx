@@ -280,6 +280,17 @@ test("when the server fails, the numbers show at once and the question stays in 
   await inChat().findByText(/SheRoute did not answer as expected/);
   expect(numbers()).toHaveLength(contacts.length);
   expect(box().value).toBe("I need the police");
+  expect(inChat().getByText(/Your question is still in the box/)).toBeDefined();
+});
+
+test("a pressed question that fails is not said to be in the box, because it never was", async () => {
+  stubChat(noNetwork);
+  const { user } = await openChat();
+  await user.click(inChat().getByRole("button", { name: "What is this page?" }));
+  await inChat().findByText(/We could not reach SheRoute/);
+  expect(box().value).toBe("");
+  expect(inChat().queryByText(/still in the box/)).toBeNull();
+  expect(inChat().getByRole("button", { name: "Try again" })).toBeDefined();
 });
 
 test("when an answer takes long, the numbers show after two seconds, and after ten the chat gives up", async () => {
