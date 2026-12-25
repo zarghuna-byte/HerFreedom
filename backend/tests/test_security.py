@@ -28,6 +28,8 @@ PUBLIC_ROUTES = {
     ("POST", "/api/auth/register"),
     ("POST", "/api/auth/login"),
     ("POST", "/api/auth/logout"),
+    ("POST", "/api/reports"),
+    ("GET", "/api/reports"),
     # Unknown API paths. They answer 404.
     *((method, "/api/{path:path}") for method in ("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")),
     # The built frontend: its files, and index.html for every page.
