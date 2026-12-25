@@ -4,7 +4,7 @@ import { Link } from "react-router";
 
 import { Button, buttonClass } from "../../components/common/Button";
 import { Card } from "../../components/common/Card";
-import { ErrorState } from "../../components/common/ErrorState";
+import { ErrorState, TryAgain } from "../../components/common/ErrorState";
 import { Skeleton } from "../../components/common/Skeleton";
 import type { Me } from "../../hooks/useMe";
 import { useNow } from "../../hooks/useNow";
@@ -242,9 +242,7 @@ function OutOfDate({ title, message, onRetry, children }: OutOfDateProps) {
           {children} {message}
         </p>
       </div>
-      <Button variant="secondary" className="mt-3" onClick={onRetry}>
-        Try again
-      </Button>
+      <TryAgain className="mt-3" onClick={onRetry} />
     </div>
   );
 }

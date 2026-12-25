@@ -4,7 +4,7 @@ import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import type { Account } from "../../hooks/useMe";
 import { api } from "../../services/api";
 import type { components } from "../../services/api-types";
-import { ACCOUNT, renderApp, stubGeolocation, stubMe } from "../../test-utils";
+import { ACCOUNT, renderApp, stubGeolocation, stubMe, WAYS_TO_LOAD_AGAIN } from "../../test-utils";
 
 // Stands in for the real page. Signing out and deleting the account both end with this call.
 vi.mock("../Settings", async () => {
@@ -1913,6 +1913,58 @@ test("a first load that fails does not say that there is no trip", async () => {
   server.instead = () => undefined;
   await page.press("Try again");
   await activeTrip();
+});
+
+// "Try again" goes away with the focus
+
+const pageHeading = () => screen.getByRole("heading", { level: 1, name: "Safety Check-in" });
+
+test.each(WAYS_TO_LOAD_AGAIN)("the first load: the focus goes to the heading of the page when %s", async (_, loadAgain) => {
+  const server = stubServer({ trip: trip() });
+  server.instead = (path) => (path === "/api/trips/current" ? brokenServer() : undefined);
+  const { main } = tools(renderApp("/app/check-in"));
+  const button = await main().findByRole("button", { name: "Try again" });
+  const release = hold(server, "/api/trips/current");
+  await loadAgain(button);
+  await waitFor(() => expect(document.activeElement).toBe(pageHeading()));
+  expect(main().getByRole("status").textContent).toBe("Loading your trip");
+  await release();
+  await activeTrip();
+  expect(document.activeElement).toBe(pageHeading());
+});
+
+test.each(WAYS_TO_LOAD_AGAIN)("the account: the focus goes to the heading of the page when %s", async (_, loadAgain) => {
+  const { main, server } = await openPage({ me: "offline" });
+  const button = await main().findByRole("button", { name: "Try again" });
+  server.me = ACCOUNT;
+  await loadAgain(button);
+  await form();
+  expect(document.activeElement).toBe(pageHeading());
+});
+
+test.each(WAYS_TO_LOAD_AGAIN)("an old trip: the focus goes to the heading of the page when %s", async (_, loadAgain) => {
+  const { main, server } = await openPage({ trip: trip() });
+  await activeTrip();
+  server.instead = noReload;
+  await later(1);
+  const button = await main().findByRole("button", { name: "Try again" });
+  server.instead = () => undefined;
+  await loadAgain(button);
+  await waitFor(() => expect(button.isConnected).toBe(false));
+  await waitFor(() => expect(document.activeElement).toBe(pageHeading()));
+});
+
+test("“Try again” finds that the session is over: the focus goes to the words that say so", async () => {
+  const { main, press, server } = await openPage({ trip: trip() });
+  await activeTrip();
+  server.instead = noReload;
+  await later(1);
+  await main().findByRole("button", { name: "Try again" });
+  server.instead = () => undefined;
+  server.me = "guest";
+  await press("Try again");
+  const heading = await main().findByRole("heading", { name: "You are signed out on this device" });
+  await waitFor(() => expect(document.activeElement).toBe(heading));
 });
 
 // From SafeRoute

@@ -3,7 +3,7 @@ import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
 import { api } from "../../services/api";
 import type { components } from "../../services/api-types";
-import { ACCOUNT, renderApp, stubGeolocation, stubMe } from "../../test-utils";
+import { ACCOUNT, renderApp, stubGeolocation, stubMe, WAYS_TO_LOAD_AGAIN } from "../../test-utils";
 
 type Facility = components["schemas"]["FacilityOut"];
 type Search = components["schemas"]["NearbySearch"];
@@ -509,6 +509,25 @@ test("a failed request keeps the position and can be tried again", async () => {
   works = true;
   await user.click(main.getByRole("button", { name: "Try again" }));
   expect(await entries()).toHaveLength(1);
+});
+
+test.each(WAYS_TO_LOAD_AGAIN)("the focus goes to the heading of the list when %s", async (_, loadAgain) => {
+  let reply = (): Reply => {
+    throw new TypeError("Failed to fetch");
+  };
+  const { entries, main, pressMap } = await openPage({ nearby: () => reply() });
+  pressMap();
+  const button = await main.findByRole("button", { name: "Try again" });
+  let finish!: (places: unknown[]) => void;
+  reply = () => new Promise((resolve) => (finish = resolve));
+  await loadAgain(button);
+  const heading = main.getByRole("heading", { name: "Listed places" });
+  await waitFor(() => expect(document.activeElement).toBe(heading));
+  const told = () => main.getAllByRole("status").map((status) => status.textContent).filter(Boolean);
+  expect(told()).toEqual(["Loading nearby places"]);
+  await act(async () => finish([POLICE]));
+  expect(await entries()).toHaveLength(1);
+  expect(document.activeElement).toBe(heading);
 });
 
 test("without a network, the filter still works on the list that is there", async () => {
