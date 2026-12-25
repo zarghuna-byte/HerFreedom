@@ -97,9 +97,28 @@ test("when signing out fails, she is told that she may still be signed in", asyn
   stubServer(ACCOUNT, EMPTY);
   const { user } = renderApp("/app/settings");
   await user.click(await screen.findByRole("button", { name: "Sign out" }));
-  await waitFor(() => expect(focused()).toContain("You may still be signed in."));
+  await waitFor(() => expect(focused()).toContain("You may still be signed in, or you may already be signed out."));
   expect(focused()).toContain("We could not reach SheRoute.");
   expect(main().getByText("amina@example.com")).toBeDefined();
+});
+
+test("when the server refuses to sign her out, nothing says that she may be signed out", async () => {
+  stubServer(ACCOUNT, { ...EMPTY, "POST /api/auth/logout": () => failure(429, "rate_limited", "Please wait.") });
+  const { user } = renderApp("/app/settings");
+  await user.click(await screen.findByRole("button", { name: "Sign out" }));
+  await waitFor(() => expect(focused()).toBe("You may still be signed in. Please wait."));
+});
+
+test.each([
+  ["Sign out", "POST /api/auth/logout", "you may already be signed out"],
+  ["Download my data", "GET /api/account/export", "We could not reach SheRoute."],
+])("%s does not keep her waiting without an end", async (name, request, words) => {
+  const limits = stubTimeLimits();
+  stubServer(ACCOUNT, { ...EMPTY, [request]: () => new Promise(() => {}) });
+  const { user } = renderApp("/app/settings");
+  await user.click(await screen.findByRole("button", { name }));
+  await act(async () => limits.runOut());
+  await waitFor(() => expect(focused()).toContain(words));
 });
 
 // The password
@@ -234,6 +253,26 @@ test("when turning route history off fails, the dialog stays and says why", asyn
   expect(box.checked).toBe(true);
 });
 
+test.each([true, false])("when the reply is lost, the box shows what the server has (on before: %s)", async (before) => {
+  const server = stubServer(
+    { ...ACCOUNT, route_history: before },
+    {
+      ...EMPTY,
+      "PATCH /api/account/preferences": () => {
+        server.account = { ...ACCOUNT, route_history: !before };
+        throw new TypeError("Failed to fetch");
+      },
+    },
+  );
+  const { user } = renderApp("/app/settings");
+  const box = await screen.findByRole<HTMLInputElement>("checkbox", { name: "Keep my recent routes" });
+  expect(box.checked).toBe(before);
+  await user.click(box);
+  if (before) await user.click(screen.getByRole("button", { name: "Turn off and delete" }));
+  await waitFor(() => expect(box.checked).toBe(!before));
+  expect(focused()).toMatch(/may already be (deleted|saved)/);
+});
+
 // A copy of the data
 
 test("the copy of her data is a file with a neutral name that holds the whole reply", async () => {
@@ -348,7 +387,11 @@ test("after a lost reply the password is gone, and trying again tells her that s
   const server = stubServer(ACCOUNT, EMPTY); // no answer, as with no network
   const { user, dialog } = await openDeleteDialog();
   await user.type(dialog.getByLabelText("Password"), "made-up password{Enter}");
-  await waitFor(() => expect(focused()).toContain("Your account may already be deleted."));
+  await waitFor(() =>
+    expect(focused()).toContain(
+      "Your account may already be deleted. If you are signed out when you try again, it is deleted.",
+    ),
+  );
   expect(dialog.getByLabelText<HTMLInputElement>("Password").value).toBe("");
 
   server.account = null; // it was deleted

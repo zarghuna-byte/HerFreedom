@@ -32,11 +32,11 @@ const STORED: Entry[] = [
     what: "The destination, the times, if you arrived, the contact that you chose, its simulated alert and your last check-in. A place from a check-in is saved only when you share your location, and only the last one. Of the trip link, only a value that the server uses to check it.",
     why: "To show your trip to you, and to the people who have your trip link.",
     until:
-      "The last check-in and its place are deleted when you end the trip or the sharing. The rest is deleted 30 days after the trip ends. A trip that you do not end closes 12 hours after its arrival time.",
+      "The last check-in and its place are deleted when you end the trip or the sharing. The rest is deleted 30 days after the trip ends. A trip that you do not end closes 12 hours after its arrival time. When you delete the account, its trips are deleted at once.",
   },
   {
     title: "Route history",
-    what: "Only while route history is on: your last 10 routes, each with the exact start and destination and their names, how you travel, what matters most to you, and the time. The start can be the place where you were.",
+    what: "Only while route history is on: your last 10 routes, each with the exact start and destination and their names, how you travel, what matters most to you, how many options there were, and the time. The start can be the place where you were.",
     why: "So that you can open them again.",
     until: "Until you turn route history off or delete the account.",
   },

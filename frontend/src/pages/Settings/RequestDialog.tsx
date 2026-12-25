@@ -45,7 +45,12 @@ export function RequestDialog(props: RequestDialogProps) {
           <Button type="submit" variant={danger ? "danger" : "primary"} busy={waiting || running}>
             {running ? progress : send}
           </Button>
-          <Button variant="secondary" aria-disabled={running} onClick={close}>
+          <Button
+            variant="secondary"
+            aria-disabled={running} // and not `disabled`, which would drop the focus
+            onClick={close}
+            className="aria-disabled:cursor-not-allowed aria-disabled:border-dashed aria-disabled:border-berry aria-disabled:bg-blush"
+          >
             {leave}
           </Button>
           <p role="status" className="sr-only">

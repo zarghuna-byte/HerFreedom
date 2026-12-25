@@ -2,12 +2,12 @@ import { useMutation } from "@tanstack/react-query";
 
 import { Button } from "../../components/common/Button";
 import { FormError } from "../../components/common/FormError";
-import { api, type ApiError } from "../../services/api";
+import { api, type ApiError, timeLimit } from "../../services/api";
 import { Section } from "./Section";
 
 export function DataExport() {
   const load = useMutation<unknown, ApiError>({
-    mutationFn: () => api.get("/api/account/export"),
+    mutationFn: () => api.get("/api/account/export", { signal: timeLimit() }),
     gcTime: 0, // her data does not wait in memory after she has left the page
   });
 

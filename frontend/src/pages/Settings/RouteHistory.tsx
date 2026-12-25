@@ -26,7 +26,7 @@ export function RouteHistory({ account }: { account: Account }) {
       text={
         <p>
           It is off until you turn it on. When it is on, SheRoute keeps your last 10 routes: the start, the destination,
-          how you travel, what matters most to you, and the time.
+          how you travel, what matters most to you, how many options there were, and the time.
         </p>
       }
     >

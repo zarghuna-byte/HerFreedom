@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import { Button } from "../../components/common/Button";
 import { FormError } from "../../components/common/FormError";
 import { Skeleton } from "../../components/common/Skeleton";
-import type { Contact } from "../../hooks/useContacts";
+import { type Contact, contactsKey } from "../../hooks/useContacts";
 import { api, type ApiError, isUnclear, timeLimit } from "../../services/api";
 import type { components } from "../../services/api-types";
 import { RequestDialog } from "./RequestDialog";
@@ -25,7 +25,8 @@ export function DeleteContactDialog({ accountId, contact, onDeleted, onClose }: 
   const stopSharing = useMutation<Trip, ApiError>({
     mutationFn: () => api.post("/api/trips/stop-sharing", undefined, { signal: timeLimit() }),
     onSuccess: (stopped) => void client.setQueryData(tripKey, stopped),
-    onError: () => void trip.refetch(), // the trip can have ended in the meantime
+    // The trip can have ended, or sharing did stop and only the reply was lost. The dialog waits for this answer.
+    onError: () => trip.refetch(),
   });
   const remove = useMutation<void, ApiError>({
     mutationFn: async () => {
@@ -36,12 +37,19 @@ export function DeleteContactDialog({ accountId, contact, onDeleted, onClose }: 
       }
     },
     onSuccess: onDeleted, // here, so that the list is right also when the dialog is gone
+    // It may be deleted all the same, and then the list must not show it.
+    onError: () => void client.invalidateQueries({ queryKey: contactsKey(accountId) }),
   });
 
-  const stopped = useRef<HTMLParagraphElement>(null);
+  const shared = !!trip.data?.share_enabled; // the last answer, also when a newer check has failed
+  const triedToStop = stopSharing.isSuccess || stopSharing.isError;
+  const stopped = triedToStop && trip.data !== undefined && !shared;
+  const stopError = stopped ? null : stopSharing.error;
+
+  const stoppedText = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
-    if (stopSharing.isSuccess) stopped.current?.focus(); // the button is gone
-  }, [stopSharing.isSuccess]);
+    if (stopped) stoppedText.current?.focus(); // the button is gone
+  }, [stopped]);
 
   return (
     <RequestDialog
@@ -50,8 +58,8 @@ export function DeleteContactDialog({ accountId, contact, onDeleted, onClose }: 
       danger
       waiting={checking}
       onSend={() => remove.mutate()}
-      running={remove.isPending}
-      progress="Deleting…"
+      running={remove.isPending || stopSharing.isPending}
+      progress={remove.isPending ? "Deleting…" : "Stopping…"}
       leave="Keep contact"
       onClose={onClose}
     >
@@ -59,19 +67,32 @@ export function DeleteContactDialog({ accountId, contact, onDeleted, onClose }: 
         SheRoute deletes the name <strong className="wrap-anywhere">{contact.name}</strong>
         {contact.phone && " and the phone number"}. It tells nobody.
       </p>
-      <FormError error={remove.error ?? stopSharing.error}>
-        {isUnclear(remove.error) && "The contact may already be deleted."}
-      </FormError>
+      {remove.isIdle ? (
+        <FormError error={stopError}>
+          {trip.error ? "Sharing may not have stopped." : "Sharing did not stop."}
+        </FormError>
+      ) : (
+        <FormError error={remove.error}>
+          {isUnclear(remove.error) && "The contact may already be deleted."}
+        </FormError>
+      )}
 
       {checking && <Skeleton label="Checking if you have an open trip" lines={2} />}
-      {!checking && trip.error && (
+      {!checking && trip.error && !shared && !stopped && (
         <p>We could not check if you have an open trip link. Deleting a contact does not stop it.</p>
       )}
-      {!checking && !trip.error && trip.data?.share_enabled && (
+      {!checking && shared && (
         <div className="space-y-3 rounded-control bg-blush p-4">
-          <p className="font-semibold">Your trip link still works</p>
-          <p>Everyone who has the link can open it, also after you delete this contact.</p>
-          <Button variant="secondary" busy={stopSharing.isPending} onClick={() => stopSharing.mutate()}>
+          <p className="font-semibold">{trip.error ? "Your trip link may still work" : "Your trip link still works"}</p>
+          <p>While it works, everyone who has the link can open it, also after you delete this contact.</p>
+          <Button
+            variant="secondary"
+            busy={stopSharing.isPending || remove.isPending}
+            onClick={() => {
+              remove.reset(); // its message is not about this request
+              stopSharing.mutate();
+            }}
+          >
             Stop sharing my trip
           </Button>
         </div>
@@ -79,8 +100,8 @@ export function DeleteContactDialog({ accountId, contact, onDeleted, onClose }: 
       {!checking && trip.data?.notify_contact && trip.data.contact_id === contact.id && (
         <p>Your open trip goes on without its simulated alert.</p>
       )}
-      {stopSharing.isSuccess && !trip.data?.share_enabled && (
-        <p ref={stopped} tabIndex={-1} className="font-semibold text-mint outline-none">
+      {stopped && (
+        <p ref={stoppedText} tabIndex={-1} className="font-semibold text-mint outline-none">
           Sharing is stopped. The link does not work any more.
         </p>
       )}

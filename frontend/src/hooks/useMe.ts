@@ -70,6 +70,11 @@ export function updateAccount(client: QueryClient, account: Account) {
   if (lastAnswer(client)?.id === account.id) changeAccount(client, account);
 }
 
+/** Call this when a change of the account may be saved although it failed, for example because the reply was lost. */
+export function checkAccount(client: QueryClient) {
+  void client.refetchQueries({ queryKey: ME });
+}
+
 /**
  * Cancels and removes every query except "who is signed in" and public data. What is on the screen loads again.
  * Also removes finished mutations, because their replies hold names, addresses and phone numbers.

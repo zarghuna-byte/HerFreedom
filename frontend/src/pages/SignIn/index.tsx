@@ -10,7 +10,7 @@ import { PasswordField } from "../../components/common/PasswordField";
 import { type Account, changeAccount, useMe } from "../../hooks/useMe";
 import { useTextFields, useTexts } from "../../hooks/useTextFields";
 import { emailError, typedPasswordError } from "../../services/account-rules";
-import { api, type ApiError } from "../../services/api";
+import { api, type ApiError, timeLimit } from "../../services/api";
 import { returnPath } from "./return-path";
 
 export default function SignIn() {
@@ -21,7 +21,7 @@ export default function SignIn() {
   const { field, showErrors } = useTextFields(texts, change);
 
   const signIn = useMutation<Account, ApiError>({
-    mutationFn: () => api.post("/api/auth/login", texts),
+    mutationFn: () => api.post("/api/auth/login", texts, { signal: timeLimit() }),
     onSuccess: (account) => changeAccount(client, account),
     onError: (error) => {
       if (error.status === 401) change({ password: "" });

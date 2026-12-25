@@ -78,7 +78,8 @@ function DeleteAccountDialog({ onDeleted, onClose }: { onDeleted: () => void; on
         </ul>
       </div>
       <FormError error={remove.error?.status === 403 ? null : remove.error}>
-        {isUnclear(remove.error) && "Your account may already be deleted."}
+        {isUnclear(remove.error) &&
+          "Your account may already be deleted. If you are signed out when you try again, it is deleted."}
       </FormError>
       <PasswordField {...field("password")} label="Password" autoComplete="current-password" />
     </RequestDialog>

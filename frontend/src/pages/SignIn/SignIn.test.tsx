@@ -1,7 +1,7 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 
-import { failure, stubServer } from "../../test-server";
+import { failure, stubServer, stubTimeLimits } from "../../test-server";
 import { ACCOUNT, describedBy, renderApp } from "../../test-utils";
 
 // Stand-ins, so that these tests stay the same while the other pages are built.
@@ -114,6 +114,16 @@ test("with no network nothing that she typed is lost", async () => {
   await screen.findByText(/We could not reach SheRoute/);
   expect((await email()).value).toBe("amina@example.com");
   expect(password().value).toBe("made-up password");
+});
+
+test("without a reply, signing in ends after a time", async () => {
+  const limits = stubTimeLimits();
+  stubServer(null, { "POST /api/auth/login": () => new Promise(() => {}) });
+  const { user } = renderApp("/sign-in");
+  await user.type(await email(), "amina@example.com");
+  await user.type(password(), "made-up password{Enter}");
+  await act(async () => limits.runOut());
+  expect(await screen.findByText(/We could not reach SheRoute/)).toBeDefined();
 });
 
 test("signing in goes back to the page she came from, and Back does not open the form again", async () => {

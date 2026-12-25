@@ -73,19 +73,27 @@ async function sendFrom({ request, open, send }: (typeof DIALOGS)[number], answe
   return app;
 }
 
-test.each(DIALOGS)("while $request runs, nothing closes the dialog, and it says what happens", async (one) => {
-  let arrive!: (reply: Response) => void;
-  const { router, user } = await sendFrom(one, () => new Promise((resolve) => (arrive = resolve)));
-  expect(dialog().getByRole("status").textContent).toBe(one.running);
-  expect(dialog().getByRole("button", { name: one.running })).toBeDefined(); // where she has just pressed
+type Running = { leave: string; running: string };
 
-  await user.click(dialog().getByRole("button", { name: one.leave }));
+async function expectNothingCloses({ router, user }: ReturnType<typeof renderApp>, { leave, running }: Running) {
+  expect(dialog().getByRole("status").textContent).toBe(running);
+  expect(dialog().getByRole("button", { name: running })).toBeDefined();
+  const keep = dialog().getByRole("button", { name: leave });
   await user.click(dialog().getByRole("button", { name: "Close" }));
   await user.keyboard("{Escape}");
   await act(async () => void (await router.navigate(-1)));
+  await user.click(keep);
   expect(router.state.location.pathname).toBe("/app/settings");
-  expect(dialog().getByRole("status").textContent).toBe(one.running);
-  expect(dialog().getByRole("button", { name: one.leave }).getAttribute("aria-disabled")).toBe("true");
+  expect(dialog().getByRole("status").textContent).toBe(running);
+  expect(keep.getAttribute("aria-disabled")).toBe("true");
+  expect(document.activeElement).toBe(keep); // so it is not `disabled`, which would drop the focus
+}
+
+test.each(DIALOGS)("while $request runs, nothing closes the dialog, and it says what happens", async (one) => {
+  let arrive!: (reply: Response) => void;
+  const app = await sendFrom(one, () => new Promise((resolve) => (arrive = resolve)));
+  const { router, user } = app;
+  await expectNothingCloses(app, one);
 
   await act(async () => arrive(failure(429, "rate_limited", "Please wait a little.")));
   expect(await dialog().findByText("Please wait a little.")).toBeDefined(); // nothing has happened, so no "may"
@@ -129,4 +137,27 @@ test("when the check of the trip gets no reply, the contact can still be deleted
   await user.click(dialog().getByRole("button", { name: "Delete contact" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(server.sent.map(({ request }) => request)).toContain("DELETE /api/contacts/c1");
+});
+
+test("while sharing is being stopped, nothing closes the dialog, so she cannot miss that it did not stop", async () => {
+  const limits = stubTimeLimits();
+  const server = stubServer(ACCOUNT, {
+    "GET /api/contacts": () => [SANA],
+    "GET /api/trips/current": () => ({ id: "t1", share_enabled: true, notify_contact: false, contact_id: null }),
+    "POST /api/trips/stop-sharing": () => new Promise(() => {}),
+  });
+  const app = renderApp("/app/help");
+  await screen.findByRole("heading", { name: "Find help" });
+  await act(() => app.router.navigate("/app/settings"));
+  await app.user.click(await screen.findByRole("button", { name: "Delete Sana" }));
+  await app.user.click(await dialog().findByRole("button", { name: "Stop sharing my trip" }));
+  await expectNothingCloses(app, { leave: "Keep contact", running: "Stopping…" });
+
+  server.answers["GET /api/trips/current"] = () => new Promise(() => {});
+  await act(async () => limits.runOut());
+  await expectNothingCloses(app, { leave: "Keep contact", running: "Stopping…" }); // it checks the trip again
+  await act(async () => limits.runOut());
+  await waitFor(() => expect(document.activeElement!.textContent).toContain("Sharing may not have stopped."));
+  await app.user.click(dialog().getByRole("button", { name: "Keep contact" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
 });

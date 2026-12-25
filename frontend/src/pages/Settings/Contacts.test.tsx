@@ -8,6 +8,7 @@ type Contact = { id: string; name: string; phone: string | null };
 const SANA: Contact = { id: "c1", name: "Sana", phone: "+923012345678" };
 const BAD_PHONE =
   "Please check the phone number. Type it like 0301 2345678, or start with + and the country code.";
+const STOPPED = "Sharing is stopped. The link does not work any more.";
 const TRIP = { id: "t1", share_enabled: true, notify_contact: false, contact_id: null };
 
 /** Keeps the contacts, as the backend does. */
@@ -29,6 +30,15 @@ function stubContacts(contacts: Contact[], answers: Record<string, (body: never)
 const name = () => screen.getByLabelText<HTMLInputElement>("Name");
 const phone = () => screen.getByLabelText<HTMLInputElement>("Phone number (optional)");
 const dialog = () => within(screen.getByRole("dialog"));
+
+/** The dialog that deletes Sana, while a trip link works. */
+async function openSharedTrip(answers: Record<string, (body: never) => unknown> = {}) {
+  const server = stubContacts([SANA], { "GET /api/trips/current": () => TRIP, ...answers });
+  const app = renderApp("/app/settings");
+  await app.user.click(await screen.findByRole("button", { name: "Delete Sana" }));
+  await dialog().findByText("Your trip link still works");
+  return { server, ...app };
+}
 
 async function openForm() {
   const app = renderApp("/app/settings");
@@ -121,7 +131,7 @@ test("with an open trip link, the dialog says that it still works and offers to 
   await user.click(await screen.findByRole("button", { name: "Delete Sana" }));
   expect(await dialog().findByText("Your trip link still works")).toBeDefined();
   await user.click(dialog().getByRole("button", { name: "Stop sharing my trip" }));
-  expect(await dialog().findByText("Sharing is stopped. The link does not work any more.")).toBeDefined();
+  expect(await dialog().findByText(STOPPED)).toBeDefined();
   expect(dialog().queryByText("Your trip link still works")).toBeNull();
   expect(screen.getByRole("dialog").contains(document.activeElement)).toBe(true);
   expect(server.sent.map(({ request }) => request)).not.toContain("DELETE /api/contacts/c1");
@@ -137,8 +147,92 @@ test("when sharing cannot be stopped because the trip has ended, the dialog stop
   server.answers["GET /api/trips/current"] = () => null;
   server.answers["POST /api/trips/stop-sharing"] = () => failure(404, "not_found", "You have no open trip.");
   await user.click(stop);
-  expect(await dialog().findByText("You have no open trip.")).toBeDefined();
-  await waitFor(() => expect(dialog().queryByText("Your trip link still works")).toBeNull());
+  expect(await dialog().findByText(STOPPED)).toBeDefined();
+  expect(dialog().queryByText("Your trip link still works")).toBeNull();
+});
+
+test("when sharing did stop but the reply was lost, the dialog says that it is stopped", async () => {
+  let trip = TRIP;
+  const { user } = await openSharedTrip({
+    "GET /api/trips/current": () => trip,
+    "POST /api/trips/stop-sharing": () => {
+      trip = { ...TRIP, share_enabled: false };
+      throw new TypeError("Failed to fetch");
+    },
+  });
+  await user.click(dialog().getByRole("button", { name: "Stop sharing my trip" }));
+  await waitFor(() => expect(document.activeElement!.textContent).toBe(STOPPED));
+  expect(screen.getByRole("dialog").textContent).not.toMatch(/We could not reach SheRoute|still work/);
+});
+
+test("when sharing did not stop, the dialog says so and she can try again", async () => {
+  const { user, server } = await openSharedTrip({
+    "POST /api/trips/stop-sharing": () => failure(429, "rate_limited", "Please wait a little."),
+  });
+  await user.click(dialog().getByRole("button", { name: "Stop sharing my trip" }));
+  await waitFor(() =>
+    expect(document.activeElement!.textContent).toBe("Sharing did not stop. Please wait a little."),
+  );
+  expect(dialog().getByText("Your trip link still works")).toBeDefined();
+  server.answers["POST /api/trips/stop-sharing"] = () => ({ ...TRIP, share_enabled: false });
+  await user.click(dialog().getByRole("button", { name: "Stop sharing my trip" }));
+  expect(await dialog().findByText(STOPPED)).toBeDefined();
+});
+
+test("when the new check of the trip fails too, the dialog keeps the button to stop sharing", async () => {
+  const { user, server } = await openSharedTrip();
+  delete server.answers["GET /api/trips/current"]; // and stopping has no answer either, as with no network
+  await user.click(dialog().getByRole("button", { name: "Stop sharing my trip" }));
+  await waitFor(() => expect(document.activeElement!.textContent).toContain("Sharing may not have stopped."));
+  expect(document.activeElement!.textContent).toContain("We could not reach SheRoute.");
+  expect(dialog().getByText("Your trip link may still work")).toBeDefined();
+  expect(dialog().getByRole("button", { name: "Stop sharing my trip" })).toBeDefined();
+  expect(dialog().queryByText(STOPPED)).toBeNull();
+});
+
+test("when the first check fails, a link that was there before can still be stopped", async () => {
+  const { user, server } = await openSharedTrip();
+  await user.click(dialog().getByRole("button", { name: "Keep contact" }));
+  delete server.answers["GET /api/trips/current"];
+  await user.click(screen.getByRole("button", { name: "Delete Sana" }));
+  expect(await dialog().findByText("Your trip link may still work")).toBeDefined();
+  expect(dialog().getByRole("button", { name: "Stop sharing my trip" })).toBeDefined();
+});
+
+test("a failed stop is shown also after a failed deletion", async () => {
+  const { user } = await openSharedTrip({
+    "DELETE /api/contacts/c1": () => failure(429, "rate_limited", "Not deleted yet."),
+    "POST /api/trips/stop-sharing": () => failure(429, "rate_limited", "Please wait a little."),
+  });
+  await user.click(dialog().getByRole("button", { name: "Delete contact" }));
+  await waitFor(() => expect(document.activeElement!.textContent).toContain("Not deleted yet."));
+  await user.click(dialog().getByRole("button", { name: "Stop sharing my trip" }));
+  await waitFor(() => expect(document.activeElement!.textContent).toContain("Sharing did not stop."));
+  expect(dialog().queryByText(/Not deleted yet/)).toBeNull();
+});
+
+test("sharing cannot be stopped while the deletion runs, because the dialog would close before the answer", async () => {
+  const { user, server } = await openSharedTrip({ "DELETE /api/contacts/c1": () => new Promise(() => {}) });
+  await user.click(dialog().getByRole("button", { name: "Delete contact" }));
+  await user.click(dialog().getByRole("button", { name: "Stop sharing my trip" }));
+  expect(dialog().getByRole("status").textContent).toBe("Deleting…");
+  expect(server.sent.map(({ request }) => request)).not.toContain("POST /api/trips/stop-sharing");
+});
+
+test("a contact that was deleted although the reply was lost leaves the list", async () => {
+  const server = stubContacts([SANA]);
+  const { user } = renderApp("/app/settings");
+  await user.click(await screen.findByRole("button", { name: "Delete Sana" }));
+  await waitFor(() => expect(dialog().queryByText("Checking if you have an open trip")).toBeNull());
+  server.answers["DELETE /api/contacts/c1"] = () => {
+    server.answers["GET /api/contacts"] = () => [];
+    throw new TypeError("Failed to fetch");
+  };
+  await user.click(dialog().getByRole("button", { name: "Delete contact" }));
+  await waitFor(() => expect(document.activeElement!.textContent).toContain("The contact may already be deleted."));
+  await waitFor(() => expect(screen.queryByText("Sana", { selector: "p" })).toBeNull());
+  await user.click(dialog().getByRole("button", { name: "Keep contact" }));
+  expect(document.activeElement).toBe(screen.getByRole("heading", { level: 2, name: "Trusted contacts" }));
 });
 
 test("a contact that is already deleted elsewhere counts as deleted", async () => {

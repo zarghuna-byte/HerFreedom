@@ -10,7 +10,7 @@ import { PasswordField } from "../../components/common/PasswordField";
 import { type Account, changeAccount, useMe } from "../../hooks/useMe";
 import { useTextFields, useTexts } from "../../hooks/useTextFields";
 import { emailError, nameError, newPasswordError } from "../../services/account-rules";
-import { api, type ApiError } from "../../services/api";
+import { api, type ApiError, isUnclear, timeLimit } from "../../services/api";
 import { returnPath } from "../SignIn/return-path";
 
 const LINK = "font-semibold underline underline-offset-4";
@@ -23,7 +23,7 @@ export default function Register() {
   const { field, showErrors } = useTextFields(texts, change);
 
   const register = useMutation<Account, ApiError>({
-    mutationFn: () => api.post("/api/auth/register", texts),
+    mutationFn: () => api.post("/api/auth/register", texts, { signal: timeLimit() }),
     onSuccess: (account) => changeAccount(client, account),
   });
 
@@ -61,7 +61,9 @@ export default function Register() {
       <div>
         <Card>
           <form noValidate onSubmit={submit} className="space-y-5">
-            <FormError error={register.error} />
+            <FormError error={register.error}>
+              {isUnclear(register.error) && "Your account may already be created. Try to sign in first."}
+            </FormError>
             <Field
               {...field("display_name")}
               label="Name"

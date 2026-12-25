@@ -1,7 +1,7 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 
-import { failure, stubServer } from "../../test-server";
+import { failure, stubServer, stubTimeLimits } from "../../test-server";
 import { ACCOUNT, describedBy, renderApp } from "../../test-utils";
 
 // Stand-ins, so that these tests stay the same while the other pages are built.
@@ -69,7 +69,7 @@ test.each([
   await user.click(password());
   await user.paste(typed);
   await user.click(submit());
-  if (accepted) await screen.findByText("Not now.");
+  if (accepted) await screen.findByText(/Not now\./);
   else expect(describedBy(password())).toMatch(/Use 10 characters or more|Use 128 characters or fewer/);
   expect(server.sent).toHaveLength(accepted ? 1 : 0);
 });
@@ -82,9 +82,22 @@ test("when the server refuses, its text is shown and what she typed stays", asyn
   await user.type(await name(), "Amina");
   await user.type(email(), "amina@example.com");
   await user.type(password(), "made-up password{Enter}");
-  await waitFor(() => expect(document.activeElement?.textContent).toContain(message));
+  await waitFor(() => expect(document.activeElement?.textContent?.trim()).toBe(message));
   expect((await name()).value).toBe("Amina");
   expect(email().value).toBe("amina@example.com");
+});
+
+test("without a reply, the page says that the account may already be there", async () => {
+  const limits = stubTimeLimits();
+  stubServer(null, { "POST /api/auth/register": () => new Promise(() => {}) });
+  const { user } = renderApp("/register");
+  await user.type(await name(), "Amina");
+  await user.type(email(), "amina@example.com");
+  await user.type(password(), "made-up password{Enter}");
+  await act(async () => limits.runOut());
+  await waitFor(() =>
+    expect(document.activeElement?.textContent).toContain("Your account may already be created. Try to sign in first."),
+  );
 });
 
 test("a new account is signed in and goes back to the page she came from", async () => {

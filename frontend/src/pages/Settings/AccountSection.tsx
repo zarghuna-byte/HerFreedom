@@ -3,13 +3,13 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "../../components/common/Button";
 import { FormError } from "../../components/common/FormError";
 import { type Account, changeAccount } from "../../hooks/useMe";
-import { api, type ApiError } from "../../services/api";
+import { api, type ApiError, isUnclear, timeLimit } from "../../services/api";
 import { Section } from "./Section";
 
 export function AccountSection({ account }: { account: Account }) {
   const client = useQueryClient();
   const signOut = useMutation<void, ApiError>({
-    mutationFn: () => api.post("/api/auth/logout"),
+    mutationFn: () => api.post("/api/auth/logout", undefined, { signal: timeLimit() }),
     onSuccess: () => changeAccount(client, null),
   });
 
@@ -26,7 +26,9 @@ export function AccountSection({ account }: { account: Account }) {
         </div>
       </dl>
       <div className="mt-6 space-y-4">
-        <FormError error={signOut.error}>You may still be signed in.</FormError>
+        <FormError error={signOut.error}>
+          You may still be signed in{isUnclear(signOut.error) && ", or you may already be signed out"}.
+        </FormError>
         <Button variant="secondary" busy={signOut.isPending} onClick={() => signOut.mutate()}>
           Sign out
         </Button>
