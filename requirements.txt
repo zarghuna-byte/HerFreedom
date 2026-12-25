@@ -38,7 +38,9 @@ idna==3.22
     #   anyio
     #   requests
 joblib==1.6.0
-    # via scikit-learn
+    # via
+    #   -r requirements.in
+    #   scikit-learn
 narwhals==2.31.0
     # via scikit-learn
 networkx==3.7

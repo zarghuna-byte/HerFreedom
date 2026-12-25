@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from sqlalchemy.orm import sessionmaker
 
-from backend.api import account, auth, contacts, facilities, places, shared_trips, trips
+from backend.api import account, auth, contacts, facilities, models, places, shared_trips, trips
 from backend.api.crash_log import hide_background_error_messages, hide_error_messages
 from backend.api.errors import BY_STATUS, ApiError, add_error_handlers
 from backend.api.geo_deps import load_in_background
@@ -65,6 +65,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(contacts.router)
     app.include_router(trips.router)
     app.include_router(shared_trips.router)
+    app.include_router(models.router)
 
     # Add API routers above this line. This route answers every /api path that is left,
     # so that an unknown one gets a JSON error and never the frontend's index.html.
