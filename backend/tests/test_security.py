@@ -34,6 +34,10 @@ PUBLIC_ROUTES = {
     ("GET", "/api/facilities/nearby"),
     ("GET", "/api/facilities/{facility_id}"),
     ("GET", "/api/emergency-contacts"),
+    ("GET", "/api/map/incidents"),
+    ("GET", "/api/map/hotspots"),
+    ("GET", "/api/map/layers"),
+    ("GET", "/api/map/area-summary"),
     # Unknown API paths. They answer 404.
     *((method, "/api/{path:path}") for method in ("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")),
     # The built frontend: its files, and index.html for every page.
