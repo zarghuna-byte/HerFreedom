@@ -30,5 +30,6 @@ def facility(service: Facilities, facility_id: str) -> FacilityOut:
 
 
 @router.get("/emergency-contacts")
-def emergency_contacts() -> list[EmergencyContact]:
+async def emergency_contacts() -> list[EmergencyContact]:
+    # `async`, because the threads for the other endpoints can all be waiting for the map.
     return facility_service.emergency_contacts()

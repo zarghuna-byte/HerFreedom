@@ -8,6 +8,7 @@ from sqlalchemy.orm import sessionmaker
 
 from backend.api import facilities, places
 from backend.api.errors import BY_STATUS, ApiError, add_error_handlers
+from backend.api.geo_deps import load_in_background
 from backend.api.security_headers import SecurityHeadersMiddleware
 from backend.config import REPO_ROOT, Settings
 from backend.db import Base, make_engine
@@ -16,12 +17,15 @@ FRONTEND_DIST = REPO_ROOT / "frontend" / "dist"
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
+    is_real_server = settings is None  # tests give their own settings, and most of them need no map
     settings = settings or Settings()
     engine = make_engine(settings.database_url)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         Base.metadata.create_all(engine)
+        if is_real_server:
+            load_in_background(settings.data_dir)
         yield
         engine.dispose()
 

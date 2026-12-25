@@ -18,7 +18,9 @@ class PlaceOut(Place):
 
 class FacilityOut(Facility):
     label: str  # the name to show, also when the map has none
-    distance_m: int | None  # in a straight line, or None when there is no starting point
+    distance_m: int | None = Field(
+        description="Metres in a straight line, not along streets. Null when there is no starting point."
+    )
     directions_url: str  # holds the destination only
     evidence: Evidence
 
