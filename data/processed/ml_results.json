@@ -1172,7 +1172,7 @@
     },
     "notes": [
       "53 of 513,801 records were left out: 53 had no coordinates and 0 appeared twice.",
-      "The way the police record severity changed. They can choose a severity, or enter the injuries so that the severity follows from them. The second way was used for 50% of the collisions in 2021 and for 87% in 2025. Such records are called serious more often. The yearly share was 50% in 2021, 53% in 2022, 54% in 2023, 59% in 2024 and 87% in 2025. In each year 25% to 27% of these records were serious, against 17% to 20% of the others. The share of all collisions that were serious went from 21% in 2021 to 25% in 2025. That does not have to mean that collisions became worse.",
+      "The way the police record severity changed. They can choose a severity, or enter the injuries so that the severity follows from them. The second way was used for 50% of the collisions in 2021 and for 87% in 2025. Such records are called serious more often. In between, the second way was used for 53% in 2022, 54% in 2023 and 59% in 2024. In each year 25% to 27% of these records were serious, against 17% to 20% of the others. The share of all collisions that were serious went from 21% in 2021 to 25% in 2025. That does not have to mean that collisions became worse.",
       "Collisions with at least one blank detail: 8.1% in 2021, 8.4% in 2022, 12% in 2023, 13% in 2024 and 16% in 2025.",
       "Type of junction is missing more often in some years than in others: 2.0% in 2021, 1.7% in 2022, 2.3% in 2023, 6.9% in 2024 and 8.0% in 2025.",
       "Pedestrian crossing nearby is missing more often in some years than in others: 2.6% in 2021, 2.9% in 2022, 7.0% in 2023, 4.0% in 2024 and 6.7% in 2025."
@@ -2003,7 +2003,7 @@
       },
       "plain": "In 2021 to 2023, 87% of the collisions with a blank detail were slight, against 76% of the others. So a blank is a clue about the severity, but it shows how the form was filled in, not what happened. The main result fills in the blanks first, so it cannot use them. When the forest may use them, the score goes up a little, from 0.397 to 0.402."
     },
-    "plain_summary": "This is a weak model. It cannot reliably tell which severity the police recorded. Three methods were tested on 101,523 collisions in Great Britain in 2025 that they had not seen before. Each one had to say which severity the police recorded: fatal, serious or slight. The main score, macro-F1, goes from 0 to 1. It is high only when a method finds most collisions of each severity and is usually right when it names one. The main model, a random forest, scores 0.397. That is better than both simple methods: logistic regression (0.344) and always answering the most common severity (0.283). A second score, balanced accuracy, is the share of collisions that a method finds, averaged over the three severities. The forest gets 0.483. Logistic regression gets more: 0.500. The forest was right for 57% of the collisions. Always answering the most common severity was right more often (74%), but that is useless here, because it finds no fatal or serious collision. The forest found 518 of the 1,453 fatal collisions (36%). It answered \"fatal\" for 8,389 collisions, and only 6.2% of those were fatal. So it cannot reliably tell which collisions were fatal. Severity is what the police recorded after a collision. These results say nothing about how risky a place or a person is.",
+    "plain_summary": "The main model in this study is weak. It cannot reliably tell which severity the police recorded. Three methods were tested on 101,523 collisions in Great Britain in 2025 that they had not seen before. Each one had to say which severity the police recorded: fatal, serious or slight. The main score, macro-F1, goes from 0 to 1. It is high only when a method finds most collisions of each severity and is usually right when it names one. The main model, a random forest, scores 0.397. That is better than both simple methods: logistic regression (0.344) and always answering the most common severity (0.283). A second score, balanced accuracy, is the share of collisions that a method finds, averaged over the three severities. Always giving one answer scores 0.333. The forest gets 0.483. Logistic regression gets more: 0.500. The forest was right for 57% of the collisions. Always answering the most common severity was right more often (74%), but that is useless here, because it finds no fatal or serious collision. The forest found 518 of the 1,453 fatal collisions (36%). It answered \"fatal\" for 8,389 collisions, and only 6.2% of those were fatal. Severity is what the police recorded after a collision. These results say nothing about how risky a place or a person is.",
     "limitations": [
       "Severity is what the police recorded after a collision, and so are the details that the models read. The results describe records. They cannot tell anyone what will happen on a road.",
       "The files hold only collisions that the police recorded and in which someone was hurt.",
@@ -2011,9 +2011,715 @@
       "A blank detail is filled with the most common value from 2021 to 2023. That hides some real differences.",
       "In 2021 to 2023, 87% of the collisions with a blank detail were slight, against 76% of the others. So a blank is a clue about the severity, but it shows how the form was filled in, not what happened. The main result fills in the blanks first, so it cannot use them. When the forest may use them, the score goes up a little, from 0.397 to 0.402.",
       "The way the police record severity changed. They can choose a severity, or enter the injuries so that the severity follows from them. The second way was used for 50% of the collisions in 2021 and for 87% in 2025. Such records are called serious more often. The models learned from 2021 to 2023, so this can also affect their scores for 2025.",
-      "The study was run more than once. After the first 2025 scores, only the wording and the data-quality counts were changed, not a setting, a feature or a model."
+      "The severity models were run more than once. No setting, feature or model was changed after the first 2025 scores."
     ]
   },
-  "hotspots": null,
-  "anomalies": null
+  "hotspots": {
+    "method": "K-Means on the easting and northing of each collision, in metres",
+    "area": "Leeds, England",
+    "area_code": "E08000035",
+    "years": [
+      2021,
+      2022,
+      2023,
+      2024
+    ],
+    "collisions": 5903,
+    "choice": {
+      "scores": [
+        {
+          "groups": 4,
+          "silhouette": 0.3741
+        },
+        {
+          "groups": 5,
+          "silhouette": 0.3873
+        },
+        {
+          "groups": 6,
+          "silhouette": 0.3845
+        },
+        {
+          "groups": 7,
+          "silhouette": 0.3555
+        },
+        {
+          "groups": 8,
+          "silhouette": 0.3675
+        },
+        {
+          "groups": 9,
+          "silhouette": 0.3879
+        },
+        {
+          "groups": 10,
+          "silhouette": 0.3689
+        },
+        {
+          "groups": 11,
+          "silhouette": 0.3898
+        },
+        {
+          "groups": 12,
+          "silhouette": 0.3915
+        },
+        {
+          "groups": 13,
+          "silhouette": 0.3951
+        },
+        {
+          "groups": 14,
+          "silhouette": 0.3926
+        },
+        {
+          "groups": 15,
+          "silhouette": 0.3853
+        },
+        {
+          "groups": 16,
+          "silhouette": 0.3771
+        },
+        {
+          "groups": 17,
+          "silhouette": 0.3773
+        },
+        {
+          "groups": 18,
+          "silhouette": 0.3816
+        },
+        {
+          "groups": 19,
+          "silhouette": 0.3793
+        },
+        {
+          "groups": 20,
+          "silhouette": 0.386
+        }
+      ],
+      "chosen": 13,
+      "at_edge": false,
+      "collisions_scored": 5903,
+      "plain": "Every number of groups from 4 to 20 was tried on all 5,903 collisions. 13 groups had the best silhouette score: 0.40. A score near 1 means that the groups are clearly apart, and a score near 0 means that they touch. So these groups run into each other, and the borders between them are not real lines. Other numbers do almost as well (5, 9, 11, 12, 14, 15, 20), so 13 is a choice and not a fact about the city."
+    },
+    "stability": {
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46
+      ],
+      "mean_adjusted_rand": 0.9915,
+      "lowest_adjusted_rand": 0.9809,
+      "plain": "K-Means starts from random points. With 5 different starts the groups were almost the same: they agree with a score of 0.99, where 1 means the same groups and 0 means no more than luck."
+    },
+    "nearby_check": {
+      "year": 2025,
+      "collisions": 1395,
+      "distance_m": 500,
+      "share": 0.0581,
+      "random_points": {
+        "draws": 100,
+        "points": 13,
+        "mean_share": 0.0797,
+        "spread": 0.024,
+        "lowest_share": 0.0287,
+        "highest_share": 0.1341,
+        "draws_at_least_as_good": 82
+      },
+      "plain": "5.8% of the 1,395 collisions in 2025 were within 500 m of a centre. To compare, 13 earlier collisions were picked at random in place of the centres, 100 times. On average 8.0% were within 500 m of those, and 82 of the 100 random picks did at least as well as the centres. So the centres did worse than the average random pick, but not by a clear margin. K-Means puts one centre in every part of the city, also in the quiet parts. Collisions picked at random come mostly from the busy parts."
+    },
+    "groups": [
+      {
+        "number": 1,
+        "latitude": 53.806,
+        "longitude": -1.527,
+        "radius_m": 1300,
+        "collisions": 1221,
+        "severity": [
+          {
+            "label": "Fatal or serious",
+            "count": 337,
+            "share": 0.276
+          },
+          {
+            "label": "Slight",
+            "count": 884,
+            "share": 0.724
+          }
+        ]
+      },
+      {
+        "number": 2,
+        "latitude": 53.807,
+        "longitude": -1.579,
+        "radius_m": 1600,
+        "collisions": 911,
+        "severity": [
+          {
+            "label": "Fatal or serious",
+            "count": 255,
+            "share": 0.2799
+          },
+          {
+            "label": "Slight",
+            "count": 656,
+            "share": 0.7201
+          }
+        ]
+      },
+      {
+        "number": 3,
+        "latitude": 53.777,
+        "longitude": -1.553,
+        "radius_m": 1500,
+        "collisions": 704,
+        "severity": [
+          {
+            "label": "Fatal or serious",
+            "count": 187,
+            "share": 0.2656
+          },
+          {
+            "label": "Slight",
+            "count": 517,
+            "share": 0.7344
+          }
+        ]
+      },
+      {
+        "number": 4,
+        "latitude": 53.813,
+        "longitude": -1.464,
+        "radius_m": 1800,
+        "collisions": 513,
+        "severity": [
+          {
+            "label": "Fatal or serious",
+            "count": 163,
+            "share": 0.3177
+          },
+          {
+            "label": "Slight",
+            "count": 350,
+            "share": 0.6823
+          }
+        ]
+      },
+      {
+        "number": 5,
+        "latitude": 53.805,
+        "longitude": -1.655,
+        "radius_m": 2000,
+        "collisions": 410,
+        "severity": [
+          {
+            "label": "Fatal or serious",
+            "count": 120,
+            "share": 0.2927
+          },
+          {
+            "label": "Slight",
+            "count": 290,
+            "share": 0.7073
+          }
+        ]
+      },
+      {
+        "number": 6,
+        "latitude": 53.735,
+        "longitude": -1.542,
+        "radius_m": 2000,
+        "collisions": 384,
+        "severity": [
+          {
+            "label": "Fatal or serious",
+            "count": 107,
+            "share": 0.2786
+          },
+          {
+            "label": "Slight",
+            "count": 277,
+            "share": 0.7214
+          }
+        ]
+      },
+      {
+        "number": 7,
+        "latitude": 53.88,
+        "longitude": -1.687,
+        "radius_m": 2500,
+        "collisions": 318,
+        "severity": [
+          {
+            "label": "Fatal or serious",
+            "count": 105,
+            "share": 0.3302
+          },
+          {
+            "label": "Slight",
+            "count": 213,
+            "share": 0.6698
+          }
+        ]
+      },
+      {
+        "number": 8,
+        "latitude": 53.85,
+        "longitude": -1.527,
+        "radius_m": 1900,
+        "collisions": 303,
+        "severity": [
+          {
+            "label": "Fatal or serious",
+            "count": 83,
+            "share": 0.2739
+          },
+          {
+            "label": "Slight",
+            "count": 220,
+            "share": 0.7261
+          }
+        ]
+      },
+      {
+        "number": 9,
+        "latitude": 53.843,
+        "longitude": -1.613,
+        "radius_m": 1700,
+        "collisions": 280,
+        "severity": [
+          {
+            "label": "Fatal or serious",
+            "count": 90,
+            "share": 0.3214
+          },
+          {
+            "label": "Slight",
+            "count": 190,
+            "share": 0.6786
+          }
+        ]
+      },
+      {
+        "number": 10,
+        "latitude": 53.789,
+        "longitude": -1.364,
+        "radius_m": 2900,
+        "collisions": 250,
+        "severity": [
+          {
+            "label": "Fatal or serious",
+            "count": 92,
+            "share": 0.368
+          },
+          {
+            "label": "Slight",
+            "count": 158,
+            "share": 0.632
+          }
+        ]
+      },
+      {
+        "number": 11,
+        "latitude": 53.747,
+        "longitude": -1.619,
+        "radius_m": 1400,
+        "collisions": 248,
+        "severity": [
+          {
+            "label": "Fatal or serious",
+            "count": 75,
+            "share": 0.3024
+          },
+          {
+            "label": "Slight",
+            "count": 173,
+            "share": 0.6976
+          }
+        ]
+      },
+      {
+        "number": 12,
+        "latitude": 53.749,
+        "longitude": -1.461,
+        "radius_m": 2300,
+        "collisions": 202,
+        "severity": [
+          {
+            "label": "Fatal or serious",
+            "count": 70,
+            "share": 0.3465
+          },
+          {
+            "label": "Slight",
+            "count": 132,
+            "share": 0.6535
+          }
+        ]
+      },
+      {
+        "number": 13,
+        "latitude": 53.9,
+        "longitude": -1.381,
+        "radius_m": 3300,
+        "collisions": 159,
+        "severity": [
+          {
+            "label": "Fatal or serious",
+            "count": 53,
+            "share": 0.3333
+          },
+          {
+            "label": "Slight",
+            "count": 106,
+            "share": 0.6667
+          }
+        ]
+      }
+    ],
+    "radius_note": "The half of a group's collisions that are nearest to the centre are within this distance. The centre and the distance are rounded to about 100 metres.",
+    "severity_note": "Fatal and serious are counted together, because a small number could point to one collision. Since April 2021, police in Leeds have entered the injuries so that the severity follows from them. Many other forces changed later. This way calls more collisions serious, so do not compare these shares with the whole country. Also do not use them to rank parts of Leeds. They go from 26.6% to 36.8%, but the smallest group has only 159 collisions, and chance alone can move such a share by several points.",
+    "plain_summary": "K-Means is a method that sorts points on a map into groups. It sorted 5,903 collisions in Leeds from 2021 to 2024 into 13 groups. Each centre is the middle of a large area of collisions, not a spot. To take in half of a group, a circle around its centre has to reach 1.3 to 3.3 km. 5.8% of the 1,395 collisions in 2025 were within 500 m of a centre. To compare, 13 earlier collisions were picked at random in place of the centres, 100 times. On average 8.0% were within 500 m of those, and 82 of the 100 random picks did at least as well as the centres. So the centres did worse than the average random pick, but not by a clear margin. K-Means puts one centre in every part of the city, also in the quiet parts. Collisions picked at random come mostly from the busy parts. K-Means always finds groups, even when the collisions have no real groups. A road with more traffic has more collisions, so a large group does not mean a high risk.",
+    "limitations": [
+      "The files do not say how many people used each road, so the groups show where collisions were recorded. They do not show how risky a place is.",
+      "K-Means looks only at straight distances on a map. It does not know about roads, rivers or borders.",
+      "The files hold only collisions that the police recorded and in which someone was hurt.",
+      "The groups were made more than once. First trials on 2021 to 2024 led to more random starts, 100 in place of 10. No setting was changed after the first look at 2025."
+    ]
+  },
+  "anomalies": {
+    "meaning": "Unusual means rare in the records. It does not mean dangerous.",
+    "method": "Isolation Forest on the same details that the severity models read. It uses every year, because it describes the records and is not tested on later ones.",
+    "years": [
+      2021,
+      2022,
+      2023,
+      2024,
+      2025
+    ],
+    "records": 513748,
+    "flagged": 5138,
+    "contamination": 0.01,
+    "conditions": [
+      {
+        "flagged": 1300,
+        "flagged_share": 0.253,
+        "all_records": 14925,
+        "all_share": 0.0291,
+        "key": "involves_bus",
+        "code": 1,
+        "detail": "Bus or coach involved",
+        "value": "Yes",
+        "times": 8.7
+      },
+      {
+        "flagged": 1154,
+        "flagged_share": 0.2246,
+        "all_records": 16272,
+        "all_share": 0.0317,
+        "key": "involves_hgv",
+        "code": 1,
+        "detail": "Heavy goods vehicle involved",
+        "value": "Yes",
+        "times": 7.1
+      },
+      {
+        "flagged": 811,
+        "flagged_share": 0.1578,
+        "all_records": 11550,
+        "all_share": 0.0225,
+        "key": "road_type",
+        "code": 2,
+        "detail": "Type of road",
+        "value": "One way street",
+        "times": 7.0
+      },
+      {
+        "flagged": 361,
+        "flagged_share": 0.0703,
+        "all_records": 5474,
+        "all_share": 0.0107,
+        "key": "pedestrian_crossing",
+        "code": 12,
+        "detail": "Pedestrian crossing nearby",
+        "value": "Human crossing control by other authorised person",
+        "times": 6.6
+      },
+      {
+        "flagged": 315,
+        "flagged_share": 0.0613,
+        "all_records": 5172,
+        "all_share": 0.0101,
+        "key": "weather_conditions",
+        "code": 5,
+        "detail": "Weather",
+        "value": "Raining + high winds",
+        "times": 6.1
+      },
+      {
+        "flagged": 2795,
+        "flagged_share": 0.544,
+        "all_records": 55828,
+        "all_share": 0.1087,
+        "key": "weather_conditions",
+        "code": 2,
+        "detail": "Weather",
+        "value": "Raining no high winds",
+        "times": 5.0
+      },
+      {
+        "flagged": 322,
+        "flagged_share": 0.0627,
+        "all_records": 7957,
+        "all_share": 0.0155,
+        "key": "junction_detail",
+        "code": 17,
+        "detail": "Type of junction",
+        "value": "Junction with more than four arms (not roundabout)",
+        "times": 4.0
+      },
+      {
+        "flagged": 832,
+        "flagged_share": 0.1619,
+        "all_records": 20599,
+        "all_share": 0.0401,
+        "key": "pedestrian_crossing",
+        "code": 13,
+        "detail": "Pedestrian crossing nearby",
+        "value": "Zebra crossing",
+        "times": 4.0
+      },
+      {
+        "flagged": 145,
+        "flagged_share": 0.0282,
+        "all_records": 3706,
+        "all_share": 0.0072,
+        "key": "light_conditions",
+        "code": 5,
+        "detail": "Light",
+        "value": "Darkness - lights unlit",
+        "times": 3.9
+      },
+      {
+        "flagged": 1288,
+        "flagged_share": 0.2507,
+        "all_records": 36369,
+        "all_share": 0.0708,
+        "key": "pedestrian_crossing",
+        "code": 15,
+        "detail": "Pedestrian crossing nearby",
+        "value": "Pedestrian phase at traffic signal",
+        "times": 3.5
+      },
+      {
+        "flagged": 983,
+        "flagged_share": 0.1913,
+        "all_records": 29782,
+        "all_share": 0.058,
+        "key": "pedestrian_crossing",
+        "code": 14,
+        "detail": "Pedestrian crossing nearby",
+        "value": "Pedestrian light crossing (pelican or puffin or toucan or similar)",
+        "times": 3.3
+      },
+      {
+        "flagged": 3920,
+        "flagged_share": 0.7629,
+        "all_records": 120558,
+        "all_share": 0.2347,
+        "key": "road_surface_conditions",
+        "code": 2,
+        "detail": "Road surface",
+        "value": "Wet or damp",
+        "times": 3.3
+      },
+      {
+        "flagged": 154,
+        "flagged_share": 0.03,
+        "all_records": 4798,
+        "all_share": 0.0093,
+        "key": "hour",
+        "code": 5,
+        "detail": "Hour of the day",
+        "value": "05:00 to 05:59",
+        "times": 3.2
+      },
+      {
+        "flagged": 267,
+        "flagged_share": 0.052,
+        "all_records": 8829,
+        "all_share": 0.0172,
+        "key": "road_type",
+        "code": 7,
+        "detail": "Type of road",
+        "value": "Slip road",
+        "times": 3.0
+      },
+      {
+        "flagged": 2237,
+        "flagged_share": 0.4354,
+        "all_records": 76111,
+        "all_share": 0.1481,
+        "key": "road_type",
+        "code": 3,
+        "detail": "Type of road",
+        "value": "Dual carriageway",
+        "times": 2.9
+      },
+      {
+        "flagged": 445,
+        "flagged_share": 0.0866,
+        "all_records": 15450,
+        "all_share": 0.0301,
+        "key": "first_road_class",
+        "code": 1,
+        "detail": "Class of road",
+        "value": "Motorway",
+        "times": 2.9
+      },
+      {
+        "flagged": 119,
+        "flagged_share": 0.0232,
+        "all_records": 4472,
+        "all_share": 0.0087,
+        "key": "weather_conditions",
+        "code": 4,
+        "detail": "Weather",
+        "value": "Fine + high winds",
+        "times": 2.7
+      },
+      {
+        "flagged": 2757,
+        "flagged_share": 0.5366,
+        "all_records": 105824,
+        "all_share": 0.206,
+        "key": "light_conditions",
+        "code": 4,
+        "detail": "Light",
+        "value": "Darkness - lights lit",
+        "times": 2.6
+      },
+      {
+        "flagged": 243,
+        "flagged_share": 0.0473,
+        "all_records": 9561,
+        "all_share": 0.0186,
+        "key": "hour",
+        "code": 6,
+        "detail": "Hour of the day",
+        "value": "06:00 to 06:59",
+        "times": 2.5
+      },
+      {
+        "flagged": 2174,
+        "flagged_share": 0.4231,
+        "all_records": 88088,
+        "all_share": 0.1715,
+        "key": "speed_limit",
+        "code": 20,
+        "detail": "Speed limit",
+        "value": "20 mph",
+        "times": 2.5
+      },
+      {
+        "flagged": 159,
+        "flagged_share": 0.0309,
+        "all_records": 6668,
+        "all_share": 0.013,
+        "key": "road_surface_conditions",
+        "code": 4,
+        "detail": "Road surface",
+        "value": "Frost or ice",
+        "times": 2.4
+      },
+      {
+        "flagged": 187,
+        "flagged_share": 0.0364,
+        "all_records": 8109,
+        "all_share": 0.0158,
+        "key": "hour",
+        "code": 0,
+        "detail": "Hour of the day",
+        "value": "00:00 to 00:59",
+        "times": 2.3
+      },
+      {
+        "flagged": 129,
+        "flagged_share": 0.0251,
+        "all_records": 5610,
+        "all_share": 0.0109,
+        "key": "hour",
+        "code": 1,
+        "detail": "Hour of the day",
+        "value": "01:00 to 01:59",
+        "times": 2.3
+      },
+      {
+        "flagged": 635,
+        "flagged_share": 0.1236,
+        "all_records": 28255,
+        "all_share": 0.055,
+        "key": "speed_limit",
+        "code": 70,
+        "detail": "Speed limit",
+        "value": "70 mph",
+        "times": 2.2
+      },
+      {
+        "flagged": 249,
+        "flagged_share": 0.0485,
+        "all_records": 11304,
+        "all_share": 0.022,
+        "key": "hour",
+        "code": 23,
+        "detail": "Hour of the day",
+        "value": "23:00 to 23:59",
+        "times": 2.2
+      }
+    ],
+    "minimum_flagged": 100,
+    "minimum_times": 2.0,
+    "repeat_check": {
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46
+      ],
+      "mean_overlap": 0.669,
+      "plain": "The method uses chance, so it was repeated with 5 different starts. On average, two starts had 67% of their unusual records in common. Only conditions that stand out in every start are listed."
+    },
+    "missing": {
+      "blank": {
+        "flagged": 299,
+        "flagged_share": 0.0582,
+        "all_records": 59258,
+        "all_share": 0.1153
+      },
+      "unclear": {
+        "flagged": 1302,
+        "flagged_share": 0.2534,
+        "all_records": 53472,
+        "all_share": 0.1041
+      },
+      "blanks_kept": {
+        "flagged": 3631,
+        "flagged_share": 0.7067,
+        "all_records": 59258,
+        "all_share": 0.1153
+      },
+      "plain": "5.8% of the unusual records have a blank detail, against 11.5% of all records. A blank shows how the form was filled in, not what the road was like, so blanks are filled with the most common value first and cannot make a record unusual. If they could, 70.7% of the unusual records would have one. 25.3% of the unusual records have an answer such as \"other\" or \"unknown\", against 10.4% of all. Such an answer can make a record unusual, but it is not listed as a condition, because it does not say what the road was like."
+    },
+    "plain_summary": "An Isolation Forest is a method that looks for records that differ from most others. It read 513,748 collision records from 2021 to 2025 and marked 5,138 of them as unusual. That is about 1%, and this share is a setting, not a finding. The method uses chance, so it was repeated with 5 different starts. A condition is listed only when, in every one of them, at least 100 unusual records have it and it is at least 2 times as common among the unusual records as among all records. These conditions stand out most. Bus or coach involved (25.3% of the unusual records, 2.9% of all); Heavy goods vehicle involved (22.5% of the unusual records, 3.2% of all); Type of road: One way street (15.8% of the unusual records, 2.2% of all). Blank details are filled in first, so a blank does not make a record unusual.",
+    "limitations": [
+      "A record is often unusual because several details come together. One condition alone is usually not enough.",
+      "A condition on this list is more common among the unusual records than among all records. That does not show why a collision happened or how badly anyone was hurt. The method did not read the severity.",
+      "The files hold only collisions that the police recorded and in which someone was hurt. A condition that is rare in these records is not always rare on the roads.",
+      "A condition on this list can be common by itself. For example, 23.5% of all records have this one: Road surface: Wet or damp.",
+      "A condition is listed only when it passes two limits in each of the 5 starts: at least 100 unusual records have it, and it is at least 2 times as common among them as among all records. So very rare conditions can be missing. 8 conditions are common enough among the unusual records, but too few records have them in at least one start. For example: Weather: Fog or mist (4.2 times as common, 90 unusual records) and Weather: Snowing no high winds (3.7 times as common, 67 unusual records). A common condition can be missing too, when it misses a limit in even one start. Pedestrian hurt passes both limits in the first start (2.8 times as common, 2,573 unusual records), but not in every start.",
+      "Several settings were tried on these same records. The number of trees, the way blanks are treated and the two limits for the list (at least 100 unusual records, and at least 2 times as common) were chosen after seeing those results."
+    ]
+  }
 }

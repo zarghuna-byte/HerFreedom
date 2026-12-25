@@ -1,4 +1,6 @@
+import json
 import re
+import subprocess
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -347,6 +349,14 @@ def test_pages_get_the_built_app(built_client, path):
     assert "Content-Security-Policy" in response.headers
 
 
+def test_the_page_of_a_shared_trip_is_not_for_search_engines(built_client):
+    headers = built_client.get("/t/some-token").headers
+    assert headers["X-Robots-Tag"] == "noindex"
+    assert headers["Referrer-Policy"] == "strict-origin"  # no request carries its address
+    for path in ("/", "/app/check-in", "/tips"):
+        assert "X-Robots-Tag" not in built_client.get(path).headers
+
+
 def test_built_files_are_served(built_client):
     assert built_client.get("/assets/app.js").text == "export {}"
     assert_error(built_client.get("/assets/old.js", headers={"Accept": "*/*"}), 404, "not_found")
@@ -372,6 +382,22 @@ def test_make_runs_the_server_without_an_access_log(target):
     assert "http://localhost:9999" in command
 
 
+@pytest.mark.parametrize("target", ["dev", "start"])
+@pytest.mark.parametrize(
+    "before, after",
+    [
+        ("ulimit -S -n 256", "4096"),  # as on a Mac
+        ("ulimit -S -n 10000", "10000"),  # never lower than it was
+        ("ulimit -S -n 256; ulimit -H -n 512", "256"),  # it cannot be raised, and the server starts all the same
+    ],
+)
+def test_make_lets_the_server_open_enough_files(target, before, after):
+    first, server, _ = server_command(target, 9999).partition("exec env ")
+    assert server  # `exec`, so that Ctrl+C reaches the server itself
+    shell = subprocess.run(f"{before}; {first} ulimit -S -n", shell=True, capture_output=True, text=True)
+    assert (shell.stdout.strip(), shell.stderr) == (after, "")
+
+
 def test_a_request_writes_no_ip_or_path_to_the_logs(tmp_path):
     port = free_port()
     base = f"http://127.0.0.1:{port}"
@@ -381,7 +407,12 @@ def test_a_request_writes_no_ip_or_path_to_the_logs(tmp_path):
         assert error.value.code == 404
         error.value.close()
         # Nearby Help sends the position of the user like this.
-        with urllib.request.urlopen(f"{base}/api/facilities/nearby?lat=34.0123&lon=71.5432") as response:
+        search = urllib.request.Request(
+            f"{base}/api/facilities/nearby",
+            data=json.dumps({"point": {"lat": 34.0123, "lon": 71.5432}}).encode(),
+            headers={"Content-Type": "application/json"},
+        )
+        with urllib.request.urlopen(search) as response:
             assert response.status == 200
     # The first line after start-up names the server's own address. Nothing after it may name a visitor's.
     started, _, after_start = log_path.read_text().partition("Uvicorn running on")

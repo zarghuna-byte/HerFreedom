@@ -1,5 +1,6 @@
 """Reports, hotspots, walkways and lighting for the map. All reports here are made up, and only in a test database."""
 
+import asyncio
 import json
 import logging
 import random
@@ -119,15 +120,22 @@ def test_the_reason_says_how_many_reports_are_in_the_circles():
     strays = [report(*FAR_AWAY), report(-8000, 3000), report(2000, -5000)]
     several = hotspots([*group(20, -3000, 0, 80), *group(15, 3000, 0, 80), *strays])
     assert len(several.clusters) == 2
-    assert several.reason == "There are 2 clear groups in the reports. 35 of the 38 reports are in these circles."
+    assert several.reason == "We found 2 clear groups in the reports. 35 of the 38 reports are in these circles."
     one = hotspots([*group(40, 0, 0, 80), *strays])
-    assert one.reason == "There is one clear group in the reports. 40 of the 43 reports are in this circle."
+    assert one.reason == "We found one clear group in the reports. 40 of the 43 reports are in this circle."
 
 
 def test_the_note_explains_busy_places_and_when_sensitive_reports_appear():
     note = hotspots(group(30, 0, 0)).evidence.note
     assert "Busy places get more reports because more people pass there." in note
     assert "Reports about harassment or worrying conditions appear in the next month at the earliest" in note
+
+
+def test_the_note_says_what_the_search_can_miss():
+    limits = "This search finds only small, clearly separate groups and can miss others."
+    one_bazaar = hotspots(group(40, 0, 0, 300))
+    assert one_bazaar.clusters == [] and limits in one_bazaar.evidence.note
+    assert limits in hotspots(group(40, 0, 0, 60)).evidence.note
 
 
 # Hotspots: finding real groups
@@ -176,8 +184,8 @@ def test_the_largest_hotspot_comes_first():
 
 
 @pytest.mark.parametrize("groups, reason", [
-    (8, "There are 8 clear groups in the reports. 124 of the 124 reports are in these circles."),
-    (10, "There are 10 clear groups in the reports, and only the 8 largest are shown. "
+    (8, "We found 8 clear groups in the reports. 124 of the 124 reports are in these circles."),
+    (10, "We found 10 clear groups in the reports, and only the 8 largest are shown. "
          "140 of the 165 reports are in these circles."),
 ])
 def test_the_eight_largest_groups_are_shown(groups, reason):
@@ -733,15 +741,97 @@ def test_hotspots_are_calculated_once_until_a_report_changes(ask, db, publish, c
     assert ask("hotspots")["clusters"][0]["time_bands"] == {"evening": 29, "night": 1}
 
 
-def test_only_the_last_few_hotspots_are_kept(ask, publish, calculations, kept):
+def test_only_the_last_hotspots_are_kept(ask, publish, calculations, kept, monkeypatch):
+    assert map_api.KEPT_HOTSPOTS == 200
+    monkeypatch.setattr(map_api, "KEPT_HOTSPOTS", 5)
     publish(30)
-    for n in range(40):
+    ask("hotspots")
+    for n in range(1, 8):
         publish(1)
         ask("hotspots")
-    assert len(calculations) == 40
-    assert 1 <= len(kept) <= 20
-    ask("hotspots")
-    assert len(calculations) == 40
+        ask("hotspots", date_from="2026-01-01", date_to="2026-01-31")  # the same reports, so nothing new
+        assert len(kept) == min(n + 1, 5)
+    assert len(calculations) == 8
+    # The keys are hashes, so that no report stays in memory as a key.
+    assert all(isinstance(key, bytes) and len(key) == 32 for key in kept)
+
+
+def test_a_failed_calculation_is_not_kept(client, publish, kept, monkeypatch):
+    publish(30)
+
+    def fail(*_args):
+        raise RuntimeError("made up")
+
+    with monkeypatch.context() as broken:
+        broken.setattr(map_api.safety_service, "hotspots", fail)
+        for _ in range(map_api.CALCULATIONS_AT_MOST + 1):
+            with pytest.raises(RuntimeError, match="made up"):
+                client.get("/api/map/hotspots")
+    assert client.get("/api/map/hotspots").json()["clusters"][0]["count"] == 30
+
+
+def wait_until(is_true) -> None:
+    for _ in range(500):
+        if is_true():
+            return
+        time.sleep(0.01)
+    raise AssertionError("It did not happen within 5 seconds.")
+
+
+def test_too_many_different_calculations_at_once_are_refused(client, publish, kept, monkeypatch):
+    publish(30)
+    may_finish = threading.Event()
+
+    def slow(reports, total):
+        assert may_finish.wait(30)
+        return hotspots(reports, total)
+
+    monkeypatch.setattr(map_api.safety_service, "hotspots", slow)
+    with ThreadPoolExecutor(map_api.CALCULATIONS_AT_MOST + 11) as visitors:
+        try:
+            waiting = []
+            for n in range(map_api.CALCULATIONS_AT_MOST):
+                publish(1)  # so that each visitor needs another calculation
+                waiting.append(visitors.submit(client.get, "/api/map/hotspots"))
+                wait_until(lambda: len(kept) == n + 1)
+            # Others who need one that is already on its way only wait with the first.
+            waiting += [visitors.submit(client.get, "/api/map/hotspots") for _ in range(10)]
+            time.sleep(0.3)
+            publish(1)
+            refused = visitors.submit(client.get, "/api/map/hotspots").result(timeout=10)
+            assert (refused.status_code, refused.json()["detail"]["code"]) == (503, "too_busy")
+            assert "try again" in refused.json()["detail"]["message"]
+            assert refused.headers["Cache-Control"] == "no-store"
+            assert not any(visitor.done() for visitor in waiting)
+        finally:
+            may_finish.set()
+        assert {visitor.result(timeout=30).status_code for visitor in waiting} == {200}
+    assert client.get("/api/map/hotspots").json()["clusters"][0]["count"] == 31 + map_api.CALCULATIONS_AT_MOST
+
+
+def test_a_visitor_who_leaves_does_not_stop_the_calculation_for_others(kept, monkeypatch):
+    reports, may_finish = group(30, 0, 0, 60), threading.Event()
+
+    def slow(*args):
+        assert may_finish.wait(30)
+        return hotspots(*args)
+
+    monkeypatch.setattr(map_api.safety_service, "hotspots", slow)
+
+    async def two_visitors():
+        chosen = map_api.Chosen(reports, 30)
+        facts = map_api.hash_of_facts(chosen)
+        # One calculation is already running, so the one of these two still waits and could be cancelled.
+        busy = asyncio.create_task(map_api.hotspots(chosen, b"another"))
+        leaves, stays = (asyncio.create_task(map_api.hotspots(chosen, facts)) for _ in range(2))
+        await asyncio.sleep(0.05)
+        leaves.cancel()
+        await asyncio.sleep(0.05)
+        may_finish.set()
+        await busy
+        return await stays
+
+    assert asyncio.run(two_visitors()) == hotspots(reports, 30)
 
 
 def test_other_pages_still_answer_while_many_wait_for_hotspots(client, publish, use_map, monkeypatch, kept):
@@ -906,6 +996,20 @@ def test_only_the_layers_are_compressed(client, use_map, publish):
     for question in (("incidents",), ("hotspots",), ("area-summary", AROUND_HERE)):
         answer = call(client, *question)
         assert answer.status_code == 200 and "Content-Encoding" not in answer.headers
+
+
+@pytest.mark.parametrize(
+    "accepts, compressed",
+    [
+        ("gzip", True), ("gzip, deflate, br, zstd", True), ("br;q=1.0, gzip;q=0.8", True), ("gzip;q=0.05, br", True),
+        ("", False), ("br", False), ("gzip;q=0", False), ("br, gzip; q=0.0, deflate", False),
+    ],
+)
+def test_layers_are_compressed_only_for_browsers_that_want_it(client, use_map, accepts, compressed):
+    use_map(small_map(street((0, 0), (100, 0), "yes")))
+    answer = client.get("/api/map/layers", headers={"Accept-Encoding": accepts})
+    assert answer.json()["type"] == "FeatureCollection"
+    assert answer.headers.get("Content-Encoding") == ("gzip" if compressed else None)
 
 
 def test_a_browser_asks_again_and_gets_new_layers_only_when_the_map_changed(client, use_map):
