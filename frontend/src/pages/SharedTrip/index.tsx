@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { lazy, useState } from "react";
+import { useState } from "react";
 import { useParams } from "react-router";
 
 import { Badge } from "../../components/common/Badge";
@@ -7,14 +7,14 @@ import { buttonClass } from "../../components/common/Button";
 import { Card } from "../../components/common/Card";
 import { ErrorState } from "../../components/common/ErrorState";
 import { Skeleton } from "../../components/common/Skeleton";
-import { MapSlot } from "../../components/maps/MapSlot";
+import { lazyMap, MapSlot } from "../../components/maps/MapSlot";
 import { useNow } from "../../hooks/useNow";
 import { api, type ApiError } from "../../services/api";
 import type { components } from "../../services/api-types";
 import { toServerTime } from "../../services/clock";
 import { dayOf, duration, timeOf, whenOf } from "../../services/karachi-time";
 
-const SharedTripMap = lazy(() => import("./SharedTripMap"));
+const SharedTripMap = lazyMap(() => import("./SharedTripMap"));
 
 type SharedTripOut = components["schemas"]["SharedTripOut"];
 
@@ -138,7 +138,8 @@ function Trip({ trip, now, checkedAt, error, isFresh }: TripProps) {
         )}
       </Card>
 
-      <Card as="section" aria-labelledby="place-heading">
+      {/* The long words here, such as an address, are wider than a small phone with large text. */}
+      <Card as="section" aria-labelledby="place-heading" className="wrap-anywhere">
         <h2 id="place-heading" className="text-xl">
           Last check-in with a position
         </h2>

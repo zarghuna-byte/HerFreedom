@@ -10,6 +10,7 @@ import { useMe } from "../../hooks/useMe";
 import { isInside, PESHAWAR } from "../../services/area";
 import { CheckIn } from "./CheckIn";
 import { type Destination, forgetKept, keepWhileSigningIn } from "./kept";
+import { Intro } from "./StartForm";
 import { FROM_HERE } from "./trip";
 
 /**
@@ -37,13 +38,7 @@ export default function SafetyCheckIn() {
 
   return (
     <div className="max-w-2xl space-y-6">
-      <div>
-        <h1 className="text-3xl sm:text-4xl">Safety Check-in</h1>
-        <p className="mt-2">
-          Say where you are going and when you expect to arrive. This page reminds you when that time has passed. SheRoute
-          never contacts anyone: you share your trip yourself, from your own phone.
-        </p>
-      </div>
+      <h1 className="text-3xl sm:text-4xl">Safety Check-in</h1>
 
       {owner ? (
         <CheckIn key={owner} accountId={owner} me={me} brought={brought} onForget={forget} />
@@ -54,7 +49,10 @@ export default function SafetyCheckIn() {
           onRetry={me.retry}
         />
       ) : me.status === "guest" ? (
-        <GuestPrompt brought={brought} onSignIn={() => brought && keepWhileSigningIn(client, brought)} />
+        <>
+          <Intro />
+          <GuestPrompt brought={brought} onSignIn={() => brought && keepWhileSigningIn(client, brought)} />
+        </>
       ) : (
         <Skeleton label="Loading your account" lines={6} />
       )}

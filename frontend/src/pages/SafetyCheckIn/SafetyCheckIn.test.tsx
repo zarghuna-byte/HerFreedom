@@ -148,7 +148,7 @@ function tools({ router, user }: Pick<Page, "router" | "user">) {
     tick: (name: RegExp) => user.click(main().getByRole("checkbox", { name })),
     async chooseSaddar() {
       await user.type(await main().findByRole("combobox", { name: "Where are you going?" }), "sadd");
-      await user.click(await main().findByRole("option"));
+      await user.click(await main().findByRole("option", { name: /Saddar/ }));
     },
   };
 }
@@ -293,17 +293,20 @@ test("without contacts there is a way to add one", async () => {
 });
 
 test("contacts that do not load do not hold up the form", async () => {
-  const { chooseSaddar, main, press, server, typeTime, user } = await openPage({ contacts: [SANA] });
+  const server = stubServer({ contacts: [SANA] });
   server.instead = (path) => (path === "/api/contacts" ? refuse(500, "server_error", "Something broke.") : undefined);
-  await later(1);
+  const app = renderApp("/app/check-in");
+  const { chooseSaddar, main, press, typeTime } = tools(app);
+  await screen.findByRole("heading", { name: "Start a trip" });
   await chooseSaddar();
   typeTime("18:30");
-  expect(main().getByText(/Your contacts did not load/)).toBeDefined();
+  expect(await main().findByText(/Your contacts did not load/)).toBeDefined();
   server.instead = () => undefined;
   await press("Load the contacts again");
-  await user.selectOptions(await main().findByRole("combobox", { name: /^Trusted contact/ }), "Sana");
+  await app.user.selectOptions(await main().findByRole("combobox", { name: /^Trusted contact/ }), "Sana");
   await press("Start trip");
   await activeTrip();
+  expect(server.sent[0]![1]).toMatchObject({ contact_id: "contact-1" });
 });
 
 test("a start that fails keeps everything that she filled in", async () => {
@@ -427,6 +430,69 @@ test("without a position the check-in is saved, and she is told that the link ha
   expect(await main().findByText(/Your position was not added to the link/)).toBeDefined();
   expect(text()).toMatch(/Your check-in is saved/);
   expect(server.sent).toHaveLength(1);
+});
+
+test.each([
+  ["the session has ended", "guest" as const, "before"],
+  ["there is no network", "offline" as const, "before"],
+  ["the session has ended", "guest" as const, "after"],
+])("when %s, a found position never makes a failed check-in look saved (%s, position %s the reply)", async (_, me, when) => {
+  const browser = stubGeolocation();
+  const { press, server, text } = await openPage({ trip: trip({ ...SHARED, share_location: true }) });
+  await activeTrip();
+  server.me = me;
+  let reply = () => {};
+  if (when === "before") {
+    const held = new Promise<undefined>((resolve) => (reply = () => resolve(undefined)));
+    server.instead = (path) => (path === "/api/trips/checkin" ? (held as unknown as Promise<Response>) : undefined);
+  }
+  await press("I'm OK");
+  await waitFor(() => expect(browser.asked).toHaveBeenCalled());
+  await act(async () => browser.answer({ lat: 34.01, lon: 71.55 }));
+  await act(async () => reply());
+  await waitFor(() => expect(text()).toMatch(/Your check-in was not saved/));
+  expect(text()).not.toMatch(/Your check-in is saved/);
+  expect(server.sent).toEqual([["/api/trips/checkin", {}]]);
+});
+
+test("a rough position is not sent, because the link would show it as an exact place", async () => {
+  const browser = stubGeolocation();
+  const { main, press, server, text } = await openPage({ trip: trip({ ...SHARED, share_location: true }) });
+  await activeTrip();
+  await press("I'm OK");
+  await waitFor(() => expect(browser.asked).toHaveBeenCalled());
+  await act(async () => browser.answer({ lat: 34.01, lon: 71.55 }, 3000));
+  expect(await main().findByText(/Your position was not added to the link/)).toBeDefined();
+  expect(text()).toMatch(/knows your position only to about 3 km/);
+  expect(server.sent).toEqual([["/api/trips/checkin", {}]]);
+});
+
+test("without a reply, the page does not say that a position or a link is gone", async () => {
+  const browser = stubGeolocation();
+  const { press, server, text } = await openPage({ trip: trip({ ...SHARED, share_location: true }) });
+  await activeTrip();
+  await press("I'm OK");
+  await waitFor(() => expect(text()).toMatch(/Your check-in is saved/));
+  server.instead = () => {
+    throw new TypeError("Failed to fetch"); // the server can have got it all the same
+  };
+  await act(async () => browser.answer({ lat: 34.01, lon: 71.55 }));
+  await waitFor(() => expect(text()).toMatch(/Your check-in is saved, but we do not know whether your position is on the link/));
+  await press("Stop sharing");
+  await waitFor(() => expect(text()).toMatch(/We could not stop sharing, so the link may still work/));
+});
+
+test("before the press, the page says who can see the position and for how long", async () => {
+  const shares = /“I'm OK” also puts your position on the link\. Everyone who has the link can see it until your next position, until you stop sharing or until the trip ends/;
+  const { main, press, text } = await openPage({ trip: trip({ ...SHARED, share_location: true }) });
+  await activeTrip();
+  expect(text()).toMatch(shares);
+  // A screen reader reads it out together with the button.
+  const okButton = main().getByRole("button", { name: "I'm OK" });
+  expect(document.getElementById(okButton.getAttribute("aria-describedby")!)!.textContent).toMatch(shares);
+  await press("Stop sharing");
+  await waitFor(() => expect(text()).toContain("Nobody can see this trip"));
+  expect(text()).not.toMatch(shares);
 });
 
 test("a position that arrives after she stopped sharing is not sent", async () => {
@@ -583,8 +649,11 @@ test.each([
   await form();
   server.headers = { Date: new Date(really).toUTCString(), "Cache-Control": "no-store" };
   onTestFinished(async () => {
-    server.headers = { Date: new Date().toUTCString(), "Cache-Control": "no-store" };
+    // For the next tests, the two clocks are the same again. The header has whole seconds, and so has this time.
+    vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+    server.headers = { Date: new Date(NOW).toUTCString(), "Cache-Control": "no-store" };
     await api.get("/api/trips/current");
+    vi.useRealTimers();
   });
   server.trip = trip({ expected_arrival: at(10) });
   await later(0);

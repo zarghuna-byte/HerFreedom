@@ -5,6 +5,7 @@ import { Card } from "../../components/common/Card";
 import { Field } from "../../components/common/Field";
 import { Icon } from "../../components/common/Icon";
 import { whenOf } from "../../services/karachi-time";
+import { POSITION_ON_LINK } from "./StartForm";
 import type { Contact, Trip } from "./trip";
 import { useFocusAfter } from "./useFocusAfter";
 
@@ -38,7 +39,7 @@ export function ShareTrip({
   useFocusAfter(!trip.share_enabled ? "off" : link ? "link" : "unknown link", heading);
 
   return (
-    <Card as="section" aria-labelledby="share-heading">
+    <Card as="section" aria-labelledby="share-heading" className="wrap-anywhere">
       <h2 id="share-heading" ref={heading} tabIndex={-1} className="text-xl outline-none">
         Share this trip
       </h2>
@@ -88,7 +89,7 @@ function WhatTheLinkShows({ trip: { share_location, last_location }, now }: { tr
       {!share_location
         ? "It never shows your position."
         : last_location
-          ? `The link shows where you were at ${whenOf(last_location.at, now)}. It changes with your next check-in.`
+          ? `The link shows where you were at ${whenOf(last_location.at, now)}. It changes with your next position.`
           : "Your position is added when you press “I'm OK”. There is none on it yet."}
     </p>
   );
@@ -101,7 +102,7 @@ function MakeLink({ isMaking, onMake }: { isMaking: boolean; onMake: (shareLocat
       <Field
         type="checkbox"
         label="Share my location when I check in"
-        hint="Your position goes on the link each time you press “I'm OK”, and at no other time."
+        hint={POSITION_ON_LINK}
         checked={shareLocation}
         onChange={({ target }) => setShareLocation(target.checked)}
       />
@@ -119,9 +120,10 @@ function SendLink({ url, contact }: { url: string; contact: Contact | undefined 
   const body = encodeURIComponent(message);
   const phone = contact?.phone ?? "";
   const to = phone && contact && (
-    <span>
+    <>
+      {" "}
       to <span dir="auto">{contact.name}</span>
-    </span>
+    </>
   );
 
   async function copy() {
@@ -149,7 +151,7 @@ function SendLink({ url, contact }: { url: string; contact: Contact | undefined 
         </Button>
         {/* `?&body=` is understood by both iPhone and Android. */}
         <a href={`sms:${phone}?&body=${body}`} className={buttonClass("secondary")}>
-          Text message {to}
+          <span>Text message{to}</span>
         </a>
         <a
           href={`https://wa.me/${phone.replace("+", "")}?text=${body}`}
@@ -157,7 +159,9 @@ function SendLink({ url, contact }: { url: string; contact: Contact | undefined 
           rel="noreferrer"
           className={buttonClass("secondary")}
         >
-          WhatsApp {to} <span className="sr-only">(opens in a new tab)</span>
+          <span>
+            WhatsApp{to} <span className="sr-only">(opens in a new tab)</span>
+          </span>
         </a>
       </div>
       <p role="status" className="font-semibold empty:hidden">

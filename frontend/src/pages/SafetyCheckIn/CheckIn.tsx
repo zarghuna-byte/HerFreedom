@@ -13,7 +13,7 @@ import { toServerTime } from "../../services/clock";
 import { whenOf } from "../../services/karachi-time";
 import { ActiveTrip } from "./ActiveTrip";
 import { type Destination, EMPTY_DRAFT, useKept } from "./kept";
-import { StartForm } from "./StartForm";
+import { Intro, StartForm } from "./StartForm";
 import { type Contact, FROM_HERE, type Trip, tripKey, type TripWithLink } from "./trip";
 import { useFocusAfter } from "./useFocusAfter";
 
@@ -161,6 +161,7 @@ export function CheckIn({ accountId, me, brought, onForget }: CheckInProps) {
               {known.before.share_enabled && " Its link no longer works."}
             </p>
           )}
+          <Intro />
           <StartForm
             draft={draft}
             contacts={contacts}

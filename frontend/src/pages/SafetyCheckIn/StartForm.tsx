@@ -90,7 +90,7 @@ export function StartForm({
             const chosen = { name: name_en ?? name, lat, lon };
             onChange({ search: chosen.name, destination: chosen });
           }}
-          error={tried && !destination && "Choose a place from the list first."}
+          error={tried && !destination ? "Choose a place from the list first." : undefined}
           inputRef={place}
         />
 
@@ -179,7 +179,7 @@ export function StartForm({
             label="Share my location when I check in"
             hint={
               <>
-                Your position goes on the link each time you press “I'm OK”, and at no other time.
+                {POSITION_ON_LINK}
                 {!draft.share && " For this, turn on the link first."}
               </>
             }
@@ -222,12 +222,27 @@ export function StartForm({
   );
 }
 
+/** Not shown during a trip: "I'm OK" and "I've arrived" are then on the first screen of a phone. */
+export function Intro() {
+  return (
+    <p>
+      Say where you are going and when you expect to arrive. This page reminds you when that time has passed. SheRoute
+      never contacts anyone: you share your trip yourself, from your own phone.
+    </p>
+  );
+}
+
+/** For every switch that shares her position. */
+export const POSITION_ON_LINK =
+  "Your position goes on the link each time you press “I'm OK”, and at no other time. Everyone who has the link can " +
+  "see it until your next position, until you stop sharing or until the trip ends.";
+
 /** Shown before the trip and during it. */
 export function Reminders() {
   return (
     <p className="rounded-control bg-amber-soft px-4 py-3 text-amber">
       Reminders work only while SheRoute is open, and only on this page. When the page is closed or your phone is locked,
-      nothing reminds you.
+      nothing reminds you. SheRoute never contacts anyone.
     </p>
   );
 }
