@@ -54,6 +54,10 @@ EXCLUDED = {
     "lsoa_of_casualty": "Personal data: the person's home area.",
 }
 
+# How the police recorded the severity: 1 when it follows from the injuries they entered, 0 when they chose it.
+# Only the quality report uses it.
+INJURY_BASED = "collision_injury_based"
+
 MISSING = -1
 # Codes that the official data guide calls "unknown" or "unallocated". data/README.md says why they count as missing.
 UNKNOWN_CODES = {
@@ -84,6 +88,7 @@ COLLISION_COLUMNS = {
     "time": "str",
     "local_authority_ons_district": "str",
     TARGET: "int8",
+    INJURY_BASED: "Int16",
     "number_of_vehicles": "Int16",
     **dict.fromkeys(COORDINATES, "float64"),
     **dict.fromkeys(CODED, "Int16"),
@@ -128,6 +133,8 @@ def load_clean(raw_dir: Path = RAW_DIR) -> CleanResult:
         frame[name] = frame[name].mask(frame[name] == unknown)
     dropped, unseen_2024, unseen_2025 = _handle_new_codes(frame)
     missing_per_year = frame[list(FEATURES)].isna().groupby(frame["collision_year"]).mean().round(6)
+    is_serious = frame[TARGET] == 2
+    injury_based, chosen = frame[INJURY_BASED].isin([1]), frame[INJURY_BASED].isin([0])
 
     quality = {
         "rows_read": _rows_per_year(collisions),
@@ -138,6 +145,13 @@ def load_clean(raw_dir: Path = RAW_DIR) -> CleanResult:
         "missing_share": {name: round(float(frame[name].isna().mean()), 6) for name in FEATURES},
         "missing_share_per_year": {
             name: {str(year): float(share) for year, share in missing_per_year[name].items()} for name in FEATURES
+        },
+        "any_missing_share_per_year": _share_per_year(frame, frame[list(FEATURES)].isna().any(axis=1)),
+        "injury_based_share_per_year": _share_per_year(frame[injury_based | chosen], injury_based),
+        "serious_share_per_year": {
+            "all": _share_per_year(frame, is_serious),
+            "injury_based": _share_per_year(frame[injury_based], is_serious),
+            "other": _share_per_year(frame[chosen], is_serious),
         },
         "codes_per_year": codes_per_year,
         "dropped_features": dropped,
@@ -228,6 +242,12 @@ def _handle_new_codes(frame: pd.DataFrame) -> tuple[dict[str, str], dict[str, in
 def _rows_per_year(rows: pd.DataFrame) -> dict[str, int]:
     counts = rows["collision_year"].value_counts()
     return {str(year): int(counts.get(year, 0)) for year in YEARS}
+
+
+def _share_per_year(rows: pd.DataFrame, is_so: pd.Series) -> dict[str, float]:
+    """The share of these rows for which `is_so` is true. A year without rows is left out."""
+    shares = is_so[rows.index].groupby(rows["collision_year"]).mean()
+    return {str(year): round(float(share), 6) for year, share in shares.items()}
 
 
 def _codes_per_year(frame: pd.DataFrame, name: str) -> dict[str, dict[str, int]]:

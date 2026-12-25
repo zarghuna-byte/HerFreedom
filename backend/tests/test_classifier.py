@@ -14,16 +14,19 @@ import pandas as pd
 import pytest
 
 from backend.config import REPO_ROOT
-from backend.ml import evaluate
+from backend.ml import evaluate, train_classifier
 from backend.ml.clean import FEATURES, META, TARGET, CleanResult
 from backend.ml.evaluate import (
+    RUN_AGAIN,
     build_results,
     count_patterns,
     describe_blanks,
     describe_comparison,
     describe_fatal,
     describe_importance,
+    describe_recording,
     describe_share_right,
+    describe_verdict,
     measure_importance,
     quality_notes,
     score_model,
@@ -60,6 +63,8 @@ def cleaned(tmp_path_factory: pytest.TempPathFactory) -> CleanResult:
             weather_conditions=str(random.choice([1, 2, 8, 9])),
             light_conditions=str(random.choice([1, 4, 6])),
             junction_detail=str(random.choice([0, 13, -1], p=[0.6, 0.3, 0.1])),
+            # Half of the records in every year but the last, and then all of them.
+            collision_injury_based="1" if number % 5 == 4 else str(number % 2),
         )
     return raw.clean()
 
@@ -382,11 +387,33 @@ def test_patterns_use_the_official_labels(results):
 def test_a_code_without_an_official_label_is_still_counted(cleaned):
     frame = cleaned.frame.copy()
     frame.loc[:4, "weather_conditions"] = 12
-    entry = count_patterns(frame).weather.counts[-1]
+    entry = count_patterns(frame, cleaned.quality).weather.counts[-1]
     assert (entry.code, entry.label, entry.count) == (12, "Code 12, not in the data guide", 5)
 
 
+def test_the_severity_pattern_says_that_the_recording_changed(results, cleaned):
+    change = describe_recording(cleaned.quality)
+    assert change and change in results.patterns.severity.plain
+    assert "add the years together" in results.patterns.severity.plain
+    assert change not in results.patterns.weather.plain
+
+
 # Texts
+
+
+@pytest.mark.parametrize(("macro_f1", "is_weak"), [(0.2, True), (0.4999, True), (0.5, False), (0.8, False)])
+def test_the_verdict_comes_from_the_score(macro_f1, is_weak):
+    assert ("This is a weak model." in describe_verdict(comparison(macro_f1, 0.3, 0.2))) == is_weak
+
+
+def test_both_scores_are_explained():
+    text = describe_comparison(comparison(0.45, 0.40, 0.29))
+    assert (
+        "It is high only when a method finds most collisions of each severity and is usually right when it names one."
+    ) in text
+    assert (
+        "balanced accuracy, is the share of collisions that a method finds, averaged over the three severities."
+    ) in text
 
 
 def comparison(forest: float, regression: float, majority: float, balanced=(0.5, 0.4, 0.3333)):
@@ -403,7 +430,7 @@ def comparison(forest: float, regression: float, majority: float, balanced=(0.5,
 def test_text_when_the_forest_beats_both():
     text = describe_comparison(comparison(0.45, 0.40, 0.29))
     assert "0.450" in text and "better than both" in text and "0.400" in text and "0.290" in text
-    assert "small" not in text and "simpler method" not in text and "balanced accuracy" not in text
+    assert "small" not in text and "simpler method" not in text and "gets more" not in text
 
 
 def test_text_when_the_forest_beats_both_by_little():
@@ -427,7 +454,7 @@ def test_text_when_the_forest_beats_none(regression):
 def test_text_when_the_second_score_disagrees():
     text = describe_comparison(comparison(0.45, 0.40, 0.29, balanced=(0.50, 0.55, 0.3333)))
     assert "better than both" in text
-    assert "On a second score, balanced accuracy, logistic regression does better: 0.550 against 0.500." in text
+    assert "The forest gets 0.500. Logistic regression gets more: 0.550." in text
 
 
 @pytest.mark.parametrize(
@@ -464,6 +491,7 @@ def test_text_when_one_fixed_answer_is_right_more_often():
     behind = SimpleNamespace(random_forest=scores([[3, 1, 1], [5, 10, 5], [10, 20, 45]]), majority_class=always_slight)
     text = describe_share_right(behind)
     assert "right for 58% of the collisions" in text and "was right more often (75%)" in text
+    assert "that is useless here, because it finds no fatal or serious collision" in text
     ahead = SimpleNamespace(random_forest=scores([[3, 1, 1], [5, 10, 5], [2, 3, 70]]), majority_class=always_slight)
     text = describe_share_right(ahead)
     assert "right for 83% of the collisions" in text and "more often" not in text
@@ -471,7 +499,11 @@ def test_text_when_one_fixed_answer_is_right_more_often():
 
 @pytest.mark.parametrize(
     ("with_blanks", "expected"),
-    [(0.47, "goes up from 0.450 to 0.470"), (0.43, "goes down from 0.450 to 0.430"), (0.4521, "hardly changes")],
+    [
+        (0.47, "goes up from 0.450 to 0.470"), (0.43, "goes down from 0.450 to 0.430"),
+        (0.4548, "goes up a little, from 0.450 to 0.455"), (0.4452, "goes down a little, from 0.450 to 0.445"),
+        (0.4502, "stays at 0.450"),
+    ],
 )
 def test_text_on_blank_details(with_blanks, expected):
     text = describe_blanks(0.45, with_blanks, 0.873, 0.751)
@@ -484,6 +516,56 @@ def test_text_when_blanks_say_nothing_about_severity():
     assert "So a blank is a clue" not in describe_blanks(0.45, 0.45, 0.756, 0.751)
 
 
+def test_the_finding_on_blanks_is_a_limitation(results):
+    assert results.classifier.blanks_kept.plain in results.classifier.limitations
+
+
+def recording(first: float, last: float, if_injury_based: float, if_not: float) -> dict:
+    return {
+        "injury_based_share_per_year": {"2021": first, "2024": 0.5875, "2025": last},
+        "serious_share_per_year": {
+            "all": {"2021": 0.2105, "2024": 0.2335, "2025": 0.2481},
+            "injury_based": {"2021": if_injury_based, "2025": if_injury_based + 0.02},
+            "other": {"2021": if_not, "2025": if_not + 0.02},
+        },
+    }
+
+
+def test_a_change_in_how_severity_is_recorded_is_named(cleaned):
+    quality = cleaned.quality | recording(0.4963, 0.8653, if_injury_based=0.25, if_not=0.18)
+    text = describe_recording(quality)
+    assert "for 50% of the collisions in 2021 and for 87% in 2025" in text
+    assert "Such records are called serious more often." in text
+    [note] = [note for note in quality_notes(quality) if text in note]
+    assert "50% in 2021, 59% in 2024 and 87% in 2025" in note
+    assert "In each year 25% to 27% of these records were serious, against 18% to 20% of the others." in note
+    assert "from 21% in 2021 to 25% in 2025" in note
+    assert "does not have to mean that collisions became worse" in note
+
+
+def test_records_that_are_not_called_serious_more_often_are_not_blamed(cleaned):
+    text = describe_recording(cleaned.quality | recording(0.4963, 0.8653, if_injury_based=0.18, if_not=0.18))
+    assert "87%" in text and "more often" not in text
+
+
+@pytest.mark.parametrize("quality", [recording(0.50, 0.52, 0.25, 0.18), {"injury_based_share_per_year": {}}])
+def test_nothing_is_said_when_the_recording_did_not_change(cleaned, quality):
+    assert describe_recording(cleaned.quality | quality) == ""
+    assert not [note for note in quality_notes(cleaned.quality | quality) if "severity" in note]
+
+
+def test_the_change_in_recording_is_a_limitation(results, cleaned):
+    change = describe_recording(cleaned.quality)
+    [limitation] = [text for text in results.classifier.limitations if change in text]
+    assert "The models learned from 2021 to 2023" in limitation
+
+
+def test_every_place_says_that_the_study_ran_more_than_once(results):
+    assert RUN_AGAIN in results.classifier.limitations
+    assert RUN_AGAIN in (REPO_ROOT / "data" / "README.md").read_text(encoding="utf-8")
+    assert RUN_AGAIN in " ".join(train_classifier.__doc__.split())
+
+
 def test_text_on_importance():
     def entry(label, mean, spread):
         return SimpleNamespace(label=label, mean=mean, spread=spread)
@@ -494,17 +576,25 @@ def test_text_on_importance():
     assert "No single detail" in describe_importance([entry("Month", 0.0001, 0.002), entry("Weather", -0.01, 0.001)])
 
 
-def test_a_jump_in_missing_values_is_named(cleaned):
-    shares = {"2021": 0.0204, "2022": 0.0171, "2023": 0.023, "2024": 0.0694, "2025": 0.0801}
-    steady = dict.fromkeys(shares, 0.07)
+def test_an_uneven_share_of_missing_values_is_named(cleaned):
+    junction = {"2021": 0.0204, "2022": 0.0171, "2023": 0.023, "2024": 0.0694, "2025": 0.0801}
+    crossing = {"2021": 0.026, "2022": 0.029, "2023": 0.07, "2024": 0.04, "2025": 0.067}
+    steady = dict.fromkeys(junction, 0.07)
     quality = cleaned.quality | {
-        "missing_share_per_year": {"junction_detail": shares, "pedestrian_crossing": steady}
+        "missing_share_per_year": {"junction_detail": junction, "pedestrian_crossing": crossing, "road_type": steady}
     }
-    [note] = [note for note in quality_notes(quality) if "missing" in note]
-    assert note == (
-        "Type of junction is missing more often in the later years: 2.0% in 2021, 1.7% in 2022, 2.3% in 2023, "
-        "6.9% in 2024 and 8.0% in 2025."
-    )
+    assert [note for note in quality_notes(quality) if "missing" in note] == [
+        "Type of junction is missing more often in some years than in others: 2.0% in 2021, 1.7% in 2022, "
+        "2.3% in 2023, 6.9% in 2024 and 8.0% in 2025.",
+        "Pedestrian crossing nearby is missing more often in some years than in others: 2.6% in 2021, 2.9% in 2022, "
+        "7.0% in 2023, 4.0% in 2024 and 6.7% in 2025.",
+    ]
+
+
+def test_the_share_of_collisions_with_a_blank_is_named(cleaned):
+    quality = cleaned.quality | {"any_missing_share_per_year": {"2021": 0.0712, "2024": 0.12, "2025": 0.157}}
+    expected = "Collisions with at least one blank detail: 7.1% in 2021, 12% in 2024 and 16% in 2025."
+    assert expected in quality_notes(quality)
 
 
 def all_texts(value) -> Iterator[str]:
@@ -535,6 +625,8 @@ def test_the_result_survives_being_saved(results):
 
 def test_the_summary_uses_the_numbers_of_the_result(results):
     classifier = results.classifier
+    assert classifier.plain_summary.startswith(describe_verdict(classifier.models))
+    assert "collisions in Great Britain" in classifier.plain_summary and "UK" not in classifier.plain_summary
     assert describe_comparison(classifier.models) in classifier.plain_summary
     assert describe_share_right(classifier.models) in classifier.plain_summary
     assert describe_fatal(classifier.models.random_forest) in classifier.plain_summary
@@ -542,11 +634,11 @@ def test_the_summary_uses_the_numbers_of_the_result(results):
 
 def test_run_downloads_cleans_trains_and_writes_the_file(cleaned, tmp_path, monkeypatch):
     steps = []
-    monkeypatch.setattr(evaluate, "download", lambda: steps.append("download"))
-    monkeypatch.setattr(evaluate, "load_clean", lambda: steps.append("clean") or cleaned)
+    monkeypatch.setattr(evaluate, "download", lambda raw_dir: steps.append(("download", raw_dir)))
+    monkeypatch.setattr(evaluate, "load_clean", lambda raw_dir: steps.append(("clean", raw_dir)) or cleaned)
     monkeypatch.setattr(evaluate, "GRID", SMALL_GRID)
     evaluate.run(tmp_path / "data", tmp_path / "models")
-    assert steps == ["download", "clean"]
+    assert steps == [("download", tmp_path / "data" / "raw"), ("clean", tmp_path / "data" / "raw")]
     saved = MlResults.model_validate_json((tmp_path / "data" / RESULTS_FILE).read_bytes())
     assert saved.dataset.collisions == len(cleaned.frame)
     assert [file.name for file in (tmp_path / "data" / "processed").iterdir()] == ["ml_results.json"]

@@ -403,6 +403,32 @@ def test_quality_gives_the_missing_share_of_every_feature_per_year(raw):
     assert set(shares) == set(FEATURES)
 
 
+def test_quality_gives_the_share_of_collisions_with_a_blank_per_year(raw):
+    raw.add("a")
+    raw.add("b", road_type="-1", weather_conditions="9")
+    raw.add("c", year=2025, time="")
+    raw.add("not kept", year=2025, latitude="")
+    assert raw.clean().quality["any_missing_share_per_year"] == {"2021": 0.5, "2025": 1.0}
+
+
+def test_quality_shows_how_the_severity_was_recorded_and_the_frame_does_not(raw):
+    raw.add("a", collision_injury_based="0", collision_severity="2")
+    raw.add("b", collision_injury_based="0", collision_severity="3")
+    raw.add("c", collision_injury_based="1", collision_severity="2")
+    raw.add("not known", collision_injury_based="-1", collision_severity="3")
+    raw.add("blank", collision_injury_based="", collision_severity="1")
+    raw.add("d", year=2025, collision_injury_based="1", collision_severity="3")
+    raw.add("not kept", year=2025, collision_injury_based="0", collision_severity="2", latitude="")
+    frame, quality = raw.clean()
+    assert quality["injury_based_share_per_year"] == {"2021": 0.333333, "2025": 1.0}
+    assert quality["serious_share_per_year"] == {
+        "all": {"2021": 0.4, "2025": 0.0},
+        "injury_based": {"2021": 1.0, "2025": 0.0},
+        "other": {"2021": 0.5},
+    }
+    assert "collision_injury_based" not in frame
+
+
 def test_a_missing_district_is_counted(raw):
     raw.add("a")
     raw.add("b", year=2022, local_authority_ons_district="-1")

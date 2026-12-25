@@ -217,6 +217,43 @@
         "2025": 0.002768
       }
     },
+    "any_missing_share_per_year": {
+      "2021": 0.08133,
+      "2022": 0.084033,
+      "2023": 0.123141,
+      "2024": 0.132165,
+      "2025": 0.157166
+    },
+    "injury_based_share_per_year": {
+      "2021": 0.49627,
+      "2022": 0.525778,
+      "2023": 0.537354,
+      "2024": 0.587524,
+      "2025": 0.865301
+    },
+    "serious_share_per_year": {
+      "all": {
+        "2021": 0.210537,
+        "2022": 0.220103,
+        "2023": 0.224795,
+        "2024": 0.233505,
+        "2025": 0.248121
+      },
+      "injury_based": {
+        "2021": 0.247558,
+        "2022": 0.25555,
+        "2023": 0.263366,
+        "2024": 0.26686,
+        "2025": 0.255862
+      },
+      "other": {
+        "2021": 0.174065,
+        "2022": 0.180803,
+        "2023": 0.179995,
+        "2024": 0.185996,
+        "2025": 0.198391
+      }
+    },
     "codes_per_year": {
       "hour": {
         "2021": {
@@ -1135,7 +1172,10 @@
     },
     "notes": [
       "53 of 513,801 records were left out: 53 had no coordinates and 0 appeared twice.",
-      "Type of junction is missing more often in the later years: 2.0% in 2021, 1.7% in 2022, 2.3% in 2023, 6.9% in 2024 and 8.0% in 2025."
+      "The way the police record severity changed. They can choose a severity, or enter the injuries so that the severity follows from them. The second way was used for 50% of the collisions in 2021 and for 87% in 2025. Such records are called serious more often. The yearly share was 50% in 2021, 53% in 2022, 54% in 2023, 59% in 2024 and 87% in 2025. In each year 25% to 27% of these records were serious, against 17% to 20% of the others. The share of all collisions that were serious went from 21% in 2021 to 25% in 2025. That does not have to mean that collisions became worse.",
+      "Collisions with at least one blank detail: 8.1% in 2021, 8.4% in 2022, 12% in 2023, 13% in 2024 and 16% in 2025.",
+      "Type of junction is missing more often in some years than in others: 2.0% in 2021, 1.7% in 2022, 2.3% in 2023, 6.9% in 2024 and 8.0% in 2025.",
+      "Pedestrian crossing nearby is missing more often in some years than in others: 2.6% in 2021, 2.9% in 2022, 7.0% in 2023, 4.0% in 2024 and 6.7% in 2025."
     ]
   },
   "patterns": {
@@ -1439,7 +1479,7 @@
         }
       ],
       "no_value": 0,
-      "plain": "Most often recorded: Slight, in 389,399 of 513,748 collisions (76%)."
+      "plain": "Most often recorded: Slight, in 389,399 of 513,748 collisions (76%). The way the police record severity changed. They can choose a severity, or enter the injuries so that the severity follows from them. The second way was used for 50% of the collisions in 2021 and for 87% in 2025. Such records are called serious more often. These counts add the years together, so they mix both ways."
     },
     "note": "These are plain counts of recorded collisions. The files do not say how many people were travelling, so a high count does not mean a high risk."
   },
@@ -1961,14 +2001,17 @@
           ]
         ]
       },
-      "plain": "In 2021 to 2023, 87% of the collisions with a blank detail were slight, against 76% of the others. So a blank is a clue about the severity, but it shows how the form was filled in, not what happened. The main result fills in the blanks first, so it cannot use them. When the forest may use them, the score hardly changes: 0.402 instead of 0.397."
+      "plain": "In 2021 to 2023, 87% of the collisions with a blank detail were slight, against 76% of the others. So a blank is a clue about the severity, but it shows how the form was filled in, not what happened. The main result fills in the blanks first, so it cannot use them. When the forest may use them, the score goes up a little, from 0.397 to 0.402."
     },
-    "plain_summary": "Three methods were tested on 101,523 UK collisions from 2025 that they had not seen before. Each one had to say which severity the police recorded: fatal, serious or slight. The main model, a random forest, scores 0.397 out of 1 for macro-F1, which counts fatal, serious and slight equally. That is better than both simple methods: logistic regression (0.344) and always answering the most common severity (0.283). On a second score, balanced accuracy, logistic regression does better: 0.500 against 0.483. The forest was right for 57% of the collisions. Always answering the most common severity was right more often (74%), but it never finds the other severities. The forest found 518 of the 1,453 fatal collisions (36%). It answered \"fatal\" for 8,389 collisions, and only 6.2% of those were fatal. So it cannot reliably tell which collisions were fatal. Severity is what the police recorded after a collision. These results say nothing about how risky a place or a person is.",
+    "plain_summary": "This is a weak model. It cannot reliably tell which severity the police recorded. Three methods were tested on 101,523 collisions in Great Britain in 2025 that they had not seen before. Each one had to say which severity the police recorded: fatal, serious or slight. The main score, macro-F1, goes from 0 to 1. It is high only when a method finds most collisions of each severity and is usually right when it names one. The main model, a random forest, scores 0.397. That is better than both simple methods: logistic regression (0.344) and always answering the most common severity (0.283). A second score, balanced accuracy, is the share of collisions that a method finds, averaged over the three severities. The forest gets 0.483. Logistic regression gets more: 0.500. The forest was right for 57% of the collisions. Always answering the most common severity was right more often (74%), but that is useless here, because it finds no fatal or serious collision. The forest found 518 of the 1,453 fatal collisions (36%). It answered \"fatal\" for 8,389 collisions, and only 6.2% of those were fatal. So it cannot reliably tell which collisions were fatal. Severity is what the police recorded after a collision. These results say nothing about how risky a place or a person is.",
     "limitations": [
       "Severity is what the police recorded after a collision, and so are the details that the models read. The results describe records. They cannot tell anyone what will happen on a road.",
       "The files hold only collisions that the police recorded and in which someone was hurt.",
       "The models read a short list of details about each collision. They do not know how fast anyone was going, who wore a seat belt or how old people were, and these matter for how badly someone is hurt.",
-      "A blank detail is filled with the most common value from 2021 to 2023. That hides some real differences."
+      "A blank detail is filled with the most common value from 2021 to 2023. That hides some real differences.",
+      "In 2021 to 2023, 87% of the collisions with a blank detail were slight, against 76% of the others. So a blank is a clue about the severity, but it shows how the form was filled in, not what happened. The main result fills in the blanks first, so it cannot use them. When the forest may use them, the score goes up a little, from 0.397 to 0.402.",
+      "The way the police record severity changed. They can choose a severity, or enter the injuries so that the severity follows from them. The second way was used for 50% of the collisions in 2021 and for 87% in 2025. Such records are called serious more often. The models learned from 2021 to 2023, so this can also affect their scores for 2025.",
+      "The study was run more than once. After the first 2025 scores, only the wording and the data-quality counts were changed, not a setting, a feature or a model."
     ]
   },
   "hotspots": null,

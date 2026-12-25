@@ -2,7 +2,7 @@
 
 UK road-collision study. Not about Peshawar and not about harassment.
 
-Every text is made from the numbers of the run, so it stays true when the study runs again.
+Every text about a result is made from the numbers of the run, so it stays true when the study runs again.
 Run it with: make ml
 """
 
@@ -63,10 +63,17 @@ DECIMALS = 4  # in the saved file, so that tiny differences between computers do
 IMPORTANCE_SAMPLE = 20_000
 IMPORTANCE_REPEATS = 10
 SMALL_GAP = 0.02  # a smaller lead is called small
-NO_REAL_CHANGE = 0.005
+SMALL_CHANGE = 0.01  # a smaller change is called "a little"
 CLUE_GAP = 0.02  # blanks are called a clue when the share of slight collisions differs by more than this
-MISSING_JUMP = 0.03  # a rise in the missing share that the data quality notes name
+MISSING_JUMP = 0.03  # a gap between years in the missing share that the data quality notes name
+RECORDING_JUMP = 0.1  # the same for the way severity is recorded
 RELIABLE_F1 = 0.5
+
+# This is about the history of the study, not about its numbers. Correct it if a model, feature or setting changes.
+RUN_AGAIN = (
+    "The study was run more than once. After the first 2025 scores, only the wording and the data-quality counts "
+    "were changed, not a setting, a feature or a model."
+)
 
 # The official labels in the data guide. See data/README.md.
 SEVERITY_LABELS = {1: "Fatal", 2: "Serious", 3: "Slight"}
@@ -130,8 +137,9 @@ class InputEncoder(Protocol):
 
 def run(data_dir: Path = REPO_ROOT / "data", models_dir: Path = MODELS_DIR) -> None:
     """The whole study: get the files, clean them, train, score and save."""
-    download()
-    frame, quality = load_clean()
+    raw_dir = data_dir / "raw"
+    download(raw_dir=raw_dir)
+    frame, quality = load_clean(raw_dir)
     results, models = build_results(frame, quality, date.today(), GRID)
 
     models_dir.mkdir(parents=True, exist_ok=True)
@@ -159,8 +167,8 @@ def build_results(
         generated_on=generated_on,
         dataset=describe_dataset(frame, quality),
         data_quality=DataQuality(**quality, notes=quality_notes(quality)),
-        patterns=count_patterns(frame),
-        classifier=evaluate_models(sets, models),
+        patterns=count_patterns(frame, quality),
+        classifier=evaluate_models(sets, models, describe_recording(quality)),
     )
     return results, models
 
@@ -168,7 +176,7 @@ def build_results(
 # Scores
 
 
-def evaluate_models(sets: YearSets, models: TrainedModels) -> Classifier:
+def evaluate_models(sets: YearSets, models: TrainedModels, recording_change: str) -> Classifier:
     """The only place that scores a model on the test year. The models are final by now."""
     inputs, recorded = models.encoder.transform(sets.test), sets.test[TARGET].to_numpy()
     comparison = ModelComparison(
@@ -187,6 +195,14 @@ def evaluate_models(sets: YearSets, models: TrainedModels) -> Classifier:
     sample = sets.test.sample(min(IMPORTANCE_SAMPLE, len(sets.test)), random_state=SEED)
     has_blank = sets.train[[*models.encoder.numbers, *models.encoder.categories]].isna().any(axis=1)
     is_slight = sets.train[TARGET] == 3
+    about_blanks = describe_blanks(
+        comparison.random_forest.macro_f1, blanks_kept.macro_f1,
+        slight_if_blank=is_slight[has_blank].mean(), slight_if_not=is_slight[~has_blank].mean(),
+    )
+    about_recording = (
+        f"{recording_change} The models learned from {TRAIN_YEARS[0]} to {TRAIN_YEARS[-1]}, so this can also affect "
+        f"their scores for {TEST_YEAR}."
+    )
     return Classifier(
         question="Which severity did the police record for a collision: fatal, serious or slight?",
         classes=[Category(code=code, label=label) for code, label in SEVERITY_LABELS.items()],
@@ -199,16 +215,11 @@ def evaluate_models(sets: YearSets, models: TrainedModels) -> Classifier:
         tuning=Tuning(year=TUNE_YEAR, candidates=models.tuning, chosen=models.chosen, fixed=FIXED_SETTINGS),
         models=comparison,
         importance=measure_importance(models.encoder, models.random_forest, sample, IMPORTANCE_REPEATS),
-        blanks_kept=BlanksKept(
-            scores=blanks_kept,
-            plain=describe_blanks(
-                comparison.random_forest.macro_f1, blanks_kept.macro_f1,
-                slight_if_blank=is_slight[has_blank].mean(), slight_if_not=is_slight[~has_blank].mean(),
-            ),
-        ),
+        blanks_kept=BlanksKept(scores=blanks_kept, plain=about_blanks),
         plain_summary=" ".join([
-            f"Three methods were tested on {len(sets.test):,} UK collisions from {TEST_YEAR} that they had not seen "
-            "before. Each one had to say which severity the police recorded: fatal, serious or slight.",
+            describe_verdict(comparison),
+            f"Three methods were tested on {len(sets.test):,} collisions in Great Britain in {TEST_YEAR} that they had "
+            "not seen before. Each one had to say which severity the police recorded: fatal, serious or slight.",
             describe_comparison(comparison),
             describe_share_right(comparison),
             describe_fatal(comparison.random_forest),
@@ -223,6 +234,9 @@ def evaluate_models(sets: YearSets, models: TrainedModels) -> Classifier:
             "going, who wore a seat belt or how old people were, and these matter for how badly someone is hurt.",
             f"A blank detail is filled with the most common value from {TRAIN_YEARS[0]} to {TRAIN_YEARS[-1]}. "
             "That hides some real differences.",
+            about_blanks,
+            *([about_recording] if recording_change else []),
+            RUN_AGAIN,
         ],
     )
 
@@ -287,7 +301,7 @@ def measure_importance(encoder: InputEncoder, model: Model, sample: pd.DataFrame
 # Patterns
 
 
-def count_patterns(frame: pd.DataFrame) -> Patterns:
+def count_patterns(frame: pd.DataFrame, quality: dict[str, Any]) -> Patterns:
     def pattern(title: str, column: str, labels: dict[int, str]) -> Pattern:
         found = {int(code): int(count) for code, count in frame[column].value_counts().items()}
         codes = [*labels, *sorted(found.keys() - labels.keys())]
@@ -305,13 +319,16 @@ def count_patterns(frame: pd.DataFrame) -> Patterns:
             plain += f" {no_value:,} records have no value."
         return Pattern(title=title, counts=counts, no_value=no_value, plain=plain)
 
+    severity = pattern("Severity", TARGET, SEVERITY_LABELS)
+    if change := describe_recording(quality):
+        severity.plain += f" {change} These counts add the years together, so they mix both ways."
     return Patterns(
         years=sorted(int(year) for year in frame["collision_year"].unique()),
         hour=pattern("Hour of the day", "hour", HOUR_LABELS),
         month=pattern("Month", "month", MONTH_LABELS),
         light=pattern("Light", "light_conditions", LIGHT_LABELS),
         weather=pattern("Weather", "weather_conditions", WEATHER_LABELS),
-        severity=pattern("Severity", TARGET, SEVERITY_LABELS),
+        severity=severity,
         note="These are plain counts of recorded collisions. The files do not say how many people were travelling, "
         "so a high count does not mean a high risk.",
     )
@@ -355,15 +372,51 @@ def quality_notes(quality: dict[str, Any]) -> list[str]:
         f"{no_place + repeated:,} of {read:,} records were left out: {no_place:,} had no coordinates and "
         f"{repeated:,} appeared twice."
     ]
+    if change := describe_recording(quality):
+        serious = quality["serious_share_per_year"]
+        injury_based, other = (
+            f"{_percent(min(shares.values()))} to {_percent(max(shares.values()))}"
+            for shares in (serious["injury_based"], serious["other"])
+        )
+        first, last = min(serious["all"]), max(serious["all"])
+        notes.append(
+            f"{change} The yearly share was {_list_years(quality['injury_based_share_per_year'])}. In each year "
+            f"{injury_based} of these records were serious, against {other} of the others. The share of all "
+            f"collisions that were serious went from {_percent(serious['all'][first])} in {first} to "
+            f"{_percent(serious['all'][last])} in {last}. That does not have to mean that collisions became worse."
+        )
+    notes.append(f"Collisions with at least one blank detail: {_list_years(quality['any_missing_share_per_year'])}.")
     shares_by_label = {FEATURE_LABELS[name]: shares for name, shares in quality["missing_share_per_year"].items()}
     for label, shares in shares_by_label.items():
-        usual = max((shares.get(str(year), 0) for year in TRAIN_YEARS), default=0)
-        if max(shares.get(str(year), 0) for year in (TUNE_YEAR, TEST_YEAR)) - usual > MISSING_JUMP:
-            per_year = [f"{_percent(share)} in {year}" for year, share in shares.items()]
-            notes.append(f"{label} is missing more often in the later years: {_join(per_year)}.")
+        if max(shares.values()) - min(shares.values()) > MISSING_JUMP:
+            notes.append(f"{label} is missing more often in some years than in others: {_list_years(shares)}.")
     for name, reason in quality["dropped_features"].items():
         notes.append(f"{FEATURE_LABELS[name]} is not used. {reason}")
     return notes
+
+
+def describe_recording(quality: dict[str, Any]) -> str:
+    """How the way of recording severity changed. Empty when it did not change much."""
+    shares, serious = quality["injury_based_share_per_year"], quality["serious_share_per_year"]
+    if not shares:
+        return ""
+    first, last = min(shares), max(shares)
+    if abs(shares[last] - shares[first]) < RECORDING_JUMP:
+        return ""
+    text = (
+        "The way the police record severity changed. They can choose a severity, or enter the injuries so that the "
+        f"severity follows from them. The second way was used for {_percent(shares[first])} of the collisions in "
+        f"{first} and for {_percent(shares[last])} in {last}."
+    )
+    if all(serious["injury_based"].get(year, 1) > share for year, share in serious["other"].items()):
+        text += " Such records are called serious more often."
+    return text
+
+
+def describe_verdict(models: ModelComparison) -> str:
+    if models.random_forest.macro_f1 < RELIABLE_F1:
+        return "This is a weak model. It cannot reliably tell which severity the police recorded."
+    return "This model tells the three severities apart fairly well."
 
 
 def describe_comparison(models: ModelComparison) -> str:
@@ -375,8 +428,9 @@ def describe_comparison(models: ModelComparison) -> str:
     not_beaten = [name for name in baselines if name not in beaten]
 
     text = (
-        f"The main model, a random forest, scores {forest.macro_f1:.3f} out of 1 for macro-F1, which counts fatal, "
-        "serious and slight equally. "
+        "The main score, macro-F1, goes from 0 to 1. It is high only when a method finds most collisions of each "
+        "severity and is usually right when it names one. "
+        f"The main model, a random forest, scores {forest.macro_f1:.3f}. "
     )
     if not not_beaten:
         closest = max(baselines, key=lambda name: baselines[name].macro_f1)
@@ -390,12 +444,13 @@ def describe_comparison(models: ModelComparison) -> str:
         text += f"That is not better than either simple method: {_join(list(scores.values()))}."
         text += " A simpler method does at least as well."
 
+    text += (
+        " A second score, balanced accuracy, is the share of collisions that a method finds, averaged over the three "
+        f"severities. The forest gets {forest.balanced_accuracy:.3f}."
+    )
     for name, baseline in baselines.items():
         if _is_better(baseline.balanced_accuracy, forest.balanced_accuracy):
-            text += (
-                f" On a second score, balanced accuracy, {name} does better: {baseline.balanced_accuracy:.3f} "
-                f"against {forest.balanced_accuracy:.3f}."
-            )
+            text += f" {name[0].upper()}{name[1:]} gets more: {baseline.balanced_accuracy:.3f}."
     return text
 
 
@@ -408,9 +463,11 @@ def describe_share_right(models: ModelComparison) -> str:
     forest, majority = share_right(models.random_forest), share_right(models.majority_class)
     text = f"The forest was right for {_percent(forest)} of the collisions."
     if majority > forest:
+        rows = zip(SEVERITY_LABELS.values(), models.majority_class.confusion_matrix, strict=True)
+        never_found = " or ".join(label.lower() for row, (label, counts) in enumerate(rows) if not counts[row])
         text += (
-            f" Always answering the most common severity was right more often ({_percent(majority)}), "
-            "but it never finds the other severities."
+            f" Always answering the most common severity was right more often ({_percent(majority)}), but that is "
+            f"useless here, because it finds no {never_found} collision."
         )
     return text
 
@@ -462,10 +519,10 @@ def describe_blanks(main: float, with_blanks: float, slight_if_blank: float, sli
             " So a blank is a clue about the severity, but it shows how the form was filled in, not what happened."
         )
     change = with_blanks - main
-    if abs(change) < NO_REAL_CHANGE:
-        effect = f"When the forest may use them, the score hardly changes: {with_blanks:.3f} instead of {main:.3f}."
+    if f"{main:.3f}" == f"{with_blanks:.3f}":
+        effect = f"When the forest may use them, the score stays at {main:.3f}."
     else:
-        direction = "up" if change > 0 else "down"
+        direction = ("up" if change > 0 else "down") + (" a little," if abs(change) < SMALL_CHANGE else "")
         effect = f"When the forest may use them, the score goes {direction} from {main:.3f} to {with_blanks:.3f}."
     return f"{reason} The main result fills in the blanks first, so it cannot use them. {effect}"
 
@@ -477,6 +534,10 @@ def _is_better(score: float, other: float) -> bool:
 def _percent(share: float) -> str:
     """Whole percent, with one decimal below 10% and above 99%, so that a small part never looks like 0% or 100%."""
     return f"{share:.0%}" if 0.0995 <= share <= 0.99 or share in (0, 1) else f"{share:.1%}"
+
+
+def _list_years(shares: dict[str, float]) -> str:
+    return _join([f"{_percent(share)} in {year}" for year, share in shares.items()])
 
 
 def _join(parts: Sequence[str]) -> str:

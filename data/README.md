@@ -63,6 +63,8 @@ Two codes are kept because they still say something: `light_conditions` 7 (dark,
 
 **Changed codes.** The coding rules changed in 2024. A feature is dropped if more than 1% of its 2024 values are codes never seen in 2021 to 2023. New codes in 2024 under this limit stay and are counted. New codes in 2025 become missing and are counted. The real files have none of either. 2025 is never used to choose features, because it is kept for the final test.
 
+**How severity is recorded.** The police can choose a severity, or enter the injuries so that the severity follows from them. `collision_injury_based` says which. The second way was used for 50% of the collisions in 2021, 53% in 2022, 54% in 2023, 59% in 2024 and 87% in 2025. In each year 25% to 27% of these collisions were serious, against 17% to 20% of the others. So the rise in serious collisions, from 21% to 25%, does not have to mean that collisions became worse. The quality report gives these shares. The models never see the column.
+
 **Columns left out.** `EXCLUDED` in `backend/ml/clean.py` lists the columns that must never reach a model. `*` stands for any text.
 
 | Column | Why it is left out |
@@ -93,6 +95,6 @@ This gets the files that are missing, cleans them, trains the models and writes 
 
 The question is which severity the police recorded: fatal, serious or slight. It is not about how risky a place or a person is.
 
-- **Years.** The models learn from 2021 to 2023. The scores on 2024 choose the settings of the random forest. 2025 is used once, to score the finished models. They are not trained again with 2024.
+- **Years.** The models learn from 2021 to 2023. The scores on 2024 choose the settings of the random forest. 2025 is used only to score the finished models. They are not trained again with 2024. The study was run more than once. After the first 2025 scores, only the wording and the data-quality counts were changed, not a setting, a feature or a model.
 - **Comparison.** The random forest stands beside two simple methods that read the same inputs: logistic regression, and always giving the most common severity.
 - **Missing values.** The main models fill a missing value with the most common value from 2021 to 2023, so that a blank is not a clue. A side check keeps "missing" as a category of its own. Its result is saved under `blanks_kept` and never replaces the main one.
