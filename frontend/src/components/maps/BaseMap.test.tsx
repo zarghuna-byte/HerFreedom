@@ -111,6 +111,25 @@ test("a new centre keeps the zoom that she chose, and a new zoom counts", async 
   expect(map.getZoom()).toBe(14);
 });
 
+test("a page can say itself when its zoom counts", async () => {
+  const center = { lat: 34, lon: 71.5 };
+  const { map, update } = renderMap({ center, zoom: 13, zoomKey: "first" });
+  act(() => void map.setView([34.01, 71.55], 17, { animate: false }));
+  update({ center: { lat: 34.01, lon: 71.552 }, zoom: 11, zoomKey: "first" });
+  await settle();
+  expect(view(map)).toEqual(["34.010", "71.552", 17]);
+
+  update({ center: { lat: 34.01, lon: 71.552 }, zoom: 11, zoomKey: "second" });
+  await settle();
+  expect(map.getZoom()).toBe(11);
+
+  // The same place again: she moved away, and the map comes back.
+  act(() => void map.setView([34, 71.45], 15, { animate: false }));
+  update({ center: { lat: 34.01, lon: 71.552 }, zoom: 11, zoomKey: "third" });
+  await settle();
+  expect(view(map)).toEqual(["34.010", "71.552", 11]);
+});
+
 test("the zoom buttons and the keyboard work", async () => {
   const { map, container, user } = renderMap();
   await user.click(screen.getByRole("button", { name: "Zoom in" }));

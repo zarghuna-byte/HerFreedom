@@ -43,6 +43,8 @@ type Position = {
   name: string;
   /** In metres, when her device found it. */
   accuracy: number | null;
+  /** New for each search and each found position. A point that she pressed takes over the one before. */
+  view: number;
 };
 
 export default function NearbyHelp() {
@@ -51,6 +53,7 @@ export default function NearbyHelp() {
   const location = useLocation();
   const [picked, setPicked] = useState<Position | null>(null);
   const [usesLocation, setUsesLocation] = useState(false);
+  const [views, setViews] = useState(0); // goes up each time she chooses a position
   const [ticked, setTicked] = useState<FacilityType[]>([]);
   const [step, setStep] = useState(0);
   const [selected, setSelected] = useState<Facility | null>(null);
@@ -63,12 +66,16 @@ export default function NearbyHelp() {
   // The last thing she did counts. So a late answer of the browser does not replace a place that she chose meanwhile.
   const position: Position | null =
     usesLocation && location.point
-      ? { point: location.point, accuracy: location.accuracy, label: "Your position", name: "your position" }
+      ? { point: location.point, accuracy: location.accuracy, label: "Your position", name: "your position", view: views }
       : picked;
   const types = ticked.length ? ticked : TYPES_AT_FIRST;
   const radius = RADII[step]!;
   const wider = RADII[step + 1];
   const within = `within ${distance(radius.metres)}`;
+  // The map goes back to the zoom of the list after a search, a found position and a wider search. A press on the map
+  // keeps the zoom that she chose. The first zoom does not know the size of the map, so it counts again with the map.
+  const circleZoom = map && position?.accuracy ? zoomOfCircle(map, position.point, position.accuracy) : Infinity;
+  const zoomKey = [map !== null, position?.view ?? 0, step].join();
 
   const nearby = useQuery<Facility[], ApiError>({
     queryKey: ["nearby", position?.point, types, radius.metres],
@@ -90,16 +97,18 @@ export default function NearbyHelp() {
   if (position && loaded && (loaded !== last?.facilities || position.point !== last.point)) {
     setLast({ point: position.point, facilities: loaded });
   }
+  const isSamePosition = last !== null && last.point === position?.point;
   // While a new choice of types loads, and when it cannot load, the last list for the same position still helps.
   const kept =
-    !loaded && last && last.point === position?.point ? last.facilities.filter(({ type }) => types.includes(type)) : [];
+    !loaded && isSamePosition ? last.facilities.filter(({ type }) => types.includes(type)) : [];
   const facilities = loaded?.slice(0, LIMIT) ?? (kept.length > 0 ? kept.slice(0, LIMIT) : undefined);
   const hasMore = !!loaded && loaded.length > LIMIT;
   // The list can change after she marked an entry. While a new list loads, her entry stays on the map.
   const marked = !facilities || facilities.some(({ id }) => id === selected?.id) ? selected : null;
 
-  function choosePosition(point: Point, label: string, name = label) {
-    setPicked({ point, label, name, accuracy: null });
+  function choosePosition(point: Point, label: string, name: string, view: number) {
+    setPicked({ point, label, name, accuracy: null, view });
+    setViews(views + 1);
     setUsesLocation(false);
     setSelected(null);
   }
@@ -109,6 +118,7 @@ export default function NearbyHelp() {
     if (usesLocation && location.point) {
       setPicked({ ...position!, label: "Your earlier position", name: "your earlier position" });
     }
+    setViews(views + 1);
     setUsesLocation(true);
     location.request();
   }
@@ -138,6 +148,19 @@ export default function NearbyHelp() {
     </Button>
   );
   const only = ticked.length > 0 && `. Only: ${labelsOf(ticked)}`;
+  const count = position && !!facilities?.length && (
+    <p className="font-semibold">
+      {loaded ? (
+        <>
+          {hasMore ? `The ${LIMIT} closest places` : countOf(facilities)} {within} of{" "}
+          <span dir="auto">{position.name}</span>, closest first
+        </>
+      ) : (
+        `${countOf(facilities)} from the last list. There can be more`
+      )}
+      {only}
+    </p>
+  );
 
   const list = (
     <section key="list" aria-labelledby="list-heading" className="lg:col-start-1">
@@ -158,20 +181,10 @@ export default function NearbyHelp() {
             The map is not complete, so there can still be places that it does not show.
           </EmptyState>
         )}
-        {position && !!facilities?.length && (
-          <p className="font-semibold">
-            {loaded ? (
-              <>
-                {hasMore ? `The ${LIMIT} closest places` : countOf(facilities)} {within} of{" "}
-                <span dir="auto">{position.name}</span>, closest first
-              </>
-            ) : (
-              `${countOf(facilities)} from the last list. There can be more`
-            )}
-            {only}
-          </p>
-        )}
+        {!nearby.isPending && count}
       </div>
+      {/* Not announced, or each tick would be announced twice. */}
+      {nearby.isPending && count}
       <div className="mt-3 space-y-4">
         {!position && <p>Choose a position first. Then the closest places are listed here.</p>}
         {nearby.error && (
@@ -180,13 +193,17 @@ export default function NearbyHelp() {
             onRetry={nearby.error.status === 422 ? undefined : () => void nearby.refetch()}
           />
         )}
-        {position && nearby.isPending && <Skeleton label="Loading nearby places" lines={facilities ? 1 : 6} />}
+        {position && nearby.isPending && (
+          <div aria-hidden={isSamePosition}>
+            <Skeleton label="Loading nearby places" lines={facilities ? 1 : 6} />
+          </div>
+        )}
         {position && !!facilities?.length && (
           <>
             {isRough(position.accuracy) && (
               <p className="rounded-control bg-amber-soft px-4 py-3 text-amber">
                 Your position is not exact, so these distances can be wrong by about {distance(position.accuracy!)}.
-                {map && " The map shows the area where you can be."}
+                {map && circleZoom >= map.getMinZoom() && " The circle on the map shows where you can be."}
               </p>
             )}
             <ul className="space-y-3">
@@ -225,10 +242,13 @@ export default function NearbyHelp() {
           ref={setMap}
           className={MAP_HEIGHT}
           position={position}
-          zoom={radius.zoom}
+          zoom={Math.min(radius.zoom, circleZoom)}
+          zoomKey={zoomKey}
           facilities={facilities ?? (marked ? [marked] : [])}
           selectedId={marked?.id ?? null}
-          onPick={(point) => choosePosition(point, "The point you pressed", "the point you pressed")}
+          onPick={(point) =>
+            choosePosition(point, "The point you pressed", "the point you pressed", position?.view ?? 0)
+          }
           onSelect={setSelected}
         />
       </MapSlot>
@@ -289,7 +309,9 @@ export default function NearbyHelp() {
             <PlaceSearch
               label="Or search for a place in Peshawar"
               nearHint="This search finds places by name. To see what is close to you, choose a position first. Then use “Show only” to choose a type."
-              onSelect={({ lat, lon, name, name_en }) => choosePosition({ lat, lon }, name_en ?? name)}
+              onSelect={({ lat, lon, name, name_en }) =>
+                choosePosition({ lat, lon }, name_en ?? name, name_en ?? name, views + 1)
+              }
             />
           </div>
           <p className={`mt-3 text-sm ${map ? "" : "invisible"}`}>You can also press on the map.</p>
@@ -329,6 +351,13 @@ function TypeFilter({ ticked, onTick }: { ticked: FacilityType[]; onTick: (type:
       </div>
     </fieldset>
   );
+}
+
+/** The closest zoom that shows the whole circle. Below the smallest zoom of the map, no zoom does. */
+function zoomOfCircle(map: LeafletMap, { lat }: Point, radius: number): number {
+  const { x, y } = map.getSize();
+  const metresPerPixel = 156_543 * Math.cos((lat * Math.PI) / 180); // at zoom 0, and half as many at each next zoom
+  return Math.floor(Math.log2((metresPerPixel * Math.min(x, y)) / (2 * radius)));
 }
 
 const labelsOf = (types: FacilityType[]) => types.map((type) => FACILITY_TYPES[type].label).join(", ");
