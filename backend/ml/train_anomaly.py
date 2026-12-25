@@ -38,11 +38,16 @@ def find_unusual(frame: pd.DataFrame, encoder: Encoder, encoder_with_blanks: Enc
     found = [
         {(entry.key, entry.code): entry for entry in compare_conditions(frame, start, keys)} for start in starts
     ]
-    conditions, too_rare = [], []
+    conditions, too_rare, unsteady = [], [], []
     for name, entry in found[0].items():
-        if all(name in entries for entries in found):
-            is_listed = all(entries[name].flagged >= MIN_FLAGGED for entries in found)
-            (conditions if is_listed else too_rare).append(entry)
+        is_common_enough = all(name in entries for entries in found)
+        if is_common_enough and all(entries[name].flagged >= MIN_FLAGGED for entries in found):
+            conditions.append(entry)
+            continue
+        if is_common_enough:
+            too_rare.append(entry)
+        if entry.flagged >= MIN_FLAGGED:
+            unsteady.append(entry)
     overlap = [(one & other).sum() / one.sum() for one, other in combinations(starts, 2)]
     repeat_check = RepeatCheck(
         seeds=list(SEEDS),
@@ -87,7 +92,7 @@ def find_unusual(frame: pd.DataFrame, encoder: Encoder, encoder_with_blanks: Enc
             "The files hold only collisions that the police recorded and in which someone was hurt. A condition that "
             "is rare in these records is not always rare on the roads.",
             describe_common(conditions),
-            describe_limits(too_rare),
+            describe_limits(too_rare, unsteady),
             # This is about the history of the study. Correct it if a setting changes.
             "Several settings were tried on these same records. The number of trees, the way blanks are treated and "
             f"the two limits for the list (at least {MIN_FLAGGED} unusual records, and at least {MIN_TIMES} times as "
@@ -154,8 +159,9 @@ def describe_conditions(conditions: Sequence[Condition]) -> str:
         for entry in conditions[:3]
     )
     return (
-        f"A condition is listed when at least {MIN_FLAGGED} unusual records have it and it is at least {MIN_TIMES} "
-        f"times as common among them as among all records. These conditions stand out most. {named}."
+        f"The method uses chance, so it was repeated with {len(SEEDS)} different starts. A condition is listed only "
+        f"when, in every one of them, at least {MIN_FLAGGED} unusual records have it and it is at least {MIN_TIMES} "
+        f"times as common among the unusual records as among all records. These conditions stand out most. {named}."
     )
 
 
@@ -170,21 +176,36 @@ def describe_common(conditions: Sequence[Condition]) -> str | None:
     )
 
 
-def describe_limits(too_rare: Sequence[Condition]) -> str:
-    """`too_rare` holds the conditions that only MIN_FLAGGED keeps off the list, the strongest first."""
+def describe_limits(too_rare: Sequence[Condition], unsteady: Sequence[Condition]) -> str:
+    """Says which conditions can be missing from the list.
+
+    `too_rare` are common enough in every start, but have fewer than MIN_FLAGGED records in at least one.
+    `unsteady` pass both limits in the first start, but not in every start. A condition can be in both.
+    """
     text = (
-        f"Two limits decide which conditions are listed. A condition needs at least {MIN_FLAGGED} unusual records, and "
-        f"it must be at least {MIN_TIMES} times as common among them as among all records. Both must hold in every "
-        "start, so very rare conditions can be missing."
+        f"A condition is listed only when it passes two limits in each of the {len(SEEDS)} starts: at least "
+        f"{MIN_FLAGGED} unusual records have it, and it is at least {MIN_TIMES} times as common among them as among "
+        "all records. So very rare conditions can be missing."
     )
-    if not too_rare:
-        return text
-    named = " and ".join(
-        f"{_name(entry)} ({entry.times} times as common, {entry.flagged:,} unusual records)" for entry in too_rare[:2]
-    )
-    if len(too_rare) == 1:
-        return f"{text} 1 condition misses only the first limit: {named}."
-    return f"{text} {len(too_rare)} conditions miss only the first limit. The strongest are {named}."
+    if too_rare:
+        is_one = len(too_rare) == 1
+        text += (
+            f" {len(too_rare)} condition{' is' if is_one else 's are'} common enough among the unusual records, but "
+            f"too few records have {'it' if is_one else 'them'} in at least one start."
+        )
+    # The numbers are those of the first start, so an example has to have too few records there.
+    examples = [f"{_name(entry)} ({_numbers(entry)})" for entry in too_rare if entry.flagged < MIN_FLAGGED]
+    if examples:
+        text += f" For example: {' and '.join(examples[:2])}."
+    text += " A common condition can be missing too, when it misses a limit in even one start."
+    if unsteady:
+        entry = max(unsteady, key=lambda entry: entry.all_share)
+        text += f" {_name(entry)} passes both limits in the first start ({_numbers(entry)}), but not in every start."
+    return text
+
+
+def _numbers(entry: Condition) -> str:
+    return f"{entry.times} times as common, {entry.flagged:,} unusual records"
 
 
 def _name(entry: Condition) -> str:

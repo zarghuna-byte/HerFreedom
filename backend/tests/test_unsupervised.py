@@ -475,26 +475,36 @@ def test_only_conditions_that_stand_out_in_every_start_are_listed(records, monke
     assert [inputs.shape for inputs, _ in seen] == [filled.shape] * 5 + [kept.shape]
 
 
-def test_a_condition_with_too_few_records_in_one_start_is_left_out_and_named(records, monkeypatch):
-    odd = np.arange(2000) % 100 == 7
-    starts = []
+SNOW = ("weather_conditions", 3)
+
+
+@pytest.mark.parametrize(
+    ("in_first", "in_third", "is_too_rare", "is_unsteady"),
+    [(20, 20, False, False), (20, 4, True, True), (20, 0, False, True), (4, 20, True, False)],
+    ids=["listed", "too few in another start", "not common in another start", "too few in the first start"],
+)
+def test_why_a_condition_is_not_listed(records, monkeypatch, in_first, in_third, is_too_rare, is_unsteady):
+    """The limit is 5 records here. Each start marks 20 records, and the other starts mark all 20 with snow."""
+    number, seeds, reasons = np.arange(2000), [], []
 
     def fake(inputs, seed):
-        starts.append(seed)
-        # The third start marks 4 of the 20 records with snow, one below the limit of 5, and 16 others.
-        return odd if len(starts) != 3 else (odd & (np.arange(2000) < 400)) | (np.arange(2000) % 125 == 1)
+        seeds.append(seed)
+        snow = {1: in_first, 3: in_third}.get(len(seeds), 20)
+        return ((number % 100 == 7) & (number < 100 * snow)) | ((number % 50 == 1) & (number < 50 * (20 - snow)))
+
+    def spy(*given):
+        reasons.extend({(entry.key, entry.code) for entry in entries} for entries in given)
+        return describe_limits(*given)
 
     monkeypatch.setattr(train_anomaly, "flag_records", fake)
+    monkeypatch.setattr(train_anomaly, "describe_limits", spy)
     result = look(records)
-    assert ("weather_conditions", 3) not in {(entry.key, entry.code) for entry in result.conditions}
-    [text] = [text for text in result.limitations if text.startswith("Two limits")]
-    assert "at least 5 unusual records" in text
-    assert "miss only the first limit" in text
-    assert "(100.0 times as common, 20 unusual records)" in text
-
-    monkeypatch.setattr(train_anomaly, "MIN_FLAGGED", 4)
-    starts.clear()
-    assert ("weather_conditions", 3) in {(entry.key, entry.code) for entry in look(records).conditions}
+    too_rare, unsteady = reasons
+    assert (SNOW in too_rare, SNOW in unsteady) == (is_too_rare, is_unsteady)
+    is_listed = not is_too_rare and not is_unsteady
+    assert (SNOW in {(entry.key, entry.code) for entry in result.conditions}) == is_listed
+    [limits] = [part for part in result.limitations if "very rare conditions can be missing" in part]
+    assert ("(20.0 times as common, 4 unusual records)" in limits) == (in_first == 4)
 
 
 def test_other_and_unknown_answers_are_counted_apart():
@@ -524,20 +534,47 @@ def test_text_on_the_conditions():
     assert "No condition" in describe_conditions([])
 
 
-def rare(value: str, times: float, flagged: int):
-    return SimpleNamespace(detail="Weather", value=value, times=times, flagged=flagged)
+def left_out(value: str, times: float, flagged: int, all_share: float = 0.01):
+    return SimpleNamespace(detail="Weather", value=value, times=times, flagged=flagged, all_share=all_share)
 
 
 def test_text_on_the_two_limits(monkeypatch):
     monkeypatch.setattr(train_anomaly, "MIN_FLAGGED", 100)
-    none = describe_limits([])
-    assert "at least 100 unusual records" in none and "at least 2 times as common" in none and "every start" in none
-    assert "miss only" not in none and "misses only" not in none
-    one = describe_limits([rare("Fog or mist", 4.2, 90)])
-    assert "1 condition misses only the first limit: Weather: Fog or mist (4.2 times as common, 90 unusual" in one
-    three = describe_limits([rare("Fog or mist", 4.2, 90), rare("Snowing", 3.7, 67), rare("Hail", 2.1, 3)])
-    assert "3 conditions miss only the first limit" in three and "Snowing (3.7 times as common, 67" in three
-    assert "Hail" not in three  # only the first two are named
+    fog, snow, hail = left_out("Fog", 4.2, 90), left_out("Snow", 3.7, 67), left_out("Hail", 2.1, 3)
+    none = describe_limits([], [])
+    assert "in each of the 5 starts" in none and "at least 100 unusual records" in none
+    assert "at least 2 times as common" in none
+    assert "very rare conditions can be missing" in none and "common condition can be missing too" in none
+    assert "For example" not in none and "enough" not in none
+    one = describe_limits([fog], [])
+    assert "1 condition is common enough among the unusual records, but too few records have it in at least one" in one
+    assert "For example: Weather: Fog (4.2 times as common, 90 unusual records)." in one
+    three = describe_limits([fog, snow, hail], [])
+    assert "3 conditions are common enough among the unusual records, but too few records have them in at" in three
+    assert "Fog (4.2" in three and "Snow (3.7 times as common, 67" in three and "Hail" not in three  # two are named
+
+
+def test_a_rare_example_never_has_as_many_records_as_the_limit(monkeypatch):
+    monkeypatch.setattr(train_anomaly, "MIN_FLAGGED", 100)
+    # The numbers are those of the first start. The first two have too few records only in another start.
+    many = [left_out("Ice", 9.9, 110), left_out("Mud", 8.8, 100)]
+    text = describe_limits([*many, left_out("Fog", 4.2, 99), left_out("Snow", 3.7, 67)], [])
+    assert "4 conditions are common enough" in text
+    assert "For example: Weather: Fog (4.2 times as common, 99 unusual records) and Weather: Snow (3.7" in text
+    assert "Ice" not in text and "Mud" not in text
+    only_many = describe_limits(many, [])
+    assert "2 conditions are common enough" in only_many and "For example" not in only_many
+
+
+def test_the_most_common_unsteady_condition_is_the_example(monkeypatch):
+    monkeypatch.setattr(train_anomaly, "MIN_FLAGGED", 100)
+    ice, rain = left_out("Ice", 3.5, 110, all_share=0.006), left_out("Rain", 2.8, 2573, all_share=0.1766)
+    text = describe_limits([], [ice, rain, left_out("Dark", 2.0, 558, all_share=0.0534)])
+    assert (
+        "A common condition can be missing too, when it misses a limit in even one start. Weather: Rain passes both "
+        "limits in the first start (2.8 times as common, 2,573 unusual records), but not in every start."
+    ) in text
+    assert "Ice" not in text and "Dark" not in text
 
 
 def test_text_on_a_common_condition():
@@ -563,6 +600,7 @@ def test_the_unusual_texts_say_what_was_done(unusual):
     assert any("were chosen after seeing those results" in text for text in unusual.limitations)
     assert any("can be common by itself" in text for text in unusual.limitations)
     assert "at least 5 unusual records have it" in text and "at least 2 times as common" in text
+    assert "repeated with 5 different starts" in text and "only when, in every one of them," in text
 
 
 # Both sections in the results file
