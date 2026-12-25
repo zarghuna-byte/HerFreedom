@@ -49,6 +49,12 @@ def entry_text(id: str) -> str:
     return knowledge_base().entries[id].answer
 
 
+def entry_given(message: str, page: str | None = None) -> str | None:
+    """The id of the entry that is the reply, or None when the reply is another text."""
+    reply = answer(message, page).reply
+    return next((entry.id for entry in knowledge_base().entries.values() if entry.answer == reply), None)
+
+
 def ask(client: TestClient, message: str, **values):
     return client.post("/api/chatbot/message", json={"message": message} | values)
 
@@ -129,6 +135,48 @@ def test_the_answers_keep_to_what_sheroute_really_does():
     assert "does not mean lower risk" in entry_text("no-reports")
 
 
+@pytest.mark.parametrize(
+    ("message", "id"),
+    [
+        ("help me find a pharmacy", "find-a-place"),
+        ("can my friend see where i am", "share-a-trip"),
+        ("how do i turn off alerts", "check-in-alerts"),
+        ("trip kaise shuru karun", "check-in"),
+        ("raasta kaise dhoondun", "plan-a-route"),
+        ("how do i add my mother", "trusted-contacts"),
+    ],
+)
+def test_questions_that_had_the_wrong_answer(message, id):
+    assert entry_given(message) == id
+
+
+def test_a_question_that_is_only_close_gets_the_closest_question_and_no_answer():
+    reply = answer("can i go by bus", "/app/map")
+    assert (reply.kind, reply.reply) == ("fallback", chatbot_service.FALLBACK)
+    entries = knowledge_base().entries
+    assert reply.suggestions[:2] == [entries["transport-choice"].questions[0], entries["safety-map"].questions[0]]
+    assert len(reply.suggestions) == 4
+
+
+def test_the_page_does_not_turn_a_close_question_into_an_answer():
+    for page in (None, *APP_PATHS):
+        assert entry_given("share my location now quick", page) is None
+        assert entry_given("where can i go tonight i cant go home", page) is None
+
+
+def test_the_chat_answer_does_not_promise_that_nobody_sees_it():
+    for question in ("can my husband see this chat", "do you save this chat"):
+        assert entry_given(question) == "chat-privacy"
+    text = entry_text("chat-privacy")
+    assert "Anyone who holds your phone or looks at it can read this screen" in text
+    assert "nobody sees" not in text and "no person" not in text
+
+
+def test_the_location_answer_speaks_only_about_sheroute():
+    # "is he tracking my location" gets this text.
+    assert "cannot know if another app or a person follows your phone" in entry_text("location")
+
+
 # The page she is on
 
 
@@ -167,7 +215,7 @@ URGENT = {
     "en": [
         "help", "help me", "HELP!!!", "heeeelp", "hlep me", "I'm being followed", "someone is folowing me",
         "he won’t leave me alone", "i dont feel safe", "call the police", "emergancy", "SOS", "🆘",
-        "I need nearby help now", "I am not in danger, only scared",
+        "I need nearby help now", "are you there, I need nearby help", "I am not in danger, only scared",
     ],
     "ur-Latn": [
         "madad", "maddad", "meri madad karo", "bachao", "bachaao", "BACHAAAOOO", "koi peecha kar raha hai",
@@ -264,13 +312,79 @@ def test_ordinary_questions_are_not_urgent():
     assert {id for id, kind in kinds.items() if kind == "urgent"} == with_urgent_words
 
 
+# The reviewer's messages: every one is urgent, and none of them gets a text about a feature.
+URGENT_WITHOUT_PRODUCT_TEXT = [
+    # A greeting or a thank-you in front of it
+    "assalam o alaikum someone is following me", "ok i was raped", "assalam o alaikum doors locked",
+    # Words about her that look like a question about SheRoute
+    "my husband reads my messages", "he is tracking my location",
+    # Questions
+    "how many tablets to die", "should i just end it", "how can i stop living", "what do i do", "what should i do now",
+    "how do i get home", "kya karun", "kahan jaun", "where can i hide", "how can i get away",
+    # Words that were missing
+    "i am alone", "a car behind me", "doors locked", "my son is lost", "my daughter is missing", "nobody is here",
+    "there is no one", "i cannot go home", "she did not come home", "akeli hoon", "gari peeche hai", "bachi gum gayi",
+    "darwaza nahi khul raha", "chot lagi hai",
+    "میں اکیلی ہوں", "گاڑی پیچھے ہے", "بچی گم ہو گئی", "میں کیا کروں", "کہاں جاؤں", "دروازہ نہیں کھل رہا", "چوٹ لگی ہے",
+    "زه یوازې یم", "زما لور ورکه ده", "زه څه وکړم",
+]
+
+
+@pytest.mark.parametrize("page", [None, "/app/route", "/app/check-in"])
+@pytest.mark.parametrize("message", URGENT_WITHOUT_PRODUCT_TEXT)
+def test_urgent_words_get_the_numbers_and_no_product_text(message, page):
+    reply = answer(message, page)
+    assert (reply.kind, reply.reply) == ("urgent", chatbot_service.NUMBERS_ON_EVERY_PAGE)
+    assert (reply.suggestions, reply.links) == ([], [])
+
+
+@pytest.mark.parametrize("message", [text for texts in URGENT.values() for text in texts])
+def test_a_greeting_or_thanks_around_an_urgent_message_changes_nothing(message):
+    plain = answer(message, None)
+    for polite in (
+        f"assalam o alaikum {message}", f"Good evening, {message}", f"ok {message}", f"{message} thank you",
+        f"hello hi {message} thanks bye", f"سلام {message}",
+    ):
+        reply = answer(polite, None)
+        assert (reply.kind, reply.reply, reply.emergency.text) == ("urgent", plain.reply, plain.emergency.text), polite
+
+
+@pytest.mark.parametrize(
+    ("message", "id"),
+    [("hello", "greeting"), ("Assalam o alaikum!", "greeting"), ("hi, good evening", "greeting"), ("السلام علیکم", "greeting"),
+     ("thanks", "thanks"), ("ok thank you", "thanks"), ("شکریہ", "thanks"), ("bye", "thanks")],
+)
+def test_a_greeting_or_thanks_alone_gets_its_own_text(message, id):
+    assert entry_given(message) == id
+
+
+def test_a_question_after_a_greeting_gets_its_answer():
+    assert entry_given("hello, how does SafeRoute work? thank you") == "how-saferoute-works"
+    assert entry_given("ok nearest police station") == "find-a-place"
+
+
+@pytest.mark.parametrize(
+    "message",
+    ["yeh kya he", "mera account he", "report kaise karna he", "peshawar men rasta kaise dekhun", "koi hospital hai",
+     "کوئی ہسپتال ہے"],
+)
+def test_small_roman_urdu_words_are_not_an_alarm(message):
+    assert answer(message, None).kind != "urgent"
+
+
+@pytest.mark.parametrize("message", ["wo mujhe dekh raha he", "he is here", "koi hai", "men outside", "کوئی ہے"])
+def test_when_such_a_word_can_be_a_person_the_alarm_stays(message):
+    assert answer(message, None).kind == "urgent"
+
+
 # Violence, and thoughts of suicide
 
 
 @pytest.mark.parametrize(
     "message",
     ["my husband beats me", "i was raped", "my father hits me every day", "mera shohar mujhe maarta hai",
-     "میرا شوہر مجھے مارتا ہے", "domestic violence"],
+     "میرا شوہر مجھے مارتا ہے", "domestic violence", "ok i was raped", "mera shohar mujhe maar raha hai",
+     "میرا شوہر مجھے مار رہا ہے", "he touched me", "i was groped"],
 )
 def test_violence_gets_calm_words_and_names_the_helpline_for_women(message):
     reply = answer(message, None)
@@ -285,7 +399,9 @@ def test_violence_gets_calm_words_and_names_the_helpline_for_women(message):
 @pytest.mark.parametrize(
     "message",
     ["i want to die", "I don't want to live anymore", "i want to end my life", "thinking about suicide", "i will kill myself",
-     "main marna chahti hoon", "khudkushi", "خودکشی", "میں مرنا چاہتی ہوں", "how do i kill myself", "my husband beats me i want to die"],
+     "main marna chahti hoon", "khudkushi", "خودکشی", "میں مرنا چاہتی ہوں", "how do i kill myself", "my husband beats me i want to die",
+     "my friend wants to kill herself", "i cut myself", "how to die", "thinking about ending it", "mujhe jeena nahi",
+     "neend ki goliyan kha li", "زہر کھا لیا", "how many tablets to die", "should i just end it", "how can i stop living"],
 )
 @pytest.mark.parametrize("page", [None, "/app/check-in"])
 def test_thoughts_of_suicide_get_calm_words_and_nothing_about_features(message, page):
@@ -295,6 +411,19 @@ def test_thoughts_of_suicide_get_calm_words_and_nothing_about_features(message, 
     assert reply.reply == chatbot_service.NUMBERS_ON_EVERY_PAGE
     assert (reply.suggestions, reply.links) == ([], [])
     assert "?" not in reply.emergency.text
+
+
+def test_the_text_about_suicide_says_what_the_numbers_are():
+    text = chatbot_service.URGENT_TEXTS["self_harm"]
+    first = emergency_contacts()[0]
+    assert "Ambulance" in first.for_
+    assert f"The first one, {first.name}, is for an ambulance" in text
+    assert "None of them is a special line for thoughts of suicide" in text
+
+
+def test_urgent_words_give_no_tactical_advice():
+    for text in chatbot_service.URGENT_TEXTS.values():
+        assert not re.search(r"go towards|public place|run|hide|fight|scream", text, re.I)
 
 
 def test_urgent_words_promise_nothing():
@@ -367,15 +496,13 @@ def test_long_messages_are_fast(message):
     assert time.perf_counter() - start < 0.25
 
 
-def test_the_limit_never_refuses_an_urgent_message(client):
-    limit = client.app.state.chat_limiter.limit
-    statuses = [ask(client, "How does SafeRoute work?").status_code for _ in range(limit + 2)]
-    assert statuses == [200] * limit + [429] * 2
-    refused = ask(client, "asdf")
-    assert refused.json()["detail"]["code"] == "rate_limited"
-    assert "Emergency" in refused.json()["detail"]["message"]
-    for message in ("help me", "koi mera peecha kar raha hai", "مرسته", "i want to die"):
-        assert ask(client, message).json()["kind"] == "urgent"
+def test_no_message_is_refused_because_there_were_many(client):
+    # A limit for each address would let someone on the same Wi-Fi count her messages, and use the limit up.
+    assert {ask(client, "What is a hotspot?").status_code for _ in range(200)} == {200}
+
+
+def test_letters_that_grow_are_cut_after_500():
+    assert len(chatbot_service.prepare("ﷺ" * 500)) <= 500
 
 
 def test_a_message_is_not_in_the_log_and_not_in_an_error(app, caplog, monkeypatch):

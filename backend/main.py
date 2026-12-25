@@ -49,7 +49,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.session_factory = sessionmaker(engine)
     app.state.login_limiter = RateLimiter(limit=10, window_s=15 * 60)
     app.state.shared_trip_limiter = RateLimiter(limit=60, window_s=60)
-    app.state.chat_limiter = RateLimiter(limit=60, window_s=60)  # one mobile network can share one address
     app.add_middleware(OriginCheckMiddleware, allowed_origins=settings.allowed_origins)
     app.add_middleware(SecurityHeadersMiddleware, tile_host=settings.tile_host)
     add_error_handlers(app)

@@ -429,10 +429,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Message
-         * @description `async` for the same reason as the emergency contacts: an urgent message must not wait for a map.
-         */
+        /** Message */
         post: operations["message_api_chatbot_message_post"];
         delete?: never;
         options?: never;

@@ -20,9 +20,10 @@ from backend.services.facility_service import emergency_contacts, normalise
 
 KNOWLEDGE_FILE = REPO_ROOT / "backend" / "content" / "rumi_kb.json"
 
-CLOSE_ENOUGH = 0.25  # below this, Rumi does not know the answer
-CLEARLY_MEANT = 0.6  # a message that asks nothing gets an answer only from here
-PAGE_BOOST = 1.2  # for entries about the page she is on
+CLEARLY_MEANT = 0.6  # from here, Rumi gives the answer
+CLOSE_ENOUGH = 0.25  # from here, it only suggests the question, because the message can also be about something else
+MOST_LETTERS = 500  # one sign can become 18 letters
+PAGE_BOOST = 1.2  # to choose the entry about the page she is on, when two are about equally close
 
 Urgency = Literal["self_harm", "violence", "danger"]
 Language = Literal["en", "ur-Latn", "ur", "ps"]
@@ -33,18 +34,16 @@ Language = Literal["en", "ur-Latn", "ur", "ps"]
 CALL_NOW = "If you are in danger now, press one of these numbers to call."
 WOMENS_HELPLINE = next(contact.name for contact in emergency_contacts() if contact.id == "bolo-helpline")
 URGENT_TEXTS: dict[Urgency, str] = {
-    "danger": (
-        f"{CALL_NOW} If you can, go towards other people or an open public place. "
-        "I am only a guide, so I cannot call for you."
-    ),
+    "danger": f"{CALL_NOW} I am only a guide, so I cannot call for you.",
     "violence": (
         f"I am sorry. This is not your fault. {CALL_NOW} The list also has the {WOMENS_HELPLINE}. "
         "I am only a guide, so I cannot call for you."
     ),
     "self_harm": (
-        "I am sorry that you are in so much pain. You do not have to carry this alone. If you might hurt yourself, "
-        "press one of these numbers to call now, or go to someone you trust. "
-        "I am only a guide, so I cannot call for you."
+        "I am sorry that things are so painful now. Nobody has to carry this alone. If you or someone near you might "
+        "get hurt, press one of these numbers to call now, or go to someone you trust. These are general emergency "
+        f"numbers. The first one, {emergency_contacts()[0].name}, is for an ambulance. None of them is a special line "
+        "for thoughts of suicide. I am only a guide, so I cannot call for you."
     ),
 }
 NUMBERS_ON_EVERY_PAGE = "You find the same numbers behind the Emergency button on every page."
@@ -66,7 +65,7 @@ LOCAL_LINES = {
 def prepare(text: str) -> str:
     """As in the place search, and every repeated letter once: "Heeelp!!" and "folllowed" become "help", "folowed"."""
     words = normalise(text.replace("🆘", " sos "))
-    return "".join(sign if sign.isalpha() else "".join(run) for sign, run in groupby(words))
+    return "".join(sign if sign.isalpha() else "".join(run) for sign, run in groupby(words))[:MOST_LETTERS]
 
 
 # They say nothing about the subject of a question. A question of only these words is compared by all its words.
@@ -172,8 +171,35 @@ THIS_PAGE = "this page"
 @cache
 def question_index() -> QuestionIndex:
     kb = knowledge_base()
-    known = [(question, entry.id) for entry in kb.entries.values() for question in entry.questions]
+    known = [
+        (question, entry.id)
+        for entry in kb.entries.values()
+        if entry.id not in COURTESIES
+        for question in entry.questions
+    ]
     return QuestionIndex(known + [(question, THIS_PAGE) for question in kb.this_page])
+
+
+# Greetings and thanks
+
+COURTESIES = ("greeting", "thanks")  # these entries are the reply only when a message says nothing else
+
+
+@cache
+def courtesy_pattern(id: str) -> str:
+    phrases = sorted({prepare(phrase) for phrase in knowledge_base().entries[id].questions}, key=len, reverse=True)
+    return "|".join(phrases)
+
+
+@cache
+def courtesies_around() -> re.Pattern[str]:
+    either = "|".join(map(courtesy_pattern, COURTESIES))
+    return re.compile(rf"^(?:(?:{either})(?: |$))+|(?: (?:{either}))+$")
+
+
+def without_courtesies(text: str) -> str:
+    """The prepared text, without the greetings and thanks at its start and end."""
+    return courtesies_around().sub("", prepare(text))
 
 
 # Urgent messages
@@ -220,13 +246,29 @@ def emergency_numbers() -> re.Pattern[str]:
     return phrase_pattern([contact.number for contact in emergency_contacts() if len(contact.number) > 2])
 
 
+# "Koi" is "someone", but "any" before one of these.
+THINGS = map(prepare, "hospital clinic pharmacy report route app page ہسپتال کلینک فارمیسی رپورٹ نقشہ".split())
+ANY_THING = re.compile(rf"\b(?:koi|{prepare('کوئی')}) (?=(?:{'|'.join(THINGS)})\b)")
+ROMAN_URDU_QUESTION = re.compile(r"\b(kya|kaise|kahan|kaun|kab|kyun)\b")
+
+
+def without_false_alarms(text: str) -> str:
+    """Leaves out words that look like a person or a cry for help and are neither. When in doubt, they stay."""
+    # "What is Nearby Help?" asks about a page. "I need nearby help" is a cry for help. "Need" is prepared to "ned".
+    if re.search(r"\b(what|how|which|are|is)\b", text) and not re.search(r"\b(ned|want|send|get)\b", text):
+        text = text.replace("nearby help", "")
+    if not ROMAN_URDU_WORDS.isdisjoint(text.split()):
+        # "Yeh kya he" is "hai", the verb. In "dekh raha he" someone does something to her.
+        text = re.sub(r"(?<!\brah[aie])(?<!\brh[aie]) he$", "", text)
+        if ROMAN_URDU_QUESTION.search(text):
+            text = re.sub(r"(?<=\w )men\b", "mein", text)
+    return ANY_THING.sub("", text)
+
+
 def find_urgency(message: str) -> Urgency | None:
     words = prepare(message).split()
     correct = {word: next(iter(get_close_matches(word, OFTEN_MISSPELT, n=1, cutoff=0.86)), word) for word in set(words)}
-    text = " ".join(correct[word] for word in words)
-    # "What is Nearby Help?" asks about a page. "I need nearby help" is a cry for help.
-    if re.search(r"\b(what|how|which|are|is)\b", text) and not re.search(r"\b(need|want|send|get)\b", text):
-        text = text.replace("nearby help", "")
+    text = without_false_alarms(" ".join(correct[word] for word in words))
     for urgency, _, pattern in urgent_patterns():
         if pattern.search(text):
             return urgency
@@ -253,43 +295,56 @@ def find_entry(message: str, page: str | None = None, at_least: float = CLOSE_EN
     """The entry whose question is closest to the message, or None when nothing is close enough."""
     kb = knowledge_base()
     page = page if page in kb.pages else None
+    text = without_courtesies(message)
+    if not text and prepare(message):
+        says_thanks = re.search(rf"(?:^| )(?:{courtesy_pattern('thanks')})$", prepare(message))
+        return kb.entries["thanks" if says_thanks else "greeting"]
 
     def is_about_this_page(entry: Entry) -> bool:
         return page is not None and (kb.pages[page] == entry.id or any(link.path == page for link in entry.links))
 
-    scores = question_index().scores(message)
+    scores = question_index().scores(text)
     this_page = scores.pop(THIS_PAGE)
     explains_page = kb.pages[page or "/"]
     scores[explains_page] = max(scores[explains_page], this_page)
     boosted = {
-        id: score * (PAGE_BOOST if is_about_this_page(kb.entries[id]) else 1) for id, score in scores.items()
+        id: score * (PAGE_BOOST if is_about_this_page(kb.entries[id]) else 1)
+        for id, score in scores.items()
+        if score >= at_least
     }
-    best = max(boosted, key=boosted.__getitem__)
-    return kb.entries[best] if boosted[best] >= at_least else None
+    return kb.entries[max(boosted, key=boosted.__getitem__)] if boosted else None
 
 
-# "A man is behind me at the bus stop" needs no text about bus stops. "Where is the nearest police station" does.
-# The same goes for a message that tells about trouble in words that are not on the list.
+# "He is tracking my location" needs no text about SheRoute. "Where is the nearest police station" does.
 ASKS_SOMETHING = re.compile(
-    r"\?|؟|^(is|are|do|will|should|route)\b|\b(how|what|where|when|which|who|why|can|does|report\w*|kaise|kahan|kya)\b"
-    r"|\bhelp( me)? (with|to|find|plan|use|understand)\b",
+    r"\?|؟|^(is|are|do|wil+|should|report)\b|\b(how|what|where|when|which|who|why|can|does|nearest|kaise|kahan|kya)\b"
+    r"|\bto report\b|\bhelp( me)? (with|to|find|plan|use|understand)\b",
     re.IGNORECASE,
 )
 
 
 def answer(message: str, page: str | None) -> ChatReply:
     kb = knowledge_base()
-    urgency = find_urgency(message)
-    if urgency == "self_harm":
+    whole_text = prepare(message)
+    text = without_courtesies(whole_text)
+    urgency = find_urgency(text)
+    # "What do I do" has a question word, but names nothing that Rumi could explain.
+    names_something = not STOP_WORDS.issuperset(text.split())
+    asks = names_something and (ASKS_SOMETHING.search(message) or ASKS_SOMETHING.search(text))
+    if urgency == "self_harm" or (urgency and not asks):
         entry = None  # a sentence about a feature would be out of place
     else:
-        entry = find_entry(message, page, CLOSE_ENOUGH if ASKS_SOMETHING.search(message) else CLEARLY_MEANT)
+        entry = find_entry(whole_text, page, CLEARLY_MEANT)
     if entry:
         reply, suggested = entry.answer, entry.related
     elif urgency:
         reply, suggested = NUMBERS_ON_EVERY_PAGE, []
     else:
-        reply, suggested = FALLBACK, [*([kb.pages[page]] if page in kb.pages else []), *kb.fallback_suggestions]
+        closest = find_entry(whole_text, page)
+        reply = FALLBACK
+        suggested = [
+            *([closest.id] if closest else []), *([kb.pages[page]] if page in kb.pages else []), *kb.fallback_suggestions
+        ]
     if urgency == "violence":
         suggested = []  # no questions
     return ChatReply(
@@ -308,3 +363,4 @@ def answer(message: str, page: str | None) -> ChatReply:
 # Load everything now, so that the first message does not wait.
 question_index()
 urgent_patterns()
+courtesies_around()

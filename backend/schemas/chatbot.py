@@ -55,8 +55,8 @@ class EmergencyNote(BaseModel):
 class ChatReply(BaseModel):
     kind: Literal["answer", "urgent", "fallback"]
     reply: str
-    # In every reply, because a list of words will miss some urgent messages. When `kind` is "urgent",
-    # show it first and open.
+    # In every reply, because a list of words will miss some urgent messages. When `kind` is "urgent" or "fallback",
+    # show it open, and for "urgent" above everything else.
     emergency: EmergencyNote
     suggestions: list[str]
     links: list[ChatLink]
