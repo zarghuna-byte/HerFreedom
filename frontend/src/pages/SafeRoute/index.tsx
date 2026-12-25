@@ -40,6 +40,8 @@ const RouteMap = lazyMap(() => import("./RouteMap"));
 const MAP_HEIGHT =
   "h-[clamp(8rem,calc(100svh-11.75rem),16rem)] sm:h-[clamp(8rem,calc(100svh-11.75rem),20rem)] lg:h-[clamp(14rem,calc(100dvh-35rem),32rem)]";
 
+const WIDE = "(min-width: 64rem)"; // `lg` in Tailwind: the map is beside the cards
+
 const EMPTY: Stop = { text: "", point: null, name: null };
 const NOT_ASKED: Location = { point: null, accuracy: null, status: "idle" };
 const NO_OPTIONS: Option[] = [];
@@ -144,7 +146,9 @@ export default function SafeRoute() {
   function showOnMap(id: RouteId) {
     if (id !== selected?.id) setChosen({ id, street: null });
     // The map itself, because on a phone there is no room for all that belongs to it.
-    (map?.getContainer() ?? mapBox.current!).scrollIntoView({ block: "nearest" });
+    // With large text on a low screen it is higher than that room, and "nearest" would then show its lower edge.
+    const block = window.matchMedia?.(WIDE).matches ? "nearest" : "start";
+    (map?.getContainer() ?? mapBox.current!).scrollIntoView({ block });
   }
 
   function chooseStreet(id: RouteId, index: number) {
@@ -302,6 +306,7 @@ export default function SafeRoute() {
             headingRef={routesHeading}
           >
             <div className="mt-6">
+              <p className="mb-3 text-sm">These results go away when you leave this page, even if route history is on.</p>
               <p>Going now? In Safety Check-in, you say when you expect to arrive, and you can share the trip yourself.</p>
               <Button variant="secondary" className="mt-3" onClick={startCheckIn}>
                 <Icon name="check" />
