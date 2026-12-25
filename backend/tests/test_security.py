@@ -43,6 +43,9 @@ PUBLIC_ROUTES = {
     ("GET", "/api/map/layers"),
     ("POST", "/api/map/area-summary"),  # a POST, so that the point is not in the address
     ("GET", "/api/shared-trips/{token:path}"),  # the token in the link is the permission
+    ("GET", "/api/dashboard/summary"),  # her own trip and routes are added only for a signed-in user
+    ("GET", "/api/insights"),
+    ("GET", "/api/insights/reports.csv"),
     # Unknown API paths. They answer 404.
     *((method, "/api/{path:path}") for method in ("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")),
     # The built frontend: its files, and index.html for every page.

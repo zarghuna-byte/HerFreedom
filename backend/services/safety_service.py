@@ -83,6 +83,13 @@ def metres_from(p: Point, spots: np.ndarray) -> np.ndarray:
     return np.hypot(*(spots - in_metres([p])).T)
 
 
+def months_in_words(months: Iterable[str]) -> str:
+    """Like "from November 2025 to January 2026"."""
+    ordered = sorted(months)
+    first_and_last = dict.fromkeys([ordered[0], ordered[-1]])
+    return "from " + " to ".join(f"{date.fromisoformat(f'{month}-01'):%B %Y}" for month in first_and_last)
+
+
 def report_evidence(note: str) -> Evidence:
     """`note` says what is shown. How many events nobody reports is unknown, so there is no coverage."""
     return Evidence(
@@ -125,6 +132,13 @@ def incidents(reports: list[PublicReport], total: int) -> Incidents:
 # Hotspots
 
 
+def hotspot_evidence() -> Evidence:
+    return report_evidence(
+        "A hotspot is a pattern in the reports, not proof about a place. This search finds only small, clearly "
+        "separate groups and can miss others. Busy places get more reports because more people pass there."
+    )
+
+
 def hotspots(reports: list[PublicReport], total: int | None = None) -> HotspotResult:
     """Groups in the reports. `total` is the number of public reports before the user's filters."""
     total = len(reports) if total is None else total
@@ -148,15 +162,7 @@ def hotspots(reports: list[PublicReport], total: int | None = None) -> HotspotRe
         inside = sum(group.count for group in shown)
         where = "this circle" if len(shown) == 1 else "these circles"
         reason = f"{found} in the reports{limit}. {inside} of the {len(reports)} reports are in {where}."
-    return HotspotResult(
-        available=available,
-        reason=reason,
-        clusters=shown,
-        evidence=report_evidence(
-            "A hotspot is a pattern in the reports, not proof about a place. This search finds only small, clearly "
-            "separate groups and can miss others. Busy places get more reports because more people pass there."
-        ),
-    )
+    return HotspotResult(available=available, reason=reason, clusters=shown, evidence=hotspot_evidence())
 
 
 def find_groups(reports: list[PublicReport]) -> list[Hotspot]:
@@ -246,6 +252,35 @@ def share_in_words(share: float) -> str:
     return "less than 1%" if share < 0.01 else f"{share:.0%}"
 
 
+def layer_evidence(store: GeoStore) -> LayerEvidence:
+    """How much of the city's streets the map knows something about. Two shares that never become one."""
+    coverage = store.manifest.coverage
+    nearly_nothing = ", which is nearly nothing" if coverage.lit < 0.05 else ""
+    return LayerEvidence(
+        walkway=map_evidence(
+            store,
+            coverage.walkway,
+            f"The map says for {share_in_words(coverage.walkway)} of the street length in Peshawar whether "
+            "there is a walkway. A street without a mark has not been mapped. It may have a walkway or not.",
+        ),
+        lit=map_evidence(
+            store,
+            coverage.lit,
+            f"The map says for {share_in_words(coverage.lit)} of the street length in Peshawar whether it is "
+            f"lit{nearly_nothing}. A street without a mark is not a dark street. We do not know its lighting.",
+        ),
+    )
+
+
+def facility_evidence(store: GeoStore) -> Evidence:
+    return map_evidence(
+        store,
+        None,
+        "Volunteers make this map. We do not know how complete it is, so places may be missing and details may be old. "
+        "Places outside the area that SheRoute covers are not counted.",
+    )
+
+
 class StreetMap:
     """The streets of one map snapshot, each one once. Preparing them takes a moment, so make it once."""
 
@@ -280,8 +315,6 @@ class StreetMap:
                 spots = [(round(lon, 5), round(lat, 5)) for lon, lat in line.coords]
                 lines.setdefault(values, []).append(spots)
 
-        coverage = self.store.manifest.coverage
-        nearly_nothing = ", which is nearly nothing" if coverage.lit < 0.05 else ""
         return MapLayers(
             features=[
                 LayerFeature(
@@ -289,20 +322,7 @@ class StreetMap:
                 )
                 for (walkway, lit), spots in sorted(lines.items())
             ],
-            evidence=LayerEvidence(
-                walkway=map_evidence(
-                    self.store,
-                    coverage.walkway,
-                    f"The map says for {share_in_words(coverage.walkway)} of the street length in Peshawar whether "
-                    "there is a walkway. A street without a mark has not been mapped. It may have a walkway or not.",
-                ),
-                lit=map_evidence(
-                    self.store,
-                    coverage.lit,
-                    f"The map says for {share_in_words(coverage.lit)} of the street length in Peshawar whether it is "
-                    f"lit{nearly_nothing}. A street without a mark is not a dark street. We do not know its lighting.",
-                ),
-            ),
+            evidence=layer_evidence(self.store),
         )
 
 
@@ -362,8 +382,7 @@ def reports_indicator(p: Point, reports: list[PublicReport], radius_m: float) ->
         distances = metres_from(p, in_metres(report.cell for report in reports))
         near = [report for report, metres in zip(reports, distances) if metres <= radius_m]
     if near:
-        months = [f"{date.fromisoformat(f'{month}-01'):%B %Y}" for month in sorted({report.month for report in near})]
-        when = f"from {months[0]} to {months[-1]}" if len(months) > 1 else f"from {months[0]}"
+        when = months_in_words(report.month for report in near)
         about = ", ".join(
             f"{count} about {CATEGORY_WORDS[category]}"
             for category, count in count_by_size(report.category for report in near).items()
@@ -384,12 +403,7 @@ def facility_indicators(p: Point, facilities: FacilityService, radius_m: float) 
     counts = Counter(
         facility.type for facility in facilities.nearby(p, None, radius_m, limit=len(facilities.store.facilities))
     )
-    evidence = map_evidence(
-        facilities.store,
-        None,
-        "Volunteers make this map. We do not know how complete it is, so places may be missing and details may be old. "
-        "Places outside the area that SheRoute covers are not counted.",
-    )
+    evidence = facility_evidence(facilities.store)
     indicators = []
     for key, label, types, one, many in FACILITY_GROUPS:
         count = sum(counts[kind] for kind in types)
