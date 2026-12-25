@@ -46,13 +46,14 @@ const refuse = (status: number, code: string, message: string) =>
   Response.json({ detail: { code, message } }, { status });
 
 type Who = Partial<Account> | "guest" | "offline";
+type Decide = (sent: Sent, init: RequestInit) => ModeratorReport | Response | Promise<Response>;
 type Queue = (query: URLSearchParams) => { total: number; reports: ModeratorReport[] } | Response | Promise<Response>;
 
 function openPage({
   me = MODERATOR as Who,
   queue = () => ({ total: 0, reports: [] }),
   decide = () => refuse(500, "server_error", "Something went wrong."),
-}: { me?: Who; queue?: Queue; decide?: (sent: Sent) => ModeratorReport | Response | Promise<Response> } = {}) {
+}: { me?: Who; queue?: Queue; decide?: Decide } = {}) {
   let who = me;
   const asked: string[] = [];
   const sent: Sent[] = [];
@@ -68,7 +69,7 @@ function openPage({
       answer = await queue(searchParams);
     } else if (pathname.startsWith("/api/moderation/reports/")) {
       sent.push({ path: pathname, body: JSON.parse(String(init!.body)) });
-      answer = await decide(sent.at(-1)!);
+      answer = await decide(sent.at(-1)!, init!);
     }
     answer ??= refuse(401, "sign_in_required", "Please sign in first.");
     return answer instanceof Response ? answer : Response.json(answer);
@@ -86,6 +87,12 @@ function smallQueue(...reports: ModeratorReport[]) {
     left,
     queue: () => ({ total: left.size, reports: [...left.values()] }),
   };
+}
+
+/** A queue with two reports that loads once and then fails. */
+function brokenQueue() {
+  const answers = [Response.json({ total: 2, reports: [report("a"), report("b", { category: "other" })] })];
+  return () => answers.pop() ?? refuse(500, "server_error", "Something went wrong.");
 }
 
 const press = (name: string | RegExp) => ({ name });
@@ -165,6 +172,43 @@ test.each<[string, () => Promise<unknown>, Who]>([
   expect(screen.queryByRole("article")).toBeNull();
 });
 
+test("the next moderator does not see the last decision of the one before", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  onTestFinished(() => void vi.useRealTimers());
+  const { left, queue } = smallQueue(report("a"), report("b", { category: "other" }));
+  const { asked, card, setMe } = openPage({
+    queue,
+    decide: () => {
+      left.delete("a");
+      return report("a", { status: "rejected" });
+    },
+  });
+  fireEvent.click((await card("Poor lighting")).getByRole("button", REJECT));
+  await screen.findByRole("heading", { name: "Your last decision" });
+  await waitFor(() => expect(asked).toHaveLength(2));
+  setMe({ ...MODERATOR, id: "moderator-2" });
+  vi.setSystemTime(Date.now() + 120_000);
+  await act(async () => fireEvent(window, new Event("visibilitychange")));
+  await waitFor(() => expect(screen.queryByText("The text of a")).toBeNull());
+  expect(screen.queryByRole("heading", { name: "Your last decision" })).toBeNull();
+  expect(await screen.findByText("The text of b")).toBeDefined();
+});
+
+test("after the end of the session, a failed account check does not open the queue again", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  onTestFinished(() => void vi.useRealTimers());
+  const { asked, card, setMe } = openPage({ queue: () => ({ total: 1, reports: [report("a")] }) });
+  await card("Poor lighting");
+  await act(() => api.get("/api/trips").catch(() => {})); // finds that the session is over
+  expect(await screen.findByText("Sign in to moderate")).toBeDefined();
+  setMe("offline");
+  vi.setSystemTime(Date.now() + 120_000);
+  await act(async () => fireEvent(window, new Event("visibilitychange")));
+  expect(await within(screen.getByRole("main")).findByRole("button", { name: "Try again" })).toBeDefined();
+  expect(screen.queryByRole("radiogroup")).toBeNull();
+  expect(asked).toHaveLength(1); // nobody asked for the queue after the end of the session
+});
+
 test("the reports leave the memory when the moderator goes to another page", async () => {
   const build = vi.spyOn(QueryCache.prototype, "build");
   const { card, router } = openPage({ queue: () => ({ total: 1, reports: [report("a")] }) });
@@ -239,6 +283,17 @@ test("a report from a flood is marked, and keeps the order of the server", async
   expect(first!.queryByText("Over the limit")).toBeNull();
   expect(last!.getByText("Over the limit")).toBeDefined();
   expect(last!.getByText(/can still be real/)).toBeDefined();
+  const order = screen.getByText(/oldest come first/).textContent;
+  expect(order).toMatch(/day is erased come after them.*“Over the limit” come last/);
+});
+
+test("the buttons of a decision say which report they are for", async () => {
+  const { card } = openPage({ queue: () => ({ total: 1, reports: [report("a")] }) });
+  const one = await card("Poor lighting");
+  for (const button of [UNVERIFIED, VERIFIED, REJECT]) {
+    const describedBy = one.getByRole("button", button).getAttribute("aria-describedby")!;
+    expect(document.getElementById(describedBy)).toBe(one.getByRole("heading", { name: "Poor lighting" }));
+  }
 });
 
 test("a sensitive report shows the others of its square, because planted ones could open it", async () => {
@@ -336,6 +391,33 @@ test("a category that is changed and changed back is not sent", async () => {
   expect(sent[0]!.body).toEqual({ action: "reject" });
 });
 
+test("a decided report leaves the list at once, also when the queue does not load again", async () => {
+  const { card, user } = openPage({
+    queue: brokenQueue(),
+    decide: () => report("new-id", { category: "street_harassment", status: "approved", verification: "unverified" }),
+  });
+  const one = await card("Poor lighting");
+  await user.selectOptions(one.getByRole("combobox", { name: "Kind of report" }), "street_harassment");
+  await user.click(one.getByRole("button", UNVERIFIED));
+  await screen.findByRole("heading", { name: "Your last decision" });
+  const list = within(screen.getByRole("region", { name: "1 report is waiting" }));
+  expect((await list.findByRole("alert")).textContent).toContain("Something went wrong.");
+  expect(list.getAllByRole("article")).toHaveLength(1);
+  expect(list.getByText("The text of b")).toBeDefined();
+});
+
+test("a report that is gone leaves the list, also when the queue does not load again", async () => {
+  const { card } = openPage({
+    queue: brokenQueue(),
+    decide: () => refuse(404, "not_found", "We could not find that."),
+  });
+  fireEvent.click((await card("Poor lighting")).getByRole("button", REJECT));
+  const message = await screen.findByText(/This report is not there any more/);
+  expect(document.activeElement).toBe(message); // the button that she pressed is gone
+  expect(screen.queryByText("The text of a")).toBeNull();
+  expect(screen.getByText("The text of b")).toBeDefined();
+});
+
 test("a report that is gone is said to be gone, and the queue is loaded again", async () => {
   const { left, queue } = smallQueue(report("a"), report("b", { category: "other" }));
   const { asked, card } = openPage({
@@ -363,6 +445,62 @@ test("a decision that fails stays with its report, with the correction", async (
   expect((await one.findByRole("alert")).textContent).toMatch(/could not reach SheRoute.*may not be saved/s);
   expect(one.getByRole<HTMLSelectElement>("combobox").value).toBe("street_harassment");
   expect((await card("Something else")).queryByRole("alert")).toBeNull();
+});
+
+test("a server that never answers gets 20 seconds, and then the queue is loaded again", async () => {
+  const limit = new AbortController();
+  const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(limit.signal);
+  const { asked, card } = openPage({
+    queue: () => ({ total: 1, reports: [report("a")] }),
+    decide: (_, { signal }) =>
+      new Promise((_, reject) => signal?.addEventListener("abort", () => reject(signal.reason))),
+  });
+  const one = await card("Poor lighting");
+  fireEvent.click(one.getByRole("button", REJECT));
+  await waitFor(() => expect(timeout).toHaveBeenCalledExactlyOnceWith(20_000));
+  expect(asked).toHaveLength(1);
+  await act(async () => limit.abort(new DOMException("The time is over.", "TimeoutError")));
+  expect((await one.findByRole("alert")).textContent).toMatch(/could not reach SheRoute.*may not be saved. Try again/s);
+  await waitFor(() => expect(asked).toHaveLength(2));
+  expect(one.getByRole("alert")).toBeDefined(); // the report still waits, so she can try again
+});
+
+test("when the reply is lost but the report has left the list, the page says so", async () => {
+  const { left, queue } = smallQueue(report("a"), report("b", { category: "other" }));
+  const { card } = openPage({
+    queue,
+    decide: () => {
+      left.delete("a");
+      return Promise.reject(new TypeError("Failed to fetch"));
+    },
+  });
+  fireEvent.click((await card("Poor lighting")).getByRole("button", REJECT));
+  const message = await screen.findByText(/has left the list, so your decision may be saved/);
+  expect(screen.queryByText("The text of a")).toBeNull();
+  expect(message.textContent).toMatch(/under “Approved” or “Rejected”/);
+  expect(message.getAttribute("role")).toBe("alert");
+  expect(document.activeElement).toBe(message);
+  fireEvent.click(screen.getByRole("radio", { name: "Rejected" }));
+  expect(screen.queryByText(/has left the list/)).toBeNull();
+});
+
+test("the words about a lost reply do not take the focus from another report", async () => {
+  let arrive!: (reply: Response) => void;
+  const second = report("b", { category: "other" });
+  const { asked, card } = openPage({
+    queue: () =>
+      asked.length === 1
+        ? { total: 2, reports: [report("a"), second] }
+        : new Promise<Response>((resolve) => (arrive = resolve)),
+    decide: () => Promise.reject(new TypeError("Failed to fetch")),
+  });
+  fireEvent.click((await card("Poor lighting")).getByRole("button", REJECT));
+  await waitFor(() => expect(asked).toHaveLength(2));
+  const kind = (await card("Something else")).getByRole("combobox", { name: "Kind of report" });
+  kind.focus();
+  await act(async () => arrive(Response.json({ total: 1, reports: [second] })));
+  expect(await screen.findByText(/has left the list/)).toBeDefined();
+  expect(document.activeElement).toBe(kind);
 });
 
 test("while one decision is on its way, no other can start", async () => {

@@ -30,6 +30,12 @@ test("get returns the JSON body and sends cookies to the same origin only", asyn
   expect(init!.body).toBeUndefined();
 });
 
+test("a request can go without cookies", async () => {
+  const fetchMock = answerWith(Response.json({}));
+  await api.post("/api/reports", {}, { credentials: "omit" });
+  expect(fetchMock.mock.calls[0]![1]!.credentials).toBe("omit");
+});
+
 test.each([
   ["post", "POST"],
   ["patch", "PATCH"],

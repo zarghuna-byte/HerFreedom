@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { Button } from "../../components/common/Button";
@@ -11,7 +11,18 @@ import { ReportSent } from "./ReportSent";
 
 export default function CommunityReports() {
   const [sent, setSent] = useState<{ message: string; category: Category } | null>(null);
+  const [visit, setVisit] = useState(0);
   const listHeading = useRef<HTMLHeadingElement>(null);
+
+  // After another site in the same tab, the Back button brings the page back as it was, with her answers in it.
+  // The next person at this screen must not read them, so the form starts again.
+  useEffect(() => {
+    const startEmpty = (event: PageTransitionEvent) => {
+      if (event.persisted) setVisit((before) => before + 1);
+    };
+    window.addEventListener("pageshow", startEmpty);
+    return () => window.removeEventListener("pageshow", startEmpty);
+  }, []);
 
   function startAgain() {
     flushSync(() => setSent(null));
@@ -23,9 +34,10 @@ export default function CommunityReports() {
     <div className="space-y-6 wrap-anywhere">
       <h1 className="text-3xl">Community Reports</h1>
 
-      <div className="flex gap-3 rounded-card bg-red-soft p-4 text-red">
+      {/* With large text on a small phone, the picture gets its own row and the words the whole width. */}
+      <div className="flex flex-wrap gap-3 rounded-card bg-red-soft p-4 text-red">
         <Icon name="phone" className="mt-0.5" />
-        <p>
+        <p className="min-w-0 flex-1 basis-48">
           <strong>
             In danger now? Press the red Emergency button at the bottom left of the screen. It shows numbers to call.
           </strong>{" "}
@@ -42,7 +54,7 @@ export default function CommunityReports() {
           {sent ? (
             <ReportSent {...sent} onAnother={startAgain} />
           ) : (
-            <ReportForm onSent={(message, category) => setSent({ message, category })} />
+            <ReportForm key={visit} onSent={(message, category) => setSent({ message, category })} />
           )}
         </Card>
         <PublicReports headingRef={listHeading} />

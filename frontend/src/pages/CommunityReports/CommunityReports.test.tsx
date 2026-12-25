@@ -39,7 +39,19 @@ const refuse = (status: number, code: string, message: string) =>
   Response.json({ detail: { code, message } }, { status });
 const signInRequired = () => refuse(401, "sign_in_required", "Please sign in first.");
 
-type Answer<T> = () => T | Response | Promise<T | Response>;
+type Answer<T> = (init: RequestInit) => T | Response | Promise<T | Response>;
+
+/** A server that never answers. `runOut` ends the time that the page gives it. */
+function stubTimeLimit() {
+  const limit = new AbortController();
+  const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(limit.signal);
+  return {
+    timeout,
+    noAnswer: ({ signal }: RequestInit) =>
+      new Promise<Response>((_, reject) => signal?.addEventListener("abort", () => reject(signal.reason))),
+    runOut: () => act(async () => limit.abort(new DOMException("The time is over.", "TimeoutError"))),
+  };
+}
 
 function stubApi({
   send = () => Response.json({ message: RECEIVED }, { status: 201 }),
@@ -58,10 +70,10 @@ function stubApi({
     }
     let answer: unknown = signInRequired();
     if (pathname === "/api/places/search") answer = [place];
-    if (pathname === "/api/reports" && init?.method === "GET") answer = await list();
+    if (pathname === "/api/reports" && init?.method === "GET") answer = await list(init);
     if (pathname === "/api/reports" && init?.method === "POST") {
       sent.push(JSON.parse(String(init.body)));
-      answer = await send();
+      answer = await send(init);
     }
     return answer instanceof Response ? answer : Response.json(answer);
   });
@@ -77,9 +89,14 @@ beforeEach(() => {
   return () => vi.restoreAllMocks();
 });
 
-async function openPage(answers: Parameters<typeof stubApi>[0] = {}) {
+/** With `browser`, she comes from the settings page, and `window.history.back()` works as in a browser. */
+async function openPage(answers: Parameters<typeof stubApi>[0] = {}, browser?: "phone" | "wide") {
   const server = stubApi(answers);
-  const app = renderApp("/app/reports");
+  const app = renderApp(browser ? "/app/settings" : "/app/reports", { width: browser, browserHistory: !!browser });
+  if (browser) {
+    await screen.findByRole("heading", { level: 1 }, { timeout: 5000 });
+    await act(() => app.router.navigate("/app/reports"));
+  }
   await screen.findByRole("heading", { level: 1, name: "Community Reports" }, { timeout: 5000 });
   const map = await screen.findByRole("region", { name: "Map to choose the place" }, { timeout: 5000 });
   const main = within(screen.getByRole("main"));
@@ -147,6 +164,15 @@ test("a report without an account holds the centre of the cell, not the point sh
   expect(browser.asked).not.toHaveBeenCalled(); // her own position is not needed
 });
 
+test("the session cookie does not travel with a report, also when she is signed in", async () => {
+  const { fetchMock, fill, press } = await openPage({ me: "signed-in" });
+  await fill();
+  await press();
+  await sentHeading();
+  const report = fetchMock.mock.calls.find(([url, init]) => url === "/api/reports" && init?.method === "POST");
+  expect(report![1]!.credentials).toBe("omit");
+});
+
 test("a place from the search is also sent as the centre of its cell, and empty texts as nothing", async () => {
   const { fill, press, sent } = await openPage();
   await fill();
@@ -185,8 +211,28 @@ test("a chosen place goes when its name is edited, and a press on the map emptie
   fireEvent.click(map, { clientX: 200, clientY: 150 });
   expect(search.value).toBe("");
   expect(main.getByText(/pressed on the map/)).toBeDefined();
-  await user.type(search, "sad"); // only a new search. The square from the map is still the chosen one
+});
+
+test("a report does not go while the search field names something else than the chosen square", async () => {
+  const { choose, fill, main, map, press, sent, user } = await openPage();
+  await fill();
+  fireEvent.click(map, { clientX: 20, clientY: 20 });
+  const search = main.getByRole<HTMLInputElement>("combobox");
+  await user.type(search, "sad"); // a new search. The square from the map is still the chosen one
   expect(main.getByText(/pressed on the map/)).toBeDefined();
+  await press();
+  expect(sent).toEqual([]);
+  const error = "Choose one of the places found, or empty the search to keep the square on the map.";
+  expect(main.getByText(error).id).toBe(search.getAttribute("aria-describedby")!.split(" ").at(-1));
+  expect(document.activeElement).toBe(search);
+
+  await user.clear(search);
+  expect(main.queryByText(error)).toBeNull();
+  await choose("Evening");
+  await press();
+  await sentHeading();
+  expect(sent).toHaveLength(1);
+  expect(sent[0]!.point).not.toEqual(SADDAR_CELL);
 });
 
 test("a cell at the edge whose centre is outside the area is not chosen", async () => {
@@ -269,6 +315,140 @@ test("a text that is too long is not cut off", async () => {
   expect(description().value).toHaveLength(1043);
 });
 
+test("characters are counted as the server does, without the spaces around a text", async () => {
+  const { description, fill, main, press, sent, supporting } = await openPage();
+  await fill();
+  fireEvent.change(supporting(), { target: { value: "𞤀".repeat(501) } }); // JavaScript counts two for each
+  await press();
+  expect(main.getByText(/This text has 501 characters/)).toBeDefined();
+  fireEvent.change(supporting(), { target: { value: `  ${"𞤀".repeat(500)}\n` } });
+  fireEvent.change(description(), { target: { value: ` ${"𞤀".repeat(1000)} ` } });
+  await press();
+  await sentHeading();
+  expect([...sent[0]!.description!]).toHaveLength(1000);
+  expect([...sent[0]!.supporting_text!]).toHaveLength(500);
+});
+
+test("before she sends, she reads what the public will see and that a report cannot be taken back", async () => {
+  const { choose, main } = await openPage();
+  const words = () => main.getByRole("button", { name: "Send report" }).parentElement!.textContent!;
+  await choose("Poor lighting");
+  expect(words()).toMatch(/If a moderator approves your report, everyone can see/);
+  expect(words()).not.toMatch(/next month|three or more/);
+  for (const kind of ["Street harassment", "Worrying conditions"]) {
+    await choose(kind);
+    expect(words()).toMatch(/in the next month at the earliest/);
+    expect(words()).toMatch(/only when there are three or more .* in the same square/);
+    expect(words()).toMatch(/may never appear/);
+  }
+  for (const kind of ["Street harassment", "Something else"]) {
+    await choose(kind);
+    expect(words()).toMatch(/cannot change your report or take it back/);
+    expect(words()).toMatch(/cannot show it to you again/);
+  }
+});
+
+// Leaving
+
+test.each(["description", "supporting"] as const)("with a text in %s, leaving asks, and Leave is one press", async (field) => {
+  const page = await openPage({}, "wide");
+  const { router, user } = page;
+  await user.type(page[field](), "Two men followed me.");
+  const link = () => screen.getByRole("link", { name: "SafeRoute" });
+  await user.click(link());
+  const dialog = await screen.findByRole("dialog", { name: "Leave this page?" });
+  expect(dialog.textContent).toContain("What you typed is not saved.");
+  expect(dialog.textContent).not.toMatch(/report|harass/i); // somebody may look at the screen with her
+  expect(router.state.location.pathname).toBe("/app/reports");
+
+  await user.click(within(dialog).getByRole("button", { name: "Stay" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(page[field]().value).toBe("Two men followed me.");
+  expect(document.activeElement).toBe(link());
+
+  await user.click(link());
+  fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Leave" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.queryByDisplayValue("Two men followed me.")).toBeNull(); // also while the next page still loads
+  await waitFor(() => expect(router.state.location.pathname).toBe("/app/route"));
+});
+
+test("the Back button asks too, and Leave goes back", async () => {
+  const { description, router, user } = await openPage({}, "phone");
+  await user.type(description(), "Two men followed me.");
+  window.history.back();
+  await screen.findByRole("dialog", { name: "Leave this page?" });
+  await user.keyboard("{Escape}");
+  expect(screen.queryByRole("dialog")).toBeNull();
+  await waitFor(() => expect(window.location.pathname).toBe("/app/reports"));
+  expect(description().value).toBe("Two men followed me.");
+
+  window.history.back();
+  await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Leave" }));
+  await waitFor(() => expect(router.state.location.pathname).toBe("/app/settings"));
+  expect(window.location.pathname).toBe("/app/settings");
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test("Back closes the Emergency panel and the More menu without a question, and a page in the menu asks", async () => {
+  const { description, router, user } = await openPage({}, "phone");
+  await user.type(description(), "Two men followed me.");
+  for (const button of ["Emergency", "More"]) {
+    await user.click(screen.getByRole("button", { name: button }));
+    expect(screen.getByRole("dialog", { name: /numbers|pages/ })).toBeDefined();
+    window.history.back();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(router.state.location.pathname).toBe("/app/reports");
+  }
+  await user.click(screen.getByRole("button", { name: "More" }));
+  await user.click(screen.getByRole("link", { name: "Settings & Privacy" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Leave this page?" }));
+  await user.click(dialog.getByRole("button", { name: "Leave" }));
+  await waitFor(() => expect(router.state.location.pathname).toBe("/app/settings"));
+  expect(window.location.pathname).toBe("/app/settings");
+  window.history.back(); // one step
+  await waitFor(() => expect(router.state.location.pathname).toBe("/app/reports"));
+});
+
+test("nothing asks without a text, for the same page, when the browser itself leaves, or after sending", async () => {
+  const { description, fill, press, router, user } = await openPage({}, "wide");
+  await fill("Street harassment");
+  await user.click(screen.getByRole("link", { name: "SafeRoute" }));
+  await waitFor(() => expect(router.state.location.pathname).toBe("/app/route"));
+  await act(() => router.navigate("/app/reports"));
+  await screen.findByRole("region", { name: "Map to choose the place" }, { timeout: 5000 });
+
+  await fill("Street harassment");
+  await user.type(description(), "Two men followed me.");
+  await act(() => router.navigate("/app/reports#send-heading"));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  const browserLeaves = new Event("beforeunload", { cancelable: true });
+  fireEvent(window, browserLeaves);
+  expect(browserLeaves.defaultPrevented).toBe(false);
+  await press();
+  await sentHeading();
+  await user.click(screen.getByRole("link", { name: "SafeRoute" }));
+  await waitFor(() => expect(router.state.location.pathname).toBe("/app/route"));
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test("when the browser brings the page back from its own memory, the answers are gone", async () => {
+  const { description, fill, main, user } = await openPage();
+  await fill("Street harassment");
+  await user.type(description(), "Two men followed me.");
+  const comesBack = (persisted: boolean) => fireEvent(window, Object.assign(new Event("pageshow"), { persisted }));
+  comesBack(false); // also comes after every normal load
+  expect(description().value).toBe("Two men followed me.");
+  comesBack(true);
+  expect(description().value).toBe("");
+  expect(main.getByRole<HTMLInputElement>("combobox").value).toBe("");
+  expect(main.getByLabelText<HTMLInputElement>("Day").value).toBe("");
+  expect(main.queryByRole("radio", { checked: true })).toBeNull();
+  expect(main.queryByText(/^Chosen:/)).toBeNull();
+});
+
 // Sending
 
 test("the confirmation says that the report waits for review and what appears when", async () => {
@@ -312,6 +492,7 @@ test("a report about street harassment also shows the support contacts, before a
   expect(main.queryByText("Show support contacts")).toBeNull();
   await fill("Street harassment");
   await user.click(main.getByText("Show support contacts"));
+  expect(main.getByText(/SheRoute does not contact these services for you/)).toBeDefined();
   expect(main.getByRole("link", { name: /^Call Bolo helpline for women/ }).getAttribute("href")).toBe("tel:080022227");
   await press();
   await sentHeading();
@@ -333,20 +514,21 @@ const FAILURES: [string, Answer<never>, RegExp][] = [
   ["429", () => refuse(429, "rate_limited", "Too many requests."), /was not sent.*Too many requests/s],
   ["401", signInRequired, /was not sent/],
   ["500", () => refuse(500, "server_error", "Something went wrong."), /Something went wrong.*may not have arrived/s],
-  ["a broken gateway", () => new Response("<h1>Bad gateway</h1>", { status: 502 }), /may not have arrived/],
+  ["a broken gateway", () => new Response("<h1>Bad gateway</h1>", { status: 502 }), /counts only once if you do not change/],
 ];
 
-test.each(FAILURES)("%s: everything she typed stays, and she can send it again", async (_, answer, words) => {
+test.each(FAILURES)("%s: everything she typed stays, and she can send it again", async (failure, answer, words) => {
   let works = false;
   const { description, fill, main, map, press, sent, supporting, user } = await openPage({
-    send: () => (works ? Response.json({ message: RECEIVED }, { status: 201 }) : answer()),
+    send: (init) => (works ? Response.json({ message: RECEIVED }, { status: 201 }) : answer(init)),
   });
   await fill("Street harassment");
   await user.type(description(), "Two men followed me.");
   await user.type(supporting(), "It happens every week.");
   await press();
   expect((await main.findByRole("alert")).textContent).toMatch(words);
-  expect(document.activeElement).toBe(main.getByRole("button", { name: "Send report" }));
+  const button = main.getByRole("button", { name: "Send report" });
+  expect(document.activeElement).toBe(failure === "422" ? main.getByLabelText("Day") : button);
   expect(description().value).toBe("Two men followed me.");
   expect(supporting().value).toBe("It happens every week.");
   expect(main.getByRole<HTMLInputElement>("combobox").value).toBe("Saddar");
@@ -361,6 +543,40 @@ test.each(FAILURES)("%s: everything she typed stays, and she can send it again",
   await sentHeading();
   expect(sent).toHaveLength(2);
   expect(sent[1]).toEqual(sent[0]);
+});
+
+test("a date that the server refuses is marked, and the focus goes there", async () => {
+  const words = "This date and time are in the future. Please check them and try again.";
+  const { choose, fill, main, press, setDay } = await openPage({ send: () => refuse(422, "invalid_input", words) });
+  await fill();
+  await press();
+  const day = main.getByLabelText("Day");
+  await waitFor(() => expect(document.activeElement).toBe(day));
+  expect(day.getAttribute("aria-invalid")).toBe("true");
+  expect(document.getElementById(day.getAttribute("aria-describedby")!)!.textContent).toBe(words);
+  setDay("2026-11-23");
+  expect(day.getAttribute("aria-invalid")).toBeNull(); // nobody knows yet whether the new day is fine
+  expect(main.queryByRole("alert")).toBeNull();
+
+  await press();
+  await waitFor(() => expect(day.getAttribute("aria-invalid")).toBe("true"));
+  await choose("Morning"); // the day can be fine and the part of it still ahead
+  expect(day.getAttribute("aria-invalid")).toBeNull();
+});
+
+test("a server that never answers gets 20 seconds, and then she can send it again", async () => {
+  const { noAnswer, runOut, timeout } = stubTimeLimit();
+  const { description, fill, main, press, user } = await openPage({ send: noAnswer });
+  await fill();
+  await user.type(description(), "The lamp is off.");
+  await press();
+  expect(timeout).toHaveBeenCalledExactlyOnceWith(20_000);
+  const button = main.getByRole("button", { name: "Send report" });
+  expect(button.getAttribute("aria-busy")).toBe("true");
+  await runOut();
+  expect((await main.findByRole("alert")).textContent).toMatch(/could not reach SheRoute.*may not have arrived/s);
+  expect(button.getAttribute("aria-busy")).not.toBe("true");
+  expect(description().value).toBe("The lamp is off.");
 });
 
 test("while it is being sent, a second press does nothing and the fields do not change", async () => {
@@ -443,6 +659,7 @@ test("a report in the list can show its square on a map, one at a time", async (
 test("an empty list does not say that nothing happens", async () => {
   const { main } = await openPage();
   expect(await main.findByText("No approved reports yet")).toBeDefined();
+  expect(main.getByText("Approved reports appear here.")).toBeDefined(); // it promises none to her
   expect(main.getByText(/does not mean lower risk/)).toBeDefined();
 });
 

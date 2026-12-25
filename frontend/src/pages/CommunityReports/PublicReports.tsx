@@ -56,7 +56,7 @@ export function PublicReports({ headingRef }: { headingRef: Ref<HTMLHeadingEleme
       ) : !data ? (
         <Skeleton label="Loading the approved reports" lines={5} />
       ) : data.length === 0 ? (
-        <EmptyState title="No approved reports yet">New reports appear here after a moderator has read them.</EmptyState>
+        <EmptyState title="No approved reports yet">Approved reports appear here.</EmptyState>
       ) : (
         <>
           <p className="font-semibold">

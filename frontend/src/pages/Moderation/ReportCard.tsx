@@ -156,9 +156,9 @@ export function ReportCard({
           ))}
         </Field>
         {problem && (
-          <div role="alert" className="flex gap-3 rounded-control bg-amber-soft p-4 text-amber">
+          <div role="alert" className="flex flex-wrap gap-3 rounded-control bg-amber-soft px-[min(1rem,5vw)] py-4 text-amber">
             <Icon name="alert" className="mt-0.5" />
-            <p>{problem}</p>
+            <p className="min-w-0 flex-1 basis-48">{problem}</p>
           </div>
         )}
         <div className="flex flex-wrap gap-3">
@@ -168,6 +168,7 @@ export function ReportCard({
               variant={action === "reject" ? "danger" : "secondary"}
               busy={deciding === action}
               disabled={locked || (!!deciding && deciding !== action)}
+              aria-describedby={id}
               onClick={() => onDecide(action)}
             >
               {ACTIONS[action]}

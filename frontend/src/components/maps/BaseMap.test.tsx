@@ -64,7 +64,10 @@ test("the pictures come from the tile server, and the page names it and its owne
   const credit = screen.getByRole("link", { name: /^OpenStreetMap contributors/ });
   expect(credit.getAttribute("href")).toBe("https://www.openstreetmap.org/copyright");
   expect(screen.getByText(/tile\.openstreetmap\.org/).textContent).toContain("IP address");
-  expect(screen.getByRole("link", { name: "Privacy settings" }).getAttribute("href")).toBe("/app/settings#privacy");
+  // In a new tab, else what she typed on the page around the map would be gone.
+  const settings = screen.getByRole("link", { name: "Privacy settings (opens in a new tab)" });
+  expect(settings.getAttribute("href")).toBe("/app/settings#privacy");
+  expect([settings.getAttribute("target"), settings.getAttribute("rel")]).toEqual(["_blank", "noreferrer"]);
 });
 
 test("a press gives the point, and a press outside the area says why nothing happened", () => {

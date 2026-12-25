@@ -65,6 +65,12 @@ export function Queue({ accountId, onRefused }: QueueProps) {
     gcTime: 0,
   });
 
+  // A problem is shown with its report. This one has left the list, as it does when only the reply was lost.
+  const isLost = !!problem && !!data && problem.id !== decided?.id && !data.reports.some(({ id }) => id === problem.id);
+  useEffect(() => {
+    if (isLost && document.activeElement === document.body) goneMessage.current!.focus(); // the button is gone
+  }, [isLost]);
+
   const refused = error?.code === "not_allowed";
   useEffect(() => {
     if (refused) onRefused();
@@ -94,10 +100,13 @@ export function Queue({ accountId, onRefused }: QueueProps) {
     setProblem(null);
     setGone(false);
     try {
-      const result = await api.post<ModeratorReport>(`/api/moderation/reports/${report.id}`, {
+      const decision: components["schemas"]["Decision"] = {
         action,
         ...(category !== report.category && { category }),
-      } satisfies components["schemas"]["Decision"]);
+      };
+      const result = await api.post<ModeratorReport>(`/api/moderation/reports/${report.id}`, decision, {
+        signal: AbortSignal.timeout(20_000),
+      });
       leaveOut(report.id);
       flushSync(() => {
         setDecided(result); // its id can be a new one
@@ -106,6 +115,7 @@ export function Queue({ accountId, onRefused }: QueueProps) {
       decidedHeading.current?.focus();
     } catch (reason) {
       const { status: code, message } = reason as ApiError;
+      const unclear = code === 0 || code >= 500; // the decision may be saved all the same
       if (code === 404) leaveOut(report.id);
       flushSync(() => {
         setDeciding(null);
@@ -113,7 +123,6 @@ export function Queue({ accountId, onRefused }: QueueProps) {
           setGone(true);
           if (decided?.id === report.id) setDecided(null);
         } else {
-          const unclear = code === 0 || code >= 500;
           setProblem({
             id: report.id,
             text: unclear ? `${message} Your decision may not be saved. Try again.` : `Your decision is not saved. ${message}`,
@@ -121,7 +130,7 @@ export function Queue({ accountId, onRefused }: QueueProps) {
         }
       });
       goneMessage.current?.focus();
-      if (code !== 404 && code !== 403) return;
+      if (!unclear && code !== 404 && code !== 403) return;
     }
     void client.invalidateQueries({ queryKey: allLists });
   }
@@ -171,9 +180,11 @@ export function Queue({ accountId, onRefused }: QueueProps) {
         </div>
       </fieldset>
 
-      {gone && (
+      {(gone || isLost) && (
         <p ref={goneMessage} role="alert" tabIndex={-1} className="scroll-mt-6 rounded-card bg-amber-soft p-4 text-amber">
-          This report is not there any more. Another moderator may have changed it. The list is loaded again.
+          {isLost
+            ? "This report has left the list, so your decision may be saved. Look for it under “Approved” or “Rejected”."
+            : "This report is not there any more. Another moderator may have changed it. The list is loaded again."}
         </p>
       )}
 
@@ -195,7 +206,10 @@ export function Queue({ accountId, onRefused }: QueueProps) {
         {!reports && !error && <Skeleton label="Loading the reports" lines={6} />}
         {data?.total === 0 && <EmptyState title={LISTS[status].empty} />}
         {status === "pending" && !!data?.total && (
-          <p>The oldest come first. Reports that are marked “Over the limit” come last.</p>
+          <p>
+            The oldest come first. Reports whose day is erased come after them, and reports that are marked “Over the
+            limit” come last.
+          </p>
         )}
         <ul className="space-y-4">
           {reports?.map((report) => (

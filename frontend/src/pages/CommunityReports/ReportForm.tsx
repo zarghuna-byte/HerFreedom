@@ -1,8 +1,10 @@
 import type { Map as LeafletMap } from "leaflet";
 import { type FormEvent, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { useBlocker } from "react-router";
 
 import { Button } from "../../components/common/Button";
+import { Dialog } from "../../components/common/Dialog";
 import { EmergencyContactList } from "../../components/common/EmergencyPanel";
 import { Field } from "../../components/common/Field";
 import { Icon } from "../../components/common/Icon";
@@ -11,7 +13,7 @@ import { PlaceSearch } from "../../components/maps/PlaceSearch";
 import { api, type ApiError } from "../../services/api";
 import type { components } from "../../services/api-types";
 import { isInside, PESHAWAR, type Point, snapToCell } from "../../services/area";
-import { CATEGORIES, type Category, keysOf, TIME_BANDS, type TimeBand } from "../../services/reports";
+import { CATEGORIES, type Category, isSensitive, keysOf, TIME_BANDS, type TimeBand } from "../../services/reports";
 import { Choice } from "./Choice";
 
 type NewReport = components["schemas"]["NewReport"];
@@ -58,6 +60,7 @@ export const SEND_HEADING = "send-heading";
 /**
  * The answers are kept here and nowhere else: not in storage, not in the address and not in the memory of
  * TanStack Query. They stay while anything around them fails, and are gone when the report is sent or she leaves.
+ * The browser can keep the whole page and show it again later. `index.tsx` then starts with an empty form.
  */
 export function ReportForm({ onSent }: { onSent: (message: string, category: Category) => void }) {
   const [answers, setAnswers] = useState(NOTHING);
@@ -68,7 +71,15 @@ export function ReportForm({ onSent }: { onSent: (message: string, category: Cat
   const [map, setMap] = useState<LeafletMap | null>(null); // null until the file of the map is here
   const sendButton = useRef<HTMLButtonElement>(null);
   const change = (changes: Partial<Answers>) => setAnswers((before) => ({ ...before, ...changes }));
-  const problems = checked ? problemsOf(answers) : {};
+  const problems = checked ? problemsOf(answers, !!map) : {};
+  // The form has checked everything else that the server refuses with this code.
+  const refusedDay = failure?.code === "invalid_input" ? failure.message : null;
+  const isLate = !!answers.category && isSensitive(answers.category);
+  const hasText = !!(answers.description.trim() || answers.supportingText.trim());
+  // Closing the tab and going to another site stay without a question, because she may have to leave fast.
+  const leaving = useBlocker(
+    ({ currentLocation, nextLocation }) => hasText && currentLocation.pathname !== nextLocation.pathname,
+  );
 
   function choosePlace(point: Point, name: string | null) {
     const cell = snapToCell(point);
@@ -87,11 +98,25 @@ export function ReportForm({ onSent }: { onSent: (message: string, category: Cat
     });
   }
 
+  /** The server refuses a day and its part together, so a change of either can be the right one. */
+  function changeWhen(changes: Pick<Answers, "day"> | Pick<Answers, "timeBand">) {
+    if (refusedDay) setFailure(null);
+    change(changes);
+  }
+
+  function leave() {
+    // At once, also when the next page takes a while to load.
+    setAnswers(NOTHING);
+    setChecked(false);
+    setFailure(null);
+    leaving.proceed?.();
+  }
+
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (sending) return;
-    if (Object.keys(problemsOf(answers)).length > 0) {
-      const form = event.currentTarget;
+    const form = event.currentTarget;
+    if (Object.keys(problemsOf(answers, !!map)).length > 0) {
       flushSync(() => setChecked(true));
       form.querySelector<HTMLElement>("[data-wrong] input, [aria-invalid=true]:is(input, textarea)")!.focus();
       return;
@@ -100,17 +125,33 @@ export function ReportForm({ onSent }: { onSent: (message: string, category: Cat
     setSending(true);
     setFailure(null);
     try {
-      const { message } = await api.post<components["schemas"]["ReportReceived"]>("/api/reports", bodyOf(answers));
+      const { message } = await api.post<components["schemas"]["ReportReceived"]>("/api/reports", bodyOf(answers), {
+        signal: AbortSignal.timeout(20_000),
+        credentials: "omit",
+      });
       onSent(message, answers.category!);
     } catch (error) {
-      setFailure(error as ApiError);
-      setSending(false);
+      flushSync(() => {
+        setFailure(error as ApiError);
+        setSending(false);
+      });
+      form.querySelector<HTMLElement>("[type=date][aria-invalid=true]")?.focus();
     }
   }
 
   return (
     // The browser must not offer these answers to the next person who uses it.
     <form noValidate autoComplete="off" onSubmit={send} aria-labelledby={SEND_HEADING}>
+      {/* It does not say what she was typing, because somebody may look at the screen with her. */}
+      <Dialog open={leaving.state === "blocked"} onClose={() => leaving.reset?.()} title="Leave this page?">
+        <p>What you typed is not saved.</p>
+        <div className="mt-5 flex flex-wrap gap-3">
+          <Button onClick={leave}>Leave</Button>
+          <Button variant="secondary" onClick={() => leaving.reset?.()}>
+            Stay
+          </Button>
+        </div>
+      </Dialog>
       <h2 id={SEND_HEADING} tabIndex={-1} className="scroll-mt-6 text-2xl">
         Send a report
       </h2>
@@ -133,11 +174,16 @@ export function ReportForm({ onSent }: { onSent: (message: string, category: Cat
           {answers.category === "street_harassment" && (
             <div className="mt-3 rounded-control bg-pearl p-4">
               <p>You do not have to finish this report to get support.</p>
-              <details className="group">
+              {/* The group has a name, else this one also turns the arrows of the lists inside it. */}
+              <details className="group/support">
                 <summary className="flex min-h-11 w-fit cursor-pointer list-none items-center gap-2 rounded-control font-semibold underline decoration-berry decoration-2 underline-offset-4 [&::-webkit-details-marker]:hidden">
                   Show support contacts
-                  <Icon name="chevron" className="group-open:rotate-180" />
+                  <Icon name="chevron" className="group-open/support:rotate-180" />
                 </summary>
+                <p className="mt-1 text-sm">
+                  Press a number to call. SheRoute does not contact these services for you, and it cannot say how fast
+                  they answer.
+                </p>
                 <EmergencyContactList />
               </details>
             </div>
@@ -155,7 +201,7 @@ export function ReportForm({ onSent }: { onSent: (message: string, category: Cat
             text={answers.placeText}
             onTextChange={changePlaceText}
             onSelect={({ lat, lon, name, name_en }) => choosePlace({ lat, lon }, name_en ?? name)}
-            error={problems.place && `Choose a place from the search${map ? ", or press on the map" : ""}.`}
+            error={problems.place}
           />
           <p className={`mt-3 mb-2 text-sm ${map ? "" : "invisible"}`}>You can also press on the map.</p>
           <MapSlot>
@@ -204,8 +250,8 @@ export function ReportForm({ onSent }: { onSent: (message: string, category: Cat
             className="max-w-60"
             {...lastTwelveMonths()}
             value={answers.day}
-            onChange={(event) => change({ day: event.target.value })}
-            error={problems.day}
+            onChange={(event) => changeWhen({ day: event.target.value })}
+            error={problems.day ?? refusedDay}
           />
           <Choice
             name="time_band"
@@ -213,7 +259,7 @@ export function ReportForm({ onSent }: { onSent: (message: string, category: Cat
             hint="SheRoute does not need the exact time. After midnight, choose the new day."
             options={BAND_OPTIONS}
             value={answers.timeBand}
-            onChange={(timeBand) => change({ timeBand })}
+            onChange={(timeBand) => changeWhen({ timeBand })}
             error={problems.timeBand}
           />
         </div>
@@ -267,14 +313,23 @@ export function ReportForm({ onSent }: { onSent: (message: string, category: Cat
       </div>
 
       <div className="mt-8 space-y-4 border-t border-rose pt-6">
-        <p className="text-sm">
-          If a moderator approves your report, everyone can see its kind, the square, the month, the part of the day and
-          whether it is verified. Only moderators see the day.
-        </p>
+        <div className="space-y-2 text-sm">
+          <p>
+            If a moderator approves your report, everyone can see its kind, the square, the month, the part of the day
+            and whether it is verified{isLate && ", but not at once"}. Only moderators see the day.
+          </p>
+          {isLate && (
+            <p>
+              Reports about harassment or worrying conditions appear in the next month at the earliest, and only when
+              there are three or more approved ones in the same square. So yours may never appear.
+            </p>
+          )}
+          <p>After sending, you cannot change your report or take it back, and this page cannot show it to you again.</p>
+        </div>
         {failure && (
-          <div role="alert" className="flex gap-3 rounded-control bg-amber-soft p-4 text-amber">
+          <div role="alert" className="flex flex-wrap gap-3 rounded-control bg-amber-soft px-[min(1rem,5vw)] py-4 text-amber">
             <Icon name="alert" className="mt-0.5" />
-            <div className="space-y-1">
+            <div className="min-w-0 flex-1 basis-48 space-y-1">
               <FailureText failure={failure} />
               <p>Everything you typed is still here.</p>
             </div>
@@ -294,21 +349,31 @@ function FailureText({ failure }: { failure: ApiError }) {
   return (
     <>
       <p className="font-semibold">{failure.message}</p>
-      <p>Your report may not have arrived. You can send it again: the same report counts only once.</p>
+      <p>
+        Your report may not have arrived. You can send it again: the same report counts only once if you do not change
+        it.
+      </p>
     </>
   );
 }
 
-function problemsOf(answers: Answers): Partial<Record<keyof Answers, string>> {
+function problemsOf(answers: Answers, hasMap: boolean): Partial<Record<keyof Answers, string>> {
   const problems = {
     category: answers.category ? null : "Choose what the report is about.",
-    place: answers.place ? null : "Choose a place.",
+    place: placeProblem(answers, hasMap),
     day: answers.day ? null : "Choose the day.",
     timeBand: answers.timeBand ? null : "Choose the part of the day.",
     description: tooLong(answers.description, MAX_DESCRIPTION),
     supportingText: tooLong(answers.supportingText, MAX_SUPPORTING_TEXT),
   };
   return Object.fromEntries(Object.entries(problems).filter(([, problem]) => problem));
+}
+
+/** The report must go to the place that the search field names. A square from the map has no name. */
+function placeProblem({ place, placeText }: Answers, hasMap: boolean): string | null {
+  if (!place) return `Choose a place from the search${hasMap ? ", or press on the map" : ""}.`;
+  if (!placeText.trim() || placeText === place.name) return null;
+  return "Choose one of the places found, or empty the search to keep the square on the map.";
 }
 
 /** Said instead of `maxLength`, which cuts off a text that she pastes without telling her. */
