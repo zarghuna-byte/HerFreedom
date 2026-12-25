@@ -1,0 +1,37 @@
+"""The signed-in user's preferences, data export and account deletion."""
+
+from typing import Any
+
+from fastapi import APIRouter, Request, Response
+
+from backend.api.auth import remove_session_cookie
+from backend.api.deps import CurrentUser, Database, check_password
+from backend.api.errors import ApiError
+from backend.schemas.accounts import Account, PasswordCheck, Preferences
+from backend.services import auth_service
+
+router = APIRouter(prefix="/api/account", tags=["account"])
+
+
+@router.patch("/preferences")
+def change_preferences(body: Preferences, user: CurrentUser, db: Database) -> Account:
+    auth_service.save_preferences(db, user, body)
+    account = Account.model_validate(user)
+    db.commit()
+    return account
+
+
+@router.get("/export")
+def export(user: CurrentUser, db: Database) -> dict[str, Any]:
+    return auth_service.export_account(db, user.id)
+
+
+@router.delete("", status_code=204)
+def delete_account(
+    body: PasswordCheck, request: Request, response: Response, user: CurrentUser, db: Database
+) -> None:
+    if not check_password(request, user.email, user, body.password):
+        raise ApiError(403, "not_allowed", "That password is not right. Your account was not deleted.")
+    auth_service.erase_account(db, user.id)
+    db.commit()
+    remove_session_cookie(request, response)

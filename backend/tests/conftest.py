@@ -1,4 +1,11 @@
+import os
+import signal
+import subprocess
+import time
+import urllib.error
+import urllib.request
 from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -7,7 +14,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from backend.config import Settings
+from backend.config import REPO_ROOT, Settings
 from backend.db import get_now
 from backend.main import create_app
 
@@ -55,3 +62,29 @@ def clock(app: FastAPI) -> Clock:
     test_clock = Clock(datetime(2026, 1, 15, 7, 0, tzinfo=UTC))
     app.dependency_overrides[get_now] = lambda: test_clock.now
     return test_clock
+
+
+@contextmanager
+def running_server(command: str, base_url: str, folder: Path) -> Iterator[Path]:
+    """Run the real server with a database in `folder`. Gives the path of its log."""
+    env = os.environ | {
+        "SHEROUTE_SECRET_KEY": TEST_SECRET,
+        "SHEROUTE_DATABASE_URL": f"sqlite:///{folder / 'server.db'}",
+    }
+    log_path = folder / "server.log"
+    with log_path.open("w") as log_file:
+        server = subprocess.Popen(
+            command, shell=True, cwd=REPO_ROOT, env=env,
+            stdout=log_file, stderr=subprocess.STDOUT, start_new_session=True,
+        )
+        try:
+            for _ in range(100):
+                try:
+                    urllib.request.urlopen(f"{base_url}/api/health").close()
+                    break
+                except urllib.error.URLError:
+                    time.sleep(0.1)
+            yield log_path
+        finally:
+            os.killpg(server.pid, signal.SIGTERM)
+            server.wait(timeout=10)
