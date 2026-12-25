@@ -1,2 +1,9 @@
 @import "tailwindcss";
 @import "./theme.css";
+
+@layer base {
+  /* A control that gets the focus scrolls clear of the Emergency button and the bottom bar. */
+  html {
+    scroll-padding-bottom: 9rem;
+  }
+}
