@@ -46,6 +46,10 @@ class DataQuality(StudyModel):
     rows_without_district: PerYear
     missing_share: dict[str, float]
     missing_share_per_year: dict[str, dict[str, float]]
+    any_missing_share_per_year: dict[str, float]  # collisions with at least one missing value
+    # Collisions whose severity follows from the injuries that the police entered. In the others they chose it.
+    injury_based_share_per_year: dict[str, float]
+    serious_share_per_year: dict[Literal["all", "injury_based", "other"], dict[str, float]]
     codes_per_year: dict[str, dict[str, PerYear]]
     dropped_features: dict[str, str]
     unseen_2024_codes: dict[str, int]
