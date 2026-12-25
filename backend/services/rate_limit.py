@@ -26,3 +26,14 @@ class RateLimiter:
                 return False
             self._hits[key] = [*recent, now]
             return True
+
+    def take_back(self, key: str) -> None:
+        """Forget the newest use of one key, for a use that did not happen after all."""
+        with self._lock:
+            if times := self._hits.pop(key, [])[:-1]:
+                self._hits[key] = times
+
+    def clear(self, key: str) -> None:
+        """Forget the uses of one key, for example after a correct password."""
+        with self._lock:
+            self._hits.pop(key, None)

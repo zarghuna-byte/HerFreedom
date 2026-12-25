@@ -1,8 +1,3 @@
-import os
-import signal
-import socket
-import subprocess
-import time
 import urllib.error
 import urllib.request
 from datetime import UTC, datetime, timedelta, timezone
@@ -24,7 +19,7 @@ from backend.geo.area import PESHAWAR_BBOX, cell_key, in_peshawar, snap_to_cell
 from backend.main import create_app
 from backend.schemas.common import Point, evidence_level
 from backend.services.rate_limit import RateLimiter
-from backend.tests.conftest import TEST_SECRET
+from backend.tests.conftest import TEST_SECRET, free_port, run_make, running_server, server_command
 
 BROWSER = {"Accept": "text/html,application/xhtml+xml,*/*;q=0.8"}
 
@@ -34,6 +29,12 @@ def test_evidence_level(): assert [evidence_level(x) for x in (None, 0, .01, .4,
 def test_area(): assert in_peshawar(Point(lat=34.01, lon=71.55)) and not in_peshawar(Point(lat=51.5, lon=-0.1))
 def test_snap_is_coarse_and_stable(): p = snap_to_cell(Point(lat=34.01234, lon=71.55678)); assert p == snap_to_cell(p) and p.lat != 34.01234
 def test_error_shape(client): assert set(client.get("/api/nope").json()["detail"]) == {"code", "message"}
+
+
+def test_health_answers_head_requests(client):
+    response = client.head("/api/health")
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "application/json"
 
 
 # Evidence
@@ -148,6 +149,28 @@ def test_rate_limiter_forgets_old_keys(monkeypatch):
     now = 1060.0
     limiter.hit("new visitor")
     assert set(limiter._hits) == {"new visitor"}
+
+
+def test_rate_limiter_takes_back_only_the_newest_use(monkeypatch):
+    now = 1000.0
+    monkeypatch.setattr("backend.services.rate_limit.monotonic", lambda: now)
+    limiter = RateLimiter(2, 60)
+    limiter.take_back("a")  # nothing to take back yet
+    limiter.hit("a")
+    now = 1030.0
+    limiter.hit("a")
+    limiter.take_back("a")
+    assert [limiter.hit("a"), limiter.hit("a")] == [True, False]
+    limiter.take_back("a")
+    now = 1060.0  # the use at 1000 no longer counts
+    assert [limiter.hit("a"), limiter.hit("a"), limiter.hit("a")] == [True, True, False]
+
+
+def test_rate_limiter_forgets_a_key_when_its_only_use_is_taken_back():
+    limiter = RateLimiter(2, 60)
+    limiter.hit("a")
+    limiter.take_back("a")
+    assert not limiter._hits
 
 
 # Errors
@@ -305,17 +328,6 @@ def test_files_outside_the_build_are_not_served(built_client):
 # Make targets
 
 
-def run_make(*args: str, cwd: Path = REPO_ROOT) -> str:
-    # `make test` runs these tests, and its own flags must not reach this make.
-    env = {k: v for k, v in os.environ.items() if k not in ("MAKEFLAGS", "MFLAGS", "MAKELEVEL")}
-    return subprocess.run(["make", *args], cwd=cwd, env=env, check=True, capture_output=True, text=True).stdout
-
-
-def server_command(target: str, port: int) -> str:
-    [command] = [line for line in run_make("-n", target, f"API_PORT={port}").splitlines() if "uvicorn" in line]
-    return command
-
-
 @pytest.mark.parametrize("target", ["dev", "start"])
 def test_make_runs_the_server_without_an_access_log(target):
     command = server_command(target, 9999)
@@ -324,34 +336,13 @@ def test_make_runs_the_server_without_an_access_log(target):
 
 
 def test_a_request_writes_no_ip_or_path_to_the_logs(tmp_path):
-    with socket.socket() as free:
-        free.bind(("127.0.0.1", 0))
-        port = free.getsockname()[1]
+    port = free_port()
     base = f"http://127.0.0.1:{port}"
-    env = os.environ | {
-        "SHEROUTE_SECRET_KEY": TEST_SECRET,
-        "SHEROUTE_DATABASE_URL": f"sqlite:///{tmp_path / 'server.db'}",
-    }
-    log_path = tmp_path / "server.log"
-    with log_path.open("w") as log_file:
-        server = subprocess.Popen(
-            server_command("start", port), shell=True, cwd=REPO_ROOT, env=env,
-            stdout=log_file, stderr=subprocess.STDOUT, start_new_session=True,
-        )
-        try:
-            for _ in range(100):
-                try:
-                    urllib.request.urlopen(f"{base}/api/health").close()
-                    break
-                except urllib.error.URLError:
-                    time.sleep(0.1)
-            with pytest.raises(urllib.error.HTTPError) as error:
-                urllib.request.urlopen(f"{base}/api/private-marker?q=private-query")
-            assert error.value.code == 404
-            error.value.close()
-        finally:
-            os.killpg(server.pid, signal.SIGTERM)
-            server.wait(timeout=10)
+    with running_server(server_command("start", port), base, tmp_path) as log_path:
+        with pytest.raises(urllib.error.HTTPError) as error:
+            urllib.request.urlopen(f"{base}/api/private-marker?q=private-query")
+        assert error.value.code == 404
+        error.value.close()
     # The first line after start-up names the server's own address. Nothing after it may name a visitor's.
     started, _, after_start = log_path.read_text().partition("Uvicorn running on")
     assert "Application startup complete" in started
@@ -373,6 +364,25 @@ def test_env_file_is_created_once(tmp_path):
     run_make(".env", cwd=tmp_path)
     run_make("-B", ".env", cwd=tmp_path)
     assert env_file.read_text() == first
+
+
+def test_example_settings_are_the_defaults(tmp_path, monkeypatch):
+    for name in Settings.model_fields:
+        monkeypatch.delenv(f"SHEROUTE_{name.upper()}", raising=False)
+    monkeypatch.setenv("SHEROUTE_SECRET_KEY", TEST_SECRET)
+    example = (REPO_ROOT / ".env.example").read_text()
+    listed = tmp_path / "listed.env"
+    listed.write_text(example.replace("# SHEROUTE_", "SHEROUTE_"))
+    for name in Settings.model_fields:
+        assert f"\nSHEROUTE_{name.upper()}=" in listed.read_text()
+    # Relative paths start at the project folder, wherever the server is started from.
+    monkeypatch.chdir(tmp_path)
+    assert Settings(_env_file=listed) == Settings(_env_file=None)
+
+
+@pytest.mark.parametrize("url", ["sqlite://", "sqlite:///:memory:", "sqlite:////var/data/app.db", "postgresql://db/app"])
+def test_other_database_urls_are_kept(url):
+    assert Settings(_env_file=None, secret_key=TEST_SECRET, database_url=url).database_url == url
 
 
 def test_example_tile_settings_agree():
