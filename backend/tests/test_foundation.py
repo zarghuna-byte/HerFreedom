@@ -349,6 +349,14 @@ def test_pages_get_the_built_app(built_client, path):
     assert "Content-Security-Policy" in response.headers
 
 
+def test_the_page_of_a_shared_trip_is_not_for_search_engines(built_client):
+    headers = built_client.get("/t/some-token").headers
+    assert headers["X-Robots-Tag"] == "noindex"
+    assert headers["Referrer-Policy"] == "strict-origin"  # no request carries its address
+    for path in ("/", "/app/check-in", "/tips"):
+        assert "X-Robots-Tag" not in built_client.get(path).headers
+
+
 def test_built_files_are_served(built_client):
     assert built_client.get("/assets/app.js").text == "export {}"
     assert_error(built_client.get("/assets/old.js", headers={"Accept": "*/*"}), 404, "not_found")
