@@ -26,3 +26,8 @@ class RateLimiter:
                 return False
             self._hits[key] = [*recent, now]
             return True
+
+    def clear(self, key: str) -> None:
+        """Forget the uses of one key, for example after a correct password."""
+        with self._lock:
+            self._hits.pop(key, None)

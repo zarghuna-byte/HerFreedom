@@ -1,0 +1,46 @@
+"""What the account endpoints take and return."""
+
+from typing import Annotated
+
+from pydantic import BaseModel, ConfigDict, StringConstraints
+
+from backend.database.users import Role
+
+# SheRoute sends no email, so this only catches typing mistakes.
+Email = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, to_lower=True, max_length=254, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$"),
+]
+NewPassword = Annotated[str, StringConstraints(min_length=10, max_length=128)]
+TypedPassword = Annotated[str, StringConstraints(max_length=128)]
+
+
+class Registration(BaseModel):
+    email: Email
+    password: NewPassword
+    display_name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+
+
+class SignIn(BaseModel):
+    email: Email
+    password: TypedPassword
+
+
+class PasswordCheck(BaseModel):
+    password: TypedPassword
+
+
+class Preferences(BaseModel):
+    route_history: bool
+
+
+class Account(BaseModel):
+    """A user as she sees herself. It never holds the password hash."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    email: str
+    display_name: str
+    role: Role
+    route_history: bool

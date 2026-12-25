@@ -1,5 +1,8 @@
+argon2-cffi==25.1.0
 fastapi==0.168.4
 pydantic==2.14.4
 pydantic-settings==2.16.4
 sqlalchemy==2.1.10
+# Keep this plain, never uvicorn[standard]. That adds WebSocket support, which writes
+# visitors' addresses to the log even when the access log is off.
 uvicorn==0.58.0
