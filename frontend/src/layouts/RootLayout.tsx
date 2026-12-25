@@ -17,7 +17,7 @@ export type RouteHandle = {
  */
 export function RootLayout() {
   useAccountChecks();
-  const { pathname } = useLocation();
+  const { pathname, hash } = useLocation();
   const { title, secretAddress } = useMatches().at(-1)!.handle as RouteHandle;
   const loading = useNavigation().state === "loading";
 
@@ -30,10 +30,12 @@ export function RootLayout() {
     if (shownPath.current === pathname) return; // the first page, where the browser sets the focus
     shownPath.current = pathname;
     if (document.querySelector('[aria-modal="true"]')) return; // an open dialog keeps the focus
+    // A page that opened at one of its parts has already moved the focus there.
+    if (hash && document.getElementById(hash.slice(1))?.contains(document.activeElement)) return;
     const heading = document.querySelector<HTMLElement>("main h1") ?? document.querySelector<HTMLElement>("main")!;
     heading.tabIndex = -1;
     heading.focus({ preventScroll: true }); // ScrollRestoration decides where the page starts
-  }, [pathname]);
+  }, [pathname, hash]);
 
   return (
     <EmergencyProvider>

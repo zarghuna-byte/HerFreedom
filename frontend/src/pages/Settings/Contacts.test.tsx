@@ -1,0 +1,240 @@
+import { act, screen, waitFor, within } from "@testing-library/react";
+import { expect, test } from "vitest";
+
+import { failure, signInRequired, stubServer } from "../../test-server";
+import { ACCOUNT, comeBackToTheTab, describedBy, renderApp } from "../../test-utils";
+
+type Contact = { id: string; name: string; phone: string | null };
+const SANA: Contact = { id: "c1", name: "Sana", phone: "+923012345678" };
+const BAD_PHONE =
+  "Please check the phone number. Type it like 0301 2345678, or start with + and the country code.";
+const TRIP = { id: "t1", share_enabled: true, notify_contact: false, contact_id: null };
+
+/** Keeps the contacts, as the backend does. */
+function stubContacts(contacts: Contact[], answers: Record<string, (body: never) => unknown> = {}) {
+  const server = stubServer(ACCOUNT, {
+    "GET /api/contacts": () => contacts,
+    "GET /api/trips/current": () => null,
+    "POST /api/contacts": (body: Omit<Contact, "id">) => {
+      contacts = [...contacts, { ...body, id: "new" }];
+      return Response.json(contacts.at(-1), { status: 201 });
+    },
+    "PUT /api/contacts/c1": (body: Omit<Contact, "id">) => (contacts = [{ ...body, id: "c1" }])[0],
+    "DELETE /api/contacts/c1": () => void (contacts = []),
+    ...answers,
+  });
+  return server;
+}
+
+const name = () => screen.getByLabelText<HTMLInputElement>("Name");
+const phone = () => screen.getByLabelText<HTMLInputElement>("Phone number (optional)");
+const dialog = () => within(screen.getByRole("dialog"));
+
+async function openForm() {
+  const app = renderApp("/app/settings");
+  await app.user.click(await screen.findByRole("button", { name: "Add a contact" }));
+  return app;
+}
+
+test("the section says that SheRoute never contacts these people", async () => {
+  stubContacts([]);
+  renderApp("/app/settings");
+  await screen.findByText("You have no trusted contacts yet");
+  expect(screen.getByText(/SheRoute never contacts these people/).textContent).toContain("from your own phone");
+});
+
+test("a new contact appears in the list, and the focus goes back to the button", async () => {
+  const server = stubContacts([]);
+  const { user } = await openForm();
+  expect(describedBy(phone())).toContain("0301 2345678");
+  expect(describedBy(phone())).toContain("091 2345678");
+  await user.type(name(), "Sana");
+  await user.type(phone(), "0301 2345678");
+  await user.click(dialog().getByRole("button", { name: "Save contact" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(screen.getByText("Sana", { selector: "p" })).toBeDefined();
+  expect(server.sent).toContainEqual({ request: "POST /api/contacts", body: { name: "Sana", phone: "0301 2345678" } });
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Add a contact" }));
+});
+
+test("the phone is optional", async () => {
+  const server = stubContacts([]);
+  const { user } = await openForm();
+  await user.type(name(), "Sana");
+  await user.click(dialog().getByRole("button", { name: "Save contact" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(server.sent).toContainEqual({ request: "POST /api/contacts", body: { name: "Sana", phone: null } });
+  expect(screen.getByText("No phone number")).toBeDefined();
+});
+
+test("a missing name and a wrong phone number belong to their fields", async () => {
+  const server = stubContacts([], { "POST /api/contacts": () => failure(422, "invalid_input", BAD_PHONE) });
+  const { user } = await openForm();
+  await user.type(phone(), "1122");
+  await user.click(dialog().getByRole("button", { name: "Save contact" }));
+  expect(describedBy(name())).toContain("Type a name.");
+  expect(document.activeElement).toBe(name());
+  expect(server.sent.map(({ request }) => request)).not.toContain("POST /api/contacts");
+
+  await user.type(name(), "Sana");
+  await user.click(dialog().getByRole("button", { name: "Save contact" }));
+  await waitFor(() => expect(describedBy(phone())).toContain(BAD_PHONE));
+  await waitFor(() => expect(document.activeElement).toBe(phone()));
+  expect(name().value).toBe("Sana");
+  await user.type(phone(), "3");
+  expect(phone().getAttribute("aria-invalid")).toBeNull();
+});
+
+test("changing a contact starts with what is there", async () => {
+  const server = stubContacts([SANA]);
+  const { user } = renderApp("/app/settings");
+  const change = await screen.findByRole("button", { name: "Change Sana" });
+  await user.click(change);
+  expect([name().value, phone().value]).toEqual(["Sana", "+923012345678"]);
+  await user.clear(phone());
+  await user.click(dialog().getByRole("button", { name: "Save contact" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(server.sent).toContainEqual({ request: "PUT /api/contacts/c1", body: { name: "Sana", phone: null } });
+  expect(screen.getByText("No phone number")).toBeDefined();
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Change Sana" }));
+});
+
+test("without a trip link, the delete dialog says nothing about one", async () => {
+  stubContacts([SANA]);
+  const { user } = renderApp("/app/settings");
+  await user.click(await screen.findByRole("button", { name: "Delete Sana" }));
+  await waitFor(() => expect(dialog().queryByRole("status")).toBeNull());
+  expect(screen.getByRole("dialog").textContent).not.toMatch(/link/i);
+  await user.click(dialog().getByRole("button", { name: "Delete contact" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(await screen.findByText("You have no trusted contacts yet")).toBeDefined();
+  expect(document.activeElement).toBe(screen.getByRole("heading", { level: 2, name: "Trusted contacts" }));
+});
+
+test("with an open trip link, the dialog says that it still works and offers to stop sharing", async () => {
+  let trip = TRIP;
+  const server = stubContacts([SANA], {
+    "GET /api/trips/current": () => trip,
+    "POST /api/trips/stop-sharing": () => (trip = { ...TRIP, share_enabled: false }),
+  });
+  const { user } = renderApp("/app/settings");
+  await user.click(await screen.findByRole("button", { name: "Delete Sana" }));
+  expect(await dialog().findByText("Your trip link still works")).toBeDefined();
+  await user.click(dialog().getByRole("button", { name: "Stop sharing my trip" }));
+  expect(await dialog().findByText("Sharing is stopped. The link does not work any more.")).toBeDefined();
+  expect(dialog().queryByText("Your trip link still works")).toBeNull();
+  expect(screen.getByRole("dialog").contains(document.activeElement)).toBe(true);
+  expect(server.sent.map(({ request }) => request)).not.toContain("DELETE /api/contacts/c1");
+  await user.click(dialog().getByRole("button", { name: "Keep contact" }));
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Delete Sana" }));
+});
+
+test("the contact cannot be deleted before the dialog knows about the trip link", async () => {
+  let arrive!: (trip: typeof TRIP) => void;
+  const late = new Promise((resolve) => (arrive = resolve));
+  const server = stubContacts([SANA], { "GET /api/trips/current": () => late });
+  const { user } = renderApp("/app/settings");
+  await user.click(await screen.findByRole("button", { name: "Delete Sana" }));
+  await user.click(dialog().getByRole("button", { name: "Delete contact" }));
+  await act(async () => arrive(TRIP));
+  expect(await dialog().findByText("Your trip link still works")).toBeDefined();
+  expect(server.sent.map(({ request }) => request)).not.toContain("DELETE /api/contacts/c1");
+});
+
+test("an open trip with a simulated alert for this contact goes on without it", async () => {
+  const trip = { ...TRIP, share_enabled: false, notify_contact: true, contact_id: "c1" };
+  stubContacts([SANA], { "GET /api/trips/current": () => trip });
+  const { user } = renderApp("/app/settings");
+  await user.click(await screen.findByRole("button", { name: "Delete Sana" }));
+  expect(await dialog().findByText(/Your open trip goes on without its simulated alert/)).toBeDefined();
+  expect(dialog().queryByText("Your trip link still works")).toBeNull();
+});
+
+test("when the trip cannot be checked, the dialog does not pretend that there is no link", async () => {
+  stubContacts([SANA], { "GET /api/trips/current": () => failure(500, "server_error", "Not now.") });
+  const { user } = renderApp("/app/settings");
+  await user.click(await screen.findByRole("button", { name: "Delete Sana" }));
+  expect(
+    await dialog().findByText("We could not check if you have an open trip link. Deleting a contact does not stop it."),
+  ).toBeDefined();
+});
+
+test("contacts that did not load can be tried again", async () => {
+  const server = stubContacts([SANA], { "GET /api/contacts": () => failure(500, "server_error", "Not now.") });
+  const { user } = renderApp("/app/settings");
+  await screen.findByText("Your contacts did not load");
+  server.answers["GET /api/contacts"] = () => [SANA];
+  await user.click(screen.getByRole("button", { name: "Try again" }));
+  expect(await screen.findByText("Sana", { selector: "p" })).toBeDefined();
+});
+
+// Typed text is not lost
+
+test("one failed check of the account leaves the form and the typed text on the screen", async () => {
+  const server = stubContacts([]);
+  const { user } = await openForm();
+  await user.type(name(), "Sana");
+  await user.type(phone(), "0301");
+  server.offline = true;
+  await comeBackToTheTab();
+  await screen.findByText("We could not check your account");
+  expect([name().value, phone().value]).toEqual(["Sana", "0301"]);
+  expect(screen.getByRole("dialog").contains(document.activeElement)).toBe(true);
+
+  await user.type(phone(), " 2345678");
+  await user.click(dialog().getByRole("button", { name: "Save contact" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(server.sent).toContainEqual({ request: "POST /api/contacts", body: { name: "Sana", phone: "0301 2345678" } });
+});
+
+/** The session ends elsewhere, and saving the contact shows it. */
+async function loseTheSession() {
+  const server = stubContacts([], { "POST /api/contacts": signInRequired });
+  const app = await openForm();
+  await app.user.type(name(), "Sana");
+  await app.user.type(phone(), "0301 2345678");
+  server.account = null;
+  await app.user.click(dialog().getByRole("button", { name: "Save contact" }));
+  await waitFor(() => expect(document.activeElement?.textContent).toBe("You are signed out on this device"));
+  return { server, ...app };
+}
+
+async function signIn({ server, user }: Awaited<ReturnType<typeof loseTheSession>>, account: typeof ACCOUNT) {
+  server.answers["POST /api/auth/login"] = () => (server.account = account);
+  await user.click(within(screen.getByRole("main")).getByRole("link", { name: "Sign in" }));
+  await user.type(await screen.findByLabelText("Email address"), account.email);
+  await user.type(screen.getByLabelText("Password"), "made-up password{Enter}");
+  await screen.findByRole("heading", { level: 1, name: "Settings & Privacy" });
+}
+
+test("an ended session hides the form, and signing in again brings the typed text back", async () => {
+  const app = await loseTheSession();
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.getByText(/The contact that you were typing was not saved/)).toBeDefined();
+  expect(document.body.textContent).not.toContain("Sana");
+
+  await signIn(app, ACCOUNT);
+  await screen.findByRole("dialog", { name: "Add a contact" });
+  expect([name().value, phone().value]).toEqual(["Sana", "0301 2345678"]);
+
+  await app.user.keyboard("{Escape}"); // no button has opened this dialog
+  expect(document.activeElement).toBe(screen.getByRole("heading", { level: 2, name: "Trusted contacts" }));
+});
+
+test("another person who signs in does not get the typed text", async () => {
+  const app = await loseTheSession();
+  await signIn(app, { ...ACCOUNT, id: "account-2", email: "zara@example.com", display_name: "Zara" });
+  await screen.findByRole("button", { name: "Add a contact" });
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(document.body.textContent).not.toContain("Sana");
+});
+
+test("a form that she closes is forgotten", async () => {
+  stubContacts([]);
+  const { user } = await openForm();
+  await user.type(name(), "Sana");
+  await user.keyboard("{Escape}");
+  expect(screen.queryByRole("dialog")).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Add a contact" }));
+  expect(name().value).toBe("");
+});

@@ -1,4 +1,4 @@
-import { render } from "@testing-library/react";
+import { act, render } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter } from "react-router";
 import { onTestFinished, vi } from "vitest";
@@ -14,6 +14,19 @@ export const ACCOUNT: Account = {
   role: "user",
   route_history: false,
 };
+
+/** The hint and the error that a screen reader reads out with a field. */
+export function describedBy(control: HTMLElement): string {
+  const ids = control.getAttribute("aria-describedby")?.split(" ") ?? [];
+  return ids.map((id) => document.getElementById(id)?.textContent).join(" ");
+}
+
+/** Coming back to the tab makes the app ask again who is signed in, once the last answer is a minute old. */
+export async function comeBackToTheTab() {
+  const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 61_000);
+  onTestFinished(() => clock.mockRestore());
+  await act(async () => void window.dispatchEvent(new Event("visibilitychange")));
+}
 
 /** Answers "who is signed in". Every other request fails, as it does with no network. */
 export function stubMe(me: Partial<Account> | "guest" | "offline") {

@@ -59,6 +59,14 @@ export function changeAccount(client: QueryClient, account: Account | null) {
   client.setQueryData(ME, account);
 }
 
+/**
+ * Call this when the server has sent a newer copy of the account. Someone who has signed out in the meantime
+ * stays signed out.
+ */
+export function updateAccount(client: QueryClient, account: Account) {
+  if (lastAnswer(client)?.id === account.id) changeAccount(client, account);
+}
+
 /** Cancels and removes every query except "who is signed in". What is on the screen loads again. */
 function forgetLoadedData(client: QueryClient, next: Account | null) {
   const cache = client.getQueryCache();

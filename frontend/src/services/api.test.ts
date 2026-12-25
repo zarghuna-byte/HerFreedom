@@ -32,6 +32,7 @@ test("get returns the JSON body and sends cookies to the same origin only", asyn
 
 test.each([
   ["post", "POST"],
+  ["put", "PUT"],
   ["patch", "PATCH"],
   ["del", "DELETE"],
 ] as const)("%s sends a JSON body", async (name, method) => {

@@ -1,0 +1,135 @@
+import type { ReactNode } from "react";
+
+import { Card } from "../../components/common/Card";
+
+type Entry = { title: string; what: ReactNode; why: ReactNode; until: ReactNode };
+
+/**
+ * Each sentence describes what the code does. When the code changes, change the sentence too.
+ * `Privacy.test.tsx` checks the facts that matter most.
+ */
+const STORED: Entry[] = [
+  {
+    title: "Your account",
+    what: "Your name, your email address, if route history is on, and if you are a moderator. The password itself is not stored, only a value that the server uses to check it.",
+    why: "To sign you in.",
+    until: "Until you delete the account.",
+  },
+  {
+    title: "Your sign-in",
+    what: "One cookie in this browser. The server keeps a check value of it, and no name of your device and no internet address.",
+    why: "So that you do not type your password on every page.",
+    until: "7 days after signing in, or until you sign out. The server deletes its entry some time after the 7 days.",
+  },
+  {
+    title: "Trusted contacts",
+    what: "The name, and the phone number if you type one.",
+    why: "So that you can choose a person for a trip. SheRoute never contacts them.",
+    until: "Until you delete the contact or the account.",
+  },
+  {
+    title: "Trips in Safety Check-in",
+    what: "The destination, the times, if you arrived, the contact that you chose, its simulated alert and your last check-in. A place from a check-in is saved only when you share your location, and only the last one. Of the trip link, only a value that the server uses to check it.",
+    why: "To show your trip to you, and to the people who have your trip link.",
+    until:
+      "The last check-in and its place are deleted when you end the trip or the sharing. The rest is deleted 30 days after the trip ends. A trip that you do not end closes 12 hours after its arrival time.",
+  },
+  {
+    title: "Route history",
+    what: "Your last 10 routes, and only while route history is on.",
+    why: "So that you can open them again.",
+    until: "Until you turn route history off or delete the account.",
+  },
+  {
+    title: "Community reports",
+    what: "What happened, an area of about 250 m, the date, a time band, your text, the day that you sent it and what the moderator decided. If too many reports came from one internet address, a mark for that, but not the address. A report is not linked to an account, also when you are signed in.",
+    why: "So that a moderator can check it, and so that others can see where people report problems. Only moderators read the text.",
+    until:
+      "The text is deleted 30 days after the decision, or after 90 days without one. The day that you sent it goes too, and of the date only the month is kept. The rest stays.",
+  },
+];
+
+const NOT_STORED = [
+  "What you write to Rumi. It is used for the answer and then forgotten.",
+  "Places that you search for, and routes that you compare while route history is off.",
+  "Your location when you look for help near you or plan a route.",
+];
+
+/** What this site stores about its visitors, for how long, and what others can see. */
+export function PrivacySection() {
+  return (
+    <section id="privacy" aria-labelledby="privacy-title" className="scroll-mt-6 border-t border-rose pt-8">
+      <h2 id="privacy-title" tabIndex={-1} className="text-3xl outline-none">
+        What SheRoute stores
+      </h2>
+      <p className="mt-2 max-w-prose">This is about everyone who uses SheRoute, with or without an account.</p>
+
+      <div className="mt-6 gap-5 space-y-5 lg:columns-2">
+        {STORED.map(({ title, what, why, until }) => (
+          <Card key={title} className="break-inside-avoid">
+            <h3 className="text-xl">{title}</h3>
+            <dl className="mt-3 space-y-3">
+              <Fact name="What">{what}</Fact>
+              <Fact name="Why">{why}</Fact>
+              <Fact name="How long">{until}</Fact>
+            </dl>
+          </Card>
+        ))}
+      </div>
+
+      <div className="mt-10 grid gap-x-12 gap-y-8 lg:grid-cols-2">
+        <Part title="Not stored">
+          <ul className="list-disc space-y-1.5 pl-5">
+            {NOT_STORED.map((text) => (
+              <li key={text}>{text}</li>
+            ))}
+          </ul>
+        </Part>
+        <Part title="Kept in memory for a short time">
+          <p>
+            Against abuse, the server counts how often an internet address does some things, for example signing in or
+            sending a report. These counts are only in the server’s memory. They are not in the database, and they are
+            gone when the server starts again.
+          </p>
+        </Part>
+        <Part title="What OpenStreetMap can see">
+          <p>
+            Map pictures come from OpenStreetMap’s servers. They see your IP address and the area that you are looking at.
+            A directions link opens openstreetmap.org, so that site also sees your destination.
+          </p>
+        </Part>
+        <Part title="On this phone or computer">
+          <p>
+            SheRoute keeps the sign-in cookie here and, until you close the tab, how far you scrolled on a page. Your
+            browser keeps its own history and copies of the pages, without your data. They can show that you opened
+            SheRoute, and SheRoute cannot delete them.
+          </p>
+        </Part>
+        <Part title="What we cannot promise">
+          <p>
+            Whoever runs the server can read and copy what is stored there, and something that you deleted can stay in the
+            database file until new data takes its place.
+          </p>
+        </Part>
+      </div>
+    </section>
+  );
+}
+
+function Fact({ name, children }: { name: string; children: ReactNode }) {
+  return (
+    <div>
+      <dt className="text-sm font-semibold">{name}</dt>
+      <dd>{children}</dd>
+    </div>
+  );
+}
+
+function Part({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="max-w-prose">
+      <h3 className="text-xl">{title}</h3>
+      <div className="mt-2">{children}</div>
+    </div>
+  );
+}

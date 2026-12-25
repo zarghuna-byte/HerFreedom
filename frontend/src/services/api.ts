@@ -102,6 +102,7 @@ function parseJson(text: string): unknown {
 export const api = {
   get: <T = unknown>(path: string, options?: Options) => request<T>("GET", path, undefined, options),
   post: <T = unknown>(path: string, body?: unknown, options?: Options) => request<T>("POST", path, body, options),
+  put: <T = unknown>(path: string, body?: unknown, options?: Options) => request<T>("PUT", path, body, options),
   patch: <T = unknown>(path: string, body?: unknown, options?: Options) => request<T>("PATCH", path, body, options),
   del: <T = unknown>(path: string, body?: unknown, options?: Options) => request<T>("DELETE", path, body, options),
 };
