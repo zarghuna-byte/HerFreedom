@@ -3,6 +3,7 @@ import { Icon } from "../../components/common/Icon";
 import { PlaceName } from "../../components/common/PlaceName";
 import { FACILITY_TYPES, FacilitySign } from "../../components/maps/facility-types";
 import type { components } from "../../services/api-types";
+import { distance } from "../../services/area";
 
 export type Facility = components["schemas"]["FacilityOut"];
 
@@ -69,10 +70,4 @@ export function FacilityCard({ facility, selected, onShow }: FacilityCardProps) 
       </div>
     </article>
   );
-}
-
-/** In steps of 10 metres and then of 100, because the points on the map are not more exact than that. */
-export function distance(metres: number): string {
-  if (metres < 995) return `${Math.max(10, Math.round(metres / 10) * 10)} m`;
-  return `${Number((metres / 1000).toFixed(1))} km`;
 }

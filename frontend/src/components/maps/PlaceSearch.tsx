@@ -1,9 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
-import { type KeyboardEvent, type ReactNode, useEffect, useId, useState } from "react";
+import { type KeyboardEvent, type ReactNode, type Ref, useEffect, useId, useState } from "react";
 
 import { api, type ApiError } from "../../services/api";
 import type { components } from "../../services/api-types";
 import { Button } from "../common/Button";
+import { Icon } from "../common/Icon";
 import { PlaceName } from "../common/PlaceName";
 
 export type Place = components["schemas"]["PlaceOut"];
@@ -18,20 +19,47 @@ type PlaceSearchProps = {
   label: string;
   /** The place the user chose. The field shows its name from then on. */
   onSelect: (place: Place) => void;
+  /**
+   * For a page that keeps the text itself, for example in a form. Without it the field keeps its own text.
+   * A text that the page sets is not searched until the user types.
+   */
+  text?: string;
+  /**
+   * Every edit, and the name of a place that was chosen, just before `onSelect`. So a page can forget its place here:
+   * after an edit the text and the place no longer belong together.
+   */
+  onTextChange?: (text: string) => void;
   /** What to use instead when the text asks for something close by, such as "hospital near me". */
   nearHint?: ReactNode;
+  hint?: ReactNode;
+  error?: string;
+  inputRef?: Ref<HTMLInputElement>;
 };
 
 /** A field that finds places in Peshawar by name, in English or Urdu. The best match of the name is first. */
-export function PlaceSearch({ label, onSelect, nearHint }: PlaceSearchProps) {
+export function PlaceSearch({
+  label,
+  onSelect,
+  text: textOfPage,
+  onTextChange,
+  nearHint,
+  hint,
+  error,
+  inputRef,
+}: PlaceSearchProps) {
   const id = useId();
-  const [text, setText] = useState("");
-  const [chosenName, setChosenName] = useState(""); // while the field shows it, there is nothing to search
+  const [text, setText] = useState(textOfPage ?? "");
+  const [source, setSource] = useState<"typed" | "chosen" | "page">("page"); // only a typed text is searched
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
+  if (textOfPage !== undefined && textOfPage !== text) {
+    setText(textOfPage);
+    setSource("page");
+    setOpen(false);
+  }
 
   const typed = text.trim();
-  const isAsking = typed.length >= MIN_LETTERS && typed !== chosenName;
+  const isAsking = typed.length >= MIN_LETTERS && source === "typed";
   const q = useAfterPause(typed);
   const search = useQuery<Place[], ApiError>({
     queryKey: ["places", q],
@@ -42,7 +70,7 @@ export function PlaceSearch({ label, onSelect, nearHint }: PlaceSearchProps) {
     meta: { public: true },
   });
   // The answer belongs to `q`. While that is an older text, there is nothing to show.
-  const { data: places, error } = isAsking && q === typed ? search : {};
+  const { data: places, error: searchError } = isAsking && q === typed ? search : {};
   const isShown = open && !!places?.length;
   const optionId = (index: number) => `${id}-option-${index}`;
 
@@ -50,16 +78,20 @@ export function PlaceSearch({ label, onSelect, nearHint }: PlaceSearchProps) {
     if (isShown && active >= 0) document.getElementById(`${id}-option-${active}`)?.scrollIntoView({ block: "nearest" });
   }, [id, isShown, active]);
 
+  function change(next: string, nextSource: typeof source) {
+    setText(next);
+    setSource(nextSource);
+    onTextChange?.(next);
+  }
+
   function choose(place: Place) {
-    const name = place.name_en ?? place.name;
-    setText(name);
-    setChosenName(name.trim());
+    change(place.name_en ?? place.name, "chosen");
     setOpen(false);
     onSelect(place);
   }
 
   function reopen() {
-    setChosenName("");
+    if (source === "chosen") setSource("typed");
     setOpen(true);
   }
 
@@ -85,14 +117,22 @@ export function PlaceSearch({ label, onSelect, nearHint }: PlaceSearchProps) {
       <label htmlFor={id} className="mb-1.5 block font-semibold">
         {label}
       </label>
+      {hint && (
+        <p id={`${id}-hint`} className="mb-1.5 text-sm">
+          {hint}
+        </p>
+      )}
       <div className="relative">
         <input
+          ref={inputRef}
           id={id}
           role="combobox"
           aria-expanded={isShown}
           aria-controls={`${id}-list`}
           aria-autocomplete="list"
           aria-activedescendant={isShown && active >= 0 ? optionId(active) : undefined}
+          aria-describedby={[hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(" ") || undefined}
+          aria-invalid={error ? true : undefined}
           type="text"
           dir="auto"
           autoComplete="off"
@@ -101,16 +141,16 @@ export function PlaceSearch({ label, onSelect, nearHint }: PlaceSearchProps) {
           maxLength={100}
           value={text}
           onChange={(event) => {
-            setText(event.target.value);
+            change(event.target.value, "typed");
             setActive(-1);
-            reopen();
+            setOpen(true);
           }}
           onClick={reopen}
           onKeyDown={onKeyDown}
           // Without a next element, only the keyboard of a phone went away, and she still reads the results.
           // The messages below stay in any case: if they went away now, a press on the map would miss.
           onBlur={(event) => event.relatedTarget && setOpen(false)}
-          className="min-h-11 w-full rounded-control border border-plum bg-white px-3 py-2 text-base text-plum"
+          className="min-h-11 w-full rounded-control border border-plum bg-white px-3 py-2 text-base text-plum aria-invalid:border-2 aria-invalid:border-red"
         />
         {isShown && (
           <ul
@@ -135,8 +175,14 @@ export function PlaceSearch({ label, onSelect, nearHint }: PlaceSearchProps) {
           </ul>
         )}
       </div>
+      {error && (
+        <p id={`${id}-error`} className="mt-1.5 flex items-start gap-1.5 text-sm font-semibold text-red">
+          <Icon name="alert" />
+          {error}
+        </p>
+      )}
       <p role="status" className={places?.length ? "sr-only" : "mt-1.5 text-sm empty:mt-0"}>
-        {!isAsking || error
+        {!isAsking || searchError
           ? ""
           : !places
             ? "Searching"
@@ -144,9 +190,9 @@ export function PlaceSearch({ label, onSelect, nearHint }: PlaceSearchProps) {
               ? `${places.length} ${places.length === 1 ? "place" : "places"} found. Choose one with the arrow keys and Enter.`
               : `Nothing found for “${typed}”. Try another spelling, or a larger place such as a bazaar or a road.`}
       </p>
-      {error && (
+      {searchError && (
         <div className="mt-1.5 rounded-control bg-amber-soft px-3 py-2 text-sm text-amber">
-          <p role="alert">The search did not work. {error.message}</p>
+          <p role="alert">The search did not work. {searchError.message}</p>
           <Button
             variant="quiet"
             className="-ml-4 text-amber!"

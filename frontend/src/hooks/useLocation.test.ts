@@ -80,13 +80,20 @@ test("a second press while the browser is asking starts again, and only the last
   expect(result.current.status).toBe("ok");
 });
 
-test("asking again keeps the position until the new answer is there", () => {
+test("there is a position only while the status is ok", () => {
   const browser = stubGeolocation();
   const { result } = renderHook(() => useLocation());
   act(result.current.request);
   act(() => browser.answer(PESHAWAR));
   act(result.current.request);
-  expect(result.current).toMatchObject({ point: PESHAWAR, status: "asking" });
+  expect(result.current).toMatchObject({ point: null, accuracy: null, status: "asking" });
   act(() => browser.fail(2));
-  expect(result.current).toMatchObject({ point: null, status: "unavailable" });
+  expect(result.current).toMatchObject({ point: null, accuracy: null, status: "unavailable" });
+});
+
+test("the browser is asked for its most exact position", () => {
+  const browser = stubGeolocation();
+  const { result } = renderHook(() => useLocation());
+  act(result.current.request);
+  expect(browser.asked.mock.calls[0]![2]!.enableHighAccuracy).toBe(true);
 });

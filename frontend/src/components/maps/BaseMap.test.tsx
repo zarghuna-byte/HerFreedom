@@ -86,17 +86,29 @@ test("a press gives the point, and a press outside the area says why nothing hap
   expect(screen.getByRole("status").textContent).toBe("");
 });
 
-test("only a new centre or zoom moves the map", () => {
-  const { map, container, update } = renderMap({ center: { lat: 34, lon: 71.5 } });
-  act(() => void map.setView([34.02, 71.45], 15, { animate: false }));
-  const moved = view(map);
+/** Leaflet slides to a new view, so a move is only visible after a moment. */
+const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 500)));
 
+test("new data does not move the map, also not a moment later", async () => {
+  const { map, container, update } = renderMap({ center: { lat: 34, lon: 71.5 } });
+  act(() => void map.setView([34.002, 71.503], 13, { animate: false }));
+  const moved = view(map);
   update({ center: { lat: 34, lon: 71.5 }, children: <MapPin point={{ lat: 34, lon: 71.5 }} label="New data" /> });
+  await settle();
   expect(view(map)).toEqual(moved);
   expect(screen.getByRole("region", { name: "Map of the test" })).toBe(container);
+});
 
-  act(() => update({ center: { lat: 34.01, lon: 71.55 }, zoom: 14 }));
-  expect(view(map)).toEqual(["34.010", "71.550", 14]);
+test("a new centre keeps the zoom that she chose, and a new zoom counts", async () => {
+  const { map, update } = renderMap({ center: { lat: 34, lon: 71.5 }, zoom: 13 });
+  act(() => void map.setView([34.01, 71.55], 17, { animate: false }));
+  update({ center: { lat: 34.01, lon: 71.552 } });
+  await settle();
+  expect(view(map)).toEqual(["34.010", "71.552", 17]);
+
+  update({ center: { lat: 34.01, lon: 71.552 }, zoom: 14 });
+  await settle();
+  expect(map.getZoom()).toBe(14);
 });
 
 test("the zoom buttons and the keyboard work", async () => {
