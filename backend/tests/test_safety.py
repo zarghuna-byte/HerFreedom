@@ -7,14 +7,17 @@ import random
 import re
 import threading
 import time
+import tracemalloc
 from collections import OrderedDict
 from collections.abc import Iterable
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from datetime import UTC, date, datetime
 from itertools import count, product
-from math import cos, pi, sin
+from math import cos, dist, pi, sin, sqrt
+from statistics import mean
 
 import networkx as nx
+import numpy as np
 import pytest
 from shapely.geometry import LineString
 
@@ -35,6 +38,8 @@ from backend.services.safety_service import (
     describe_group,
     hotspots,
     in_metres,
+    report_distances,
+    silhouette,
 )
 
 OUTSIDE = "Part of this circle is outside the area that SheRoute covers. Nothing there is counted."
@@ -319,6 +324,56 @@ def test_groups_of_under_five_are_dropped():
     # Ten clear groups of four.
     places = [(east, north) for east in range(-8000, 8001, 4000) for north in (-4000, 4000)]
     assert_no_concentration([report(*place) for place in places for _ in range(4)])
+
+
+def mean_silhouette(spots: list[tuple[float, float]], labels: list[int]) -> float:
+    """By its definition, report by report, and slowly."""
+    def metres(a: int, b: int) -> float:  # reports of one cell are not at the same point
+        return sqrt(dist(spots[a], spots[b]) ** 2 + CELL_DIAGONAL_M**2 / 6)
+
+    clusters = {label: [n for n, own in enumerate(labels) if own == label] for label in set(labels)}
+    scores = []
+    for n, label in enumerate(labels):
+        others = [other for other in clusters[label] if other != n]
+        if not others:
+            scores.append(0)  # as Rousseeuw defines it for a cluster of one
+            continue
+        inside = mean(metres(n, other) for other in others)
+        outside = min(mean(metres(n, m) for m in members) for own, members in clusters.items() if own != label)
+        scores.append((outside - inside) / max(inside, outside))
+    return mean(scores)
+
+
+@pytest.mark.parametrize("sizes", [(1, 1), (1, 12), (20, 40)])
+def test_the_clearness_of_clusters_is_the_mean_silhouette_of_all_reports(sizes):
+    dice = random.Random(3)
+    for _ in range(20):
+        places = dice.sample(range(400), dice.randint(4, 12))
+        cells = np.array([(230.0 * (place % 20), 277.0 * (place // 20)) for place in places])
+        reports_in = np.array([dice.randint(*sizes) for _ in cells])
+        labels = np.array([0, 1, *(dice.randrange(4) for _ in cells[2:])])
+        # The first cluster holds one report only.
+        labels[1:] = np.maximum(labels[1:], 1)
+        reports_in[0] = 1
+        labels[-1] = 2
+        expected = mean_silhouette(
+            [tuple(cell) for cell, size in zip(cells, reports_in) for _ in range(size)],
+            [int(label) for label, size in zip(labels, reports_in) for _ in range(size)],
+        )
+        assert silhouette(report_distances(cells), reports_in, labels) == pytest.approx(expected, abs=1e-12)
+
+
+def test_many_reports_need_little_memory():
+    reports = [*group(1500, -3000, 0, 80), *group(1500, 3000, 0, 80)]
+    hotspots(reports[:40])  # loads what the search needs
+    tracemalloc.start()
+    try:
+        found = hotspots(reports)
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert len(found.clusters) == 2
+    assert peak < 20_000_000  # a table of all reports against all reports has 72 MB
 
 
 def test_the_size_of_a_cell_in_peshawar():
@@ -801,6 +856,72 @@ def test_a_failed_calculation_is_not_kept(client, publish, kept, monkeypatch):
     with monkeypatch.context() as broken:
         broken.setattr(map_api.safety_service, "hotspots", fail)
         for _ in range(map_api.CALCULATIONS_AT_MOST + 1):
+            with pytest.raises(RuntimeError, match="made up"):
+                client.get("/api/map/hotspots")
+    assert client.get("/api/map/hotspots").json()["clusters"][0]["count"] == 30
+
+
+def test_a_calculation_that_fails_when_nobody_waits_is_not_kept(kept, monkeypatch, caplog):
+    reports, may_finish = group(30, 0, 0, 60), threading.Event()
+    chosen, facts = map_api.Chosen(reports, 30), b"facts"
+
+    def fail(*_args):
+        assert may_finish.wait(30)
+        raise RuntimeError("private-words")
+
+    async def leave_and_come_back():
+        leaves = asyncio.create_task(map_api.hotspots(chosen, facts))
+        await asyncio.sleep(0.05)
+        leaves.cancel()
+        await asyncio.sleep(0.05)
+        assert facts in kept
+        may_finish.set()
+        for _ in range(500):
+            if facts not in kept:
+                break
+            await asyncio.sleep(0.01)
+        assert facts not in kept
+        monkeypatch.undo()
+        monkeypatch.setattr(map_api, "_latest_hotspots", kept)
+        return await map_api.hotspots(chosen, facts)
+
+    monkeypatch.setattr(map_api.safety_service, "hotspots", fail)
+    assert asyncio.run(leave_and_come_back()) == hotspots(reports, 30)
+    assert "RuntimeError" in caplog.text  # nobody saw it fail, so the log has to say it
+    assert "private-words" not in caplog.text
+
+
+def test_a_calculation_that_fails_removes_only_itself(kept, monkeypatch):
+    may_finish, newer = threading.Event(), Future()
+
+    def fail(*_args):
+        assert may_finish.wait(30)
+        raise RuntimeError("made up")
+
+    async def replaced_while_it_runs():
+        visitor = asyncio.create_task(map_api.hotspots(map_api.Chosen([], 0), b"facts"))
+        await asyncio.sleep(0.05)
+        kept[b"facts"] = newer
+        may_finish.set()
+        with pytest.raises(RuntimeError):
+            await visitor
+
+    monkeypatch.setattr(map_api.safety_service, "hotspots", fail)
+    asyncio.run(replaced_while_it_runs())
+    assert kept == {b"facts": newer}
+
+
+def test_a_calculation_that_cannot_start_gives_its_place_back(client, publish, kept, monkeypatch):
+    publish(30)
+
+    class NoThread:
+        def submit(self, *_args):
+            raise RuntimeError("made up")
+
+    monkeypatch.setattr(map_api, "_places", threading.BoundedSemaphore(1))
+    with monkeypatch.context() as broken:
+        broken.setattr(map_api, "_calculator", NoThread())
+        for _ in range(2):
             with pytest.raises(RuntimeError, match="made up"):
                 client.get("/api/map/hotspots")
     assert client.get("/api/map/hotspots").json()["clusters"][0]["count"] == 30

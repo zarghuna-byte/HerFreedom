@@ -64,7 +64,10 @@ test("the pictures come from the tile server, and the page names it and its owne
   const credit = screen.getByRole("link", { name: /^OpenStreetMap contributors/ });
   expect(credit.getAttribute("href")).toBe("https://www.openstreetmap.org/copyright");
   expect(screen.getByText(/tile\.openstreetmap\.org/).textContent).toContain("IP address");
-  expect(screen.getByRole("link", { name: "Privacy settings" }).getAttribute("href")).toBe("/app/settings#privacy");
+  // In a new tab, else what she typed on the page around the map would be gone.
+  const settings = screen.getByRole("link", { name: "Privacy settings (opens in a new tab)" });
+  expect(settings.getAttribute("href")).toBe("/app/settings#privacy");
+  expect([settings.getAttribute("target"), settings.getAttribute("rel")]).toEqual(["_blank", "noreferrer"]);
 });
 
 test("a press gives the point, and a press outside the area says why nothing happened", () => {
@@ -109,6 +112,25 @@ test("a new centre keeps the zoom that she chose, and a new zoom counts", async 
   update({ center: { lat: 34.01, lon: 71.552 }, zoom: 14 });
   await settle();
   expect(map.getZoom()).toBe(14);
+});
+
+test("a page can say itself when its zoom counts", async () => {
+  const center = { lat: 34, lon: 71.5 };
+  const { map, update } = renderMap({ center, zoom: 13, zoomKey: "first" });
+  act(() => void map.setView([34.01, 71.55], 17, { animate: false }));
+  update({ center: { lat: 34.01, lon: 71.552 }, zoom: 11, zoomKey: "first" });
+  await settle();
+  expect(view(map)).toEqual(["34.010", "71.552", 17]);
+
+  update({ center: { lat: 34.01, lon: 71.552 }, zoom: 11, zoomKey: "second" });
+  await settle();
+  expect(map.getZoom()).toBe(11);
+
+  // The same place again: she moved away, and the map comes back.
+  act(() => void map.setView([34, 71.45], 15, { animate: false }));
+  update({ center: { lat: 34.01, lon: 71.552 }, zoom: 11, zoomKey: "third" });
+  await settle();
+  expect(view(map)).toEqual(["34.010", "71.552", 11]);
 });
 
 test("the zoom buttons and the keyboard work", async () => {

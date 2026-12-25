@@ -105,7 +105,7 @@ export class MapSlot extends Component<MapSlotProps, { failed: boolean; attempt:
 }
 
 /** As tall as the map with its lines, or the page would move under the finger of the user. */
-function InPlaceOfMap({ children }: { children: ReactNode }) {
+export function InPlaceOfMap({ children }: { children: ReactNode }) {
   return (
     <>
       {children}

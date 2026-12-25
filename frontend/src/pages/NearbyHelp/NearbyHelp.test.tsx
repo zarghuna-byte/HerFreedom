@@ -287,7 +287,6 @@ test("an entry that she marks while the browser is asking is not named once it i
 test("a rough position says so again above the list, and the map shows how rough it is", async () => {
   const { browser, entries, main, map, pressLocation } = await openPage();
   const circle = () => map.querySelector(".leaflet-overlay-pane path.stroke-plum");
-  const zooms = () => [...map.querySelectorAll<HTMLImageElement>("img.leaflet-tile")].map(({ src }) => src.split("/")[3]);
   await pressLocation();
   act(() => browser.answer(HERE, 3400));
   const [first] = await entries();
@@ -295,7 +294,7 @@ test("a rough position says so again above the list, and the map shows how rough
   expect(warning.compareDocumentPosition(first!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(main.getAllByText(/only to about 3\.4 km/)).toHaveLength(1); // the message under the button
   expect(circle()).not.toBeNull();
-  await waitFor(() => expect(zooms()).toContain("12")); // at 13, the circle is larger than the map
+  expect(warning.textContent).toContain("The circle on the map shows where you can be.");
 
   // It is as rough as before when it becomes her earlier position.
   await pressLocation();
@@ -305,6 +304,120 @@ test("a rough position says so again above the list, and the map shows how rough
   act(() => browser.answer({ lat: 34.001, lon: 71.501 }, 30));
   expect(await findLine(/of your position/)).toBeDefined();
   expect(main.queryByText(/distances can be wrong/)).toBeNull();
+
+  // Now the circle is larger than the map at its smallest zoom, so nobody can see it.
+  await pressLocation();
+  act(() => browser.answer(HERE, 40_000));
+  expect((await main.findByText(/wrong by about 40 km/)).textContent).not.toContain("circle");
+});
+
+test("a position that is exact to 0 metres writes nothing into the map", async () => {
+  const { browser, entries, map, pressLocation } = await openPage();
+  const before = map.textContent;
+  await pressLocation();
+  act(() => browser.answer(HERE, 0));
+  await entries();
+  expect(map.textContent).toBe(before);
+});
+
+/** The zoom in the address of the pictures that are on top. Without animations, so it is there at once. */
+async function openStillPage() {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query === "(prefers-reduced-motion: reduce)",
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+  const page = await openPage();
+  const { browser, main, map, pressLocation, user } = page;
+  return {
+    ...page,
+    zoom() {
+      const levels = [...map.querySelectorAll<HTMLElement>(".leaflet-tile-container")];
+      const top = levels.sort((a, b) => Number(a.style.zIndex) - Number(b.style.zIndex)).at(-1)!;
+      return Number(top.querySelector("img")!.src.split("/")[3]);
+    },
+    zoomIn: () => user.click(main.getByRole("button", { name: "Zoom in" })),
+    async findHer(accuracy: number) {
+      await pressLocation();
+      act(() => browser.answer(HERE, accuracy));
+      await main.findByText(/^(Your position was found|Your device knows)/);
+    },
+  };
+}
+
+test("a press keeps the zoom that she chose. A search and a found position bring back the zoom of the list", async () => {
+  const { entries, findHer, main, pressMap, searchSaddar, user, zoom, zoomIn } = await openStillPage();
+  expect(zoom()).toBe(13);
+  await zoomIn();
+  await zoomIn();
+  pressMap();
+  await entries();
+  expect(zoom()).toBe(15);
+  await searchSaddar();
+  expect(zoom()).toBe(13);
+
+  // Also the same place again.
+  await zoomIn();
+  await user.clear(main.getByRole("combobox"));
+  await searchSaddar();
+  expect(zoom()).toBe(13);
+
+  await zoomIn();
+  await findHer(20);
+  expect(zoom()).toBe(13);
+  await zoomIn();
+  await findHer(20);
+  expect(zoom()).toBe(13);
+});
+
+test("the map shows the whole circle of a rough position, and goes back to its zoom afterwards", async () => {
+  const { entries, findHer, main, pressMap, searchSaddar, user, zoom } = await openStillPage();
+  await findHer(3400);
+  expect(zoom()).toBe(12); // at 13, the circle is larger than the map
+  await findHer(20);
+  expect(zoom()).toBe(13);
+
+  await findHer(15_000);
+  expect(zoom()).toBe(10);
+  await user.click(await main.findByRole("button", { name: "Look within 5 km" }));
+  expect(zoom()).toBe(10);
+  await searchSaddar();
+  expect(zoom()).toBe(12); // the zoom of 5 km
+
+  await findHer(15_000);
+  pressMap();
+  await entries();
+  expect(zoom()).toBe(10);
+  await user.click(await main.findByRole("button", { name: "Look within 10 km" }));
+  expect(zoom()).toBe(11);
+});
+
+test("each tick is announced once, with the final count", async () => {
+  let answer!: (reply: unknown[]) => void;
+  const { entries, main, pressMap, user } = await openPage({
+    nearby: ({ types }) => (types!.length === 1 ? new Promise((resolve) => (answer = resolve)) : [POLICE, UNNAMED]),
+  });
+  const list = within(main.getByRole("region", { name: "Listed places" }));
+  const announced = () => list.getAllByRole("status").map(({ textContent }) => textContent).join();
+  pressMap();
+  await entries();
+  expect(announced()).toMatch(/^2 places within 2 km/);
+
+  await user.click(main.getByRole("checkbox", { name: "Police" }));
+  expect(line(/^1 place from the last list/)).toBeDefined(); // to read, not announced
+  expect(announced()).toBe("");
+  await act(async () => answer([POLICE]));
+  await findLine(/^1 place within 2 km/);
+  expect(announced()).toMatch(/^1 place within 2 km .* Only: Police$/);
+
+  // A type that is not in the last list.
+  await user.click(main.getByRole("checkbox", { name: "Police" }));
+  await findLine(/^2 places within 2 km/);
+  await user.click(main.getByRole("checkbox", { name: "Transport stop" }));
+  expect(announced()).toBe("");
+  await act(async () => answer([facility("node-3", { type: "transport", name: "Firdous" })]));
+  await findLine(/^1 place within 2 km/);
+  expect(announced()).toMatch(/ Only: Transport stop$/);
 });
 
 test("transport stops are left out until she ticks them, and the page says so beside the filter", async () => {

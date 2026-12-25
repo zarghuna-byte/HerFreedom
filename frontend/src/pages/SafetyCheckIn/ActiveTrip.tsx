@@ -15,7 +15,7 @@ import type { KeptOfHer } from "./kept";
 import { ShareTrip } from "./ShareTrip";
 import { Reminders } from "./StartForm";
 import type { Contact, Trip, TripWithLink } from "./trip";
-import { post, type Result, useActions } from "./useActions";
+import { isUnclear, notDone, post, type Result, useActions } from "./useActions";
 
 const MINUTE = 60_000;
 const ALERT_AFTER = 15 * MINUTE; // as in backend/services/trip_service.py
@@ -29,8 +29,25 @@ const EXACT_ENOUGH = 500;
 const NOBODY_SEES = "Nobody else sees this check-in.";
 const NOT_ADDED = `Your check-in is saved. Your position was not added to the link. ${NOBODY_SEES}`;
 
-/** The server can have got the request all the same. With any other error, it did not do what was asked. */
-const isUnclear = ({ code }: ApiError) => code === "offline" || code === "server_error";
+const NOT_SAVED = notDone(
+  "Your check-in was not saved.",
+  "We do not know whether your check-in was saved. Look at the last check-in above before you press again.",
+);
+const NOT_CHANGED = notDone(
+  "Your arrival time was not changed.",
+  "We do not know whether your arrival time was changed. Look at the arrival above before you press again.",
+);
+const NOT_ENDED = notDone(
+  "Your trip did not end.",
+  "We do not know whether your trip ended. If it is still here in a moment, press “I've arrived” again.",
+);
+
+/** Null when there is no open trip any more. It has ended then, and its link with it. */
+const unlessEnded = <T,>(request: Promise<T>) =>
+  request.catch((error: ApiError) => {
+    if (error.code !== "not_found") throw error;
+    return null;
+  });
 
 type Action = "ok" | "position" | "later" | "arrived" | "stop" | "link";
 
@@ -78,6 +95,9 @@ export function ActiveTrip({
     return !latest || latest.stopped?.tripId === trip.id;
   }
 
+  // The reply with a new link got lost, so there can be a link although the trip on the screen has none.
+  const [mayHaveLink, setMayHaveLink] = useState(false);
+
   // A check-in is saved at once. Her position follows when the phone has found it, which can take long or fail. It
   // never goes before the check-in is saved: a page that says "saved" when nothing was would be worse than no page.
   const location = useLocation();
@@ -106,7 +126,7 @@ export function ActiveTrip({
   }, [found]);
 
   function checkIn() {
-    run("ok", "Your check-in was not saved.", async () => {
+    run("ok", NOT_SAVED, async () => {
       clear("position"); // that was about the check-in before
       try {
         await show(await post<Trip>("/api/trips/checkin", {}));
@@ -131,7 +151,7 @@ export function ActiveTrip({
   }
 
   function addTime() {
-    run("later", "Your arrival time was not changed.", async () => {
+    run("later", NOT_CHANGED, async () => {
       // Up to a whole minute, because that is what the page shows.
       const later = Math.ceil((Math.max(arrival, serverNow()) + 15 * MINUTE) / MINUTE) * MINUTE;
       await show(await post<Trip>("/api/trips/checkin", { expected_arrival: new Date(later).toISOString() }));
@@ -142,8 +162,8 @@ export function ActiveTrip({
   function arrive() {
     setPosition("not wanted");
     onEnd();
-    run("arrived", "Your trip did not end.", async () => {
-      await post("/api/trips/complete");
+    run("arrived", NOT_ENDED, async () => {
+      await unlessEnded(post("/api/trips/complete"));
       await show(null);
       return "";
     });
@@ -154,14 +174,11 @@ export function ActiveTrip({
     kept.change({ stopped: stop });
     setPosition("not wanted"); // a position that is found from now on is not sent
     run("stop", "We could not stop sharing, so the link may still work.", async () => {
-      try {
-        await show(await post<Trip>("/api/trips/stop-sharing"));
-      } catch (error) {
-        if ((error as ApiError).code !== "not_found") throw error;
-        await show(null); // there is no open trip any more, and its link has ended with it
-      }
+      await show(await unlessEnded(post<Trip>("/api/trips/stop-sharing")));
       forgetStop(stop);
       clear("position"); // it can have been on its way when she pressed
+      clear("link"); // whatever came of it, there is none now
+      setMayHaveLink(false);
       return "The link no longer works.";
     });
   }
@@ -169,9 +186,26 @@ export function ActiveTrip({
   function makeLink(shareLocation: boolean) {
     const stop = kept.latest()?.stopped;
     setPosition("not wanted");
-    run("link", "There is no new link.", async () => {
-      if (trip.share_enabled) await show(await post<Trip>("/api/trips/stop-sharing"));
-      const shared = await post<TripWithLink>("/api/trips/share", { share_location: shareLocation });
+    let isAsked = false; // for the new link. Before that, the old one is stopped.
+    const failed = (error: ApiError) =>
+      notDone(
+        "There is no new link.",
+        isAsked
+          ? "We do not know whether there is a new link. If there is one, nobody has seen its address. " +
+              (trip.share_enabled ? "The old link no longer works. " : "") +
+              "Press again for a link that you can send, or stop sharing."
+          : "We do not know whether the old link still works, so we did not make a new one. " +
+              "Look below before you press again.",
+      )(error);
+    run("link", failed, async () => {
+      // The server makes no second link while there is one.
+      if (trip.share_enabled || mayHaveLink) await show(await post<Trip>("/api/trips/stop-sharing"));
+      isAsked = true;
+      setMayHaveLink(false);
+      const shared = await post<TripWithLink>("/api/trips/share", { share_location: shareLocation }).catch((error) => {
+        setMayHaveLink(isUnclear(error));
+        throw error;
+      });
       forgetStop(stop);
       await showWithLink(shared);
       return trip.share_enabled ? "You have a new link. The old link no longer works." : "You have a new link.";
@@ -186,7 +220,9 @@ export function ActiveTrip({
   // Not only in the results, because those are gone when she comes back from another page.
   const stopFailed = stopped && trip.share_enabled && !isBusy("stop") && {
     failed: true,
-    text: results.stop?.text ?? "You pressed “Stop sharing” here, but the link may still work. Press it again.",
+    text: signedOut
+      ? "You pressed “Stop sharing” here, but the link may still work. Sign in to stop sharing."
+      : (results.stop?.text ?? "You pressed “Stop sharing” here, but the link may still work. Press it again."),
   };
 
   return (
@@ -276,6 +312,7 @@ export function ActiveTrip({
         now={now}
         signedOut={signedOut}
         stopped={stopped}
+        mayHaveLink={mayHaveLink}
         outcome={
           <Outcome
             worked={[whatWorked(results.stop), whatWorked(results.link)]}

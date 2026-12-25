@@ -95,7 +95,7 @@ export function Tooltip({ term, children }: TooltipProps) {
         id={textId}
         role="tooltip"
         hidden={!open}
-        className="fixed top-0 left-0 z-20 w-max max-w-64 rounded-control bg-plum px-3 py-2 text-left text-sm font-normal text-white shadow-raised"
+        className="fixed top-0 left-0 z-20 w-max max-w-[min(16rem,calc(100vw-1rem))] rounded-control bg-plum px-3 py-2 text-left text-sm font-normal text-white shadow-raised"
       >
         {children}
       </span>

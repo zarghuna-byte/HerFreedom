@@ -62,8 +62,12 @@ export function MapPin({
         eventHandlers={{ click: () => onPress?.() }}
       />
       {createPortal(
-        <span className="relative block font-sans">
-          <span className={`${SIGN} shadow-raised ${className} ${selected ? "scale-125 ring-4 ring-berry" : ""}`}>
+        <span className="relative flex font-sans">
+          {/* Tailwind counts `size-9` and the icons in `--spacing`. In pixels, because Leaflet needs a fixed size to
+              put the middle of the sign on its point: with larger text the sign would grow away from it. */}
+          <span
+            className={`${SIGN} [--spacing:4px] shadow-raised ${className} ${selected ? "scale-125 ring-4 ring-berry" : ""}`}
+          >
             {children}
           </span>
           {selected && name && (

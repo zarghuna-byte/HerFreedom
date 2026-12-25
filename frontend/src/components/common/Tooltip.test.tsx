@@ -104,6 +104,11 @@ test("the text stays on the screen when there is no room above or below the butt
   expect(textTop()).toBe(70);
 });
 
+test("the text is not wider than the screen, also when large text makes it wide", () => {
+  renderTooltip(); // jsdom has no layout, so this can only look for the limit
+  expect(screen.getByRole("tooltip", { hidden: true }).className).toMatch(/ max-w-\[min\(\d+rem,calc\(100vw-/);
+});
+
 test("the text follows the button, and is hidden while the button is scrolled out of sight", async () => {
   let inSight = true;
   document.elementsFromPoint = () => (inSight ? [screen.getByRole("button")] : []);

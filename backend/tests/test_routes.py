@@ -213,6 +213,11 @@ def test_lower_exposure_is_never_available(preference, mode):
     assert not any("lower_exposure" in option.matched_preferences for option in result.options)
 
 
+def test_the_page_gives_the_same_reason_before_the_first_comparison():
+    page = (REPO_ROOT / "frontend" / "src" / "pages" / "SafeRoute" / "trip.tsx").read_text(encoding="utf-8")
+    assert f'"Not available. {route_service.NO_EXPOSURE_DATA}"' in page
+
+
 def test_asking_for_lower_exposure_gives_the_balanced_route_and_says_so():
     result = ask([short(walkway="no"), long(1200, walkway="yes")], preference="lower_exposure")
     recommended = result.options[0]
@@ -970,10 +975,12 @@ def test_input_that_is_not_valid(send, changes):
 
 def test_refusals_say_which_point_to_change(send, client):
     islamabad, far_from_roads = {"lat": 33.6844, "lon": 73.0479}, at(0, 3000).model_dump()
-    assert "start" in error_message(send(origin=islamabad), "outside_area")
-    assert "destination" in error_message(send(destination=islamabad), "outside_area")
-    assert "start" in error_message(send(origin=far_from_roads), "no_road_nearby")
-    assert "destination" in error_message(send(destination=far_from_roads), "no_road_nearby")
+    # The page finds the field to mark by these words.
+    start, destination = "your starting point", "your destination"
+    assert start in error_message(send(origin=islamabad), "outside_area")
+    assert destination in error_message(send(destination=islamabad), "outside_area")
+    assert start in error_message(send(origin=far_from_roads), "no_road_nearby")
+    assert destination in error_message(send(destination=far_from_roads), "no_road_nearby")
     error_message(send(destination=trip()["origin"]), "same_place")
     not_a_number = json.dumps(trip()).replace(str(HOME.lat), "NaN", 1)
     response = client.post("/api/routes/compare", content=not_a_number, headers={"Content-Type": "application/json"})
@@ -1393,9 +1400,10 @@ def test_from_one_hospital_to_another(peshawar, mode):
     start, end = hospital(peshawar, "Lady Reading Hospital"), hospital(peshawar, "Hayatabad Medical Complex")
     straight = metres_between(start, end)
     assert straight >= 3000
-    began = time.perf_counter()
+    # Processor time, because on a busy computer the comparison waits longer for its turn but has no more work to do.
+    began = time.process_time()
     result = compare(RouteCompareRequest(origin=start, destination=end, mode=mode), peshawar, [])
-    assert time.perf_counter() - began < 3
+    assert time.process_time() - began < 3
     assert 1 <= len(result.options) <= 3
     shortest = min(option.distance_m for option in result.options)
     for option in result.options:

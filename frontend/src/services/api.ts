@@ -51,10 +51,23 @@ export function onSignInRequired(listener: (sentAt: number) => void): () => void
 /** Here the same code means a wrong password, or is the answer that `useMe` asked for. */
 const EXPECT_SIGN_IN_REQUIRED = ["/api/auth/login", "/api/auth/me"];
 
-type Options = { signal?: AbortSignal };
+/** For a page that has its own time limit. Not the words for a lost connection. */
+export const TOO_LATE = "SheRoute did not answer in time. Please try again.";
 
-async function request<T>(method: string, path: string, body: unknown, { signal }: Options = {}): Promise<T> {
-  const init: RequestInit = { method, signal, credentials: "same-origin" };
+type Options = {
+  signal?: AbortSignal;
+  /** Sends the request without the session cookie, so nothing in it tells who is signed in. */
+  credentials?: "omit";
+};
+
+type RequestOptions = Options & {
+  /** The page wants a file of this type, such as "text/csv". Then every other reply is a failure. */
+  fileType?: string;
+};
+
+async function request<T>(method: string, path: string, body: unknown, options: RequestOptions = {}): Promise<T> {
+  const { signal, credentials = "same-origin", fileType } = options;
+  const init: RequestInit = { method, signal, credentials };
   if (body !== undefined) {
     init.headers = { "Content-Type": "application/json" };
     init.body = JSON.stringify(body);
@@ -66,16 +79,21 @@ async function request<T>(method: string, path: string, body: unknown, { signal 
   try {
     response = await fetch(path, init);
     noteServerTime(response.headers);
-    text = await response.text();
+    if (fileType && response.ok && response.headers.get("Content-Type")?.toLowerCase().startsWith(fileType)) {
+      const file = await response.blob();
+      if (file.size > 0) return file as T;
+      text = "";
+    } else text = await response.text();
   } catch (error) {
     // The page cancelled the request itself. Running out of time is a failure like any other.
     if (signal?.aborted && signal.reason?.name !== "TimeoutError") throw error;
     throw new ApiError("offline", "We could not reach SheRoute. Check your internet connection and try again.", 0);
   }
 
-  if (response.ok && text === "") return undefined as T;
+  const isAnswer = response.ok && !fileType;
+  if (isAnswer && text === "") return undefined as T;
   const data = parseJson(text);
-  if (response.ok && data !== undefined) return data as T;
+  if (isAnswer && data !== undefined) return data as T;
 
   const detail = (data as { detail?: { code?: unknown; message?: unknown } } | null | undefined)?.detail;
   if (typeof detail?.code === "string" && typeof detail.message === "string") {
@@ -108,4 +126,7 @@ export const api = {
   post: <T = unknown>(path: string, body?: unknown, options?: Options) => request<T>("POST", path, body, options),
   patch: <T = unknown>(path: string, body?: unknown, options?: Options) => request<T>("PATCH", path, body, options),
   del: <T = unknown>(path: string, body?: unknown, options?: Options) => request<T>("DELETE", path, body, options),
+  /** A file such as "text/csv", with the bytes as the server sent them. */
+  file: (path: string, type: string, options?: Options) =>
+    request<Blob>("GET", path, undefined, { ...options, fileType: type }),
 };
