@@ -334,6 +334,7 @@ ASKS_SOMETHING = re.compile(
     r"|\bto report\b|\bhelp( me)? (with|to|find|plan|use|understand)\b",
     re.IGNORECASE,
 )
+HELP_WITH = re.compile(r"\bhelp( me)? with\b")
 
 
 def answer(message: str, page: str | None) -> ChatReply:
@@ -349,11 +350,14 @@ def answer(message: str, page: str | None) -> ChatReply:
     scores = {} if needs_no_entry else score_entries(whole_text, page)
     # One word says too little: "I want my mother" is not a question about sharing a trip.
     says_enough = len(subjects) != 1 or text in known_questions()
-    entry = closest_entry(scores, page, CLEARLY_MEANT) if says_enough else None
+    clearest = closest_entry(scores, page, CLEARLY_MEANT)
+    entry = clearest if says_enough else None
     if entry:
         reply, suggested = entry.answer, entry.related
     elif urgency:
-        reply, suggested = NUMBERS_ON_EVERY_PAGE, []
+        # "Help me with my password" looks like a cry for help. If it is not one, the question is there to press.
+        offers = clearest and HELP_WITH.search(text)
+        reply, suggested = NUMBERS_ON_EVERY_PAGE, [clearest.id] if offers else []
     else:
         closest = closest_entry(scores, page, CLOSE_ENOUGH)
         reply = FALLBACK

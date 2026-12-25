@@ -84,6 +84,7 @@ export function RumiPanel() {
   const scrolling = useScrolling({
     turnCount: turns.length,
     isWaiting: last?.state === "waiting",
+    isUrgent: last?.state === "answered" && last.reply.kind === "urgent",
     numbersAreOpen,
   });
 
@@ -107,7 +108,10 @@ export function RumiPanel() {
   }, []);
 
   function send(question: string) {
-    if (question.trim()) ask(question.trim());
+    if (question.trim()) {
+      scrolling.showNumber(); // to press "Try again", she can have scrolled all of them away
+      ask(question.trim());
+    }
     focusChat();
   }
 
@@ -406,14 +410,15 @@ function Composer({ ref, text, onChange, onSend }: ComposerProps) {
   );
 }
 
-type ScrollingOptions = { turnCount: number; isWaiting: boolean; numbersAreOpen: boolean };
+type ScrollingOptions = { turnCount: number; isWaiting: boolean; isUrgent: boolean; numbersAreOpen: boolean };
 
 /**
  * A reply starts at the top of the chat, and the numbers open with the first one in view. After that, only a question
  * that she sends moves them. Nothing else may take them from the place where she is about to press: not a longer text
- * above them, an answer or the keyboard.
+ * above them, an answer or the keyboard. When she has scrolled all of them away, a question that she sends and an
+ * urgent reply bring the first one back.
  */
-function useScrolling({ turnCount, isWaiting, numbersAreOpen }: ScrollingOptions) {
+function useScrolling({ turnCount, isWaiting, isUrgent, numbersAreOpen }: ScrollingOptions) {
   const scrollerRef = useRef<HTMLDivElement>(null);
   const headerRef = useRef<HTMLElement>(null);
   /** The last question. What came of it starts after it. */
@@ -431,9 +436,7 @@ function useScrolling({ turnCount, isWaiting, numbersAreOpen }: ScrollingOptions
     return { top: top + covered + 12, bottom: bottom - 12, covered };
   }
 
-  function findNumberInView() {
-    // On a phone on its side, the keyboard leaves no room for a whole number. It is still the one to come back to.
-    if (kept.current?.scrollTop === scrollerRef.current!.scrollTop) return kept.current.number;
+  function findWholeNumber() {
     const view = findView();
     return findNumbers().find((number) => {
       const { top, bottom } = number.getBoundingClientRect();
@@ -441,10 +444,28 @@ function useScrolling({ turnCount, isWaiting, numbersAreOpen }: ScrollingOptions
     });
   }
 
+  function findNumberInView() {
+    // On a phone on its side, the keyboard leaves no room for a whole number. It is still the one to come back to.
+    if (kept.current?.scrollTop === scrollerRef.current!.scrollTop) return kept.current.number;
+    return findWholeNumber();
+  }
+
   function scrollBy(distance: number, number?: Element) {
     const scroller = scrollerRef.current!;
     scroller.scrollTop += distance;
     kept.current = number ? { number, scrollTop: scroller.scrollTop } : null;
+  }
+
+  /** To the nearer edge, and nowhere when it is whole already. */
+  function bringIntoView(number: Element) {
+    const view = findView();
+    const { top, bottom } = number.getBoundingClientRect();
+    scrollBy(Math.max(bottom - view.bottom, Math.min(top - view.top, 0)), number);
+  }
+
+  function showNumber() {
+    const [first] = findNumbers();
+    if (first && !findWholeNumber()) bringIntoView(first);
   }
 
   const hasReplyOnly = !isWaiting && !numbersAreOpen;
@@ -461,21 +482,22 @@ function useScrolling({ turnCount, isWaiting, numbersAreOpen }: ScrollingOptions
     const toNumber = number.getBoundingClientRect().bottom - view.bottom;
     scrollBy(isWaiting ? toNumber : Math.max(toStart, toNumber), number);
   }, [turnCount, numbersAreOpen, hasReplyOnly]); // `isWaiting` alone changes nothing once the numbers are open
+  useLayoutEffect(() => {
+    if (isUrgent) showNumber();
+  }, [isUrgent]);
 
   return {
     scrollerRef,
     headerRef,
     questionRef,
+    showNumber,
     startAt: (element: Element) => scrollBy(element.getBoundingClientRect().top - findView().top),
 
     /** Runs `resize`, which changes the height of the chat. */
     keepNumberInView(resize: () => void) {
       const number = findNumberInView();
       resize();
-      if (!number) return;
-      const view = findView();
-      const { top, bottom } = number.getBoundingClientRect();
-      scrollBy(Math.max(bottom - view.bottom, Math.min(top - view.top, 0)), number);
+      if (number) bringIntoView(number);
     },
 
     /** Where the first number is on the screen. If it is further down, there is no place to keep. */

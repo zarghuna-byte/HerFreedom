@@ -116,6 +116,13 @@ function stubLayout({ firstNumberAt, replyAt = 0, height }: Layout) {
   return scroller;
 }
 
+/** With `stubLayout`: the numbers that are whole in a chat of this height. */
+const numbersInView = (height: number) =>
+  numbers().filter((number) => {
+    const { top, bottom } = number.getBoundingClientRect();
+    return top >= 0 && bottom <= height;
+  });
+
 /** The browser stops the page right after this event, so React has no time for work that it puts off. */
 function leaveSite() {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", false);
@@ -228,6 +235,19 @@ test("a question stays the same element when its answer comes, because a new one
   await act(async () => arrive(reply()));
   await inChat().findByText("It compares routes.");
   expect(inChat().getByText("How does SafeRoute work?")).toBe(question);
+});
+
+test.each(["answer", "fallback", "urgent"] as const)("%s: the reply starts at the top of the chat", async (kind) => {
+  let arrive!: (value: unknown) => void;
+  stubChat(() => new Promise((resolve) => (arrive = resolve)));
+  const { user } = await openChat();
+  // With numbers, the first one has room below the start of the reply.
+  const scroller = stubLayout({ firstNumberAt: () => 760, replyAt: 640, height: () => 500 });
+  await ask(user, "How does SafeRoute work?");
+  scroller.scrollTop = 100; // while she waits, there is nothing below the question to scroll to
+  await act(async () => arrive(reply({ kind })));
+  const answer = await inChat().findByText("It compares routes.");
+  expect(answer.getBoundingClientRect().top).toBe(12); // the space at the edge
 });
 
 test("HTML in a question and in a reply is shown as text", async () => {
@@ -449,6 +469,88 @@ test("sending again and again does not put the numbers off", async () => {
   await wait(1_500);
   send("help");
   expect(numbers()).toHaveLength(contacts.length);
+});
+
+test("a quick second message does not take away an urgent one: the numbers show at once and stay", async () => {
+  const late = new Map<string, (value: unknown) => void>();
+  stubChat(({ message }) => new Promise((resolve) => late.set(message, resolve)));
+  await openChat();
+  const wait = sendAndCount("help me");
+  await wait(500);
+  expect(numbers()).toHaveLength(0);
+  send("hello");
+  expect(numbers()).toHaveLength(contacts.length);
+
+  // The reply to the first one would have had the numbers, but it does not count any more.
+  await act(async () => late.get("help me")!(reply({ kind: "urgent", reply: "The first answer" })));
+  await act(async () => late.get("hello")!(reply({ reply: "The second answer" })));
+  expect(inChat().getByText("The second answer")).toBeDefined();
+  expect(inChat().queryByText("The first answer")).toBeNull();
+  expect(numbers()).toHaveLength(contacts.length);
+});
+
+test.each(["Send", "Try again"])("%s brings the first number back into view when none is", async (button) => {
+  let answer: (sent: Sent, signal: AbortSignal) => unknown = noNetwork;
+  stubChat((...args) => answer(...args));
+  const { user } = await openChat();
+  let height = 300;
+  const scroller = stubLayout({ firstNumberAt: () => 700, height: () => height });
+  await ask(user, "I need the police");
+  await inChat().findByText(/We could not reach SheRoute/);
+  const press = () => user.click(inChat().getByRole("button", { name: button }));
+
+  expect(numbersInView(300)).toContain(numbers()[0]);
+  height = 200; // she makes the window smaller
+  expect(numbersInView(200)).toEqual([]);
+  await press();
+  await inChat().findByText(/We could not reach SheRoute/);
+  expect(numbersInView(200)).toContain(numbers()[0]);
+
+  height = 500;
+  scroller.scrollTop = 900; // the third number is in view, so nothing moves
+  await press();
+  await inChat().findByText(/We could not reach SheRoute/);
+  expect(scroller.scrollTop).toBe(900);
+
+  scroller.scrollTop = 0; // she reads further up, where the button is
+  expect(numbersInView(500)).toEqual([]);
+  await press();
+  await inChat().findByText(/We could not reach SheRoute/); // it fails again
+  expect(numbersInView(500)).toContain(numbers()[0]);
+
+  scroller.scrollTop = 2_000; // or further down
+  expect(numbersInView(500)).toEqual([]);
+  answer = silence;
+  await press();
+  expect(inChat().getByText(/takes longer than usual/)).toBeDefined();
+  expect(numbersInView(500)).toContain(numbers()[0]);
+});
+
+test.each(["late", "in time"])("an urgent reply that comes %s ends with a number in view", async (when) => {
+  let answer: (sent: Sent, signal: AbortSignal) => unknown = () => reply({ kind: "fallback" });
+  stubChat((...args) => answer(...args));
+  await openChat();
+  const scroller = stubLayout({ firstNumberAt: () => 700, height: () => 500 });
+  const wait = sendAndCount("someone is behind my scooter");
+  await wait(0);
+  expect(numbersInView(500)).toContain(numbers()[0]);
+
+  let arrive!: (value: unknown) => void;
+  answer = () => new Promise((resolve) => (arrive = resolve));
+  async function askAndScrollAway(question: string) {
+    send(question);
+    await wait(when === "late" ? 3_000 : 500);
+    scroller.scrollTop = 0;
+    expect(numbersInView(500)).toEqual([]);
+  }
+  await askAndScrollAway("he is still there");
+  await act(async () => arrive(reply({ kind: "urgent" })));
+  expect(numbersInView(500)).toContain(numbers()[0]);
+
+  // Any other reply leaves the place where she reads.
+  await askAndScrollAway("what is this page");
+  await act(async () => arrive(reply()));
+  expect(scroller.scrollTop).toBe(0);
 });
 
 test.each(["answer", "fallback", "urgent"] as const)(
@@ -763,8 +865,7 @@ test("on a phone, a number that was in view is in view again when the keyboard o
   const scroller = stubLayout({ firstNumberAt: () => 400, height });
   await ask(user, "someone is behind my scooter");
   await inChat().findByText("I do not know.");
-  const placeOf = (number: Element) => number.getBoundingClientRect();
-  const inView = () => numbers().filter((number) => placeOf(number).top >= 0 && placeOf(number).bottom <= height());
+  const inView = () => numbersInView(height());
   function setHeight(px: number) {
     viewport.height = px;
     viewport.dispatchEvent(new Event("resize"));

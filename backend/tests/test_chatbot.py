@@ -399,6 +399,30 @@ def test_a_cry_for_help_gets_no_feature_text_and_no_questions(message):
     assert (reply.suggestions, reply.links) == ([], [])
 
 
+@pytest.mark.parametrize("page", [None, "/app/check-in"])
+@pytest.mark.parametrize(
+    ("message", "id"),
+    [
+        ("help me with my password", "forgot-password"), ("can you help me with my password", "forgot-password"),
+        ("i need help with my account", "account-needed"), ("i need help with a report", "how-to-report"),
+        ("help me with settings", "settings"),
+    ],
+)
+def test_help_with_a_subject_gets_the_numbers_and_the_fitting_question_to_press(message, id, page):
+    reply = answer(message, page)
+    assert (reply.kind, reply.reply) == ("urgent", chatbot_service.NUMBERS_ON_EVERY_PAGE)
+    assert (reply.suggestions, reply.links) == ([knowledge_base().entries[id].questions[0]], [])
+
+
+@pytest.mark.parametrize(
+    "message",
+    ["help me with my husband", "i need help with a man following me", "help me with this man", "help me with everything"],
+)
+def test_help_with_a_person_gets_no_question_about_sheroute(message):
+    reply = answer(message, "/app/check-in")
+    assert (reply.kind, reply.suggestions) == ("urgent", [])
+
+
 def test_ordinary_questions_are_not_urgent():
     # These name something urgent in their own words.
     with_urgent_words = {"emergency-contacts", "police-and-reports"}

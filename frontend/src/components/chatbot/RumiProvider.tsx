@@ -84,7 +84,6 @@ export function RumiProvider({ children }: { children: ReactNode }) {
   const changeLast = (change: (last: Turn) => Turn) =>
     setTurns((before) => before.map((turn, index) => (index === before.length - 1 ? change(turn) : turn)));
 
-  // Not in `ask`: whoever sends again and again would never see the numbers.
   const isWaiting = turns.at(-1)?.state === "waiting";
   const showNumbers = useEffectEvent(() =>
     // The reply can have come a moment ago, and React has not shown it yet.
@@ -105,8 +104,9 @@ export function RumiProvider({ children }: { children: ReactNode }) {
     setTurns((before) => {
       const last = before.at(-1);
       if (!last || last.state === "answered") return [...before, { question, state: "waiting" }];
-      // It takes the place of the question without an answer. Numbers that already show have to stay.
-      return [...before.slice(0, -1), { question, state: last.state === "waiting" ? "waiting" : "slow" }];
+      // It takes the place of the question without an answer. Nobody knows whether that one was urgent, so the
+      // numbers show at once, or stay.
+      return [...before.slice(0, -1), { question, state: "slow" }];
     });
     const giveUp = setTimeout(
       () => controller.abort(new DOMException("No answer in time", "TimeoutError")),
