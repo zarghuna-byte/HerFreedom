@@ -1,0 +1,103 @@
+import { Icon } from "../../components/common/Icon";
+import { SIGN } from "../../components/maps/sign";
+import type { components } from "../../services/api-types";
+import type { Point } from "../../services/area";
+
+type Schemas = components["schemas"];
+export type Question = Schemas["RouteCompareRequest"];
+export type Answer = Schemas["RouteCompareResponse"];
+export type Option = Schemas["RouteOption"];
+export type Segment = Schemas["RouteSegment"];
+export type Mode = Question["mode"];
+export type Preference = Question["preference"];
+
+export type End = "origin" | "destination";
+
+export const END_LABELS: Record<End, string> = { origin: "Start", destination: "Destination" };
+export const ENDS: End[] = ["origin", "destination"];
+
+/** One end of the trip, as she chose it. */
+export type Stop = {
+  /** What the search field shows. */
+  text: string;
+  /** Null until a place is chosen, and again when she edits the text after that. */
+  point: Point | null;
+  /** Only for a place from the search. */
+  name: string | null;
+};
+
+/** The shape and the colours of an end, on the map and next to it: a ring at the start, a pin at the destination. */
+export const END_SIGNS = {
+  origin: { className: "bg-white text-plum", sign: <span className="size-4 rounded-full border-4 border-current" /> },
+  destination: { className: "bg-plum text-white", sign: <Icon name="pin" /> },
+};
+
+export function EndSign({ end }: { end: End }) {
+  const { className, sign } = END_SIGNS[end];
+  return <span className={`${SIGN} ${className}`}>{sign}</span>;
+}
+
+const HELPFUL_PLACES = "hospitals, clinics, police stations and transport stops";
+// The reason is the same sentence as `NO_EXPOSURE_DATA` in the backend. The page needs it before the first comparison.
+const NO_EXPOSURE_DATA =
+  "Not available. SheRoute does not have enough incident records for Peshawar to compare routes this way.";
+
+/** The labels are the words that the API uses in its sentences. */
+export const PREFERENCES: Record<Preference, { label: string; hint: Record<Mode, string> }> = {
+  balanced: {
+    label: "Balanced",
+    hint: {
+      walk: "Between the two choices below: a short way that also looks for mapped walkways.",
+      drive: `Between the two choices below: a short way that also looks for ${HELPFUL_PLACES}.`,
+    },
+  },
+  shortest: {
+    label: "Shortest",
+    hint: { walk: "The shortest way on the map.", drive: "The shortest way on the map." },
+  },
+  infrastructure: {
+    label: "Infrastructure",
+    hint: {
+      walk: `More mapped walkways, and more ${HELPFUL_PLACES} close by. It can be longer.`,
+      drive: `More ${HELPFUL_PLACES} close by. It can be longer.`,
+    },
+  },
+  lower_exposure: {
+    label: "Lower exposure",
+    hint: { walk: NO_EXPOSURE_DATA, drive: NO_EXPOSURE_DATA },
+  },
+};
+
+const WALKWAY: Record<string, string> = { yes: "Mapped", no: "Mapped as having none" };
+const LIT: Record<string, string> = { yes: "Mapped as lit", no: "Mapped as unlit" };
+
+/** What the map says about a street. A value that this version does not know counts as not mapped. */
+export const walkwayOf = ({ walkway }: Segment) => WALKWAY[walkway] ?? "Not mapped";
+export const lightingOf = ({ lit }: Segment) => LIT[lit] ?? "Not mapped";
+
+const KINDS: Record<string, string> = {
+  motorway: "Main road",
+  trunk: "Main road",
+  primary: "Main road",
+  secondary: "Main road",
+  residential: "Residential street",
+  living_street: "Residential street",
+  service: "Service road",
+  footway: "Footpath",
+  path: "Path",
+  pedestrian: "Street for people on foot",
+  steps: "Steps",
+  track: "Track",
+};
+
+/** Most streets in Peshawar have no name on the map. The kind of street then helps to recognise it. */
+export function streetName({ name, highway }: Segment): string {
+  return name ?? `${KINDS[highway.replace(/_link$/, "")] ?? "Street"} without a name on the map`;
+}
+
+/** "1 h 34 min". The API says next to it what the time leaves out. */
+export function duration(seconds: number): string {
+  const minutes = Math.max(1, Math.round(seconds / 60));
+  const hours = Math.floor(minutes / 60);
+  return hours ? `${hours} h${minutes % 60 ? ` ${minutes % 60} min` : ""}` : `${minutes} min`;
+}

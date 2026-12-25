@@ -1,0 +1,773 @@
+import { QueryCache } from "@tanstack/react-query";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
+
+import { api } from "../../services/api";
+import type { components } from "../../services/api-types";
+import { ACCOUNT, renderApp, stubGeolocation, stubMe } from "../../test-utils";
+
+type Schemas = components["schemas"];
+type Question = Schemas["RouteCompareRequest"];
+type Answer = Schemas["RouteCompareResponse"];
+type Option = Schemas["RouteOption"];
+
+const DISCLAIMER = "This comparison uses mapped data that is incomplete. It is not a guarantee of safety.";
+const NO_EXPOSURE = "SheRoute does not have enough incident records for Peshawar to compare routes this way.";
+const SHARED_LIMIT = "Some real roads are missing from the map data, so there may be other ways to go.";
+
+const place = (id: string, name: string, lat: number, lon: number, name_en: string | null = null) => ({
+  id,
+  kind: "suburb",
+  name,
+  name_en,
+  name_ur: null,
+  lat,
+  lon,
+  near_area: null,
+  near_place: null,
+});
+const SADDAR = place("node-9", "Saddar", 34.002, 71.54);
+const HAYATABAD = place("node-8", "حیات آباد", 33.982, 71.44, "Hayatabad");
+const HERE = { lat: 34.0123, lon: 71.5432 };
+
+const evidence: Schemas["Evidence"] = {
+  source: "OpenStreetMap",
+  collected_on: "2026-12-25",
+  coverage: 0.27,
+  level: "low",
+  note: "Volunteers make this map.",
+};
+
+const indicator = (key: string, label: string, plain: string, available = true): Schemas["Indicator"] => ({
+  key,
+  label,
+  available,
+  value: available ? 27 : null,
+  unit: "%",
+  plain,
+  why: `Reason for ${key}.`,
+  evidence,
+});
+
+const segment = (name: string | null, values: Partial<Schemas["RouteSegment"]> = {}): Schemas["RouteSegment"] => ({
+  name,
+  length_m: 320,
+  highway: "residential",
+  walkway: "unknown",
+  lit: "unknown",
+  geometry: [
+    { lat: 34.0, lon: 71.5 },
+    { lat: 34.0, lon: 71.51 },
+  ],
+  ...values,
+});
+
+function option(id: Option["id"], values: Partial<Option> = {}): Option {
+  return {
+    id,
+    matched_preferences: [],
+    distance_m: 7066,
+    duration_s: 5653,
+    indicators: [
+      indicator("reports", "Community reports", "No local reports here. That does not mean lower risk.", false),
+      indicator("lighting", "Street lighting", "The map does not say if there is street lighting on this route.", false),
+      indicator("pedestrian", "Mapped walkways", "3% of this route has a mapped walkway. For 97% the map does not say.", false),
+      indicator("facilities", "Facilities by the route", "The map shows 2 hospitals within 150 m of this route."),
+      indicator("coverage", "Map details on this route", "The map has walkway details for 3% of this route and lighting details for 0%."),
+    ],
+    why: [`Difference of ${id}.`],
+    limitations: [`Limit of ${id}.`, SHARED_LIMIT],
+    segments: [segment(`Street of ${id}`)],
+    facilities: [],
+    ...values,
+  };
+}
+
+const POLICE: Schemas["FacilityOut"] = {
+  id: "node-1",
+  type: "police",
+  name: "Tehkal Police Station",
+  name_en: null,
+  name_ur: null,
+  lat: 34.004,
+  lon: 71.505,
+  phone: null,
+  opening_hours: null,
+  osm_url: "https://www.openstreetmap.org/node/1",
+  label: "Tehkal Police Station",
+  distance_m: 40,
+  directions_url: "https://www.openstreetmap.org/directions?to=34.0%2C71.5",
+  evidence,
+};
+
+const A = option("A", {
+  matched_preferences: ["balanced"],
+  limitations: [
+    'Recommended means that this route matches the preference you chose, "balanced". It says nothing about safety.',
+    "Limit of A.",
+    SHARED_LIMIT,
+  ],
+  segments: [
+    segment("Jamrud Road", { walkway: "yes", lit: "yes" }),
+    segment("شارع پشاور", { walkway: "no", lit: "no", length_m: 1234 }),
+    segment(null),
+  ],
+  facilities: [POLICE],
+});
+const B = option("B", { matched_preferences: ["shortest"], distance_m: 6400, duration_s: 5120 });
+const C = option("C", { distance_m: 7900, duration_s: 6320, why: [] });
+
+const answerOf = (options: Option[], values: Partial<Answer> = {}): Answer => ({
+  options,
+  recommended_id: "A",
+  unavailable_preferences: [{ preference: "lower_exposure", reason: NO_EXPOSURE }],
+  disclaimer: DISCLAIMER,
+  ...values,
+});
+
+const refuse = (status: number, code: string, message: string) => Response.json({ detail: { code, message } }, { status });
+
+type Reply = Answer | Response | Promise<Answer | Response>;
+
+function stubApi({
+  compare = () => answerOf([A, B, C]),
+  me = "guest",
+}: { compare?: (question: Question) => Reply; me?: "guest" | "signed-in" } = {}) {
+  let who: typeof me | "offline" = me;
+  const asked: { question: Question; signal: AbortSignal }[] = [];
+  stubMe("guest"); // removes the stub after the test
+  const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
+    const url = new URL(String(input), "http://test");
+    if (url.pathname === "/api/auth/me") {
+      if (who === "offline") throw new TypeError("Failed to fetch");
+      if (who === "signed-in") return Response.json(ACCOUNT);
+    }
+    if (url.pathname === "/api/places/search") {
+      return Response.json(url.searchParams.get("q")!.startsWith("sad") ? [SADDAR] : [HAYATABAD]);
+    }
+    if (url.pathname === "/api/routes/compare") {
+      const question = JSON.parse(String(init!.body)) as Question;
+      asked.push({ question, signal: init!.signal! });
+      const answer = await compare(question);
+      return answer instanceof Response ? answer : Response.json(answer);
+    }
+    return refuse(401, "sign_in_required", "Please sign in first.");
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return { asked, fetchMock, setMe: (next: typeof who) => (who = next) };
+}
+
+beforeEach(() => {
+  // jsdom has no layout, and Leaflet needs the size of the map.
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(400);
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(300);
+  Element.prototype.scrollIntoView = vi.fn();
+  return () => vi.restoreAllMocks();
+});
+
+async function openPage(answers: Parameters<typeof stubApi>[0] = {}, options?: Parameters<typeof renderApp>[1]) {
+  const browser = stubGeolocation();
+  const server = stubApi(answers);
+  const app = renderApp("/app/route", options);
+  await screen.findByRole("heading", { level: 1, name: "SafeRoute" });
+  const map = await screen.findByRole("region", { name: "Map of your routes" }, { timeout: 5000 });
+  const main = within(screen.getByRole("main"));
+  const { user } = app;
+  const field = (name: "Start" | "Destination") => main.getByRole<HTMLInputElement>("combobox", { name });
+  const press = (name: string | RegExp) => user.click(main.getByRole("button", { name }));
+  return {
+    ...app,
+    ...server,
+    browser,
+    map,
+    main,
+    field,
+    press,
+    async search(name: "Start" | "Destination", text: string) {
+      await user.type(field(name), text);
+      await user.click(await main.findByRole("option"));
+    },
+    pressMap: (x = 200, y = 150) => fireEvent.click(map, { clientX: x, clientY: y }),
+    /** Two presses on the map give the start and the destination. */
+    chooseBoth() {
+      fireEvent.click(map, { clientX: 100, clientY: 150 });
+      fireEvent.click(map, { clientX: 300, clientY: 150 });
+    },
+    compare: () => press("Compare routes"),
+    cards: () => main.findAllByRole("article"),
+  };
+}
+
+async function openWithAnswer(answers: Parameters<typeof stubApi>[0] = {}) {
+  const page = await openPage(answers);
+  page.chooseBoth();
+  await page.compare();
+  await page.cards();
+  return page;
+}
+
+const card = (id: string) => within(screen.getByRole("article", { name: `Option ${id}` }));
+const pageText = () => screen.getByRole("main").textContent;
+const points = ({ origin, destination }: Question) => [origin, destination];
+
+// The form
+
+test("nothing is asked before she presses Compare routes, and the page says what is missing", async () => {
+  const { asked, browser, compare, field, main, user } = await openPage();
+  expect(main.queryByText(/^Choose where you/)).toBeNull();
+  await compare();
+  expect(main.getByText(/^Choose where you start\./).textContent).toContain("press on the map");
+  expect(main.getByText(/^Choose where you are going\./)).toBeDefined();
+  expect(document.activeElement).toBe(field("Start"));
+  await user.type(field("Start"), "sad");
+  await user.click(await main.findByRole("option"));
+  expect(main.queryByText(/^Choose where you start\./)).toBeNull();
+  await compare();
+  expect(document.activeElement).toBe(field("Destination"));
+  expect(asked).toEqual([]);
+  expect(browser.asked).not.toHaveBeenCalled();
+});
+
+test("lower exposure can be seen, cannot be chosen, and the page says why", async () => {
+  const { main } = await openPage();
+  const choice = main.getByRole<HTMLInputElement>("radio", { name: "Lower exposure" });
+  expect(choice.disabled).toBe(true);
+  expect(document.getElementById(choice.getAttribute("aria-describedby")!)!.textContent).toBe(`Not available. ${NO_EXPOSURE}`);
+  for (const name of ["Balanced", "Shortest", "Infrastructure"]) {
+    expect(main.getByRole<HTMLInputElement>("radio", { name }).disabled).toBe(false);
+  }
+  expect(main.getByRole<HTMLInputElement>("radio", { name: "Balanced" }).checked).toBe(true);
+});
+
+test("the search gives both ends, with their names", async () => {
+  const { asked, cards, compare, field, main, search, user } = await openPage();
+  await search("Start", "saddar");
+  await search("Destination", "hayat");
+  expect(field("Destination").value).toBe("Hayatabad");
+  await user.click(main.getByRole("radio", { name: "Drive" }));
+  await user.click(main.getByRole("radio", { name: "Shortest" }));
+  await compare();
+  await cards();
+  expect(asked.map(({ question }) => question)).toEqual([
+    {
+      origin: { lat: 34.002, lon: 71.54 },
+      destination: { lat: 33.982, lon: 71.44 },
+      origin_name: "Saddar",
+      destination_name: "Hayatabad",
+      mode: "drive",
+      preference: "shortest",
+    },
+  ]);
+});
+
+test("the map gives both ends, and the page says which one the next press sets", async () => {
+  const { asked, cards, compare, field, main, map, pressMap } = await openPage();
+  const toggle = (name: string) => main.getByRole("button", { name, pressed: true });
+  expect(main.getByText("Press on the map to set the start.")).toBeDefined();
+  expect(toggle("Start")).toBeDefined();
+  pressMap(100);
+  expect(field("Start").value).toBe("Point on the map");
+  expect(main.getByText("Press on the map to set the destination.")).toBeDefined();
+  expect(toggle("Destination")).toBeDefined();
+  pressMap(300);
+  expect(field("Destination").value).toBe("Point on the map");
+  expect(within(map).getByRole("img", { name: "Start: Point on the map" })).toBeDefined();
+  expect(within(map).getByRole("img", { name: "Destination: Point on the map" })).toBeDefined();
+  await compare();
+  await cards();
+  const [origin, destination] = points(asked[0]!.question);
+  expect(origin!.lon).toBeLessThan(destination!.lon);
+  expect(asked[0]!.question.origin_name).toBeNull();
+});
+
+test("with both ends set, a stray press on the map changes nothing until she asks for it", async () => {
+  const { asked, field, main, press, pressMap } = await openWithAnswer();
+  expect(main.queryByRole("button", { name: /^(Start|Destination)$/, pressed: true })).toBeNull();
+  pressMap(200, 250);
+  expect(main.getAllByRole("article")).toHaveLength(3);
+
+  await press("Destination");
+  expect(main.getByText("Press on the map to set the destination.")).toBeDefined();
+  pressMap(200, 250);
+  expect(main.queryByRole("article")).toBeNull();
+  expect(field("Destination").value).toBe("Point on the map");
+  await press("Compare routes");
+  await main.findAllByRole("article");
+  expect(asked[1]!.question.origin).toEqual(asked[0]!.question.origin);
+  expect(asked[1]!.question.destination).not.toEqual(asked[0]!.question.destination);
+});
+
+test("while she moves an end, a press on a route sets the point there and does not open the street", async () => {
+  const { main, map, press } = await openWithAnswer();
+  expect(map.querySelector(".press-A")).not.toBeNull();
+  await press("Start");
+  expect(map.querySelector(".press-A")).toBeNull();
+  await press("Start"); // she changes her mind
+  expect(main.queryByRole("button", { name: "Start", pressed: true })).toBeNull();
+  expect(map.querySelector(".press-A")).not.toBeNull();
+});
+
+test("her position can be the start or the destination", async () => {
+  const { asked, browser, cards, compare, field, main, press, pressMap } = await openPage();
+  await press("Use my location as the destination");
+  expect(main.getByText(/Your browser may ask/)).toBeDefined();
+  act(() => browser.answer(HERE));
+  expect(field("Destination").value).toBe("Your position");
+  pressMap();
+  await compare();
+  await cards();
+  expect(asked[0]!.question.destination).toEqual(HERE);
+  expect(asked[0]!.question.destination_name).toBeNull();
+});
+
+test("while the browser looks for her start, the next press on the map sets the destination", async () => {
+  const { browser, field, press, pressMap } = await openPage();
+  await press("Use my location as the start");
+  pressMap();
+  expect(field("Destination").value).toBe("Point on the map");
+  act(() => browser.answer(HERE));
+  expect(field("Start").value).toBe("Your position");
+});
+
+test("a start that she chooses while the browser is still asking is not replaced later", async () => {
+  const { browser, field, press, search } = await openPage();
+  await press("Use my location as the start");
+  await search("Start", "saddar");
+  act(() => browser.answer(HERE));
+  expect(field("Start").value).toBe("Saddar");
+});
+
+test.each([
+  ["denied", 1, /does not share your position/],
+  ["unavailable", 2, /could not be found/],
+] as const)("%s: the page explains it, says what else works and keeps the form", async (_, code, explanation) => {
+  const { browser, field, main, press, search } = await openPage();
+  await search("Destination", "hayat");
+  await press("Use my location as the start");
+  act(() => browser.fail(code));
+  const text = main.getByText(explanation).textContent;
+  expect(text).toMatch(/search for a place or press on the map/i);
+  expect(field("Destination").value).toBe("Hayatabad");
+});
+
+test("asking for her position again keeps the earlier one, under that name, until the new one is there", async () => {
+  const { browser, field, press } = await openPage();
+  await press("Use my location as the start");
+  act(() => browser.answer(HERE));
+  await press("Use my location as the start");
+  expect(field("Start").value).toBe("Your earlier position");
+  act(() => browser.fail(2));
+  expect(field("Start").value).toBe("Your earlier position");
+});
+
+test("her position moves to the other end when that is what she asks for", async () => {
+  const { browser, field, press } = await openPage();
+  await press("Use my location as the start");
+  act(() => browser.answer(HERE));
+  await press("Use my location as the destination");
+  act(() => browser.answer({ lat: 34.02, lon: 71.55 }));
+  expect([field("Start").value, field("Destination").value]).toEqual(["Your earlier position", "Your position"]);
+});
+
+test("start and destination can be swapped, also when one is her position", async () => {
+  const { asked, browser, cards, compare, field, press, search } = await openPage();
+  await press("Use my location as the start");
+  act(() => browser.answer(HERE));
+  await search("Destination", "hayat");
+  await press("Swap start and destination");
+  expect([field("Start").value, field("Destination").value]).toEqual(["Hayatabad", "Your position"]);
+  await compare();
+  await cards();
+  expect(points(asked[0]!.question)).toEqual([{ lat: 33.982, lon: 71.44 }, HERE]);
+});
+
+test("a swap while the browser is asking takes the answer along", async () => {
+  const { browser, field, press } = await openPage();
+  await press("Use my location as the start");
+  await press("Swap start and destination");
+  act(() => browser.answer(HERE));
+  expect([field("Start").value, field("Destination").value]).toEqual(["", "Your position"]);
+});
+
+test("when she edits the name of a chosen place, the place is no longer chosen", async () => {
+  const { asked, compare, field, main, map, pressMap, search, user } = await openPage();
+  await search("Start", "saddar");
+  pressMap();
+  await user.type(field("Start"), "x");
+  expect(within(map).queryByRole("img", { name: /^Start/ })).toBeNull();
+  await compare();
+  expect(main.getByText(/^Choose where you start\./)).toBeDefined();
+  expect(asked).toEqual([]);
+});
+
+// The answer
+
+test("three options show their numbers, their differences and what is not known", async () => {
+  const { main } = await openWithAnswer();
+  expect(main.getByText(DISCLAIMER)).toBeDefined();
+  expect(main.getByText("3 routes found.")).toBeDefined();
+
+  expect(card("A").getByText("7.1 km")).toBeDefined();
+  expect(card("A").getByText("about 1 h 34 min on foot")).toBeDefined();
+  expect(card("A").getByText("Matches what you asked for: Balanced")).toBeDefined();
+  expect(card("A").getByText("Difference of A.")).toBeDefined();
+  expect(card("A").getByText("Limit of A.")).toBeDefined();
+  expect(card("A").getByText(/It says nothing about safety\.$/)).toBeDefined();
+  // An indicator without enough data says so, and still tells what is known.
+  const walkways = card("A").getByText("3% of this route has a mapped walkway. For 97% the map does not say.");
+  expect(walkways.parentElement!.textContent).toContain("Not available");
+  for (const text of [/^No local reports here/, /^The map does not say if there is street lighting/, /^The map has walkway details for 3%/]) {
+    expect(card("A").getByText(text)).toBeDefined();
+  }
+
+  expect(card("B").getByText("Matches another choice: Shortest")).toBeDefined();
+  expect(card("B").queryByText(/what you asked for/)).toBeNull();
+  // C matches nothing. It may be worse in every number, so nothing recommends it.
+  expect(card("C").getByText("Another way to compare with")).toBeDefined();
+  expect(card("C").queryByText(/^Matches/)).toBeNull();
+});
+
+test("no text and no colour makes a route look safe, or better than it is", async () => {
+  await openWithAnswer();
+  expect(pageText()).not.toMatch(/\b(best|better|safe|safer|safest|recommended for you)\b/i);
+  for (const article of screen.getAllByRole("article")) {
+    expect(article.outerHTML).not.toMatch(/mint|amber|-red\b/);
+  }
+});
+
+test("a limit that all routes share is written once, beside the disclaimer", async () => {
+  const { main } = await openWithAnswer();
+  expect(main.getAllByText(SHARED_LIMIT)).toHaveLength(1);
+  expect(card("A").queryByText(SHARED_LIMIT)).toBeNull();
+});
+
+test("one option makes no claim about others", async () => {
+  const last = "We found no other route that is different enough and not much longer.";
+  const { main } = await openWithAnswer({
+    compare: () => answerOf([{ ...A, matched_preferences: ["shortest", "infrastructure", "balanced"], why: [], limitations: [SHARED_LIMIT, last] }]),
+  });
+  expect(main.getByText("1 route found.")).toBeDefined();
+  expect(card("A").getByText(last)).toBeDefined();
+  expect(card("A").getByText(SHARED_LIMIT)).toBeDefined();
+  expect(card("A").getByText("Matches what you asked for: Balanced")).toBeDefined();
+  expect(pageText()).not.toMatch(/differs|the others|clear difference|another choice|share a street/i);
+});
+
+test.each([
+  ["Walk", "We found no clear difference in length, mapped walkways or mapped places between this route and the others."],
+  ["Drive", "We found no clear difference in length or mapped places between this route and the others."],
+])("%s: without a known difference the page says so, and never that the routes are the same", async (mode, words) => {
+  const { chooseBoth, cards, compare, main, user } = await openPage();
+  await user.click(main.getByRole("radio", { name: mode }));
+  chooseBoth();
+  await compare();
+  await cards();
+  expect(card("C").getByText(new RegExp(`^${words}`)).textContent).toContain("That does not mean that the routes are the same.");
+  expect(card("A").queryByText(/no clear difference/)).toBeNull();
+});
+
+test("when her choice is not available here, the page says why and does not call the other route a match", async () => {
+  const reason = "The route with more mapped walkways is more than 1.5 times longer.";
+  const { cards, chooseBoth, compare, main, user } = await openPage({
+    compare: () =>
+      answerOf([A, B], {
+        unavailable_preferences: [
+          { preference: "lower_exposure", reason: NO_EXPOSURE },
+          { preference: "infrastructure", reason },
+        ],
+      }),
+  });
+  await user.click(main.getByRole("radio", { name: "Infrastructure" }));
+  chooseBoth();
+  await compare();
+  await cards();
+  expect(main.getByText(new RegExp(reason)).textContent).toContain("“Infrastructure” is not available for this trip.");
+  expect(main.queryByText(/what you asked for/)).toBeNull();
+  expect(card("A").getByText("Matches another choice: Balanced")).toBeDefined();
+});
+
+test("Why am I seeing this? tells what is shown, why, and how complete the data is", async () => {
+  const { user } = await openWithAnswer();
+  await user.click(card("C").getByRole("button", { name: "Why am I seeing this? Option C" }));
+  const dialog = screen.getByRole("dialog", { name: "Option C" });
+  expect(dialog.textContent).toContain("matches none of your choices");
+  expect(dialog.textContent).toContain("Reason for pedestrian.");
+  expect(dialog.textContent).toContain("Volunteers make this map.");
+  expect(dialog.textContent).toContain("25 December 2026");
+});
+
+test("after the answer, the focus goes to the routes, unless she is somewhere else by then", async () => {
+  const waiting: ((answer: Answer) => void)[] = [];
+  const { chooseBoth, compare, field, main, user } = await openPage({
+    compare: () => new Promise<Answer>((resolve) => void waiting.push(resolve)),
+  });
+  chooseBoth();
+  await compare();
+  await act(async () => waiting[0]!(answerOf([A])));
+  expect(document.activeElement).toBe(await main.findByRole("heading", { name: "Routes" }));
+
+  await user.click(main.getByRole("radio", { name: "Shortest" }));
+  await compare();
+  await user.click(field("Start"));
+  await act(async () => waiting[1]!(answerOf([A])));
+  await main.findByRole("heading", { name: "Routes" });
+  expect(document.activeElement).toBe(field("Start"));
+});
+
+// Old answers
+
+test("while a comparison runs, the page says so, one press counts, and the form stays open", async () => {
+  const { asked, chooseBoth, compare, main } = await openPage({ compare: () => new Promise<Answer>(() => {}) });
+  chooseBoth();
+  await compare();
+  expect(main.getByText(/^Comparing routes\. This can take several seconds\./)).toBeDefined();
+  expect(main.getByRole("button", { name: "Compare routes" }).getAttribute("aria-busy")).toBe("true");
+  await compare();
+  expect(asked).toHaveLength(1);
+  expect(main.getByRole<HTMLInputElement>("radio", { name: "Drive" }).disabled).toBe(false);
+});
+
+type Page = Awaited<ReturnType<typeof openPage>>;
+const CHANGES: [string, (page: Page) => unknown][] = [
+  ["the way of travel", ({ main, user }) => user.click(main.getByRole("radio", { name: "Drive" }))],
+  ["the preference", ({ main, user }) => user.click(main.getByRole("radio", { name: "Shortest" }))],
+  ["the text of the start", ({ field, user }) => user.type(field("Start"), "x")],
+  ["the order of the ends", ({ press }) => press("Swap start and destination")],
+  ["a point on the map", async ({ press, pressMap }) => (await press("Start"), pressMap(150, 60))],
+  [
+    "her position",
+    async ({ browser, press }) => (await press("Use my location as the start"), act(() => browser.answer(HERE))),
+  ],
+];
+
+test.each(CHANGES)("a change of %s takes the old routes away", async (_, change) => {
+  const page = await openWithAnswer();
+  await change(page);
+  expect(page.main.queryByRole("article")).toBeNull();
+  expect(page.main.queryByText(DISCLAIMER)).toBeNull();
+  expect(page.map.querySelector("[class*='route-']")).toBeNull();
+  expect(page.main.queryByText("3 routes found.")).toBeNull();
+  expect(page.main.getByText(/^Your choices changed/)).toBeDefined();
+  expect(page.asked).toHaveLength(1); // a new comparison starts only when she asks for it
+});
+
+test.each(CHANGES)("a late answer to the question before a change of %s is never shown", async (_, change) => {
+  let answer!: (answer: Answer) => void;
+  const page = await openPage({ compare: () => new Promise<Answer>((resolve) => (answer = resolve)) });
+  page.chooseBoth();
+  await page.compare();
+  await change(page);
+  expect(page.asked[0]!.signal.aborted).toBe(true);
+  await act(async () => answer(answerOf([A, B, C])));
+  await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+  expect(page.main.queryByRole("article")).toBeNull();
+  expect(page.main.getByRole("button", { name: "Compare routes" }).getAttribute("aria-busy")).not.toBe("true");
+});
+
+test("an old answer does not come back when she changes her choice and changes it back", async () => {
+  const { asked, main, user } = await openWithAnswer();
+  await user.click(main.getByRole("radio", { name: "Shortest" }));
+  await user.click(main.getByRole("radio", { name: "Balanced" }));
+  expect(main.queryByRole("article")).toBeNull();
+  expect(asked).toHaveLength(1);
+});
+
+test("leaving the page stops the comparison", async () => {
+  const { asked, chooseBoth, compare, router } = await openPage({ compare: () => new Promise<Answer>(() => {}) });
+  chooseBoth();
+  await compare();
+  await act(() => router.navigate("/app/help"));
+  await waitFor(() => expect(asked[0]!.signal.aborted).toBe(true));
+});
+
+// Errors
+
+const OFFLINE = "We could not reach SheRoute. Check your internet connection and try again.";
+const ERRORS: [string, number, string, boolean][] = [
+  ["outside_area", 422, "SheRoute covers Peshawar only, and your destination is outside it. Please choose a place inside the city.", false],
+  ["no_road_nearby", 422, "Our map has no road within 500 m of your starting point. Please choose a point closer to a road.", false],
+  ["same_place", 422, "Your starting point and your destination are at the same place on the road.", false],
+  ["no_route", 422, "Our map shows no way between these two places. Please try a place close by.", false],
+  ["rate_limited", 429, "You compared many routes in a short time. Please wait a minute and try again.", false],
+  ["too_busy", 503, "Many people are comparing routes right now. Please try again in a few seconds.", true],
+  ["server_error", 500, "Something went wrong on our side. Please try again.", true],
+  ["offline", 0, OFFLINE, true],
+];
+
+test.each(ERRORS)("%s: its message is there and the form keeps every value", async (code, status, message, canRetry) => {
+  let works = false;
+  const page = await openPage({
+    compare: () => {
+      if (works) return answerOf([A]);
+      if (code === "offline") throw new TypeError("Failed to fetch");
+      return refuse(status, code, message);
+    },
+  });
+  const { asked, cards, compare, field, main, press, pressMap, search, user } = page;
+  await search("Start", "saddar");
+  pressMap(100);
+  await user.click(main.getByRole("radio", { name: "Drive" }));
+  await user.click(main.getByRole("radio", { name: "Infrastructure" }));
+  await compare();
+  expect((await main.findByRole("alert")).textContent).toContain(message);
+  expect([field("Start").value, field("Destination").value]).toEqual(["Saddar", "Point on the map"]);
+  expect(main.getByRole<HTMLInputElement>("radio", { name: "Drive" }).checked).toBe(true);
+  expect(main.getByRole<HTMLInputElement>("radio", { name: "Infrastructure" }).checked).toBe(true);
+  expect(main.queryByRole("article")).toBeNull();
+
+  // Never by itself: only when she asks for it.
+  fireEvent(window, new Event("online"));
+  fireEvent(window, new Event("focus"));
+  await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+  expect(asked).toHaveLength(1);
+  works = true;
+  if (canRetry) await press("Try again");
+  else {
+    expect(main.queryByRole("button", { name: "Try again" })).toBeNull();
+    await compare();
+  }
+  expect(await cards()).toHaveLength(1);
+  expect(main.queryByRole("alert")).toBeNull();
+  expect(asked[1]!.question).toEqual(asked[0]!.question);
+});
+
+test("an error goes away when she changes what it is about", async () => {
+  const { chooseBoth, compare, main, press } = await openPage({ compare: () => refuse(422, "no_route", "No way.") });
+  chooseBoth();
+  await compare();
+  await main.findByRole("alert");
+  await press("Swap start and destination");
+  expect(main.queryByRole("alert")).toBeNull();
+});
+
+// The map and the streets
+
+test("the route she asked for is marked first, and a card marks its own route", async () => {
+  const { map, user } = await openWithAnswer();
+  const onMap = (id: string) => within(map).getByRole("button", { name: `Option ${id}` }).getAttribute("aria-pressed");
+  const onCard = (id: string) => card(id).getByRole("button", { name: `Show option ${id} on the map` });
+  expect(["A", "B", "C"].map(onMap)).toEqual(["true", "false", "false"]);
+  await user.click(onCard("C"));
+  expect(["A", "B", "C"].map(onMap)).toEqual(["false", "false", "true"]);
+  expect(["A", "B", "C"].map((id) => onCard(id).getAttribute("aria-pressed"))).toEqual(["false", "false", "true"]);
+  await user.click(within(map).getByRole("button", { name: "Option B" }));
+  expect(onCard("B").getAttribute("aria-pressed")).toBe("true");
+});
+
+test("the page says in words which line is which route", async () => {
+  const { main } = await openWithAnswer();
+  const legend = within(main.getByRole("list", { name: "Lines on the map" }));
+  expect(legend.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+    "Option A, solid line",
+    "Option B, dashed line",
+    "Option C, dotted line",
+  ]);
+  expect(main.getByText(/^Where routes share a street/)).toBeDefined();
+});
+
+test("a press on a street shows its name, its walkway and its lighting", async () => {
+  const { field, main, map } = await openWithAnswer();
+  const street = () => main.getByText("Marked on the map").parentElement!.textContent;
+  const press = (index: number) => fireEvent.click(map.querySelectorAll(".press-A")[index]!, { clientX: 200, clientY: 150 });
+  const before = field("Start").value;
+
+  press(0);
+  expect(street()).toMatch(/Jamrud Road.*Option A.*320 m/);
+  expect(street()).toMatch(/Walkway: Mapped.*Street lighting: Mapped as lit/);
+  press(1);
+  expect(street()).toMatch(/شارع پشاور.*1\.2 km/);
+  expect(street()).toMatch(/Walkway: Mapped as having none.*Street lighting: Mapped as unlit/);
+  press(2);
+  expect(street()).toMatch(/Residential street without a name on the map/);
+  expect(street()).toMatch(/Walkway: Not mapped.*Street lighting: Not mapped/);
+  expect(field("Start").value).toBe(before);
+  expect(main.getAllByRole("article")).toHaveLength(3);
+});
+
+test("every street is in the list too, in one group for the Tab key, and choosing one marks it on the map", async () => {
+  const { map, main, user } = await openWithAnswer();
+  await user.click(card("A").getByText("Streets on this route (3)"));
+  const group = within(card("A").getByRole("radiogroup", { name: "Streets of option A, from start to destination" }));
+  const streets = group.getAllByRole<HTMLInputElement>("radio");
+  expect(streets).toHaveLength(3);
+  expect(new Set(streets.map(({ name }) => name)).size).toBe(1);
+  expect(streets[1]!.closest("label")!.textContent).toMatch(/شارع پشاور.*1\.2 km.*Mapped as having none.*Mapped as unlit/);
+  await user.click(streets[1]!);
+  expect(map.querySelectorAll(".street-mark")).toHaveLength(1);
+  expect(main.getByText("Marked on the map").parentElement!.textContent).toContain("شارع پشاور");
+  await user.click(card("B").getByText("Streets on this route (1)"));
+  await user.click(card("B").getByRole("radio"));
+  expect(streets[1]!.checked).toBe(false);
+  expect(within(map).getByRole("button", { name: "Option B", pressed: true })).toBeDefined();
+});
+
+test("the places by the route are listed, and are on the map when she asks for them", async () => {
+  const { main, map, user } = await openWithAnswer();
+  await user.click(card("A").getByText("Places on the map near this route (1)"));
+  expect(card("A").getByText("Tehkal Police Station").closest("li")!.textContent).toMatch(/Police, 40 m from the route/);
+  expect(card("A").getByText(/^A listed place is not a confirmed refuge\./)).toBeDefined();
+  expect(within(map).queryByRole("button", { name: /Tehkal/ })).toBeNull();
+  await user.click(main.getByRole("checkbox", { name: "Show the places near option A" }));
+  expect(within(map).getByRole("button", { name: "Tehkal Police Station, Police" })).toBeDefined();
+  expect(card("B").queryByText(/^Places on the map near/)).toBeNull();
+});
+
+// What leaves the page
+
+test("her start, her destination and her choices are not in the address, the history, the storage or a query", async () => {
+  const kept = vi.spyOn(QueryCache.prototype, "build");
+  const page = await openPage({}, { browserHistory: true });
+  const entries = window.history.length;
+  await page.press("Use my location as the start");
+  act(() => page.browser.answer(HERE));
+  await page.search("Destination", "hayat");
+  await page.compare();
+  await page.cards();
+  expect(page.asked).toHaveLength(1);
+
+  const secrets = /34\.0123|Hayatabad|balanced|recommended_id/;
+  expect(window.history.length).toBe(entries);
+  expect(window.location.href).toMatch(/\/app\/route$/);
+  expect(JSON.stringify([window.history.state, page.router.state.location.state])).not.toMatch(secrets);
+  expect(JSON.stringify([{ ...localStorage }, { ...sessionStorage }, document.cookie])).not.toMatch(secrets);
+  // The search for a place forgets its own results. Nothing else may ask through TanStack Query.
+  const keys = new Set(kept.mock.calls.map(([, { queryKey }]) => queryKey![0]));
+  expect([...keys].sort()).toEqual(["me", "places"]);
+});
+
+test.each([
+  ["a place", (page: Page) => page.search("Destination", "hayat"), { name: "Hayatabad", lat: 33.982, lon: 71.44 }],
+  [
+    "her position",
+    async (page: Page) => (await page.press("Use my location as the destination"), act(() => page.browser.answer(HERE))),
+    { name: "Point on the map", ...HERE },
+  ],
+])("a check-in gets the destination and nothing else: %s", async (_, choose, destination) => {
+  const page = await openPage();
+  page.pressMap();
+  await choose(page);
+  expect(page.main.queryByRole("button", { name: "Start a check-in for this trip" })).toBeNull();
+  await page.compare();
+  await page.cards();
+  await page.press("Start a check-in for this trip");
+  await waitFor(() => expect(page.router.state.location.pathname).toBe("/app/check-in"));
+  const { search, state } = page.router.state.location;
+  expect({ search, state }).toEqual({ search: "", state: { destination } });
+});
+
+test("the end of the session leaves the form and the routes as they were", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  onTestFinished(() => void vi.useRealTimers());
+  const { fetchMock, field, main, map, setMe } = await openWithAnswer({ me: "signed-in" });
+  // Another request finds that the session is over. Later, the check who is signed in fails.
+  await act(() => api.get("/api/trips").catch(() => {}));
+  setMe("offline");
+  const checks = () => fetchMock.mock.calls.filter(([url]) => url === "/api/auth/me").length;
+  const before = checks();
+  vi.setSystemTime(Date.now() + 120_000);
+  fireEvent(window, new Event("visibilitychange"));
+  await waitFor(() => expect(checks()).toBe(before + 1));
+  expect(field("Start").value).toBe("Point on the map");
+  expect(main.getAllByRole("article")).toHaveLength(3);
+  expect(main.getByRole("region", { name: "Map of your routes" })).toBe(map);
+});
