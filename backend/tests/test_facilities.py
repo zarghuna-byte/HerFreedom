@@ -757,7 +757,8 @@ def test_the_contacts_file_lists_the_five_numbers(contacts_by_number):
 def test_every_contact_says_where_and_when_it_was_checked(contacts_by_number):
     for contact in contacts_by_number.values():
         assert list(contact) == [
-            "id", "name", "number", "for", "hours_note", "hours_source_url", "source_url", "checked_on", "confirmed",
+            "id", "name", "number", "for", "hours_label", "hours_note", "hours_source_url", "source_url", "checked_on",
+            "confirmed",
         ]
         assert contact["name"] and contact["for"]
         assert contact["source_url"].startswith("https://")
@@ -773,8 +774,10 @@ def test_only_a_government_page_confirms_a_number(contacts_by_number):
 
 
 def test_unclear_hours_are_said_plainly(contacts_by_number):
-    for number in ("1099", "0800-22227"):
-        assert "not clear" in contacts_by_number[number]["hours_note"]
+    for contact in contacts_by_number.values():
+        unclear = contact["number"] in ("1099", "0800-22227")
+        assert contact["hours_label"] == ("Hours not clear" if unclear else None)
+        assert ("The hours are not clear." in contact["hours_note"]) is unclear
     assert "may be office hours" in contacts_by_number["1099"]["hours_note"]
 
 

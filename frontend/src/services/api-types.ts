@@ -762,6 +762,8 @@ export interface components {
             number: string;
             /** For */
             for: string;
+            /** Hours Label */
+            hours_label: string | null;
             /** Hours Note */
             hours_note: string;
             /** Hours Source Url */
