@@ -5,7 +5,7 @@ import time
 import urllib.error
 import urllib.request
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 from backend.config import REPO_ROOT, Settings
 from backend.db import get_now
 from backend.main import create_app
+from backend.services import housekeeping
 
 TEST_SECRET = "only-for-tests-0123456789-0123456789"
 
@@ -26,6 +27,12 @@ class Clock:
 
     def __init__(self, now: datetime):
         self.now = now
+
+
+@pytest.fixture(autouse=True)
+def quiet_housekeeping(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The app does not start the job loop in tests. Call `housekeeping.run_jobs` instead."""
+    monkeypatch.setattr(housekeeping, "running", nullcontext)
 
 
 @pytest.fixture

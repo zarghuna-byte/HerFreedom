@@ -13,6 +13,7 @@ from backend.api.origin_check import OriginCheckMiddleware
 from backend.api.security_headers import SecurityHeadersMiddleware
 from backend.config import REPO_ROOT, Settings
 from backend.db import Base, make_engine
+from backend.services import housekeeping
 from backend.services.rate_limit import RateLimiter
 
 FRONTEND_DIST = REPO_ROOT / "frontend" / "dist"
@@ -26,7 +27,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         Base.metadata.create_all(engine)
-        yield
+        async with housekeeping.running(app.state.session_factory):
+            yield
         engine.dispose()
 
     app = FastAPI(
