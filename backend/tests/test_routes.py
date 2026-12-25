@@ -4,10 +4,12 @@ import json
 import logging
 import re
 import time
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from datetime import timedelta
+from datetime import date, timedelta
 from itertools import count
 from math import cos, dist, radians
+from threading import Event, Lock
 
 import networkx as nx
 import pytest
@@ -15,18 +17,22 @@ import shapely
 from fastapi.testclient import TestClient
 from sqlalchemy import select, update
 
+from backend.api import routes as endpoint
 from backend.api.errors import ApiError
 from backend.api.geo_deps import get_store
 from backend.config import REPO_ROOT
 from backend.database.recent_routes import RecentRoute
+from backend.database.reports import Report
 from backend.database.users import User
 from backend.geo.area import PESHAWAR_BBOX, snap_to_cell
 from backend.geo.store import Coverage, Facility, GeoStore, Manifest
+from backend.main import create_app
 from backend.schemas.common import Point
 from backend.schemas.reports import PublicReport
 from backend.schemas.routes import RouteCompareRequest, RouteCompareResponse, RouteOption
-from backend.services import route_service
+from backend.services import recent_route_service, route_service
 from backend.services.facility_service import metres_between
+from backend.services.rate_limit import RateLimiter
 from backend.services.route_service import compare
 
 PREFERENCES = ("shortest", "lower_exposure", "infrastructure", "balanced")
@@ -250,18 +256,77 @@ def fork(shared: float, short_part: float = 100) -> list[dict]:
     ]
 
 
-def test_routes_that_share_more_than_90_percent_become_one():
+def test_routes_that_share_nearly_all_streets_become_one():
     result = ask(fork(1300), end=(1400, 0), preference="shortest")  # 1300 of 1430 metres
     assert [option.matched_preferences for option in result.options] == [["shortest", "infrastructure", "balanced"]]
     assert result.options[0].distance_m == pytest.approx(1400, abs=2)  # the one that was asked for
 
 
-def test_routes_that_share_less_stay_apart():
-    result = ask(fork(1000), end=(1100, 0), preference="shortest")  # 1000 of 1130 metres
+def test_routes_with_a_clear_difference_stay_apart():
+    result = ask(fork(1000), end=(1100, 0), preference="shortest")  # 12% more of it has a walkway
     assert [option.matched_preferences for option in result.options] == [["shortest"], ["infrastructure", "balanced"]]
 
 
-def test_only_the_used_part_of_a_street_counts_as_shared():
+def beside(apart: float, end: float = 1000, **tags) -> dict:
+    """A second street from (0, 0) to (end, 0) that runs this many metres beside Short Street."""
+    return street("Street Beside", (0, 0), (apart, apart), (end - apart, apart), (end, 0), **tags)
+
+
+CLOSE = "This route runs close to option {} for most of the way."
+
+
+@pytest.mark.parametrize("preference, chosen", [
+    ("shortest", "Short Street"), ("balanced", "Street Beside"), ("infrastructure", "Street Beside"),
+])
+def test_two_sides_of_a_road_become_one_and_the_asked_route_stays(preference, chosen):
+    for mode in ("walk", "drive"):
+        result = ask([short(), beside(20, near_facility=True), long(1300)], preference=preference, mode=mode)
+        assert [(names(o), o.matched_preferences) for o in result.options] == [
+            ([chosen], ["shortest", "infrastructure", "balanced"]), (["Long Street"], []),
+        ]
+        assert not any("close to" in line for option in result.options for line in option.why)
+
+
+def test_a_route_with_clearly_more_walkways_is_not_joined_to_its_neighbour():
+    result = ask([short(walkway="no"), beside(20, walkway="yes")], preference="shortest")
+    assert [(names(o), o.matched_preferences) for o in result.options] == [
+        (["Short Street"], ["shortest"]), (["Street Beside"], ["infrastructure", "balanced"]),
+    ]
+    assert [option.why for option in result.options] == [
+        ["A mapped walkway covers 0% of this route and 100% of option B.", CLOSE.format("B")],
+        ["A mapped walkway covers 100% of this route and 0% of option A.", CLOSE.format("A")],
+    ]
+
+
+def test_walking_beside_a_main_road_is_not_joined_to_walking_along_it():
+    streets = [short(highway="trunk"), beside(20, near_facility=True)]
+    walk = ask(streets, preference="shortest").options
+    assert [names(option) for option in walk] == [["Short Street"], ["Street Beside"]]
+    assert [option.why for option in walk] == [[CLOSE.format("B")], [CLOSE.format("A")]]
+    assert [names(option) for option in ask(streets, mode="drive", preference="shortest").options] == [["Short Street"]]
+
+
+def test_the_extra_route_must_look_different_too():
+    [option] = ask([short(), beside(20)]).options
+    assert any("no other route" in line for line in option.limitations)
+    # The search finds the other side of the road first, and then goes on.
+    options = ask([short(), beside(20), long(1300)]).options
+    assert [names(option) for option in options] == [["Short Street"], ["Long Street"]]
+
+
+def test_a_small_detour_on_one_of_them_keeps_them_apart():
+    detour = street("Detour", (0, 0), (150, 0), (150, 45), (155, 45), (155, 0), (300, 0))  # 90 m more
+    options = ask([street("Short Street", (0, 0), (300, 0)), detour], end=(300, 0)).options
+    assert [(names(option), option.why) for option in options] == [(["Short Street"], []), (["Detour"], [])]
+
+
+@pytest.mark.parametrize("length, apart, options", [(300, 12, 1), (300, 25, 2), (2000, 25, 1), (2000, 45, 2)])
+def test_lanes_on_a_short_trip_must_be_closer_to_look_like_one(length, apart, options):
+    streets = [street("Short Street", (0, 0), (length, 0)), beside(apart, length)]
+    assert len(ask(streets, end=(length, 0)).options) == options
+
+
+def test_routes_that_share_a_street_but_not_the_same_part_of_it_stay_apart():
     # Both routes use nearly nothing but Loop Street, and they leave it at opposite ends.
     streets = [
         street("Loop Street", (0, 0), (0, 1000), (100, 1000), (100, 0)),
@@ -353,6 +418,28 @@ def test_a_reason_quotes_the_numbers():
         "1 on this route and 2 on option B.",
     ]
     assert balanced.why[0] == "This route is 1.3 km long. Option A is 1.0 km."
+
+
+def test_a_reason_never_shows_unknown_walkways_as_none():
+    result = ask([short(walkway="unknown"), long(1100, walkway="yes", near_facility=True)], preference="shortest")
+    assert [names(option)[0] for option in result.options] == ["Short Street", "Long Street"]
+    assert [option.why[-1] for option in result.options] == [
+        "A mapped walkway covers 100% of option B. The map does not say for this route.",
+        "A mapped walkway covers 100% of this route. The map does not say for option A.",
+    ]
+
+
+def test_a_reason_tells_how_much_is_unknown():
+    streets = [
+        street("First Half", (0, 0), (250, 0), walkway="yes"),
+        street("Second Half", (250, 0), (1000, 0), walkway="unknown"),
+        long(1100, walkway="yes", near_facility=True),
+    ]
+    result = ask(streets, preference="shortest")
+    assert [option.why[-1] for option in result.options] == [
+        "A mapped walkway covers 25% of this route (not known for 75%) and 100% of option B.",
+        "A mapped walkway covers 100% of this route and 25% of option A (not known for 75%).",
+    ]
 
 
 def test_a_reason_names_only_the_options_that_differ():
@@ -524,20 +611,81 @@ def test_shares_of_the_route():
     ]
     [option] = ask(streets).options
     lighting, pedestrian, coverage = (indicator(option, key) for key in ("lighting", "pedestrian", "coverage"))
-    assert (lighting.value, lighting.unit) == (80, "% of the mapped part")
+    assert (lighting.value, lighting.unit) == (40, "%")
     assert lighting.evidence.coverage == pytest.approx(0.5)
-    assert "50% of this route" in lighting.plain and "80%" in lighting.plain
+    assert lighting.plain == (
+        "40% of this route is marked as lit. 10% is marked as not lit. For 50% the map does not say."
+    )
     assert (pedestrian.value, pedestrian.unit) == (40, "%")
-    assert "40%" in pedestrian.plain and "10%" in pedestrian.plain and "50%" in pedestrian.plain
+    assert pedestrian.plain == (
+        "40% of this route has a mapped walkway. 10% is marked as having none. For 50% the map does not say."
+    )
     assert (coverage.value, coverage.evidence.coverage, coverage.evidence.level) == (50, 0.5, "partial")
     for one in (lighting, pedestrian, coverage):
         assert (one.evidence.source, str(one.evidence.collected_on)) == ("OpenStreetMap", "2026-11-30")
 
 
+def test_a_little_known_lighting_does_not_look_like_a_lit_route():
+    [option] = ask([street("One", (0, 0), (40, 0), lit="yes"), street("Two", (40, 0), (1000, 0))]).options
+    lighting = indicator(option, "lighting")
+    assert (lighting.value, lighting.unit) == (4, "%")
+    assert lighting.plain == "4% of this route is marked as lit. For 96% the map does not say."
+
+
 def test_a_very_small_share_is_not_written_as_zero():
-    [option] = ask([street("One", (0, 0), (2, 0), lit="yes"), street("Two", (2, 0), (1000, 0))]).options
-    assert "less than 1%" in indicator(option, "lighting").plain
+    tags = {"lit": "yes", "walkway": "no"}
+    [option] = ask([street("One", (0, 0), (2, 0), **tags), street("Two", (2, 0), (1000, 0), walkway="yes")]).options
+    lighting, pedestrian = indicator(option, "lighting"), indicator(option, "pedestrian")
+    assert lighting.plain == (
+        "Less than 1% of this route is marked as lit. For more than 99% the map does not say."
+    )
+    assert lighting.value > 0
+    assert pedestrian.plain == (
+        "More than 99% of this route has a mapped walkway. Less than 1% is marked as having none."
+    )
     assert any("more than 99%" in line for line in option.limitations)
+
+
+def test_not_quite_all_is_never_100():
+    streets = [
+        street("Long Road", (-10_000, 0), (9_999.6, 0), walkway="yes", lit="yes"),
+        street("Last Step", (9_999.6, 0), (10_000, 0)),
+    ]
+    [option] = ask(streets, start=(-10_000, 0), end=(10_000, 0)).options
+    for key in ("lighting", "pedestrian", "coverage"):
+        one = indicator(option, key)
+        assert (one.value, one.evidence.coverage < 1) == (99.9, True)
+        assert "ore than 99%" in one.plain and "100%" not in one.plain
+
+
+@pytest.mark.parametrize("yes, no", [(335, 335), (334, 333), (4, 498), (206, 207), (6, 8), (604, 390), (290, 710)])
+def test_the_percentages_of_one_detail_add_up_to_100(yes, no):
+    def detail(status: str) -> dict:
+        return {"walkway": status, "lit": status}
+
+    corners = [((0, 0), (yes, 0), "yes"), ((yes, 0), (yes + no, 0), "no"), ((yes + no, 0), (1000, 0), "unknown")]
+    streets = [street(status, begin, end, **detail(status)) for begin, end, status in corners if begin != end]
+    [option] = ask(streets).options
+    for key in ("lighting", "pedestrian"):
+        # "Less than 1%" takes one of the 100.
+        numbers = [int(number) for number in re.findall(r"(\d+)%", indicator(option, key).plain)]
+        assert sum(numbers) == 100, indicator(option, key).plain
+    known = re.findall(r"(\d+)%", indicator(option, "coverage").plain)
+    unknown = [re.search(r"(\d+)%", line)[1] for line in option.limitations if "the map does not say" in line]
+    assert [int(number) for number in known] == [100 - int(number) for number in unknown or ["0", "0"]]
+
+
+def test_a_street_too_short_to_draw_is_left_out():
+    streets = [
+        street("Main Street", (0, 0), (500, 0)),
+        street("Tiny Street", (500, 0), (500.03, 0)),
+        street("Main Street", (500.03, 0), (800, 0)),
+        street("Last Street", (800, 0), (1000, 0)),
+    ]
+    [option] = ask(streets).options
+    assert names(option) == ["Main Street", "Last Street"]
+    assert all(len(segment.geometry) > 1 for segment in option.segments)
+    assert option.segments[0].geometry[-1] == option.segments[1].geometry[0]
 
 
 def test_the_number_of_reports_near_the_route():
@@ -729,10 +877,28 @@ def test_refusals_say_which_point_to_change(send, client):
     error_message(response, "outside_area")
 
 
-def test_public_reports_reach_the_comparison(send, small_map, monkeypatch):
-    monkeypatch.setattr("backend.services.report_service.public_reports", lambda db: [report_at(500)])
-    options = send(preference="shortest").json()["options"]
-    assert next(one for one in options[0]["indicators"] if one["key"] == "reports")["value"] == 1
+def test_only_public_reports_reach_the_comparison(send, db):
+    def add(category: str, status: str, number: int) -> None:
+        cell = snap_to_cell(at(500))
+        db.add_all(
+            Report(
+                category=category, cell_lat=cell.lat, cell_lon=cell.lon, happened_on=date(2026, 1, 10),
+                time_band="night", submitted_on=date(2026, 1, 11), status=status,
+                verification="unverified" if status == "approved" else None,
+            )
+            for _ in range(number)
+        )
+        db.commit()
+
+    nothing = send(preference="shortest").json()
+    add("street_harassment", "approved", 2)  # too few to show
+    add("poor_lighting", "pending", 4)
+    assert send(preference="shortest").json() == nothing
+    add("street_harassment", "approved", 1)
+    after = send(preference="shortest").json()
+    [reports] = [one for one in after["options"][0]["indicators"] if one["key"] == "reports"]
+    assert (reports["available"], reports["value"]) == (True, 3)
+    assert without_reports(RouteCompareResponse(**after)) == without_reports(RouteCompareResponse(**nothing))
 
 
 def test_thirty_comparisons_a_minute(app, send, monkeypatch):
@@ -744,6 +910,187 @@ def test_thirty_comparisons_a_minute(app, send, monkeypatch):
     assert send(TestClient(app, client=("198.51.100.7", 50000))).status_code == 200
     now += 61
     assert send().status_code == 200
+
+
+def test_the_limit_does_not_keep_the_address(app, send):
+    for address in ("2001:db8:1:2::3", "2001:db8:1:2::4"):  # one customer
+        assert send(TestClient(app, client=(address, 50000))).status_code == 200
+    [key] = app.state.route_limiter._hits
+    assert "2001" not in key
+
+
+# Many visitors at once
+
+
+def wait_until(happened: Callable[[], bool]) -> None:
+    for _ in range(500):
+        if happened():
+            return
+        time.sleep(0.01)
+    raise AssertionError("This took more than five seconds.")
+
+
+VISITORS = 40  # as many as the server has worker threads, and more than it has database connections
+
+
+@pytest.fixture
+def crowd(client, app, small_map):
+    """Many signed-in visitors who compare at the same time. Gives a function that starts them."""
+    app.state.route_limiter = RateLimiter(limit=1000, window_s=60)
+    account = {"email": "user@example.org", "password": PASSWORD, "display_name": "Amina"}
+    client.post("/api/auth/register", json=account)
+    client.patch("/api/account/preferences", json={"route_history": True})
+    with ThreadPoolExecutor(VISITORS) as visitors:
+        yield lambda: [visitors.submit(client.post, "/api/routes/compare", json=trip()) for _ in range(VISITORS)]
+
+
+def assert_quick_for_others(client: TestClient, app) -> None:
+    began = time.perf_counter()
+    assert client.get("/api/health").status_code == 200
+    login = client.post("/api/auth/login", json={"email": "user@example.org", "password": PASSWORD})
+    assert login.status_code == 200
+    assert client.get("/api/account/export").status_code == 200
+    assert time.perf_counter() - began < 2
+    assert app.state.session_factory.kw["bind"].pool.checkedout() == 0
+
+
+def test_many_comparisons_at_once_leave_room_for_everyone_else(client, app, crowd, monkeypatch):
+    go_on, lock = Event(), Lock()
+    running, most = 0, 0
+
+    def slow_compare(*args):
+        nonlocal running, most
+        with lock:
+            running += 1
+            most = max(most, running)
+        go_on.wait(5)
+        with lock:
+            running -= 1
+        return compare(*args)
+
+    monkeypatch.setattr(route_service, "compare", slow_compare)
+    replies = crowd()
+    places = endpoint.COMPARING_AT_ONCE + endpoint.WAITING
+    try:
+        wait_until(lambda: sum(reply.done() for reply in replies) == VISITORS - places)
+        assert_quick_for_others(client, app)
+    finally:
+        go_on.set()
+    responses = [reply.result() for reply in replies]
+    assert most == endpoint.COMPARING_AT_ONCE
+    assert sorted(response.status_code for response in responses) == [200] * places + [503] * (VISITORS - places)
+    refused = next(response for response in responses if response.status_code == 503)
+    assert "try again" in error_message(refused, "too_busy", 503)
+    assert len(recent(client)) == 10
+    assert client.post("/api/routes/compare", json=trip()).status_code == 200
+
+
+def test_visitors_who_wait_for_the_map_leave_room_too(client, app, crowd):
+    loaded, store = Event(), app.dependency_overrides[get_store]()
+
+    def slow_store() -> GeoStore:
+        loaded.wait(5)
+        return store
+
+    app.dependency_overrides[get_store] = slow_store
+    replies = crowd()
+    try:
+        wait_until(lambda: any(reply.done() for reply in replies))  # the first one that found no place
+        assert_quick_for_others(client, app)
+    finally:
+        loaded.set()
+    assert {reply.result().status_code for reply in replies} == {200, 503}
+
+
+def test_a_comparison_waits_for_a_thread_without_a_connection(app, member, send, monkeypatch):
+    in_use, read_reports = [], endpoint.read_reports
+
+    def recorded(db):
+        in_use.append(app.state.session_factory.kw["bind"].pool.checkedout())
+        return read_reports(db)
+
+    monkeypatch.setattr(endpoint, "read_reports", recorded)
+    assert (send(member()).status_code, in_use) == (200, [0])
+
+
+def test_a_slow_phone_does_not_keep_the_place(app, send):
+    free = []
+
+    async def watched(scope, receive, reply):
+        async def look_and_reply(message):
+            free.append(endpoint._places._value)
+            await reply(message)
+
+        await app(scope, receive, look_and_reply)
+
+    assert send(TestClient(watched)).status_code == 200
+    assert set(free) == {endpoint.COMPARING_AT_ONCE + endpoint.WAITING}
+
+
+def test_a_refused_comparison_gives_its_place_back(app, send):
+    app.state.route_limiter = RateLimiter(limit=1000, window_s=60)
+    for _ in range(endpoint.COMPARING_AT_ONCE + endpoint.WAITING + 1):
+        assert send(destination=trip()["origin"]).status_code == 422
+        assert send(mode="bike").status_code == 422
+    assert send().status_code == 200
+
+
+# The start of the server
+
+
+@pytest.fixture
+def real_start(settings, tmp_path, monkeypatch):
+    """The app as `make start` makes it, but with the settings of the tests and a map of its own."""
+    monkeypatch.setattr("backend.main.Settings", lambda: settings.model_copy(update={"data_dir": tmp_path}))
+    monkeypatch.setattr("backend.main.FRONTEND_DIST", tmp_path / "no-build")
+    return create_app
+
+
+def test_the_first_visitors_share_the_load_that_the_server_began(real_start, monkeypatch):
+    loads, built = [], []
+    build = route_service.RoadNetwork.__init__
+
+    def slow_load(data_dir):
+        loads.append(data_dir)
+        time.sleep(0.2)
+        return make_store(THREE_WAYS)
+
+    def recorded_build(self, graph, mode):
+        built.append(mode)
+        build(self, graph, mode)
+
+    monkeypatch.setattr(GeoStore, "load", slow_load)
+    monkeypatch.setattr(route_service.RoadNetwork, "__init__", recorded_build)
+    with TestClient(real_start()) as client, ThreadPoolExecutor(4) as visitors:
+        modes = ["walk", "drive"] * 2
+        replies = [visitors.submit(client.post, "/api/routes/compare", json=trip(mode=mode)) for mode in modes]
+        assert [reply.result().status_code for reply in replies] == [200] * 4
+    assert (len(loads), sorted(built)) == (1, ["drive", "walk"])
+
+
+def test_the_server_prepares_both_road_networks_before_anyone_asks(real_start, monkeypatch):
+    built = []
+    build = route_service.RoadNetwork.__init__
+
+    def recorded_build(self, graph, mode):
+        build(self, graph, mode)
+        built.append(mode)
+
+    monkeypatch.setattr(GeoStore, "load", lambda data_dir: make_store(THREE_WAYS))
+    monkeypatch.setattr(route_service.RoadNetwork, "__init__", recorded_build)
+    with TestClient(real_start()):
+        wait_until(lambda: sorted(built) == ["drive", "walk"])
+
+
+def test_a_map_that_does_not_load_is_reported_without_details(real_start, monkeypatch, caplog, capfd):
+    def broken_load(data_dir):
+        raise RuntimeError("private-" + "words")
+
+    monkeypatch.setattr(GeoStore, "load", broken_load)
+    with TestClient(real_start()):
+        wait_until(lambda: "The map could not be loaded" in caplog.text)
+    assert "broken_load" in caplog.text
+    assert "private-words" not in caplog.text + "".join(capfd.readouterr())
 
 
 # Recent routes
@@ -873,7 +1220,7 @@ def test_a_failure_to_save_does_not_break_the_comparison(send, member, rows, mon
     def broken(*args):
         raise RuntimeError("private-" + "words")
 
-    monkeypatch.setattr(route_service, "save_recent_route", broken)
+    monkeypatch.setattr(recent_route_service, "save_recent_route", broken)
     response = send(browser, origin_name="private-words")
     assert (response.status_code, response.json()) == (200, expected)
     assert rows() == []

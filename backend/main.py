@@ -25,7 +25,7 @@ from backend.api.origin_check import OriginCheckMiddleware
 from backend.api.security_headers import SecurityHeadersMiddleware
 from backend.config import REPO_ROOT, Settings
 from backend.db import Base, make_engine
-from backend.services import housekeeping
+from backend.services import housekeeping, route_service
 from backend.services.rate_limit import RateLimiter
 from backend.services.report_service import ReportLimit
 
@@ -43,7 +43,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         hide_background_error_messages()
         Base.metadata.create_all(engine)
         if is_real_server:
-            load_in_background(settings.data_dir)
+            load_in_background(settings.data_dir, route_service.prepare_networks)
         async with housekeeping.running(app.state.session_factory):
             yield
         engine.dispose()

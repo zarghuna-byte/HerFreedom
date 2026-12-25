@@ -7,10 +7,9 @@ No text here may say that a route is safe.
 
 from collections import Counter
 from collections.abc import Hashable, Iterator, Sequence
-from datetime import datetime
 from functools import cached_property, lru_cache
 from heapq import heappop, heappush
-from itertools import chain, count, groupby
+from itertools import chain, combinations, count, groupby
 from math import cos, inf, radians
 from threading import Lock
 from typing import Any, NamedTuple
@@ -19,27 +18,16 @@ import networkx as nx
 import numpy as np
 import shapely
 from shapely.ops import substring
-from sqlalchemy import delete, select
-from sqlalchemy.orm import Session
 
 from backend.api.errors import ApiError
 from backend.api.geo_deps import get_facility_service
-from backend.database.recent_routes import Preference, RecentRoute
-from backend.database.users import User
+from backend.database.recent_routes import Preference
 from backend.geo.area import CELL_DEGREES, cell_key, in_peshawar
 from backend.geo.store import Facility, FacilityType, GeoStore, Mode
-from backend.schemas.accounts import Preferences
 from backend.schemas.common import Evidence, Indicator, Point, UnavailablePreference, evidence_level
 from backend.schemas.facilities import FacilityOut
 from backend.schemas.reports import PublicReport
-from backend.schemas.routes import (
-    RecentRouteOut,
-    RouteCompareRequest,
-    RouteCompareResponse,
-    RouteOption,
-    RouteSegment,
-)
-from backend.services.auth_service import on_preference_change, register_erase, register_export
+from backend.schemas.routes import RouteCompareRequest, RouteCompareResponse, RouteOption, RouteSegment
 
 DISCLAIMER = "This comparison uses mapped data that is incomplete. It is not a guarantee of safety."
 
@@ -56,9 +44,16 @@ WALKWAY_CREDIT = {"yes": 1.0, "unknown": 0.5, "no": 0.0}
 # How much longer a metre without any infrastructure feels, for the preferences that we can offer.
 EXTRA_COST: dict[Preference, float] = {"shortest": 0.0, "infrastructure": 1.0, "balanced": 0.5}
 
-SAME_ROUTE_SHARE = 0.9
+# Two lines look like one on the map when nearly all of the longer one is this close to the other.
+# The distance grows with the length. Measured on the real map: on trips under 500 m, 15 m joins the
+# two sides of most wide roads, and 35 m also joins lanes that are really apart.
+NEARLY_ALL = 0.9
+CLOSE_SHARE_OF_LENGTH = 0.03
+CLOSE_METRES = (15, 35)  # at least and at most
+
 MAX_TIMES_LONGER = 1.5
 USED_STREET_COST = 1.5  # makes the search look for other streets
+TRIES_FOR_ANOTHER_ROUTE = 2
 
 # Options are compared in words only when they differ by this much.
 NOTABLE_DIFFERENCE = 0.1
@@ -153,15 +148,15 @@ class RoadNetwork:
         roads, metres_away = self._tree.query_nearest(spot, max_distance=MAX_METRES_TO_ROAD, return_distance=True)
         if not len(roads):
             return None
-        road, _ = self.one_direction(int(roads.min()))
+        road = self.street(int(roads.min()))
         # Rounded, so that the end of a road is exactly 0 or 1.
         share = round(self.lines[road].project(spot, normalized=True), 9)
         return Stop(road, share, float(metres_away[0]))
 
-    def one_direction(self, road: int) -> tuple[int, bool]:
-        """One number for both directions of a street, and whether that is the other direction."""
+    def street(self, road: int) -> int:
+        """One number for both directions of a street."""
         back = self.back[road]
-        return (road, False) if back is None or road < back else (back, True)
+        return road if back is None else min(road, back)
 
     def shape(self, piece: Piece) -> np.ndarray:
         """The corners of the piece in metres, in the direction of travel."""
@@ -251,39 +246,51 @@ def road_network(store: GeoStore, mode: Mode) -> RoadNetwork:
         return _build_network(store.graph(mode), mode)
 
 
+def prepare_networks(store: GeoStore) -> None:
+    """Builds both networks before the first visitor needs them."""
+    for mode in store.graphs:
+        road_network(store, mode)
+
+
 # Routes
 
 
 class Route:
     """A way through the network, and the preferences that lead to it."""
 
-    def __init__(self, network: RoadNetwork, pieces: list[Piece], preferences: Sequence[Preference] = ()):
+    def __init__(
+        self, network: RoadNetwork, pieces: list[Piece], store: GeoStore, preferences: Sequence[Preference] = ()
+    ):
         self.network = network
         self.pieces = pieces
+        self.store = store
         self.preferences = list(preferences)
         self.lengths = [network.lengths[piece.road] * (piece.end - piece.begin) for piece in pieces]
         self.length = sum(self.lengths)
-        # The parts that are used of each street, whatever the direction.
-        self.used: dict[int, list[tuple[float, float]]] = {}
-        for road, begin, end in pieces:
-            street, turned = network.one_direction(road)
-            self.used.setdefault(street, []).append((1 - end, 1 - begin) if turned else (begin, end))
-
-    def is_like(self, other: "Route") -> bool:
-        """True when the two share over 90% of the longer one."""
-        shared = sum(
-            max(0.0, min(end, other_end) - max(begin, other_begin)) * self.network.lengths[street]
-            for street, parts in self.used.items()
-            for begin, end in parts
-            for other_begin, other_end in other.used.get(street, ())
-        )
-        return shared > SAME_ROUTE_SHARE * max(self.length, other.length)
 
     def share(self, tag: str, *values: str) -> float:
         """The share of the length, 0 to 1, where the tag has one of these values."""
         tags = self.network.tags
         part = sum(length for piece, length in zip(self.pieces, self.lengths) if tags[piece.road][tag] in values)
-        return round(part / self.length, 4)
+        return part / self.length
+
+    def percentages(self, tag: str) -> dict[str, str]:
+        """The shares with yes, no and unknown in words that add up to 100%, and those with yes or no together."""
+        shares = {value: self.share(tag, value) for value in ("yes", "no", "unknown")}
+        points = dict(zip(shares, whole_percents([*shares.values()])))
+        shares["known"], points["known"] = self.share(tag, "yes", "no"), 100 - points["unknown"]
+        return {value: percent(share, points[value]) for value, share in shares.items()}
+
+    @cached_property
+    def main_road_share(self) -> float:
+        """The share of the length along main roads without a mapped walkway."""
+        tags = self.network.tags
+        part = sum(
+            length
+            for piece, length in zip(self.pieces, self.lengths)
+            if tags[piece.road]["highway"].removesuffix("_link") in MAIN_ROADS and tags[piece.road]["walkway"] != "yes"
+        )
+        return part / self.length
 
     def seconds(self, mode: Mode) -> float:
         if mode == "walk":
@@ -296,32 +303,64 @@ class Route:
         """The whole way in metres."""
         return shapely.LineString(np.concatenate([self.network.shape(piece) for piece in self.pieces]))
 
+    @cached_property
+    def facilities(self) -> list[tuple[float, Facility]]:
+        """Hospitals, clinics, police and transport by the route, in its order, with their distance from it."""
+        helpful = [facility for facility in self.store.facilities if facility.type in FACILITY_WORDS]
+        spots = shapely.points(np.array([(f.lon, f.lat) for f in helpful]).reshape(-1, 2) * METRES_PER_DEGREE)
+        distances = shapely.distance(self.line, spots)
+        places = shapely.line_locate_point(self.line, spots)
+        near = sorted(
+            (place, facility.id, distance, facility)
+            for place, distance, facility in zip(places.tolist(), distances.tolist(), helpful)
+            if distance <= NEAR_ROUTE_METRES
+        )
+        return [(distance, facility) for _, _, distance, facility in near]
+
     def segments(self) -> list[RouteSegment]:
         """The way in parts. Neighbouring roads with the same details become one part."""
         details = ("name", "highway", "walkway", "lit")
-
-        def details_of(step: tuple[Piece, float]) -> tuple[str | None, ...]:
-            tags = self.network.tags[step[0].road]
-            return tuple(tags[detail] for detail in details)
+        steps = []
+        for piece, length in zip(self.pieces, self.lengths):
+            corners = (self.network.shape(piece) / METRES_PER_DEGREE).round(6).tolist()
+            line = [corner for corner, _ in groupby(corners)]
+            if len(line) > 1:  # a shorter one is only a point, and its neighbours meet there
+                tags = self.network.tags[piece.road]
+                steps.append((tuple(tags[detail] for detail in details), length, line))
 
         segments = []
-        for values, group in groupby(zip(self.pieces, self.lengths), details_of):
-            steps = list(group)
-            corners = np.concatenate([self.network.shape(piece) for piece, _ in steps])
-            degrees = (corners / METRES_PER_DEGREE).round(6).tolist()
-            line = [corner for corner, _ in groupby(degrees)]  # two roads share the corner where they meet
+        for values, group in groupby(steps, lambda step: step[0]):
+            _, lengths, lines = zip(*group)
+            corners = [corner for corner, _ in groupby(chain(*lines))]  # two roads share the corner where they meet
             segments.append(
                 RouteSegment(
                     **dict(zip(details, values)),
-                    length_m=round(sum(length for _, length in steps), 1),
-                    geometry=[Point(lat=lat, lon=lon) for lon, lat in line],
+                    length_m=round(sum(lengths), 1),
+                    geometry=[Point(lat=lat, lon=lon) for lon, lat in corners],
                 )
             )
         return segments
 
 
+def look_alike(one: Route, other: Route) -> bool:
+    """True when the two are so close to each other, nearly all the way, that they look like one on the map."""
+    if one.pieces == other.pieces:
+        return True
+    longer, shorter = (one.line, other.line) if one.length >= other.length else (other.line, one.line)
+    least, most = CLOSE_METRES
+    close = min(most, max(least, CLOSE_SHARE_OF_LENGTH * longer.length))
+    return longer.intersection(shorter.buffer(close)).length > NEARLY_ALL * longer.length
+
+
+def are_one_option(one: Route, other: Route, mode: Mode) -> bool:
+    """True when two routes look alike and we also know nothing that tells them apart."""
+    if mode == "walk" and abs(one.main_road_share - other.main_road_share) >= NOTABLE_DIFFERENCE:
+        return False
+    return not make_reasons("A", {"A": one, "B": other}, mode) and look_alike(one, other)
+
+
 def find_routes(
-    network: RoadNetwork, start: Stop, end: Stop, asked: Preference
+    network: RoadNetwork, start: Stop, end: Stop, asked: Preference, mode: Mode, store: GeoStore
 ) -> tuple[list[Route], bool]:
     """One to three routes that differ, the recommended one first and the others by length.
 
@@ -334,7 +373,7 @@ def find_routes(
             raise ApiError(
                 422, "no_route", "Our map shows no way between these two places. Please try a place close by."
             )
-        return Route(network, pieces, preferences)
+        return Route(network, pieces, store, preferences)
 
     found = {preference: search(network.costs[preference], preference) for preference in EXTRA_COST}
     longest = MAX_TIMES_LONGER * found["shortest"].length
@@ -348,20 +387,26 @@ def find_routes(
         if route is recommended:
             continue
         # The first one stays, so an option is never a stand-in for the route that was asked for.
-        same = next((other for other in routes if other.is_like(route)), None)
+        same = next((other for other in routes if are_one_option(other, route, mode)), None)
         if same:
             same.preferences += route.preferences
         else:
             routes.append(route)
 
-    if len(routes) == 1:
-        costs = list(network.costs["balanced"])
-        for street in recommended.used:
+    # Look for another way that avoids the streets of all routes so far. On a wide road the first try
+    # often finds only the other side of it, so that one is avoided next.
+    costs, avoid = list(network.costs["balanced"]), list(found.values())
+    for _ in range(TRIES_FOR_ANOTHER_ROUTE if len(routes) == 1 else 0):
+        for street in {network.street(piece.road) for route in avoid for piece in route.pieces}:
             for road in {street, network.back[street]} - {None}:
                 costs[road] *= USED_STREET_COST
         other = search(costs)
-        if other.length <= longest and not other.is_like(recommended):
+        if other.length > longest:
+            break
+        if not are_one_option(other, recommended, mode):
             routes.append(other)
+            break
+        avoid = [other]
     return [recommended, *sorted(routes[1:], key=lambda route: route.length)], too_long
 
 
@@ -372,13 +417,40 @@ def in_words(metres: float) -> str:
     return f"{metres / 1000:.1f} km" if metres >= 995 else f"{max(10, round(metres, -1)):.0f} m"
 
 
-def percent(share: float) -> str:
+def whole_percents(shares: list[float]) -> list[int]:
+    """Shares that are 1 together, as whole percentages that are 100 together. A little counts as 1."""
+    exact = [100 * share for share in shares]
+    points = [max(1, int(part)) if part else 0 for part in exact]
+    # Rounding down leaves some of the 100. They go to the shares that lost most.
+    lost_most = sorted(range(len(shares)), key=lambda n: points[n] - exact[n])
+    for n in lost_most[: max(0, 100 - sum(points))]:
+        points[n] += 1
+    return points
+
+
+def percent(share: float, points: int) -> str:
     """Never "0%" for a little, or "100%" for not quite all."""
     if 0 < share < 0.01:
         return "less than 1%"
     if 0.99 < share < 1:
         return "more than 99%"
-    return f"{share:.0%}"
+    return f"{points}%"
+
+
+def percent_value(share: float) -> float:
+    """The number for a card. It shows one decimal, so 99.96 must not become 100, or 0.04 become 0."""
+    return 100 * share if share in (0, 1) else min(99.9, max(0.1, round(100 * share, 1)))
+
+
+def shares_in_words(route: Route, tag: str, marked_yes: str, marked_no: str) -> str:
+    """Like "40% of this route is marked as lit. 10% is marked as not lit. For 50% the map does not say.\""""
+    words = route.percentages(tag)
+    lines = [f"{words['yes']} of this route {marked_yes}."]
+    if route.share(tag, "no"):
+        lines.append(f"{words['no']} {marked_no}.")
+    if route.share(tag, "unknown"):
+        lines.append(f"For {words['unknown']} the map does not say.")
+    return " ".join(line[0].upper() + line[1:] for line in lines)
 
 
 def joined(words: list[str]) -> str:
@@ -386,20 +458,6 @@ def joined(words: list[str]) -> str:
 
 
 # What an option shows
-
-
-def facilities_near(route: Route, store: GeoStore) -> list[tuple[float, Facility]]:
-    """Hospitals, clinics, police and transport by the route, in its order, with their distance from it."""
-    helpful = [facility for facility in store.facilities if facility.type in FACILITY_WORDS]
-    spots = shapely.points(np.array([(f.lon, f.lat) for f in helpful]).reshape(-1, 2) * METRES_PER_DEGREE)
-    distances = shapely.distance(route.line, spots)
-    places = shapely.line_locate_point(route.line, spots)
-    near = sorted(
-        (place, facility.id, distance, facility)
-        for place, distance, facility in zip(places.tolist(), distances.tolist(), helpful)
-        if distance <= NEAR_ROUTE_METRES
-    )
-    return [(distance, facility) for _, _, distance, facility in near]
 
 
 def facilities_to_list(near: list[tuple[float, Facility]], store: GeoStore) -> list[FacilityOut]:
@@ -424,12 +482,10 @@ def count_reports(route: Route, reports: list[PublicReport]) -> int:
     return total
 
 
-def make_indicators(
-    route: Route, near: list[tuple[float, Facility]], reports: list[PublicReport], store: GeoStore
-) -> list[Indicator]:
+def make_indicators(route: Route, reports: list[PublicReport]) -> list[Indicator]:
     def from_the_map(coverage: float | None, note: str) -> Evidence:
         return Evidence(
-            source="OpenStreetMap", collected_on=store.manifest.osm_timestamp.date(), coverage=coverage,
+            source="OpenStreetMap", collected_on=route.store.manifest.osm_timestamp.date(), coverage=coverage,
             level=evidence_level(coverage), note=note,
         )
 
@@ -467,18 +523,16 @@ def make_indicators(
     )
 
     lit_known = route.share("lit", "yes", "no")
-    lit = route.share("lit", "yes") / lit_known if lit_known else None
     lighting = Indicator(
         key="lighting",
         label="Street lighting",
-        available=lit is not None,
-        value=None if lit is None else round(100 * lit, 1),
-        unit="% of the mapped part",
+        available=lit_known > 0,
+        value=percent_value(route.share("lit", "yes")) if lit_known else None,
+        unit="%",
         plain=(
-            "The map does not say if there is street lighting on this route."
-            if lit is None
-            else f"The map has lighting details for {percent(lit_known)} of this route. "
-            f"{percent(round(lit, 4))} of that part is marked as lit."
+            shares_in_words(route, "lit", "is marked as lit", "is marked as not lit")
+            if lit_known
+            else "The map does not say if there is street lighting on this route."
         ),
         why=(
             "Almost no street in Peshawar has lighting details on the map, so we cannot compare routes by light. "
@@ -487,19 +541,15 @@ def make_indicators(
         evidence=from_the_map(lit_known, tags_note),
     )
 
-    walkway, no_walkway = route.share("walkway", "yes"), route.share("walkway", "no")
     walkway_known = route.share("walkway", "yes", "no")
-    walkway_unknown = route.share("walkway", "unknown")
     pedestrian = Indicator(
         key="pedestrian",
         label="Mapped walkways",
         available=walkway_known > 0,
-        value=round(100 * walkway, 1) if walkway_known else None,
+        value=percent_value(route.share("walkway", "yes")) if walkway_known else None,
         unit="%",
         plain=(
-            f"{percent(walkway)} of this route has a mapped walkway."
-            + (f" {percent(no_walkway)} is marked as having none." if no_walkway else "")
-            + (f" For {percent(walkway_unknown)} the map does not say." if walkway_unknown else "")
+            shares_in_words(route, "walkway", "has a mapped walkway", "is marked as having none")
             if walkway_known
             else "The map does not say if the streets on this route have a walkway."
         ),
@@ -510,6 +560,7 @@ def make_indicators(
         evidence=from_the_map(walkway_known, tags_note),
     )
 
+    near = route.facilities
     by_type = Counter(facility.type for _, facility in near)
     listed = [f"{by_type[type]} {words[by_type[type] > 1]}" for type, words in FACILITY_WORDS.items() if by_type[type]]
     facilities = Indicator(
@@ -535,16 +586,16 @@ def make_indicators(
         ),
     )
 
-    known = round((walkway_known + lit_known) / 2, 4)
+    known = (walkway_known + lit_known) / 2
     coverage = Indicator(
         key="coverage",
         label="Map details on this route",
         available=True,
-        value=round(100 * known, 1),
+        value=percent_value(known),
         unit="%",
         plain=(
-            f"The map has walkway details for {percent(walkway_known)} of this route and lighting details for "
-            f"{percent(lit_known)}."
+            f"The map has walkway details for {route.percentages('walkway')['known']} of this route and lighting "
+            f"details for {route.percentages('lit')['known']}."
         ),
         why=(
             "The number is the average of the two. A low number means that this comparison knows little about "
@@ -560,38 +611,52 @@ def differ(a: float, b: float, at_least: float = 0) -> bool:
     return a != b and abs(a - b) >= max(at_least, NOTABLE_DIFFERENCE * min(a, b))
 
 
-def make_reasons(this: str, routes: dict[str, Route], facility_counts: dict[str, int], mode: Mode) -> list[str]:
+def make_reasons(this: str, routes: dict[str, Route], mode: Mode) -> list[str]:
     """How this option differs from the others, in numbers. Small differences are left out."""
-    route, others = routes[this], [(id, other) for id, other in routes.items() if id != this]
+    route, others = routes[this], {id: other for id, other in routes.items() if id != this}
     lines = []
     if longer_or_shorter := [
         f"Option {id} is {in_words(other.length)}."
-        for id, other in others
+        for id, other in others.items()
         if differ(route.length, other.length, NOTABLE_METRES)
     ]:
         lines.append(" ".join([f"This route is {in_words(route.length)} long.", *longer_or_shorter]))
 
     # Walkways are no part of the choice for driving.
     walkway = route.share("walkway", "yes")
-    if mode == "walk" and (
-        more_or_less := [
-            f"{percent(share)} of option {id}"
-            for id, other in others
-            if abs((share := other.share("walkway", "yes")) - walkway) >= NOTABLE_DIFFERENCE
-        ]
-    ):
-        lines.append(f"A mapped walkway covers {joined([f'{percent(walkway)} of this route', *more_or_less])}.")
+    more_or_less = {
+        f"option {id}": other
+        for id, other in others.items()
+        if mode == "walk" and abs(other.share("walkway", "yes") - walkway) >= NOTABLE_DIFFERENCE
+    }
+    if more_or_less:
+        lines.append(walkway_reason({"this route": route} | more_or_less))
 
     if more_or_fewer := [
-        f"{facility_counts[id]} on option {id}"
-        for id, _ in others
-        if differ(facility_counts[this], facility_counts[id])
+        f"{len(other.facilities)} on option {id}"
+        for id, other in others.items()
+        if differ(len(route.facilities), len(other.facilities))
     ]:
         lines.append(
             f"Hospitals, clinics, police stations and transport stops on the map within {NEAR_ROUTE_METRES} m: "
-            f"{joined([f'{facility_counts[this]} on this route', *more_or_fewer])}."
+            f"{joined([f'{len(route.facilities)} on this route', *more_or_fewer])}."
         )
     return lines
+
+
+def walkway_reason(routes: dict[str, Route]) -> str:
+    """Compares the mapped walkways, and tells what the map does not say. Unknown never counts as none."""
+    known, unknown = [], []
+    for name, route in routes.items():
+        shares = route.percentages("walkway")
+        if not route.share("walkway", "yes", "no"):
+            unknown.append(name)
+        elif route.share("walkway", "unknown") >= NOTABLE_DIFFERENCE:
+            known.append(f"{shares['yes']} of {name} (not known for {shares['unknown']})")
+        else:
+            known.append(f"{shares['yes']} of {name}")
+    line = f"A mapped walkway covers {joined(known)}."
+    return f"{line} The map does not say for {joined(unknown)}." if unknown else line
 
 
 def make_limitations(route: Route, start: Stop, end: Stop, mode: Mode) -> list[str]:
@@ -603,20 +668,14 @@ def make_limitations(route: Route, start: Stop, end: Stop, mode: Mode) -> list[s
                 "you chose. The way between them is not part of the route."
             )
     for tag, detail in (("walkway", "a walkway"), ("lit", "street lighting")):
-        if unknown := route.share(tag, "unknown"):
-            lines.append(f"For {percent(unknown)} of this route, the map does not say if there is {detail}.")
+        if route.share(tag, "unknown"):
+            unknown = route.percentages(tag)["unknown"]
+            lines.append(f"For {unknown} of this route, the map does not say if there is {detail}.")
 
     if mode == "walk":
-        by_main_road = sum(
-            length
-            for piece, length in zip(route.pieces, route.lengths)
-            if (tags := route.network.tags[piece.road])["highway"].removesuffix("_link") in MAIN_ROADS
-            and tags["walkway"] != "yes"
-        )
-        if by_main_road >= LARGE_SHARE * route.length:
-            lines.append(
-                f"{in_words(by_main_road)} of this route goes along main roads where the map shows no walkway."
-            )
+        if route.main_road_share >= LARGE_SHARE:
+            by_main_road = in_words(route.main_road_share * route.length)
+            lines.append(f"{by_main_road} of this route goes along main roads where the map shows no walkway.")
         lines.append("The map does not show every place where you can cross a road. Please look for crossings.")
         lines.append(f"The time is for walking {WALKING_KPH} km in an hour without stops.")
     else:
@@ -670,7 +729,7 @@ def compare(req: RouteCompareRequest, store: GeoStore, reports: list[PublicRepor
             "Please choose two places that are further apart.",
         )
 
-    found, infrastructure_too_long = find_routes(network, start, end, req.preference)
+    found, infrastructure_too_long = find_routes(network, start, end, req.preference, req.mode, store)
     unavailable = [UnavailablePreference(preference="lower_exposure", reason=NO_EXPOSURE_DATA)]
     if infrastructure_too_long:
         unavailable.append(
@@ -678,19 +737,25 @@ def compare(req: RouteCompareRequest, store: GeoStore, reports: list[PublicRepor
         )
 
     routes = dict(zip("ABC", found))
-    near = {id: facilities_near(route, store) for id, route in routes.items()}
-    facility_counts = {id: len(facilities) for id, facilities in near.items()}
+    neighbours: dict[str, list[str]] = {id: [] for id in routes}
+    for one, other in combinations(routes, 2):
+        if look_alike(routes[one], routes[other]):
+            neighbours[one].append(other)
+            neighbours[other].append(one)
     options = [
         RouteOption(
             id=id,
             matched_preferences=sorted(route.preferences, key=list(EXTRA_COST).index),
             distance_m=round(route.length, 1),
             duration_s=round(route.seconds(req.mode)),
-            indicators=make_indicators(route, near[id], reports, store),
-            why=make_reasons(id, routes, facility_counts, req.mode),
+            indicators=make_indicators(route, reports),
+            why=[
+                *make_reasons(id, routes, req.mode),
+                *(f"This route runs close to option {other} for most of the way." for other in neighbours[id]),
+            ],
             limitations=make_limitations(route, start, end, req.mode),
             segments=route.segments(),
-            facilities=facilities_to_list(near[id], store),
+            facilities=facilities_to_list(route.facilities, store),
         )
         for id, route in routes.items()
     ]
@@ -704,62 +769,3 @@ def compare(req: RouteCompareRequest, store: GeoStore, reports: list[PublicRepor
         unavailable_preferences=unavailable,
         disclaimer=DISCLAIMER,
     )
-
-
-# Recent routes. Nothing here commits. The endpoint does that.
-
-KEPT_RECENT_ROUTES = 10
-
-
-def save_recent_route(
-    db: Session, user_id: str, req: RouteCompareRequest, option_count: int, now: datetime
-) -> None:
-    """Keep this comparison for a user with route history on, and forget all but her last ten."""
-    route = RecentRoute(
-        user_id=user_id,
-        origin_lat=req.origin.lat,
-        origin_lon=req.origin.lon,
-        destination_lat=req.destination.lat,
-        destination_lon=req.destination.lon,
-        origin_name=req.origin_name or None,
-        destination_name=req.destination_name or None,
-        mode=req.mode,
-        preference=req.preference,
-        option_count=option_count,
-        compared_at=now,
-    )
-    db.add(route)
-    # Written before the check. SQLite then lets no other change in until the commit, so a history
-    # that was turned off during the comparison cannot get a late entry.
-    db.flush()
-    if not db.scalar(select(User.route_history).where(User.id == user_id)):
-        db.delete(route)
-        db.flush()
-        return
-    mine = RecentRoute.user_id == user_id
-    kept = select(RecentRoute.id).where(mine).order_by(RecentRoute.id.desc()).limit(KEPT_RECENT_ROUTES)
-    db.execute(delete(RecentRoute).where(mine, RecentRoute.id.not_in(kept)))
-
-
-def recent_routes(db: Session, user_id: str) -> list[RecentRouteOut]:
-    """The newest first."""
-    mine = select(RecentRoute).where(RecentRoute.user_id == user_id).order_by(RecentRoute.id.desc())
-    return [RecentRouteOut.model_validate(route) for route in db.scalars(mine)]
-
-
-def delete_recent_routes(db: Session, user_id: str) -> None:
-    db.execute(delete(RecentRoute).where(RecentRoute.user_id == user_id))
-
-
-def export_recent_routes(db: Session, user_id: str) -> list[dict[str, Any]]:
-    return [route.model_dump(mode="json") for route in recent_routes(db, user_id)]
-
-
-def forget_when_history_is_off(db: Session, user_id: str, preferences: Preferences) -> None:
-    if not preferences.route_history:
-        delete_recent_routes(db, user_id)
-
-
-register_export("recent_routes", export_recent_routes)
-register_erase(delete_recent_routes)
-on_preference_change(forget_when_history_is_off)

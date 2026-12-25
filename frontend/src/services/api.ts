@@ -7,6 +7,7 @@ const SERVER_CODES = [
   "not_allowed",
   "bad_origin",
   "rate_limited",
+  "too_busy",
   "outside_area",
   "no_road_nearby",
   "no_route",
