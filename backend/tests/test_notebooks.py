@@ -13,7 +13,7 @@ import nbformat
 import pytest
 
 from backend.config import REPO_ROOT
-from backend.schemas.ml import STUDY_LABEL, UNUSUAL_MEANING
+from backend.schemas.ml import RESULTS_FILE, STUDY_LABEL, UNUSUAL_MEANING, MlResults
 from backend.tests.test_copy import BANNED_PHRASES, OLD_NAMES, find
 from notebooks import run
 from notebooks.compare import compare
@@ -77,6 +77,22 @@ def test_a_notebook_compared_its_numbers_with_the_saved_results(name):
     [check] = [cell for cell in code_cells(read(name)) if "compare(" in cell.source]
     assert re.search(r"^assert ", check.source, re.MULTILINE)
     assert "All agree with ml_results.json" in "".join(output.get("text", "") for output in check.outputs)
+
+
+def test_the_notebooks_show_the_results_that_are_saved_now():
+    """If this fails after `make ml`, run `make notebooks`."""
+    saved = MlResults.model_validate_json((REPO_ROOT / "data" / RESULTS_FILE).read_bytes())
+    sentences = (
+        [pattern.plain for pattern in (saved.patterns.severity, saved.patterns.hour, saved.patterns.month)],
+        saved.data_quality.notes[:1],
+        [saved.classifier.plain_summary, saved.classifier.importance.plain, *saved.classifier.limitations],
+        [saved.hotspots.choice.plain, saved.hotspots.nearby_check.plain, *saved.hotspots.limitations],
+        [saved.anomalies.repeat_check.plain, saved.anomalies.missing.plain, *saved.anomalies.limitations],
+    )
+    for name, expected in zip(NAMES, sentences, strict=True):
+        # The notebooks print a long text in short lines, so the spaces are not compared.
+        shown = "".join("".join(output.get("text", "") for output in all_outputs(read(name))).split())
+        assert [sentence for sentence in expected if "".join(sentence.split()) not in shown] == [], name
 
 
 @pytest.mark.parametrize("name", NAMES)
