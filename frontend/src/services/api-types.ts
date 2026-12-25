@@ -883,7 +883,9 @@ export interface components {
         };
         /**
          * DashboardSummary
-         * @description What everyone gets. Only counts of public reports, and what the map snapshot holds.
+         * @description What everyone gets: counts of public reports, and what the map snapshot holds.
+         *
+         *     For a signed-in user one indicator is personal: `route_options` counts what her own saved routes hold.
          */
         DashboardSummary: {
             /** Indicators */
@@ -975,8 +977,11 @@ export interface components {
          * @description Where numbers in SheRoute come from. All of it is read from the data itself.
          */
         DataSource: {
-            /** Key */
-            key: string;
+            /**
+             * Key
+             * @enum {string}
+             */
+            key: "openstreetmap" | "reports" | "uk_study";
             /** Name */
             name: string;
             /** Label */
@@ -991,6 +996,8 @@ export interface components {
             credit: string | null;
             /** Licence */
             licence: string | null;
+            /** Licence Note */
+            licence_note: string | null;
             /** Coverage */
             coverage: components["schemas"]["SourceCoverage"][];
         };

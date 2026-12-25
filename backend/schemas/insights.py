@@ -1,6 +1,7 @@
 """What the Command Center and Reports & Insights show."""
 
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel
 
@@ -28,7 +29,10 @@ class ReportsByMonth(BaseModel):
 
 
 class DashboardSummary(BaseModel):
-    """What everyone gets. Only counts of public reports, and what the map snapshot holds."""
+    """What everyone gets: counts of public reports, and what the map snapshot holds.
+
+    For a signed-in user one indicator is personal: `route_options` counts what her own saved routes hold.
+    """
 
     indicators: list[Indicator]
     recent_reports: list[PublicReport]  # at most 5, from the newest months
@@ -59,7 +63,7 @@ class SourceCoverage(BaseModel):
 class DataSource(BaseModel):
     """Where numbers in SheRoute come from. All of it is read from the data itself."""
 
-    key: str
+    key: Literal["openstreetmap", "reports", "uk_study"]
     name: str
     label: StudyLabel | None  # shown with everything that comes from this source
     available: bool
@@ -67,6 +71,7 @@ class DataSource(BaseModel):
     dates: str | None
     credit: str | None
     licence: str | None
+    licence_note: str | None  # what to show when nobody has chosen a licence
     coverage: list[SourceCoverage]
 
 

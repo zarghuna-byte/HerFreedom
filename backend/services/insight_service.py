@@ -42,6 +42,7 @@ from backend.services.safety_service import (
 )
 
 RECENT_REPORTS = 5
+REPORTS_LICENCE: str | None = None  # nobody has chosen one. Write its name here, and the note below goes away
 CSV_COLUMNS = ["category", "cell_lat", "cell_lon", "month", "time_band", "verification"]
 # Excel and other programs run a cell that begins like this as a formula.
 FORMULA_STARTS = ("=", "+", "-", "@", "\t", "\r")
@@ -295,6 +296,7 @@ def map_source(store: GeoStore) -> DataSource:
         dates=f"Map of {taken_on.day} {taken_on:%B %Y}.",
         credit=store.manifest.source,
         licence=store.manifest.licence,
+        licence_note=None,
         coverage=[
             SourceCoverage(what="Walkways", evidence=layers.walkway),
             SourceCoverage(what="Street lighting", evidence=layers.lit),
@@ -313,7 +315,8 @@ def report_source(reports: list[PublicReport]) -> DataSource:
         holds=found.plain,
         dates=f"Events {months_in_words(report.month for report in reports)}." if reports else None,
         credit=None,
-        licence=None,
+        licence=REPORTS_LICENCE,
+        licence_note=None if REPORTS_LICENCE else "SheRoute has not chosen a licence for these reports yet.",
         coverage=[SourceCoverage(what="Events that people reported", evidence=found.evidence)],
     )
 
@@ -334,6 +337,7 @@ def study_source(study: MlResults | None, no_study: str) -> DataSource:
         ),
         credit=data.attribution if data else None,
         licence=data.licence if data else None,
+        licence_note=None,
         coverage=[SourceCoverage(what="Details of each collision", evidence=data.evidence)] if data else [],
     )
 

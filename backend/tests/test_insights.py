@@ -144,6 +144,17 @@ def test_the_facilities_are_counted_from_the_map(indicator):
     assert "We do not know how complete it is" in facilities["evidence"]["note"]
 
 
+def test_every_kind_of_facility_is_named(use_map, indicator):
+    kinds = ["hospital", "clinic", "police", "police", "pharmacy", "transport", "transport", "transport", "fire_station"]
+    use_map(small_map(facilities=[facility(kind, 100) for kind in kinds]))
+    facilities = indicator("facilities")
+    assert facilities["value"] == 9
+    assert facilities["plain"] == (
+        "9 facilities in Peshawar on OpenStreetMap: 2 hospitals or clinics, 2 police stations, 1 pharmacy, "
+        "3 transport stops, 1 fire station."
+    )
+
+
 def test_a_map_without_any_facility_does_not_say_that_there_is_none(use_map, indicator):
     use_map(small_map())
     facilities = indicator("facilities")
@@ -280,7 +291,8 @@ def test_the_trend_says_that_the_last_months_can_still_grow(ask, publish, clock)
     publish(30)
     clock.now = FEBRUARY
     trend = ask()["trend"]
-    assert trend["this_month"] == trend["months"][-1]["month"] == "2026-02"
+    assert trend["this_month"] == trend["months"][-1]["month"] == "2026-02"  # in UTC it is still January
+    assert ask(INSIGHTS)["by_month"] == trend
     assert "The present month is not over yet." in trend["reason"]
     note = trend["evidence"]["note"]
     assert "the latest months can still grow" in note
@@ -345,7 +357,9 @@ def test_a_long_search_for_hotspots_does_not_hold_the_page(ask, indicator, publi
     try:
         waiting = indicator("hotspots")
         assert (waiting["available"], waiting["value"]) == (False, None)
-        assert "still looking for hotspots" in waiting["plain"]
+        assert waiting["plain"] == (
+            "SheRoute is still looking for hotspots in the public reports. Please try again in a few seconds."
+        )
         assert without_hotspots(ask()) == without_hotspots(usual)
     finally:
         may_finish.set()
@@ -588,7 +602,9 @@ def test_the_sources_are_read_from_the_files(ask, publish):
 
     assert (reports["key"], reports["available"]) == ("reports", True)
     assert (reports["holds"], reports["dates"]) == ("3 public reports.", "Events from November 2025 to January 2026.")
-    assert reports["licence"] is None  # nobody has decided on one
+    assert reports["licence"] is None
+    assert reports["licence_note"] == "SheRoute has not chosen a licence for these reports yet."
+    assert streets["licence_note"] is None and uk["licence_note"] is None
 
     assert (uk["key"], uk["label"], uk["available"]) == ("uk_study", STUDY_LABEL, True)
     assert f"{study.dataset.collisions:,}" in uk["holds"]
@@ -605,10 +621,17 @@ def test_the_source_of_reports_without_any(ask, publish):
     assert ask(INSIGHTS)["sources"][1]["dates"] == "Events from January 2026."
 
 
+def test_a_chosen_licence_for_the_reports_replaces_the_note(ask, monkeypatch):
+    monkeypatch.setattr(insight_service, "REPORTS_LICENCE", "Some Licence 1.0")
+    reports = ask(INSIGHTS)["sources"][1]
+    assert (reports["licence"], reports["licence_note"]) == ("Some Licence 1.0", None)
+
+
 def test_the_insights_work_without_the_results_of_the_study(app, ask, tmp_path):
     app.state.settings.data_dir = tmp_path
     uk = ask(INSIGHTS)["sources"][2]
     assert (uk["available"], uk["label"], uk["dates"], uk["coverage"]) == (False, STUDY_LABEL, None, [])
+    assert (uk["licence"], uk["licence_note"]) == (None, None)  # not known here, which is not the same as not chosen
     assert "right now" in uk["holds"]
 
 

@@ -74,7 +74,7 @@ async def hotspots_indicator(reports: Chosen, facts: bytes) -> Indicator:
     except Exception as error:
         if limit.expired():  # the calculation goes on, and the map and the next visitors get its result
             return insight_service.hotspots_not_ready(
-                "SheRoute is still looking for hotspots in the latest reports. Please try again in a few seconds."
+                "SheRoute is still looking for hotspots in the public reports. Please try again in a few seconds."
             )
         if isinstance(error, ApiError) and error.code == "too_busy":
             return insight_service.hotspots_not_ready(error.detail)
