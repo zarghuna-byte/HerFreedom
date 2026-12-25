@@ -71,7 +71,7 @@ async function openAllTables() {
   for (const button of buttons) button.click();
   await waitFor(() => expect(within(main()).getAllByRole("table").length).toBeGreaterThan(buttons.length));
 }
-const banner = () => within(main()).getByRole("note", { name: "About this study" });
+const banner = () => within(main()).getByRole("note");
 /** Words as a reader gets them, without the line breaks of the layout. */
 const textOf = (element: Element) => element.textContent!.replace(/\s+/g, " ");
 
@@ -94,7 +94,10 @@ test("each section names the study by itself, because the banner is not always i
   expect(within(main()).getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent)).toEqual(SECTIONS);
   for (const name of SECTIONS) {
     expect(section(name).getByText(LABEL.split(".")[0]!), name).toBeDefined();
-    expect(screen.getByRole("heading", { level: 2, name, description: LABEL })).toBeDefined();
+    const heading = screen.getByRole("heading", { level: 2, name, description: LABEL });
+    // A browser reads a label in place of the text, also for a description. The line above does not notice that.
+    const described = document.getElementById(heading.getAttribute("aria-describedby")!)!;
+    expect(described.matches("[aria-label], [aria-labelledby], :has([aria-label], [aria-labelledby])")).toBe(false);
   }
 });
 
@@ -105,6 +108,12 @@ test("each table says where and when, also for a reader who jumps to it", async 
   expect(all.length).toBeGreaterThan(15);
   const withPlaceAndYear = within(main()).getAllByRole("table", { name: /(Great Britain|Leeds, England),? .*20\d\d/ });
   expect(all.filter((table) => !withPlaceAndYear.includes(table)).map(textOf)).toEqual([]);
+  // Also in sight. The heading of the section can be some screens above.
+  const captions = all.flatMap((table) => table.querySelector("caption")?.textContent ?? []);
+  expect(captions.length).toBeGreaterThan(10);
+  const inSight = (caption: string) => within(main()).queryAllByText(caption, { ignore: ".sr-only" }).length > 0;
+  expect(captions.filter((caption) => !inSight(caption))).toEqual([]);
+  expect(screen.getByRole("heading", { level: 3, name: "Map of the groups in Leeds" })).toBeDefined();
 });
 
 test("without results the page says how to make them, and shows them after another try", async () => {
@@ -448,6 +457,39 @@ test("the list says in words where a group is, and from which point", async () =
   const places = [...leeds.getByRole("table").querySelectorAll("tbody tr")].map((row) => row.children[1]!.textContent);
   expect(places).toEqual(["10.0 km north", "10.0 km east", "7.1 km south-west"]);
   expect(leeds.getByText(/Leeds Town Hall/)).toBeDefined();
+});
+
+test("the way from the city centre to each group is right", async () => {
+  // Calculated in another way than on the page: as points in space, on the shape of the earth that GPS uses (WGS 84).
+  const radians = (degrees: number) => (degrees * Math.PI) / 180;
+  const inSpace = (latitude: number, longitude: number) => {
+    const [lat, lon] = [radians(latitude), radians(longitude)];
+    const flat = 0.00669437999014;
+    const n = 6_378_137 / Math.sqrt(1 - flat * Math.sin(lat) ** 2);
+    return [n * Math.cos(lat) * Math.cos(lon), n * Math.cos(lat) * Math.sin(lon), n * (1 - flat) * Math.sin(lat)];
+  };
+  const centre = [53.8003, -1.5497] as const; // Leeds Town Hall
+  const between = (a: number[], b: number[]) => Math.hypot(...a.map((value, i) => value - b[i]!));
+  const compass = ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"];
+
+  await openPage();
+  const rows = [...section("Groups of collisions in Leeds").getByRole("table").querySelectorAll("tbody tr")];
+  expect(rows.map((row) => row.children[1]!.textContent)).toEqual(
+    STUDY.hotspots.groups.map(({ latitude, longitude }) => {
+      const group = inSpace(latitude, longitude);
+      // The direction is the one of the eight whose point, as far away as the group, is nearest to the group.
+      const metres = between(inSpace(...centre), group);
+      const nearest = compass
+        .map((name, i) => {
+          const north = (Math.cos(radians(i * 45)) * metres) / 6_371_000;
+          const east = (Math.sin(radians(i * 45)) * metres) / 6_371_000 / Math.cos(radians(centre[0]));
+          const point = inSpace(centre[0] + (north * 180) / Math.PI, centre[1] + (east * 180) / Math.PI);
+          return { name, away: between(point, group) };
+        })
+        .sort((a, b) => a.away - b.away)[0]!;
+      return `${(metres / 1000).toFixed(1)} km ${nearest.name}`;
+    }),
+  );
 });
 
 test("the map asks for no pictures before it comes near the screen", async () => {

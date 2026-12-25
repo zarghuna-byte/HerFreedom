@@ -46,7 +46,7 @@ export function ChartFigure({ title, help, about, text, table, children }: Chart
               All numbers in a table<span className="sr-only">: {title}</span>
             </span>
           </Button>
-          {showsTable && <DataTable caption={`${title}. ${about}`} captionHidden {...table} />}
+          {showsTable && <DataTable caption={`${title}. ${about}`} {...table} />}
         </>
       )}
     </figure>

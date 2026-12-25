@@ -24,7 +24,7 @@ export function Leeds({ hotspots }: Pick<MlResults, "hotspots">) {
       <LongText>{hotspots.plain_summary}</LongText>
       <div className="@container">
         <h3 id="map-of-groups" className="text-lg">
-          Map of the groups
+          Map of the groups in Leeds
         </h3>
         <p className="mt-1 mb-3 max-w-prose">
           Each circle has the number of its group. It reaches as far as the distance in the list below. {radius_note}
@@ -112,13 +112,13 @@ function useNearScreen(element: RefObject<HTMLElement | null>): boolean {
 const km = (metres: number) => `${(metres / 1000).toFixed(1)} km`;
 
 const DIRECTIONS = ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"];
-const METRES_PER_DEGREE = 111_200;
+/** In Leeds. The earth is not a perfect ball, so these are not the same in another place. */
+const METRES_PER_DEGREE = { north: 111_300, east: 65_890 };
 
 /** Such as "4.6 km north-east". A city is small enough to treat as flat. */
 function fromCentre(latitude: number, longitude: number): string {
-  const north = (latitude - CITY_CENTRE.latitude) * METRES_PER_DEGREE;
-  const east =
-    (longitude - CITY_CENTRE.longitude) * METRES_PER_DEGREE * Math.cos((CITY_CENTRE.latitude * Math.PI) / 180);
+  const north = (latitude - CITY_CENTRE.latitude) * METRES_PER_DEGREE.north;
+  const east = (longitude - CITY_CENTRE.longitude) * METRES_PER_DEGREE.east;
   const eighths = Math.round(Math.atan2(east, north) / (Math.PI / 4));
   return `${km(Math.hypot(north, east))} ${DIRECTIONS[(eighths + 8) % 8]}`;
 }

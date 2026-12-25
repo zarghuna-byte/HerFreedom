@@ -2,10 +2,8 @@ import { NOTHING } from "./format";
 import { TableScroll } from "./TableScroll";
 
 type DataTableProps = {
-  /** What the table holds, also for screen readers. */
+  /** What the table holds, where and when. It stands above the table, and screen readers get it too. */
   caption: string;
-  /** For a table with the same words above it already. */
-  captionHidden?: boolean;
   /** The names of the columns. The first one is for the names of the rows. */
   columns: string[];
   /**
@@ -18,15 +16,13 @@ type DataTableProps = {
 };
 
 /** Names on the left, numbers on the right. */
-export function DataTable({ caption, captionHidden = false, columns, rows, empty = NOTHING }: DataTableProps) {
+export function DataTable({ caption, columns, rows, empty = NOTHING }: DataTableProps) {
   return (
     <div>
       {/* Outside the part that scrolls, or it would be cut off. Screen readers get the one in the table. */}
-      {!captionHidden && (
-        <p aria-hidden className="pb-1 font-semibold">
-          {caption}
-        </p>
-      )}
+      <p aria-hidden className="pb-1 font-semibold">
+        {caption}
+      </p>
       {rows.length === 0 ? (
         <p>{empty}</p>
       ) : (

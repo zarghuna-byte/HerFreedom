@@ -56,6 +56,8 @@ test("a figure has a name, says what it is about, and keeps its table behind a b
     "April600",
   ]);
   expect(table.getByRole("rowheader", { name: "March" })).toBeDefined();
+  // What the table holds is in sight above it. On a phone the title of the chart is no longer on the screen there.
+  expect(figure.getByText("Month. Things counted in the test", { ignore: ".sr-only" })).toBeDefined();
   // A wide table scrolls by itself, also with the keyboard.
   expect(figure.getByRole("region", { name: "Month. Things counted in the test" }).tabIndex).toBe(0);
 
