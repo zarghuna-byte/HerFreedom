@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 from backend.database.reports import Category, Report, Status, TimeBand
 from backend.db import get_now
 from backend.geo.area import snap_to_cell
+from backend.schemas.common import Point
 from backend.schemas.reports import Decision, ModeratorReport, NewReport, PublicReport, SameCell
 from backend.services.housekeeping import register_job
 from backend.services.rate_limit import RateLimiter
@@ -158,6 +159,10 @@ register_job(delete_extra_marked_reports)
 
 # The public view
 
+# The public reports are read by one thread at a time. SQLite saves nothing while anyone reads, and reads that
+# overlap take many times as long. With many visitors, a check-in then waited until it failed.
+_reading = Lock()
+
 
 def public_reports(
     db: Session,
@@ -184,7 +189,16 @@ def public_reports(
         .group_by(Report.cell_lat, Report.cell_lon)
         .having(func.count() >= MIN_SENSITIVE_IN_CELL)
     )
-    query = select(Report).where(
+    # Only what the public may know. Whole reports would also bring the texts, and take much longer.
+    query = select(
+        Report.id,
+        Report.category,
+        Report.cell_lat,
+        Report.cell_lon,
+        Report.happened_on,
+        Report.time_band,
+        Report.verification,
+    ).where(
         Report.status == "approved",
         or_(
             Report.category.not_in(SENSITIVE),
@@ -200,16 +214,19 @@ def public_reports(
     if date_to:
         last_day = monthrange(date_to.year, date_to.month)[1]
         query = query.where(Report.happened_on <= date_to.replace(day=last_day))
+    db.connection()  # opened before the lock, so that nobody waits for a connection while others wait for the lock
+    with _reading:
+        rows = db.execute(query).all()  # all of them, because SQLite's own lock stays until the last row
     found = [
         PublicReport(
             id=report.id,
             category=report.category,
-            cell=report.cell,
+            cell=Point(lat=report.cell_lat, lon=report.cell_lon),
             month=month_of(report.happened_on),
             time_band=report.time_band,
             verification=report.verification,
         )
-        for report in db.scalars(query)
+        for report in rows
     ]
     # Newest month first. Inside a month the random ids decide, so the order says nothing about
     # the day of a report or when it arrived.

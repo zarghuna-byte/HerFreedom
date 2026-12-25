@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
-import { api, ApiError } from "../../services/api";
+import { api, ApiError, TOO_LATE } from "../../services/api";
 import type { Answer, Question } from "./trip";
 
 type Comparison =
@@ -17,7 +17,6 @@ type Comparison =
  * answer has 100 kB, which is up to 27 seconds more on the slowest mobile networks.
  */
 const LIMIT_MS = 45_000;
-const TOO_LATE = "SheRoute did not answer in time. Please try again."; // not the words for a lost connection
 
 /**
  * The comparison for `question`, asked for only by `compare`. An answer belongs to one question: as soon as that

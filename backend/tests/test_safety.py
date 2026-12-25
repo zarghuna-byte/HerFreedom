@@ -7,14 +7,17 @@ import random
 import re
 import threading
 import time
+import tracemalloc
 from collections import OrderedDict
 from collections.abc import Iterable
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from datetime import UTC, date, datetime
 from itertools import count, product
-from math import cos, pi, sin
+from math import cos, dist, pi, sin, sqrt
+from statistics import mean
 
 import networkx as nx
+import numpy as np
 import pytest
 from shapely.geometry import LineString
 
@@ -35,6 +38,8 @@ from backend.services.safety_service import (
     describe_group,
     hotspots,
     in_metres,
+    report_distances,
+    silhouette,
 )
 
 OUTSIDE = "Part of this circle is outside the area that SheRoute covers. Nothing there is counted."
@@ -321,6 +326,56 @@ def test_groups_of_under_five_are_dropped():
     assert_no_concentration([report(*place) for place in places for _ in range(4)])
 
 
+def mean_silhouette(spots: list[tuple[float, float]], labels: list[int]) -> float:
+    """By its definition, report by report, and slowly."""
+    def metres(a: int, b: int) -> float:  # reports of one cell are not at the same point
+        return sqrt(dist(spots[a], spots[b]) ** 2 + CELL_DIAGONAL_M**2 / 6)
+
+    clusters = {label: [n for n, own in enumerate(labels) if own == label] for label in set(labels)}
+    scores = []
+    for n, label in enumerate(labels):
+        others = [other for other in clusters[label] if other != n]
+        if not others:
+            scores.append(0)  # as Rousseeuw defines it for a cluster of one
+            continue
+        inside = mean(metres(n, other) for other in others)
+        outside = min(mean(metres(n, m) for m in members) for own, members in clusters.items() if own != label)
+        scores.append((outside - inside) / max(inside, outside))
+    return mean(scores)
+
+
+@pytest.mark.parametrize("sizes", [(1, 1), (1, 12), (20, 40)])
+def test_the_clearness_of_clusters_is_the_mean_silhouette_of_all_reports(sizes):
+    dice = random.Random(3)
+    for _ in range(20):
+        places = dice.sample(range(400), dice.randint(4, 12))
+        cells = np.array([(230.0 * (place % 20), 277.0 * (place // 20)) for place in places])
+        reports_in = np.array([dice.randint(*sizes) for _ in cells])
+        labels = np.array([0, 1, *(dice.randrange(4) for _ in cells[2:])])
+        # The first cluster holds one report only.
+        labels[1:] = np.maximum(labels[1:], 1)
+        reports_in[0] = 1
+        labels[-1] = 2
+        expected = mean_silhouette(
+            [tuple(cell) for cell, size in zip(cells, reports_in) for _ in range(size)],
+            [int(label) for label, size in zip(labels, reports_in) for _ in range(size)],
+        )
+        assert silhouette(report_distances(cells), reports_in, labels) == pytest.approx(expected, abs=1e-12)
+
+
+def test_many_reports_need_little_memory():
+    reports = [*group(1500, -3000, 0, 80), *group(1500, 3000, 0, 80)]
+    hotspots(reports[:40])  # loads what the search needs
+    tracemalloc.start()
+    try:
+        found = hotspots(reports)
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert len(found.clusters) == 2
+    assert peak < 20_000_000  # a table of all reports against all reports has 72 MB
+
+
 def test_the_size_of_a_cell_in_peshawar():
     cell = snap_to_cell(HERE)
     opposite = Point(lat=cell.lat + CELL_DEGREES, lon=cell.lon + CELL_DEGREES)
@@ -382,12 +437,17 @@ def test_the_summary_covers_reports_facilities_walkways_and_lighting():
 
 
 def test_an_area_without_reports_is_not_shown_as_zero():
-    for reports in ([], [report(*FAR_AWAY)]):
+    # "No local reports yet" would be false when there are reports in another part of the city.
+    elsewhere = "No public report within 1 km. That does not mean lower risk."
+    for reports, plain in (([], NO_REPORTS), ([report(*FAR_AWAY)], elsewhere)):
         found = summary(reports=reports)["reports"]
         assert (found.available, found.value, found.unit) == (False, None, None)
-        assert found.plain == NO_REPORTS
+        assert found.plain == plain
         assert found.why
         assert not re.search(r"\b0\b", found.model_dump_json())
+    assert summary(reports=[report(500, 0)], radius_m=300)["reports"].plain == (
+        "No public report within 300 m. That does not mean lower risk."
+    )
 
 
 def test_what_is_not_known_is_never_a_number():
@@ -490,6 +550,37 @@ def test_walkways_and_lighting_are_unavailable_where_nothing_is_mapped(streets):
         assert found[key].plain.startswith("We do not know")
         assert found[key].evidence.level == "none"
     assert "does not mean that they are dark" in found["lighting"].plain
+
+
+@pytest.mark.parametrize(
+    "key, unknown, known",
+    [
+        ("walkways", "We do not know whether the streets here have walkways.", "is mapped without one."),
+        (
+            "lighting",
+            "We do not know how the streets here are lit. "
+            "That does not mean that they are dark, or that they are lit.",
+            "is mapped as not lit.",
+        ),
+    ],
+)
+def test_no_zero_where_most_streets_are_not_mapped(key, unknown, known):
+    mostly_unknown = [street((0, 0), (490, 0), "no", "no"), street((0, 100), (510, 100))]
+    found = summary(small_map(*mostly_unknown))[key]
+    assert (found.available, found.value, found.unit) == (False, None, None)
+    # What is known stays in the text.
+    assert found.plain == (
+        f"{unknown} 490 m of the 1 km of streets within 1 km {known} For the rest, nobody has mapped it."
+    )
+    assert "most of the streets within 1 km" in found.why
+    assert found.evidence.coverage == pytest.approx(0.49, abs=0.001)
+
+    half_known = [street((0, 0), (510, 0), "no", "no"), street((0, 100), (490, 100))]
+    found = summary(small_map(*half_known))[key]
+    assert (found.available, found.value, found.unit) == (True, 0, "m")
+    # A street that is mapped as "yes" is never hidden.
+    found = summary(small_map(*mostly_unknown, street((0, 200), (20, 200), "yes", "yes")))[key]
+    assert (found.available, found.value) == (True, 20)
 
 
 def test_a_little_lighting_is_never_rounded_to_nothing():
@@ -770,6 +861,72 @@ def test_a_failed_calculation_is_not_kept(client, publish, kept, monkeypatch):
     assert client.get("/api/map/hotspots").json()["clusters"][0]["count"] == 30
 
 
+def test_a_calculation_that_fails_when_nobody_waits_is_not_kept(kept, monkeypatch, caplog):
+    reports, may_finish = group(30, 0, 0, 60), threading.Event()
+    chosen, facts = map_api.Chosen(reports, 30), b"facts"
+
+    def fail(*_args):
+        assert may_finish.wait(30)
+        raise RuntimeError("private-words")
+
+    async def leave_and_come_back():
+        leaves = asyncio.create_task(map_api.hotspots(chosen, facts))
+        await asyncio.sleep(0.05)
+        leaves.cancel()
+        await asyncio.sleep(0.05)
+        assert facts in kept
+        may_finish.set()
+        for _ in range(500):
+            if facts not in kept:
+                break
+            await asyncio.sleep(0.01)
+        assert facts not in kept
+        monkeypatch.undo()
+        monkeypatch.setattr(map_api, "_latest_hotspots", kept)
+        return await map_api.hotspots(chosen, facts)
+
+    monkeypatch.setattr(map_api.safety_service, "hotspots", fail)
+    assert asyncio.run(leave_and_come_back()) == hotspots(reports, 30)
+    assert "RuntimeError" in caplog.text  # nobody saw it fail, so the log has to say it
+    assert "private-words" not in caplog.text
+
+
+def test_a_calculation_that_fails_removes_only_itself(kept, monkeypatch):
+    may_finish, newer = threading.Event(), Future()
+
+    def fail(*_args):
+        assert may_finish.wait(30)
+        raise RuntimeError("made up")
+
+    async def replaced_while_it_runs():
+        visitor = asyncio.create_task(map_api.hotspots(map_api.Chosen([], 0), b"facts"))
+        await asyncio.sleep(0.05)
+        kept[b"facts"] = newer
+        may_finish.set()
+        with pytest.raises(RuntimeError):
+            await visitor
+
+    monkeypatch.setattr(map_api.safety_service, "hotspots", fail)
+    asyncio.run(replaced_while_it_runs())
+    assert kept == {b"facts": newer}
+
+
+def test_a_calculation_that_cannot_start_gives_its_place_back(client, publish, kept, monkeypatch):
+    publish(30)
+
+    class NoThread:
+        def submit(self, *_args):
+            raise RuntimeError("made up")
+
+    monkeypatch.setattr(map_api, "_places", threading.BoundedSemaphore(1))
+    with monkeypatch.context() as broken:
+        broken.setattr(map_api, "_calculator", NoThread())
+        for _ in range(2):
+            with pytest.raises(RuntimeError, match="made up"):
+                client.get("/api/map/hotspots")
+    assert client.get("/api/map/hotspots").json()["clusters"][0]["count"] == 30
+
+
 def wait_until(is_true) -> None:
     for _ in range(500):
         if is_true():
@@ -921,7 +1078,7 @@ def test_a_point_is_never_part_of_an_address(client, use_map):
         parameter["name"] for methods in paths.values() for method in methods.values()
         for parameter in method.get("parameters", [])
     }
-    assert len(paths) == 4 and names == {"category", "date_from", "date_to", "time_band"}
+    assert len(paths) == 5 and names == {"category", "date_from", "date_to", "time_band"}
 
 
 # The layers
@@ -1047,6 +1204,46 @@ def test_the_streets_are_prepared_once_for_many_visitors(monkeypatch):
     assert map_api.get_street_map(second) is not maps[0]
 
 
+# The facilities
+
+
+def test_the_map_names_every_facility_as_the_list_around_a_point_does(ask, client, use_map):
+    named = facility("hospital", 100).model_copy(
+        update={"name": "روغتون", "name_en": "City Hospital", "name_ur": "ہسپتال", "phone": "1", "opening_hours": "24/7"}
+    )
+    use_map(small_map(facilities=[named, facility("transport", 200)]))
+    found = ask("facilities")["facilities"]
+    assert found == [
+        {"id": named.id, "type": "hospital", "name": "روغتون", "name_en": "City Hospital", "name_ur": "ہسپتال",
+         "label": "City Hospital", "lat": named.lat, "lon": named.lon},
+        {**found[1], "type": "transport", "name": None, "label": "Transport stop (no name on the map)"},
+    ]
+    for place in found:
+        other = client.get(f"/api/facilities/{place['id']}").json()
+        assert place == {key: other[key] for key in place}
+
+
+def test_the_facilities_say_that_a_missing_place_proves_nothing(ask, use_map):
+    use_map(small_map())
+    evidence = ask("facilities")["evidence"]
+    assert (evidence["source"], evidence["collected_on"]) == ("OpenStreetMap", "2026-11-30")
+    assert (evidence["coverage"], evidence["level"]) == (None, "none")
+    assert "holds what OpenStreetMap has" in evidence["note"]
+    assert "a missing place is not proof that there is none" in evidence["note"]
+
+
+def test_no_real_facility_is_left_out(ask):
+    # The list around a point ends at 10 km and at 100 places. The map must not lose any that way.
+    kinds = [place["type"] for place in ask("facilities")["facilities"]]
+    assert len(kinds) > 200 and kinds.count("transport") > 100
+
+
+def test_the_browser_may_keep_the_facilities_as_long_as_the_layers(client, use_map):
+    use_map(small_map())
+    kept = [client.get(f"/api/map/{what}").headers["Cache-Control"] for what in ("facilities", "layers")]
+    assert kept == ["public, max-age=600"] * 2
+
+
 # Words and privacy
 
 
@@ -1054,7 +1251,7 @@ def test_no_text_judges_a_place(client, publish, use_map):
     use_map(small_map(street((0, 0), (100, 0), "yes", "no")))
     places = [(34, 71.5), (34.03, 71.6), (33.93, 71.38), (1, 1)]
     areas = [{"point": {"lat": lat, "lon": lon}} for lat, lon in places]
-    questions = [("incidents",), ("incidents?category=other",), ("hotspots",), ("layers",)]
+    questions = [("incidents",), ("incidents?category=other",), ("hotspots",), ("layers",), ("facilities",)]
     questions += [("area-summary", area) for area in areas]
     for size in (0, 12, 30):
         publish(size)

@@ -316,6 +316,19 @@ class FacilityService:
             evidence=self._evidence,
         )
 
+    def every_facility(self) -> list[FacilityOut]:
+        """All of them, for the map. `nearby` ends at a radius and at a number of places."""
+        return [self._describe(facility, None) for facility in self.store.facilities]
+
+    def evidence_for_all(self) -> Evidence:
+        """For the list of all facilities. The usual note is about one place."""
+        note = (
+            "This list holds what OpenStreetMap has, a map made by volunteers. We have not checked these places "
+            "ourselves. We do not know how complete the map is: details may be old, and a missing place is not proof "
+            "that there is none."
+        )
+        return self._evidence.model_copy(update={"note": note})
+
 
 @cache
 def emergency_contacts() -> list[EmergencyContact]:
