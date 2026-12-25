@@ -259,6 +259,19 @@ def test_a_type_word_shows_names_with_the_same_word_first():
     assert search("bus", facilities=facilities) == ["Haji Camp Bus Terminal", "BRT Fort Stop"]
 
 
+def test_names_with_the_typed_words_come_before_places_that_only_have_the_type():
+    facilities = [
+        make_facility("node-1", "transport", "Gol Chowk"),
+        make_facility("node-2", "transport", "BRT Chowk"),
+        make_facility("node-3", "transport", "BRT Chowk of the Old Market Stop 5"),
+        make_facility("node-4", "transport", "Bab e Peshawar Chowk"),
+    ]
+    found = ["BRT Chowk of the Old Market Stop 5", "BRT Chowk", "Gol Chowk", "Bab e Peshawar Chowk"]
+    assert search("stop chowk brt", facilities=facilities) == found
+    # The city is one word of three. It does not lift a stop that has none of the others.
+    assert search("brt stop peshawar", facilities=facilities)[0] == found[0]
+
+
 def test_search_looks_in_places_and_facilities_and_shows_each_feature_once():
     places = [make_place("node-1", "bus_station", "Park Stop")]
     facilities = [
@@ -323,6 +336,9 @@ def test_normalise():
     assert normalise("۰۱۲۳۴۵۶۷۸۹ ٠١٢٣٤٥٦٧٨٩") == "0123456789 0123456789"
     assert normalise("آباد") == normalise("اباد")
     assert normalise("- 🔺 .") == ""
+    assert normalise("Peshawar Cantt") == "peshawar cantonment"
+    assert normalise("پشاور کینٹ") == normalise("پشاور چھاؤنی")
+    assert normalise("بس اڈا") == normalise("بس اڈہ")
 
 
 @pytest.mark.parametrize("q", ["a", " a ", "", "  ", "ک\u200c", "کَ", "--", "."])
@@ -575,6 +591,7 @@ def test_lady_reading_hospital_is_found(client, q):
 LADY_READING, HAYATABAD_COMPLEX = "relation-4468928", "way-1237187905"
 KHYBER_TEACHING, KHYBER_TEACHING_EMERGENCY = "relation-13838308", "node-1226398110"
 COMBINED_MILITARY, REHMAN = "way-838453554", "node-12176304844"
+CITY_STATION, CANTONMENT_STATION = "node-2432067850", "node-307633246"
 
 
 @pytest.mark.parametrize(
@@ -604,6 +621,15 @@ COMBINED_MILITARY, REHMAN = "way-838453554", "node-12176304844"
         ("لیڈی ریڈنگ اسپتا", [LADY_READING]),
         ("bus stop near khyber park", ["node-11052336428"]),
         ("saddar bus stop", ["way-906013646"]),
+        ("brt station", ["way-906519866"]),
+        ("station road", ["way-1238350999"]),  # Kohat Road Gas station
+        ("railway station", [CITY_STATION, CANTONMENT_STATION]),
+        ("train station", [CITY_STATION, CANTONMENT_STATION]),
+        ("ریلوے اسٹیشن", [CITY_STATION, CANTONMENT_STATION]),
+        ("peshawar cantt", ["node-7819496891", CANTONMENT_STATION]),  # the town and the station
+        ("پشاور کینٹ", ["node-7819496891", CANTONMENT_STATION]),
+        ("cantt station", [CANTONMENT_STATION]),
+        ("cantt railway station", [CANTONMENT_STATION]),
     ],
 )
 def test_ordinary_wording_finds_the_right_place(client, q, ids):
@@ -632,6 +658,20 @@ def test_the_word_hospital_shows_the_five_large_ones_first(client, q):
     assert [place["kind"] for place in found] == ["hospital"] * 8
     five = [LADY_READING, HAYATABAD_COMPLEX, KHYBER_TEACHING, COMBINED_MILITARY, REHMAN]
     assert [place["id"] for place in found[:5]] == five
+
+
+@pytest.mark.parametrize("q", ["brt stop", "BRT stop peshawar", "stop brt"])
+def test_brt_stops_come_before_other_stops(client, q):
+    found = client.get("/api/places/search", params={"q": q}).json()
+    assert len(found) == 8
+    for place in found:
+        assert "BRT" in place["name"] and "Stop" in place["name"]
+
+
+def test_both_urdu_spellings_of_a_bus_station_give_the_same(client):
+    one, other = (client.get("/api/places/search", params={"q": q}).json() for q in ("بس اڈا", "بس اڈہ"))
+    assert one == other
+    assert one[0]["name"] == "گلبہار بسونو اڈہ"
 
 
 def test_near_me_is_no_name(client):
