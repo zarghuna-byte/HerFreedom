@@ -20,7 +20,7 @@ export function MapNotes({ hintId }: { hintId?: string }) {
           OpenStreetMap contributors <span className="sr-only">(opens in a new tab)</span>
         </a>
       </p>
-      <p>
+      <p className="wrap-anywhere">
         The map pictures come from {TILE_HOST}. It can see your IP address and the area you look at.{" "}
         {/* In a new tab, because the page around the map can hold text that she has not sent yet. */}
         <Link to="/app/settings#privacy" target="_blank" rel="noreferrer" className={LINK}>

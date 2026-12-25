@@ -3,7 +3,8 @@ import type { ReactNode } from "react";
 import type { Location, LocationStatus } from "../../hooks/useLocation";
 import { distance } from "../../services/area";
 
-const ROUGH_METRES = 500;
+/** So far off that the distances to places and the pin on the map can mislead. */
+export const isRough = (accuracy: number | null) => accuracy !== null && accuracy > 500;
 
 const TEXT: Record<LocationStatus, string> = {
   idle: "",
@@ -29,13 +30,13 @@ type LocationMessageProps = {
  * the change. What the position is used for, and whether it is saved, is for the page to say, before the press.
  */
 export function LocationMessage({ location: { status, accuracy }, children }: LocationMessageProps) {
-  const isRough = accuracy !== null && accuracy > ROUGH_METRES;
-  const isWarning = isRough || status === "denied" || status === "unavailable" || status === "outside_area";
+  const rough = isRough(accuracy);
+  const isWarning = rough || status === "denied" || status === "unavailable" || status === "outside_area";
   return (
     <div role="status" className="mt-2 text-sm empty:mt-0">
       {isWarning ? (
         <p className="rounded-control bg-amber-soft px-4 py-3 text-amber">
-          {isRough ? `Your device knows your position only to about ${distance(accuracy)}.` : TEXT[status]} {children}
+          {rough ? `Your device knows your position only to about ${distance(accuracy!)}.` : TEXT[status]} {children}
         </p>
       ) : (
         TEXT[status] && <p>{TEXT[status]}</p>

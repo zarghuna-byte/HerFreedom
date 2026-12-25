@@ -1,11 +1,14 @@
 import json
 import re
+import subprocess
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Annotated
 
+import anyio
 import pytest
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.testclient import TestClient
@@ -16,7 +19,7 @@ from sqlalchemy.orm import Session
 
 from backend.api.errors import ApiError
 from backend.config import REPO_ROOT, Settings
-from backend.db import UTCDateTime, get_db, get_now
+from backend.db import UTCDateTime, get_db, get_now, make_engine
 from backend.geo.area import PESHAWAR_BBOX, cell_key, in_peshawar, snap_to_cell
 from backend.main import create_app
 from backend.schemas.common import Point, evidence_level
@@ -121,6 +124,34 @@ def test_utc_datetime_allows_an_empty_value(moments):
     connection, table = moments
     connection.execute(insert(table).values(at=None))
     assert connection.execute(select(table.c.at)).scalar_one() is None
+
+
+async def threads_of_the_server() -> int:
+    return int(anyio.to_thread.current_default_thread_limiter().total_tokens)
+
+
+def test_no_request_has_to_wait_for_a_database_connection(tmp_path):
+    engine = make_engine(f"sqlite:///{tmp_path / 'many.db'}")
+    threads = anyio.run(threads_of_the_server)
+    assert engine.pool.size() >= threads
+    with ThreadPoolExecutor(1) as opener:
+        # More than threads, because a request keeps its connection while it waits for a thread.
+        connections = [opener.submit(engine.connect).result(timeout=5) for _ in range(3 * threads)]
+        for connection in connections:
+            assert connection.scalar(text("PRAGMA foreign_keys")) == 1
+            connection.close()
+    engine.dispose()
+
+
+def test_a_database_in_memory_still_works():
+    engine = make_engine("sqlite://")
+    with engine.begin() as connection:
+        connection.execute(text("CREATE TABLE words (word TEXT)"))
+        connection.execute(text("INSERT INTO words VALUES ('kept')"))
+    with engine.connect() as connection:
+        assert connection.scalar(text("SELECT word FROM words")) == "kept"
+        assert connection.scalar(text("PRAGMA foreign_keys")) == 1
+    engine.dispose()
 
 
 def test_now_is_in_utc():
@@ -334,6 +365,14 @@ def test_pages_get_the_built_app(built_client, path):
     assert "Content-Security-Policy" in response.headers
 
 
+def test_the_page_of_a_shared_trip_is_not_for_search_engines(built_client):
+    headers = built_client.get("/t/some-token").headers
+    assert headers["X-Robots-Tag"] == "noindex"
+    assert headers["Referrer-Policy"] == "strict-origin"  # no request carries its address
+    for path in ("/", "/app/check-in", "/tips"):
+        assert "X-Robots-Tag" not in built_client.get(path).headers
+
+
 def test_built_files_are_served(built_client):
     assert built_client.get("/assets/app.js").text == "export {}"
     assert_error(built_client.get("/assets/old.js", headers={"Accept": "*/*"}), 404, "not_found")
@@ -359,6 +398,22 @@ def test_make_runs_the_server_without_an_access_log(target):
     assert "http://localhost:9999" in command
 
 
+@pytest.mark.parametrize("target", ["dev", "start"])
+@pytest.mark.parametrize(
+    "before, after",
+    [
+        ("ulimit -S -n 256", "4096"),  # as on a Mac
+        ("ulimit -S -n 10000", "10000"),  # never lower than it was
+        ("ulimit -S -n 256; ulimit -H -n 512", "256"),  # it cannot be raised, and the server starts all the same
+    ],
+)
+def test_make_lets_the_server_open_enough_files(target, before, after):
+    first, server, _ = server_command(target, 9999).partition("exec env ")
+    assert server  # `exec`, so that Ctrl+C reaches the server itself
+    shell = subprocess.run(f"{before}; {first} ulimit -S -n", shell=True, capture_output=True, text=True)
+    assert (shell.stdout.strip(), shell.stderr) == (after, "")
+
+
 def test_a_request_writes_no_ip_or_path_to_the_logs(tmp_path):
     port = free_port()
     base = f"http://127.0.0.1:{port}"
@@ -368,7 +423,12 @@ def test_a_request_writes_no_ip_or_path_to_the_logs(tmp_path):
         assert error.value.code == 404
         error.value.close()
         # Nearby Help sends the position of the user like this.
-        with urllib.request.urlopen(f"{base}/api/facilities/nearby?lat=34.0123&lon=71.5432") as response:
+        search = urllib.request.Request(
+            f"{base}/api/facilities/nearby",
+            data=json.dumps({"point": {"lat": 34.0123, "lon": 71.5432}}).encode(),
+            headers={"Content-Type": "application/json"},
+        )
+        with urllib.request.urlopen(search) as response:
             assert response.status == 200
     # The first line after start-up names the server's own address. Nothing after it may name a visitor's.
     started, _, after_start = log_path.read_text().partition("Uvicorn running on")

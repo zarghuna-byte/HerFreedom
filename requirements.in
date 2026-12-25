@@ -12,9 +12,11 @@ pandas==3.1.2
 pyarrow==27.0.0
 pydantic==2.14.4
 pydantic-settings==2.16.4
+pyproj==3.8.0
 scikit-learn==1.10.0
 shapely==2.2.0
 sqlalchemy==2.1.10
+threadpoolctl==3.8.0
 # Keep this plain, never uvicorn[standard]. That adds WebSocket support, which writes
 # visitors' addresses to the log even when the access log is off.
 uvicorn==0.58.0
