@@ -60,6 +60,7 @@ def find_groups(frame: pd.DataFrame) -> Hotspots:
     later = leeds.loc[leeds["collision_year"] == CHECK_YEAR, PLACE].to_numpy()
     nearby = check_nearby(places, later, models[0].cluster_centers_)
     radii = [group.radius_m / 1000 for group in groups]
+    severe = [group.severity[0].share for group in groups]
     return Hotspots(
         method="K-Means on the easting and northing of each collision, in metres",
         area="Leeds, England",
@@ -79,11 +80,14 @@ def find_groups(frame: pd.DataFrame) -> Hotspots:
         radius_note="The half of a group's collisions that are nearest to the centre are within this distance. "
         "The centre and the distance are rounded to about 100 metres.",
         # Checked in the raw files (`collision_injury_based`). Leeds: 2% before April 2021, 89% in April, then nearly
-        # all. Great Britain: 50% in 2021, 59% in 2024 and 87% in 2025.
+        # all. Great Britain: 50% in 2021, 59% in 2024 and 87% in 2025. A chi-square test over the 13 groups gives
+        # p = 0.04, so a real difference between them is hardly shown.
         severity_note="Fatal and serious are counted together, because a small number could point to one collision. "
         "Since April 2021, police in Leeds have entered the injuries so that the severity follows from them. Many "
         "other forces changed later. This way calls more collisions serious, so do not compare these shares with the "
-        "whole country.",
+        f"whole country. Also do not use them to rank parts of Leeds. They go from {min(severe):.1%} to "
+        f"{max(severe):.1%}, but the smallest group has only {min(group.collisions for group in groups):,} collisions, "
+        "and chance alone can move such a share by several points.",
         plain_summary=" ".join([
             f"K-Means is a method that sorts points on a map into groups. It sorted {len(rows):,} collisions in Leeds "
             f"from {FIT_YEARS[0]} to {FIT_YEARS[-1]} into {chosen} groups. Each centre is the middle of a large area "
@@ -226,7 +230,12 @@ def describe_nearby(share: float, random_mean: float, count: int, collisions: in
     is_clear = as_good <= CLEAR_DRAWS if gap > 0 else as_good >= DRAWS - CLEAR_DRAWS
     text += "." if is_clear else ", but not by a clear margin."
     if gap < 0:
-        text += " K-Means looks for the middle of an area, and that is often not where most collisions are."
+        # Checked for Leeds with 13 groups: 13 random picks land in about 7 or 8 of them, mostly in the large ones. With
+        # one random collision from every group in place of the centres, the share is as low as with the centres.
+        text += (
+            " K-Means puts one centre in every part of the city, also in the quiet parts. Collisions picked at random "
+            "come mostly from the busy parts."
+        )
     return text
 
 

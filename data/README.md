@@ -106,12 +106,12 @@ The question is which severity the police recorded: fatal, serious or slight. It
 - **Number of groups.** Every number from 4 to 20 is scored with the silhouette on all rows, and the best one is used. All scores are saved.
 - **Checks.** The same number of groups is made from 5 random starts and compared. Then the study counts how many collisions in 2025 were within 500 metres of a centre. To compare, it does the same 100 times with random earlier collisions, as many as there are centres. 2025 is used for nothing else here. The groups were made more than once: first trials on 2021 to 2024 led to more random starts, 100 in place of 10. No setting was changed after the first look at 2025.
 - **Reading it.** A centre is the middle of a large area, not a spot. K-Means always finds groups. A road with more traffic has more collisions.
-- **Severity.** Fatal and serious are counted together, because a small number could point to one collision. Police in Leeds changed how they record severity in April 2021, and many other forces changed later. So the shares cannot be compared with the whole country.
+- **Severity.** Fatal and serious are counted together, because a small number could point to one collision. Police in Leeds changed how they record severity in April 2021, and many other forces changed later. So the shares cannot be compared with the whole country. They cannot rank the parts of Leeds either, because some groups are small and chance alone can move a share by several points.
 
 ### Unusual records
 
 An Isolation Forest marks the 1% of the records that differ most from the others. The result is saved under `anomalies`. **Unusual means rare in the records. It does not mean dangerous.**
 
-- **Years.** It reads all five years, because it describes the records and is not tested on later ones. It does not read the severity. Several settings were tried on these same records. The number of trees, the way blanks are treated and the two limits for the list of conditions were chosen after seeing those results.
-- **Conditions.** A condition is listed when it is at least twice as common among the unusual records as among all records, and when at least 100 unusual records have it. Both must be true for each of 5 random starts.
+- **Years.** It reads all five years, because it describes the records and is not tested on later ones. It does not read the severity. Several settings were tried on these same records. The number of trees, the way blanks are treated and the two limits named below were chosen after seeing those results.
+- **Conditions.** A condition is listed when it is at least twice as common among the unusual records as among all records, and when at least 100 unusual records have it. Both must be true for each of 5 random starts. So a very rare condition can be missing, such as fog. A condition on the list can also be common by itself, such as a wet road.
 - **Missing values.** They are filled as in the main severity models, so a blank does not make a record unusual. The share of records with a blank is saved apart, and so is the share with an "other" or "unknown" answer. Neither is listed as a condition.

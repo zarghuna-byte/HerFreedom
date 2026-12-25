@@ -8,12 +8,21 @@ import numpy as np
 import pandas as pd
 import pytest
 from pydantic import ValidationError
+from sklearn.metrics import adjusted_rand_score
 
 from backend.config import REPO_ROOT
 from backend.ml import train_anomaly, train_hotspots
 from backend.ml.clean import FEATURES, TARGET, UNKNOWN_CODES
-from backend.ml.evaluate import FEATURE_LABELS, VALUE_LABELS
-from backend.ml.train_anomaly import compare_conditions, count_share, describe_conditions, find_unusual
+from backend.ml.labels import VALUE_LABELS
+from backend.ml.train_anomaly import (
+    compare_conditions,
+    count_share,
+    describe_common,
+    describe_conditions,
+    describe_limits,
+    find_unusual,
+    flag_records,
+)
 from backend.ml.train_classifier import encoder, split_by_year
 from backend.ml.train_hotspots import (
     check_nearby,
@@ -22,6 +31,7 @@ from backend.ml.train_hotspots import (
     describe_nearby,
     describe_stability,
     find_groups,
+    fit_groups,
     random_shares,
     share_near,
 )
@@ -179,6 +189,25 @@ def test_stability_compares_five_seeds(groups):
     assert "almost the same" in stability.plain
 
 
+def test_each_compared_start_gets_its_own_seed(frame, groups, monkeypatch):
+    seen = []
+
+    def spy(places, count, seed):
+        seen.append((count, seed))
+        return fit_groups(places, count, seed)
+
+    monkeypatch.setattr(train_hotspots, "fit_groups", spy)
+    find_groups(frame)
+    assert seen[-5:] == [(groups.choice.chosen, seed) for seed in groups.stability.seeds]
+
+
+def test_the_groups_follow_their_seed():
+    scattered = np.random.default_rng(4).uniform(0, 10_000, (400, 2))
+    one, again, other = (fit_groups(scattered, 8, seed).labels_ for seed in (42, 42, 43))
+    assert (one == again).all()
+    assert adjusted_rand_score(one, other) < 0.99
+
+
 def test_a_start_with_other_groups_lowers_the_stability():
     usual, renamed, odd = np.arange(100) % 5, 4 - np.arange(100) % 5, np.arange(100) // 20
     assert compare_starts([usual, renamed, usual, usual, usual]).lowest_adjusted_rand == 1
@@ -255,7 +284,8 @@ def test_text_on_the_random_points_says_who_wins(share, as_good, winner, is_clea
     loser = {"better": "worse", "worse": "better"}[winner]
     assert f"the centres did {winner} than the average random pick" in text and f"did {loser}" not in text
     assert ("not by a clear margin" in text) != is_clear
-    assert ("middle of an area" in text) == (winner == "worse")
+    assert ("also in the quiet parts" in text) == (winner == "worse")
+    assert "that is often not where" not in text
     assert f"{share:.1%}" in text and "15.2%" in text and "1,395" in text and "500 m" in text
     assert f"{as_good} of the 100" in text
 
@@ -271,6 +301,11 @@ def test_the_group_texts_say_what_a_centre_is(groups):
     assert "more traffic" in text and "always finds groups" in text
     assert groups.nearby_check.plain in text
     assert "compare" in groups.severity_note
+    shares = [group.severity[0].share for group in groups.groups]
+    fewest = min(group.collisions for group in groups.groups)
+    assert "do not use them to rank parts of Leeds" in groups.severity_note
+    assert f"from {min(shares):.1%} to {max(shares):.1%}" in groups.severity_note
+    assert f"only {fewest:,} collisions" in groups.severity_note
     assert any("No setting was changed after the first look at 2025" in text for text in groups.limitations)
 
 
@@ -317,12 +352,20 @@ def records() -> pd.DataFrame:
 
 def look(rows: pd.DataFrame) -> Anomalies:
     train = split_by_year(rows).train
-    return find_unusual(rows, encoder(train), encoder(train, keep_blanks=True), FEATURE_LABELS, VALUE_LABELS)
+    return find_unusual(rows, encoder(train), encoder(train, keep_blanks=True))
 
 
 @pytest.fixture(scope="module")
 def unusual(records) -> Anomalies:
     return look(records)
+
+
+def test_the_marked_records_follow_their_seed():
+    scattered = np.random.default_rng(4).normal(size=(2000, 6))
+    one, again, other = (flag_records(scattered, seed) for seed in (42, 42, 43))
+    assert one.sum() == other.sum() == 20
+    assert (one == again).all()
+    assert (one != other).any()
 
 
 def test_the_planted_records_are_flagged(unusual):
@@ -363,12 +406,11 @@ def test_blanks_are_reported_apart(records, unusual):
     assert not [entry for entry in unusual.conditions if "missing" in entry.value.lower()]
 
 
-def test_conditions_match_a_count_by_hand(monkeypatch):
-    monkeypatch.setattr(train_anomaly, "MIN_FLAGGED", 3)
+def test_conditions_match_a_count_by_hand():
     rows = details(
         # 4 of the 5 flagged records are in fog, and 5 of all 20. The two blanks still count as records.
         weather_conditions=[7, 7, 7, 7, 1] + [7] + [1] * 12 + [np.nan] * 2,
-        # Snow on the road is rarer, but it has only 2 flagged records.
+        # Both records with snow on the road are flagged.
         road_surface_conditions=[3, 3, 1, 1, 1] + [1] * 15,
         # 3 of the flagged records have a blank here. A blank is no condition.
         road_type=[np.nan, np.nan, np.nan, 6, 6] + [6] * 15,
@@ -381,29 +423,30 @@ def test_conditions_match_a_count_by_hand(monkeypatch):
     flagged = np.arange(20) < 5
     keys = ["weather_conditions", "road_surface_conditions", "road_type", "junction_detail", "speed_limit",
             "number_of_vehicles"]
-    found = compare_conditions(rows, flagged, keys, FEATURE_LABELS, VALUE_LABELS)
-    assert [(entry.key, entry.code) for entry in found] == [("number_of_vehicles", 4), ("weather_conditions", 7)]
-    many, fog = found
+    found = compare_conditions(rows, flagged, keys)
+    assert [(entry.key, entry.code) for entry in found] == [
+        ("number_of_vehicles", 4), ("road_surface_conditions", 3), ("weather_conditions", 7),
+    ]
+    many, snow, fog = found
+    assert (snow.flagged, snow.all_records, snow.times) == (2, 2, 4)
     assert (many.detail, many.value, many.flagged, many.all_records) == ("Number of vehicles", "4 or more", 3, 3)
     assert (fog.flagged, fog.flagged_share, fog.all_records, fog.all_share, fog.times) == (4, 0.8, 5, 0.25, 3.2)
 
 
-def test_a_code_without_an_official_label_is_named_as_such(monkeypatch):
-    monkeypatch.setattr(train_anomaly, "MIN_FLAGGED", 1)
+def test_a_code_without_an_official_label_is_named_as_such():
     rows = details(weather_conditions=[12, 1, 1, 1])
-    [entry] = compare_conditions(rows, np.arange(4) < 1, ["weather_conditions"], FEATURE_LABELS, VALUE_LABELS)
+    [entry] = compare_conditions(rows, np.arange(4) < 1, ["weather_conditions"])
     assert entry.value == "Code 12, not in the data guide"
 
 
 def test_every_code_that_the_cleaning_keeps_has_a_label():
-    labels = train_anomaly.LABELS | VALUE_LABELS
-    assert {key for key in FEATURES if not key.startswith("hour_")} | {"hour"} <= labels.keys()
+    assert {key for key in FEATURES if not key.startswith("hour_")} | {"hour"} <= VALUE_LABELS.keys()
     committed = json.loads((REPO_ROOT / "data" / RESULTS_FILE).read_text())["data_quality"]["codes_per_year"]
     for key, years in committed.items():
         if key != "number_of_vehicles":
             codes = {int(code) for year in years.values() for code in year if code != "missing"}
             unknown = {UNKNOWN_CODES.get(key)}
-            assert codes - unknown <= labels[key].keys(), key
+            assert codes - unknown <= VALUE_LABELS[key].keys(), key
 
 
 def test_only_conditions_that_stand_out_in_every_start_are_listed(records, monkeypatch):
@@ -430,6 +473,28 @@ def test_only_conditions_that_stand_out_in_every_start_are_listed(records, monke
     assert [seed for _, seed in seen] == [*result.repeat_check.seeds, result.repeat_check.seeds[0]]
     assert filled.shape != kept.shape
     assert [inputs.shape for inputs, _ in seen] == [filled.shape] * 5 + [kept.shape]
+
+
+def test_a_condition_with_too_few_records_in_one_start_is_left_out_and_named(records, monkeypatch):
+    odd = np.arange(2000) % 100 == 7
+    starts = []
+
+    def fake(inputs, seed):
+        starts.append(seed)
+        # The third start marks 4 of the 20 records with snow, one below the limit of 5, and 16 others.
+        return odd if len(starts) != 3 else (odd & (np.arange(2000) < 400)) | (np.arange(2000) % 125 == 1)
+
+    monkeypatch.setattr(train_anomaly, "flag_records", fake)
+    result = look(records)
+    assert ("weather_conditions", 3) not in {(entry.key, entry.code) for entry in result.conditions}
+    [text] = [text for text in result.limitations if text.startswith("Two limits")]
+    assert "at least 5 unusual records" in text
+    assert "miss only the first limit" in text
+    assert "(100.0 times as common, 20 unusual records)" in text
+
+    monkeypatch.setattr(train_anomaly, "MIN_FLAGGED", 4)
+    starts.clear()
+    assert ("weather_conditions", 3) in {(entry.key, entry.code) for entry in look(records).conditions}
 
 
 def test_other_and_unknown_answers_are_counted_apart():
@@ -459,6 +524,33 @@ def test_text_on_the_conditions():
     assert "No condition" in describe_conditions([])
 
 
+def rare(value: str, times: float, flagged: int):
+    return SimpleNamespace(detail="Weather", value=value, times=times, flagged=flagged)
+
+
+def test_text_on_the_two_limits(monkeypatch):
+    monkeypatch.setattr(train_anomaly, "MIN_FLAGGED", 100)
+    none = describe_limits([])
+    assert "at least 100 unusual records" in none and "at least 2 times as common" in none and "every start" in none
+    assert "miss only" not in none and "misses only" not in none
+    one = describe_limits([rare("Fog or mist", 4.2, 90)])
+    assert "1 condition misses only the first limit: Weather: Fog or mist (4.2 times as common, 90 unusual" in one
+    three = describe_limits([rare("Fog or mist", 4.2, 90), rare("Snowing", 3.7, 67), rare("Hail", 2.1, 3)])
+    assert "3 conditions miss only the first limit" in three and "Snowing (3.7 times as common, 67" in three
+    assert "Hail" not in three  # only the first two are named
+
+
+def test_text_on_a_common_condition():
+    def entry(value, all_share):
+        return SimpleNamespace(detail="Road surface", value=value, all_share=all_share)
+
+    assert describe_common([entry("Snow", 0.002), entry("Wet or damp", 0.2347), entry("Mud", 0.001)]) == (
+        "A condition on this list can be common by itself. For example, 23.5% of all records have this one: "
+        "Road surface: Wet or damp."
+    )
+    assert describe_common([]) is None
+
+
 def test_the_unusual_texts_say_what_was_done(unusual):
     text = unusual.plain_summary
     assert "2,000" in text and "20" in text
@@ -469,6 +561,8 @@ def test_the_unusual_texts_say_what_was_done(unusual):
         assert f"{part:.1%}" in missing.plain
     assert f"{unusual.repeat_check.mean_overlap:.0%}" in unusual.repeat_check.plain
     assert any("were chosen after seeing those results" in text for text in unusual.limitations)
+    assert any("can be common by itself" in text for text in unusual.limitations)
+    assert "at least 5 unusual records have it" in text and "at least 2 times as common" in text
 
 
 # Both sections in the results file
@@ -492,6 +586,15 @@ def test_the_words_are_fine(groups, unusual):
 def test_two_runs_give_identical_results(frame, groups, records, unusual):
     assert find_groups(frame).model_dump_json() == groups.model_dump_json()
     assert look(records).model_dump_json() == unusual.model_dump_json()
+
+    # What is planted is found from any start. Without it, a start that ignores its seed gives another answer.
+    random = np.random.default_rng(4)
+    scattered = frame.assign(
+        **places(random.uniform(420_000, 440_000, len(frame)), random.uniform(430_000, 445_000, len(frame)))
+    )
+    assert find_groups(scattered) == find_groups(scattered)
+    mixed = records.assign(**{name: random.permutation(records[name]) for name in ORDINARY})
+    assert look(mixed) == look(mixed)
 
 
 def committed_file() -> dict:

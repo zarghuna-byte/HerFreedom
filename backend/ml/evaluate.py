@@ -19,6 +19,14 @@ from sklearn.metrics import balanced_accuracy_score, confusion_matrix, precision
 from backend.config import REPO_ROOT
 from backend.ml.clean import TARGET, load_clean
 from backend.ml.download import download
+from backend.ml.labels import (
+    FEATURE_LABELS,
+    HOUR_LABELS,
+    LIGHT_LABELS,
+    MONTH_LABELS,
+    SEVERITY_LABELS,
+    WEATHER_LABELS,
+)
 from backend.ml.train_anomaly import find_unusual
 from backend.ml.train_classifier import (
     CORES,
@@ -76,54 +84,6 @@ RUN_AGAIN = (
     "The severity models were run more than once. No setting, feature or model was changed after the first 2025 "
     "scores."
 )
-
-# The official labels in the data guide. See data/README.md.
-SEVERITY_LABELS = {1: "Fatal", 2: "Serious", 3: "Slight"}
-LIGHT_LABELS = {
-    1: "Daylight",
-    4: "Darkness - lights lit",
-    5: "Darkness - lights unlit",
-    6: "Darkness - no lighting",
-    7: "Darkness - lighting unknown",
-}
-WEATHER_LABELS = {
-    1: "Fine no high winds",
-    2: "Raining no high winds",
-    3: "Snowing no high winds",
-    4: "Fine + high winds",
-    5: "Raining + high winds",
-    6: "Snowing + high winds",
-    7: "Fog or mist",
-    8: "Other",
-}
-HOUR_LABELS = {hour: f"{hour:02}:00 to {hour:02}:59" for hour in range(24)}
-MONTH_LABELS = {
-    1: "January", 2: "February", 3: "March", 4: "April", 5: "May", 6: "June", 7: "July", 8: "August",
-    9: "September", 10: "October", 11: "November", 12: "December",
-}
-VALUE_LABELS = {
-    "hour": HOUR_LABELS, "month": MONTH_LABELS, "light_conditions": LIGHT_LABELS, "weather_conditions": WEATHER_LABELS,
-}
-FEATURE_LABELS = {
-    **dict.fromkeys(("hour", "hour_sin", "hour_cos"), "Hour of the day"),
-    "month": "Month",
-    "number_of_vehicles": "Number of vehicles",
-    "day_of_week": "Day of the week",
-    "speed_limit": "Speed limit",
-    "first_road_class": "Class of road",
-    "road_type": "Type of road",
-    "junction_detail": "Type of junction",
-    "pedestrian_crossing": "Pedestrian crossing nearby",
-    "light_conditions": "Light",
-    "weather_conditions": "Weather",
-    "road_surface_conditions": "Road surface",
-    "urban_or_rural_area": "Urban or rural area",
-    "involves_pedestrian": "Pedestrian hurt",
-    "involves_cycle": "Bicycle involved",
-    "involves_motorcycle": "Motorcycle involved",
-    "involves_hgv": "Heavy goods vehicle involved",
-    "involves_bus": "Bus or coach involved",
-}
 BASELINE_NAMES = {
     "logistic_regression": "logistic regression",
     "majority_class": "always answering the most common severity",
@@ -175,7 +135,7 @@ def build_results(
         patterns=count_patterns(frame, quality),
         classifier=evaluate_models(sets, models, describe_recording(quality)),
         hotspots=find_groups(frame),
-        anomalies=find_unusual(frame, models.encoder, models.encoder_with_blanks, FEATURE_LABELS, VALUE_LABELS),
+        anomalies=find_unusual(frame, models.encoder, models.encoder_with_blanks),
     )
     return results, models
 

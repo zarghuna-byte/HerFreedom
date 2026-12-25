@@ -6,14 +6,14 @@ This part describes the records and tests nothing on later ones, so it reads eve
 The main result fills blanks with the most common value first, so that a blank does not make a record unusual.
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from itertools import combinations
 
 import numpy as np
 import pandas as pd
 from sklearn.ensemble import IsolationForest
 
-from backend.ml.clean import FLAGS
+from backend.ml.labels import FEATURE_LABELS, MANY_VEHICLES, VALUE_LABELS
 from backend.ml.train_classifier import SEED, Encoder
 from backend.schemas.ml import UNUSUAL_MEANING, Anomalies, Condition, CountShare, MissingDetails, RepeatCheck
 
@@ -25,73 +25,24 @@ MIN_FLAGGED = 100
 MIN_TIMES = 2
 
 DECIMALS = 4
-MANY_VEHICLES = 4  # this many vehicles or more count as one condition
 
-# The official labels in the data guide. See data/README.md. backend/ml/evaluate.py has those of the patterns.
-LABELS: dict[str, dict[int, str]] = {
-    "number_of_vehicles": {1: "1", 2: "2", 3: "3", MANY_VEHICLES: f"{MANY_VEHICLES} or more"},
-    "day_of_week": {
-        1: "Sunday", 2: "Monday", 3: "Tuesday", 4: "Wednesday", 5: "Thursday", 6: "Friday", 7: "Saturday",
-    },
-    "speed_limit": {limit: f"{limit} mph" for limit in range(20, 71, 10)},
-    "first_road_class": {1: "Motorway", 2: "A(M)", 3: "A", 4: "B", 5: "C", 6: "Unclassified"},
-    "road_type": {
-        1: "Roundabout",
-        2: "One way street",
-        3: "Dual carriageway",
-        6: "Single carriageway",
-        7: "Slip road",
-        12: "One way street/Slip road",
-    },
-    "junction_detail": {
-        0: "Not at junction or within 20 metres",
-        13: "T or staggered junction",
-        16: "Crossroads",
-        17: "Junction with more than four arms (not roundabout)",
-        18: "Using private drive or entrance",
-        19: "Other junction",
-    },
-    "pedestrian_crossing": {
-        0: "No physical crossing facility within 50m",
-        11: "Human crossing control by school crossing patrol",
-        12: "Human crossing control by other authorised person",
-        13: "Zebra crossing",
-        14: "Pedestrian light crossing (pelican or puffin or toucan or similar)",
-        15: "Pedestrian phase at traffic signal",
-        16: "Footbridge or subway",
-        17: "Central refuge - no other controls",
-    },
-    "road_surface_conditions": {
-        1: "Dry",
-        2: "Wet or damp",
-        3: "Snow",
-        4: "Frost or ice",
-        5: "Flood over 3cm. deep",
-        6: "Oil or diesel",
-        7: "Mud",
-    },
-    "urban_or_rural_area": {1: "Urban", 2: "Rural"},
-    **dict.fromkeys(FLAGS, {0: "No", 1: "Yes"}),
-}
 # "Other" and "unknown" answers. They do not say what the road was like, so they are never listed as a condition.
 UNCLEAR_CODES = {"light_conditions": 7, "weather_conditions": 8, "junction_detail": 19}
 
 
-def find_unusual(
-    frame: pd.DataFrame,
-    encoder: Encoder,
-    encoder_with_blanks: Encoder,
-    feature_labels: Mapping[str, str],
-    value_labels: Mapping[str, Mapping[int, str]],
-) -> Anomalies:
-    """`value_labels` holds the labels of the features that LABELS leaves out."""
+def find_unusual(frame: pd.DataFrame, encoder: Encoder, encoder_with_blanks: Encoder) -> Anomalies:
     keys = list(encoder.inputs)
     inputs = encoder.transform(frame)
     starts = [flag_records(inputs, seed) for seed in SEEDS]
     flagged = starts[0]
-    listed = [compare_conditions(frame, start, keys, feature_labels, value_labels) for start in starts]
-    in_every_start = set.intersection(*({(entry.key, entry.code) for entry in entries} for entries in listed))
-    conditions = [entry for entry in listed[0] if (entry.key, entry.code) in in_every_start]
+    found = [
+        {(entry.key, entry.code): entry for entry in compare_conditions(frame, start, keys)} for start in starts
+    ]
+    conditions, too_rare = [], []
+    for name, entry in found[0].items():
+        if all(name in entries for entries in found):
+            is_listed = all(entries[name].flagged >= MIN_FLAGGED for entries in found)
+            (conditions if is_listed else too_rare).append(entry)
     overlap = [(one & other).sum() / one.sum() for one, other in combinations(starts, 2)]
     repeat_check = RepeatCheck(
         seeds=list(SEEDS),
@@ -128,17 +79,20 @@ def find_unusual(
             describe_conditions(conditions),
             "Blank details are filled in first, so a blank does not make a record unusual.",
         ]),
-        limitations=[
+        limitations=list(filter(None, [
             "A record is often unusual because several details come together. One condition alone is usually not "
             "enough.",
             "A condition on this list is more common among the unusual records than among all records. That does not "
             "show why a collision happened or how badly anyone was hurt. The method did not read the severity.",
             "The files hold only collisions that the police recorded and in which someone was hurt. A condition that "
             "is rare in these records is not always rare on the roads.",
+            describe_common(conditions),
+            describe_limits(too_rare),
             # This is about the history of the study. Correct it if a setting changes.
             "Several settings were tried on these same records. The number of trees, the way blanks are treated and "
-            "the two limits for the list of conditions were chosen after seeing those results.",
-        ],
+            f"the two limits for the list (at least {MIN_FLAGGED} unusual records, and at least {MIN_TIMES} times as "
+            "common) were chosen after seeing those results.",
+        ])),
     )
 
 
@@ -149,32 +103,25 @@ def flag_records(inputs: np.ndarray, seed: int) -> np.ndarray:
     return forest.fit_predict(inputs) == -1
 
 
-def compare_conditions(
-    frame: pd.DataFrame,
-    flagged: np.ndarray,
-    keys: Sequence[str],
-    feature_labels: Mapping[str, str],
-    value_labels: Mapping[str, Mapping[int, str]],
-) -> list[Condition]:
+def compare_conditions(frame: pd.DataFrame, flagged: np.ndarray, keys: Sequence[str]) -> list[Condition]:
     """The conditions that are over-represented among the flagged records, the strongest first.
 
-    A blank is no condition, and neither is an "other" or "unknown" answer.
+    A blank is no condition, and neither is an "other" or "unknown" answer. MIN_FLAGGED is not checked here.
     """
-    labels = LABELS | dict(value_labels)
     found = []
     for key in keys:
         values = frame[key].clip(upper=MANY_VEHICLES) if key == "number_of_vehicles" else frame[key]
         counts = values.value_counts()
         for code, count in values[flagged].value_counts().items():
             times = (count / flagged.sum()) / (counts[code] / len(frame))
-            if count < MIN_FLAGGED or times < MIN_TIMES or code == UNCLEAR_CODES.get(key):
+            if times < MIN_TIMES or code == UNCLEAR_CODES.get(key):
                 continue
             found.append((times, Condition(
                 **count_share((values == code).to_numpy(), flagged).model_dump(),
                 key=key,
                 code=int(code),
-                detail=feature_labels[key],
-                value=labels[key].get(int(code), f"Code {int(code)}, not in the data guide"),
+                detail=FEATURE_LABELS[key],
+                value=VALUE_LABELS[key].get(int(code), f"Code {int(code)}, not in the data guide"),
                 times=round(times, 1),
             )))
     found.sort(key=lambda entry: (-entry[0], entry[1].key, entry[1].code))
@@ -202,11 +149,46 @@ def describe_conditions(conditions: Sequence[Condition]) -> str:
     """Names up to three conditions, with both shares."""
     if not conditions:
         return "No condition stands out clearly among the unusual records."
-    named = []
-    for entry in conditions[:3]:
-        name = entry.detail if entry.value == "Yes" else f"{entry.detail}: {entry.value}"
-        named.append(f"{name} ({entry.flagged_share:.1%} of the unusual records, {entry.all_share:.1%} of all)")
-    return f"These conditions stand out most among the unusual records. {'; '.join(named)}."
+    named = "; ".join(
+        f"{_name(entry)} ({entry.flagged_share:.1%} of the unusual records, {entry.all_share:.1%} of all)"
+        for entry in conditions[:3]
+    )
+    return (
+        f"A condition is listed when at least {MIN_FLAGGED} unusual records have it and it is at least {MIN_TIMES} "
+        f"times as common among them as among all records. These conditions stand out most. {named}."
+    )
+
+
+def describe_common(conditions: Sequence[Condition]) -> str | None:
+    """Says that a listed condition does not have to be rare, with the most common one as the example."""
+    if not conditions:
+        return None
+    entry = max(conditions, key=lambda entry: entry.all_share)
+    return (
+        f"A condition on this list can be common by itself. For example, {entry.all_share:.1%} of all records have "
+        f"this one: {_name(entry)}."
+    )
+
+
+def describe_limits(too_rare: Sequence[Condition]) -> str:
+    """`too_rare` holds the conditions that only MIN_FLAGGED keeps off the list, the strongest first."""
+    text = (
+        f"Two limits decide which conditions are listed. A condition needs at least {MIN_FLAGGED} unusual records, and "
+        f"it must be at least {MIN_TIMES} times as common among them as among all records. Both must hold in every "
+        "start, so very rare conditions can be missing."
+    )
+    if not too_rare:
+        return text
+    named = " and ".join(
+        f"{_name(entry)} ({entry.times} times as common, {entry.flagged:,} unusual records)" for entry in too_rare[:2]
+    )
+    if len(too_rare) == 1:
+        return f"{text} 1 condition misses only the first limit: {named}."
+    return f"{text} {len(too_rare)} conditions miss only the first limit. The strongest are {named}."
+
+
+def _name(entry: Condition) -> str:
+    return entry.detail if entry.value == "Yes" else f"{entry.detail}: {entry.value}"
 
 
 def describe_missing(blank: CountShare, unclear: CountShare, blanks_kept: CountShare) -> str:

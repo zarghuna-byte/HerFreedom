@@ -128,9 +128,7 @@ def test_the_other_two_sections_get_every_year_and_the_trained_encoders(cleaned,
     results, models = built
     frame = cleaned.frame
     assert results.hotspots == train_hotspots.find_groups(frame)
-    assert results.anomalies == train_anomaly.find_unusual(
-        frame, models.encoder, models.encoder_with_blanks, evaluate.FEATURE_LABELS, evaluate.VALUE_LABELS
-    )
+    assert results.anomalies == train_anomaly.find_unusual(frame, models.encoder, models.encoder_with_blanks)
 
 
 def test_2025_never_affects_a_choice(cleaned, results):
