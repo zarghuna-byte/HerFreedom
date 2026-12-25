@@ -44,8 +44,15 @@ export function useOpenEmergencyPanel() {
 export function EmergencyButton() {
   const { openPanel, buttonRef } = use(EmergencyContext)!;
   return (
-    <Button ref={buttonRef} variant="danger" className="shadow-card" aria-haspopup="dialog" onClick={openPanel}>
-      <Icon name="phone" />
+    // The spaces and the icon are in pixels. With large text on a phone, the word then still fits beside Rumi.
+    <Button
+      ref={buttonRef}
+      variant="danger"
+      className="gap-[8px]! px-[12px]! shadow-card"
+      aria-haspopup="dialog"
+      onClick={openPanel}
+    >
+      <Icon name="phone" className="size-[20px]!" />
       Emergency
     </Button>
   );
@@ -54,11 +61,12 @@ export function EmergencyButton() {
 function EmergencyPanel({ open, onClose }: { open: boolean; onClose: () => void }) {
   return (
     <Dialog open={open} onClose={onClose} title="Emergency numbers">
-      <p className="text-sm">
+      {/* First, so that large text on a phone leaves room for a number. */}
+      <EmergencyContactList />
+      <p className="mt-4 text-sm">
         Press a number to call. SheRoute does not contact these services for you, and it cannot say how fast they answer.
       </p>
-      <EmergencyContactList />
-      <p className="mt-4 text-sm">This list works without internet. A call needs a phone signal.</p>
+      <p className="mt-2 text-sm">This list works without internet. A call needs a phone signal.</p>
     </Dialog>
   );
 }

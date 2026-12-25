@@ -29,17 +29,26 @@ export function stubMe(me: Partial<Account> | "guest" | "offline") {
 
 type AppOptions = {
   width?: "phone" | "wide";
+  /** The user points with a finger, not with a mouse. */
+  touch?: boolean;
   /** For tests of the Back button: `window.history.back()` then works as in a browser. */
   browserHistory?: boolean;
 };
 
 /** Shows the whole app at `path`. Call `stubMe` first. */
-export function renderApp(path: string, { width = "wide", browserHistory = false }: AppOptions = {}) {
+export function renderApp(path: string, { width = "wide", touch = false, browserHistory = false }: AppOptions = {}) {
   // jsdom has no Tailwind, so this hides what the real style sheet hides at that width.
   const style = document.createElement("style");
   style.textContent = width === "wide" ? ".lg\\:hidden { display: none }" : ".hidden { display: none }";
   document.head.append(style);
   onTestFinished(() => style.remove());
+
+  // jsdom has no `matchMedia`. The app asks about the width below 1024 px and about touch screens.
+  const answers: Record<string, boolean> = { "(width < 64rem)": width === "phone", "(pointer: coarse)": touch };
+  window.matchMedia = (query) => {
+    if (!(query in answers)) throw new Error(`test-utils.tsx has no answer to ${query}`);
+    return Object.assign(new EventTarget(), { matches: answers[query] }) as MediaQueryList;
+  };
 
   vi.spyOn(window, "scrollTo").mockImplementation(() => {}); // jsdom cannot scroll
   if (browserHistory) window.history.pushState(null, "", path);

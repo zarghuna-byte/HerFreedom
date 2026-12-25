@@ -14,7 +14,8 @@ from backend.services import chatbot_service
 from backend.services.chatbot_service import CLOSE_ENOUGH, Entry, answer, closest_entry, knowledge_base, score_entries
 from backend.services.facility_service import emergency_contacts
 
-CONTACTS_FILE = REPO_ROOT / "frontend" / "src" / "content" / "emergency-contacts.json"
+FRONTEND_CONTENT = REPO_ROOT / "frontend" / "src" / "content"
+CONTACTS_FILE = FRONTEND_CONTENT / "emergency-contacts.json"
 
 EXAMPLE_QUESTIONS = {
     "How does SafeRoute work?": "how-saferoute-works",
@@ -74,6 +75,23 @@ def test_the_example_questions_find_their_entry_on_every_page(question, id, page
     assert (reply.kind, reply.reply) == ("answer", entry_text(id))
 
 
+def test_the_landing_page_and_rumi_give_the_same_answers():
+    """`rumi-samples.json` is the text to change. The knowledge base repeats it."""
+    samples = json.loads((FRONTEND_CONTENT / "rumi-samples.json").read_text(encoding="utf-8"))
+    assert {sample["question"]: sample["id"] for sample in samples} == EXAMPLE_QUESTIONS
+    for sample in samples:
+        assert answer(sample["question"], None).reply == sample["answer"]
+
+
+def test_the_chat_opens_with_rumis_greeting_and_questions_that_have_an_answer():
+    welcome = json.loads((FRONTEND_CONTENT / "rumi-welcome.json").read_text(encoding="utf-8"))
+    assert entry_text("greeting").startswith(welcome["greeting"])
+    assert welcome["questions"]
+    for page in (None, *APP_PATHS):
+        for question in welcome["questions"]:
+            assert answer(question, page).kind == "answer", (page, question)
+
+
 def test_no_two_entries_have_the_same_id():
     ids = [entry["id"] for entry in json.loads(chatbot_service.KNOWLEDGE_FILE.read_text(encoding="utf-8"))["entries"]]
     assert len(ids) == len(set(ids)) == len(knowledge_base().entries)
@@ -131,7 +149,7 @@ def test_answers_are_short():
 def test_the_answers_keep_to_what_sheroute_really_does():
     assert "does not give a safety score" in entry_text("no-safety-score")
     assert "does not reach the police" in entry_text("how-to-report")
-    assert "first of the month" in entry_text("how-to-report")
+    assert "first of the month" in entry_text("report-review")
     assert "balanced" in entry_text("why-recommended")
     assert "Demo: no message was sent." in entry_text("check-in-alerts")
     assert "UK road-collision study. Not about Peshawar and not about harassment." in entry_text("risk-intelligence")
@@ -195,6 +213,9 @@ def test_the_chat_answer_does_not_promise_that_nobody_sees_it():
     text = entry_text("chat-privacy")
     assert "Anyone who holds your phone or looks at it can read this screen" in text
     assert "nobody sees" not in text and "no person" not in text
+    # How the messages go away. The names are those of the buttons in the chat.
+    assert "Minimise only hides the chat" in text
+    assert "Clear chat" in text and "reload or close this page" in text and "Signing out" in text
 
 
 def test_the_location_answer_speaks_only_about_sheroute():

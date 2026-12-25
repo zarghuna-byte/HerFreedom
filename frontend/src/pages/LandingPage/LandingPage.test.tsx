@@ -181,6 +181,17 @@ test("each of Rumi's questions opens its fixed answer", async () => {
   expect(main.getByText(first!.answer).closest("details")!.open).toBe(true); // the others leave it alone
 });
 
+test("Rumi's section opens the chat", async () => {
+  const { main, user } = await openLandingPage();
+  const button = main.getByRole("button", { name: "Ask Rumi a question" });
+  await user.click(button);
+  const chat = screen.getByRole("dialog", { name: "Chat with Rumi" });
+  expect(chat.contains(document.activeElement)).toBe(true);
+  await user.keyboard("{Escape}");
+  expect(screen.queryByRole("dialog")).toBeNull();
+  await waitFor(() => expect(document.activeElement).toBe(button));
+});
+
 test("Rumi's questions are the blueprint's five, and the answers stay short", () => {
   expect(samples.map((sample) => sample.question)).toEqual([
     "How does SafeRoute work?",

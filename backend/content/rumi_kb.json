@@ -696,7 +696,7 @@
         "Do reports change which route is recommended?",
         "yeh rasta kyun"
       ],
-      "answer": "SafeRoute starts from the preference that you chose. If it is not available, SafeRoute recommends the balanced route and tells you. When the routes clearly differ, it says how, with the numbers. When they do not, there may be no reasons to list. Community reports and street lighting do not count, because there is too little data. Recommended does not mean that a route is safe.",
+      "answer": "It fits the preference you chose: the shortest, more mapped walkways and public places nearby, or a balance of both. When routes clearly differ, SafeRoute says how, with the numbers. If your preference is not available, it recommends the balanced route and tells you. Community reports and street lighting do not count, because there is too little data. Recommended does not mean that a route is safe.",
       "links": [{ "label": "SafeRoute", "path": "/app/route" }],
       "related": ["route-preferences", "indicators", "data-coverage"]
     },
@@ -1080,7 +1080,7 @@
         "shikayat kaise karun",
         "How do I report someone who followed me?"
       ],
-      "answer": "If you are in danger now, press Emergency on this screen first. A report here does not reach the police. To send one, open Community Reports and choose what happened, the area, the date and the time. You do not need an account. A moderator reads it first. Harassment reports appear only when there are several nearby, and at the earliest on the first of the month after approval.",
+      "answer": "If you are in danger now, call first. Press Emergency on this screen for the numbers. A report here does not reach the police. When you are ready, open Community Reports and choose what happened, the area, the date and the time. You do not need an account. A moderator reads each report before it appears. Harassment reports appear only when several exist nearby.",
       "links": [{ "label": "Community Reports", "path": "/app/reports" }],
       "related": ["report-anonymous", "report-review", "community-reports"]
     },
@@ -1285,7 +1285,7 @@
         "Can my husband see this chat?",
         "Can someone else read this chat?"
       ],
-      "answer": "SheRoute does not store your messages to me and does not write them to a log. Anyone who holds your phone or looks at it can read this screen. In danger, press Emergency on this screen.",
+      "answer": "SheRoute does not store your messages to me and does not write them to a log. Anyone who holds your phone or looks at it can read this screen. Minimise only hides the chat. To remove your messages, press Clear chat, or reload or close this page. Signing out removes them too. In danger, press Emergency on this screen.",
       "links": [],
       "related": ["about-rumi", "privacy", "location"]
     }
