@@ -26,7 +26,8 @@ def checked_phone(typed: str | None) -> str | None:
     return phone
 
 
-def own_contact(db: Session, user: User, contact_id: str) -> Contact:
+def contact_to_change(db: Session, user: User, contact_id: str) -> Contact:
+    trip_service.begin_change(db, user.id)
     contact = trip_service.find_contact(db, user.id, contact_id)
     if contact is None:
         raise ApiError(404, *BY_STATUS[404])
@@ -40,6 +41,7 @@ def list_contacts(user: CurrentUser, db: Database) -> list[ContactOut]:
 
 @router.post("", status_code=201)
 def add_contact(body: ContactIn, user: CurrentUser, db: Database) -> ContactOut:
+    trip_service.begin_change(db, user.id)
     contact = Contact(user_id=user.id, name=body.name, phone=checked_phone(body.phone))
     db.add(contact)
     db.flush()
@@ -50,7 +52,7 @@ def add_contact(body: ContactIn, user: CurrentUser, db: Database) -> ContactOut:
 
 @router.put("/{contact_id}")
 def change_contact(contact_id: str, body: ContactIn, user: CurrentUser, db: Database) -> ContactOut:
-    contact = own_contact(db, user, contact_id)
+    contact = contact_to_change(db, user, contact_id)
     contact.name = body.name
     contact.phone = checked_phone(body.phone)
     changed = ContactOut.model_validate(contact)
@@ -60,5 +62,5 @@ def change_contact(contact_id: str, body: ContactIn, user: CurrentUser, db: Data
 
 @router.delete("/{contact_id}", status_code=204)
 def delete_contact(contact_id: str, user: CurrentUser, db: Database) -> None:
-    trip_service.delete_contact(db, own_contact(db, user, contact_id))
+    trip_service.delete_contact(db, contact_to_change(db, user, contact_id))
     db.commit()

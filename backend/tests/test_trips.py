@@ -12,7 +12,8 @@ from sqlalchemy.exc import IntegrityError
 from backend.database.trips import Contact, DemoNotification, Trip
 from backend.database.users import User
 from backend.schemas.common import Point
-from backend.services import housekeeping, trip_service
+from backend.schemas.trips import TripStart
+from backend.services import auth_service, housekeeping, trip_service
 from backend.tests.test_auth import count, delete_account, register
 
 BAZAAR = {"lat": 34.0086, "lon": 71.5785}
@@ -112,6 +113,7 @@ def assert_nothing_shared(db):
     trip = saved_trip(db)
     assert trip.share_token_hash is None
     assert trip.share_location is False
+    assert trip.shared_since is None
     assert (trip.last_checkin_at, trip.last_point_at, trip.last_point_lat, trip.last_point_lon) == (None,) * 4
 
 
@@ -135,6 +137,7 @@ def test_start_returns_the_trip(her, start):
         "notify_contact": False,
         "contact_id": None,
         "demo_notification": None,
+        "shared_since": None,
         "last_checkin_at": None,
         "last_location": None,
     }
@@ -210,6 +213,14 @@ def test_two_people_can_travel_at_the_same_time(start, stranger):
     assert start().status_code == start(stranger).status_code == 201
 
 
+@pytest.mark.parametrize("path", ["trips", "trips/current", "contacts"])
+def test_trips_and_contacts_do_not_stay_on_a_shared_device(her, start, path):
+    start()
+    response = her.get(f"/api/{path}")
+    assert response.status_code == 200
+    assert response.headers.get_list("Cache-Control") == ["no-store"]
+
+
 # At the same moment
 
 
@@ -249,6 +260,55 @@ def test_a_check_in_at_the_same_moment_leaves_no_point_behind(app, her, start, d
         slow_request.commit()
         assert ending.result(timeout=5).status_code == 200
     assert_nothing_shared(db)
+
+
+@pytest.fixture
+def request_during(app, db):
+    """Send a request while another one has changed something and not saved it yet."""
+
+    def send(change, request):
+        with app.state.session_factory() as slow_request, ThreadPoolExecutor(1) as pool:
+            change(slow_request)
+            waiting = pool.submit(request)
+            with pytest.raises(TimeoutError):
+                waiting.result(timeout=0.3)
+            slow_request.commit()
+            return waiting.result(timeout=5)
+
+    return send
+
+
+CHANGES = {
+    "start": lambda her, start: start(),
+    "check in": lambda her, start: check_in(her),
+    "add a contact": lambda her, start: her.post("/api/contacts", json={"name": "Sana"}),
+}
+
+
+@pytest.mark.parametrize("change", CHANGES.values(), ids=CHANGES)
+def test_a_change_that_waited_while_the_account_was_deleted(her, start, db, request_during, change):
+    user_id = db.scalar(select(User.id))
+    db.rollback()
+    response = request_during(lambda slow: auth_service.erase_account(slow, user_id), lambda: change(her, start))
+    assert_error(response, 401, "sign_in_required")
+    assert count(db, Trip) == count(db, Contact) == 0
+
+
+def test_only_an_open_trip_is_reported_as_one(db, clock, monkeypatch):
+    monkeypatch.setattr(trip_service, "begin_change", lambda db, user_id: None)
+    details = TripStart(destination_name="Khyber Bazaar", destination=BAZAAR, expected_arrival=clock.now + HOUR)
+    with pytest.raises(IntegrityError):
+        trip_service.start_trip(db, "nobody", details, clock.now)
+
+
+def test_a_change_to_a_contact_that_waited_while_it_was_deleted(her, db, request_during):
+    contact = add_contact(her)
+    response = request_during(
+        lambda slow: trip_service.delete_contact(slow, slow.get(Contact, contact["id"])),
+        lambda: her.put(f"/api/contacts/{contact['id']}", json={"name": "Sana K"}),
+    )
+    assert_error(response, 404, "not_found")
+    assert count(db, Contact) == 0
 
 
 # Check in
@@ -414,7 +474,6 @@ def test_the_shared_page_shows_the_trip_and_no_person(her, start, guest, clock):
         "destination": BAZAAR,
         "expected_arrival": "2026-01-15T08:00:00Z",
         "status": "active",
-        "last_checkin_at": "2026-01-15T07:10:00Z",
         "last_location": ON_THE_WAY | {"at": "2026-01-15T07:10:00Z"},
     }
     for private in ("Amina", "amina", "Sana", "2345678", contact["id"], started.json()["id"]):
@@ -423,10 +482,14 @@ def test_the_shared_page_shows_the_trip_and_no_person(her, start, guest, clock):
     assert open_link(guest, link).json()["status"] == "overdue"
 
 
-def test_the_shared_page_has_no_location_when_it_is_off(her, start, guest):
+def test_the_shared_page_has_no_check_in_when_location_is_off(her, start, guest, clock):
     link = token_of(start(share_enabled=True))
+    clock.now += 10 * MINUTE
     check_in(her)
-    assert open_link(guest, link).json()["last_location"] is None
+    response = open_link(guest, link)
+    assert set(response.json()) == {"destination_name", "destination", "expected_arrival", "status", "last_location"}
+    assert response.json()["last_location"] is None
+    assert "07:10" not in response.text
 
 
 def test_location_sharing_needs_a_link(start, db):
@@ -499,6 +562,34 @@ def test_sharing_again_makes_a_new_link(her, start, guest):
     assert open_link(guest, old).status_code == 404
 
 
+def test_she_can_see_that_her_link_was_replaced(her, start, clock):
+    start(share_enabled=True, share_location=True)
+    before = current(her)
+    assert before["shared_since"] == "2026-01-15T07:00:00Z"
+    clock.now += 10 * MINUTE
+    assert current(her) == before
+    # Someone else picks up her phone.
+    assert her.post("/api/trips/stop-sharing").json()["shared_since"] is None
+    made = her.post("/api/trips/share", json={"share_location": True}).json()
+    assert made["shared_since"] == "2026-01-15T07:10:00Z"
+    clock.now += 10 * MINUTE
+    assert current(her) == before | {"shared_since": "2026-01-15T07:10:00Z"}
+
+
+def test_a_link_never_shows_a_point_from_before_it_was_made(her, start, guest, clock):
+    start(share_enabled=True, share_location=True)
+    clock.now += 10 * MINUTE
+    her.post("/api/trips/stop-sharing")
+    link = token_of(her.post("/api/trips/share", json={"share_location": True}))
+    # A check-in for the old link that was sent first and arrives late.
+    clock.now -= MINUTE
+    assert check_in(her, location=ON_THE_WAY).status_code == 200
+    assert open_link(guest, link).json()["last_location"] is None
+    clock.now += MINUTE
+    check_in(her, location=FURTHER_ON)
+    assert open_link(guest, link).json()["last_location"] == FURTHER_ON | {"at": "2026-01-15T07:10:00Z"}
+
+
 def test_sharing_can_begin_on_the_way(her, start, guest):
     start()
     response = her.post("/api/trips/share", json={"share_location": True})
@@ -520,10 +611,17 @@ def test_guessing_links_is_limited_for_one_address(app, her, start, guest):
     assert_error(replies[-1], 429, "rate_limited")
     assert replies[-1].headers["Cache-Control"] == "no-store"
     assert replies[-1].headers["X-Robots-Tag"] == "noindex"
-    assert open_link(guest, link).status_code == 429
+    # Someone on the same Wi-Fi must not lock out the person she trusts.
+    assert open_link(guest, link).status_code == 200
     elsewhere = TestClient(app, client=("198.51.100.7", 50000))
-    assert open_link(elsewhere, link).status_code == 200
+    assert open_link(elsewhere, "guess").status_code == 404
     assert "198.51.100.7" not in str(app.state.shared_trip_limiter._hits)
+
+
+def test_opening_a_working_link_does_not_count(app, start, guest):
+    link = token_of(start(share_enabled=True))
+    assert {open_link(guest, link).status_code for _ in range(61)} == {200}
+    assert app.state.shared_trip_limiter._hits == {}
 
 
 # The simulated alert
@@ -758,12 +856,18 @@ def test_a_contact_of_someone_else_is_not_found(her, stranger, start, db):
 # Export and erase
 
 
-def test_the_export_has_trips_and_contacts_and_no_link(her, stranger, start, db, clock):
+@pytest.fixture
+def export(her, clock, monkeypatch):
+    monkeypatch.setattr(trip_service, "get_now", lambda: clock.now)
+    return lambda: her.get("/api/account/export")
+
+
+def test_the_export_has_trips_and_contacts_and_no_link(her, stranger, start, db, export):
     contact = add_contact(her)
     link = token_of(start(share_enabled=True, share_location=True, notify_contact=True, contact_id=contact["id"]))
     check_in(her, location=ON_THE_WAY)
     add_contact(stranger, name="Someone else's friend")
-    response = her.get("/api/account/export")
+    response = export()
     assert response.json()["contacts"] == [contact]
     [trip] = response.json()["trips"]
     assert trip == {
@@ -773,17 +877,39 @@ def test_the_export_has_trips_and_contacts_and_no_link(her, stranger, start, db,
         "started_at": "2026-01-15T07:00:00Z",
         "expected_arrival": "2026-01-15T08:00:00Z",
         "ended_at": None,
-        "completed": False,
+        "status": "active",
         "share_enabled": True,
         "share_location": True,
         "notify_contact": True,
         "contact_id": contact["id"],
         "demo_notification": None,
+        "shared_since": "2026-01-15T07:00:00Z",
         "last_checkin_at": "2026-01-15T07:00:00Z",
         "last_location": ON_THE_WAY | {"at": "2026-01-15T07:00:00Z"},
     }
     assert link not in response.text
     assert saved_trip(db).share_token_hash not in response.text
+
+
+def test_the_export_knows_that_a_trip_has_closed(her, start, clock, keep_house, export):
+    start(share_enabled=True, share_location=True)
+    check_in(her, location=ON_THE_WAY)
+    clock.now += 14 * HOUR
+    before_housekeeping = export().json()["trips"]
+    [trip] = before_housekeeping
+    assert (trip["status"], trip["ended_at"]) == ("closed", "2026-01-15T20:00:00Z")
+    assert (trip["share_enabled"], trip["share_location"], trip["shared_since"]) == (False, False, None)
+    assert (trip["last_checkin_at"], trip["last_location"]) == (None, None)
+    keep_house()
+    assert export().json()["trips"] == before_housekeeping
+
+
+def test_the_export_of_a_completed_trip(her, start, clock, export):
+    start()
+    clock.now += 10 * MINUTE
+    her.post("/api/trips/complete")
+    [trip] = export().json()["trips"]
+    assert (trip["status"], trip["ended_at"]) == ("completed", "2026-01-15T07:10:00Z")
 
 
 def test_deleting_the_account_removes_everything(her, stranger, start, start_with_alert, guest, db, clock, keep_house):

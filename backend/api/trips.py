@@ -60,7 +60,7 @@ def start(body: TripStart, request: Request, user: CurrentUser, db: Database, no
         raise ApiError(
             409, "trip_active", "You already have an open trip. Please end it before you start a new one."
         ) from None
-    url = share_url(request, trip_service.share(trip, body.share_location)) if body.share_enabled else None
+    url = share_url(request, trip_service.share(trip, body.share_location, now)) if body.share_enabled else None
     started = TripWithLinkOut(**dict(trip_service.current_trip_out(trip, now)), share_url=url)
     db.commit()
     return started
@@ -102,7 +102,7 @@ def share(body: ShareStart, request: Request, user: CurrentUser, db: Database, n
             "invalid_input",
             "This trip already has a link. To get a new one, stop sharing first. The old link then stops working.",
         )
-    url = share_url(request, trip_service.share(trip, body.share_location))
+    url = share_url(request, trip_service.share(trip, body.share_location, now))
     shared = TripWithLinkOut(**dict(trip_service.current_trip_out(trip, now)), share_url=url)
     db.commit()
     return shared

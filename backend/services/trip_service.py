@@ -16,6 +16,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from backend.database.trips import Contact, DemoNotification, Trip
+from backend.database.users import User
+from backend.db import get_now
 from backend.schemas.common import Point
 from backend.schemas.trips import (
     ContactOut,
@@ -26,7 +28,7 @@ from backend.schemas.trips import (
     TripStart,
     TripStatus,
 )
-from backend.services.auth_service import register_erase, register_export
+from backend.services.auth_service import AccountChanged, register_erase, register_export
 from backend.services.housekeeping import register_job
 
 LONGEST_TRIP = timedelta(hours=24)
@@ -69,6 +71,13 @@ def hold_other_changes(db: Session) -> None:
     db.execute(update(Trip).where(false()).values(completed=Trip.completed))
 
 
+def begin_change(db: Session, user_id: str) -> None:
+    """Call this before reading what a user's request will change."""
+    hold_other_changes(db)
+    if db.scalar(select(User.id).where(User.id == user_id)) is None:
+        raise AccountChanged  # deleted while this request waited
+
+
 # The user's trips
 
 
@@ -79,7 +88,7 @@ def current_trip(db: Session, user_id: str, now: datetime) -> Trip | None:
 
 def find_trip_to_change(db: Session, user_id: str, now: datetime) -> Trip | None:
     """The open trip, safe from other requests until the commit."""
-    hold_other_changes(db)
+    begin_change(db, user_id)
     return current_trip(db, user_id, now)
 
 
@@ -89,7 +98,7 @@ def trip_history(db: Session, user_id: str) -> Sequence[Trip]:
 
 def start_trip(db: Session, user_id: str, details: TripStart, now: datetime) -> Trip:
     """Starts without a link. Call `share` to make one."""
-    hold_other_changes(db)
+    begin_change(db, user_id)
     if details.contact_id is not None and find_contact(db, user_id, details.contact_id) is None:
         raise ContactNotFound
     close_forgotten_trips(db.scalars(select(Trip).where(Trip.user_id == user_id, Trip.ended_at.is_(None))), now)
@@ -108,7 +117,10 @@ def start_trip(db: Session, user_id: str, details: TripStart, now: datetime) -> 
     db.add(trip)
     try:
         db.flush()
-    except IntegrityError:
+    except IntegrityError as error:
+        # The only unique value that can be there already is the user's one open trip.
+        if error.orig.sqlite_errorname != "SQLITE_CONSTRAINT_UNIQUE":
+            raise
         raise TripActive from None
     return trip
 
@@ -144,17 +156,19 @@ def hash_token(token: str) -> str:
     return sha256(token.encode()).hexdigest()
 
 
-def share(trip: Trip, share_location: bool) -> str:
+def share(trip: Trip, share_location: bool, now: datetime) -> str:
     """Makes a new link and returns its token, which is not stored."""
     token = secrets.token_urlsafe(32)
     trip.share_token_hash = hash_token(token)
     trip.share_location = share_location
+    trip.shared_since = now
     return token
 
 
 def stop_sharing(trip: Trip) -> None:
     trip.share_token_hash = None
     trip.share_location = False
+    trip.shared_since = None
     trip.last_checkin_at = trip.last_point_at = trip.last_point_lat = trip.last_point_lon = None
 
 
@@ -184,19 +198,33 @@ def trip_out(trip: Trip, now: datetime) -> TripOut:
 
 
 def current_trip_out(trip: Trip, now: datetime) -> CurrentTripOut:
+    still_open = is_open(trip, now)
     return CurrentTripOut(
-        **dict(trip_out(trip, now)), last_checkin_at=trip.last_checkin_at, last_location=trip.last_location
+        **dict(trip_out(trip, now)),
+        shared_since=trip.shared_since if still_open else None,
+        last_checkin_at=trip.last_checkin_at if still_open else None,
+        last_location=trip.last_location if still_open else None,
+    )
+
+
+def trip_export(trip: Trip, now: datetime) -> TripExport:
+    closed_at = None if is_open(trip, now) else trip.expected_arrival + CLOSES_AFTER
+    return TripExport(
+        **dict(current_trip_out(trip, now)), started_at=trip.started_at, ended_at=trip.ended_at or closed_at
     )
 
 
 def shared_trip_out(trip: Trip, now: datetime) -> SharedTripOut:
+    # A check-in that was sent before this link was made can still arrive after it. It is not for this link.
+    location = trip.last_location
+    if location and location.at < trip.shared_since:
+        location = None
     return SharedTripOut(
         destination_name=trip.destination_name,
         destination=trip.destination,
         expected_arrival=trip.expected_arrival,
         status=status_of(trip, now),
-        last_checkin_at=trip.last_checkin_at,
-        last_location=trip.last_location,
+        last_location=location,
     )
 
 
@@ -258,7 +286,8 @@ def delete_contact(db: Session, contact: Contact) -> None:
 
 
 def export_trips(db: Session, user_id: str) -> list[dict[str, Any]]:
-    return [TripExport.model_validate(trip).model_dump(mode="json") for trip in trip_history(db, user_id)]
+    now = get_now()
+    return [trip_export(trip, now).model_dump(mode="json") for trip in trip_history(db, user_id)]
 
 
 def export_contacts(db: Session, user_id: str) -> list[dict[str, Any]]:

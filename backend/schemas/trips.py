@@ -85,6 +85,8 @@ class TripOut(BaseModel):
 
 
 class CurrentTripOut(TripOut):
+    # When the present link was made. It changes when someone else with her phone replaces the link.
+    shared_since: datetime | None
     last_checkin_at: datetime | None
     last_location: LastLocation | None
 
@@ -100,26 +102,11 @@ class SharedTripOut(BaseModel):
     destination: Point
     expected_arrival: datetime
     status: TripStatus
-    last_checkin_at: datetime | None
     last_location: LastLocation | None
 
 
-class TripExport(BaseModel):
+class TripExport(CurrentTripOut):
     """Everything stored about a trip, except the hash of its link."""
 
-    model_config = ConfigDict(from_attributes=True)
-
-    id: str
-    destination_name: str
-    destination: Point
     started_at: datetime
-    expected_arrival: datetime
     ended_at: datetime | None
-    completed: bool
-    share_enabled: bool
-    share_location: bool
-    notify_contact: bool
-    contact_id: str | None
-    demo_notification: DemoNotificationOut | None
-    last_checkin_at: datetime | None
-    last_location: LastLocation | None

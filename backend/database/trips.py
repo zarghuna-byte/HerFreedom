@@ -48,6 +48,7 @@ class Trip(Base):
 
     # SHA-256 of the token. The token itself is only in the link. Empty when there is no link.
     share_token_hash: Mapped[str | None] = mapped_column(String(64), unique=True)
+    shared_since: Mapped[datetime | None] = mapped_column(UTCDateTime)  # when the present link was made
     share_location: Mapped[bool]
     # The last check-in only. An older point keeps its own time.
     last_checkin_at: Mapped[datetime | None] = mapped_column(UTCDateTime)

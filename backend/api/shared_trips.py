@@ -5,7 +5,7 @@ from hashlib import sha256
 
 from fastapi import APIRouter, Request, Response
 
-from backend.api.deps import Database, Now
+from backend.api.deps import Database, Now, client_address
 from backend.api.errors import BY_STATUS, ApiError
 from backend.schemas.trips import SharedTripOut
 from backend.services import trip_service
@@ -16,11 +16,11 @@ router = APIRouter(prefix="/api/shared-trips", tags=["shared trips"])
 KEEP_PRIVATE = {"Cache-Control": "no-store", "X-Robots-Tag": "noindex"}
 
 
-def limit_guesses(request: Request) -> None:
-    """Counts every opening, so that a working link in between does not reset the count."""
+def count_wrong_link(request: Request) -> None:
+    """Only wrong links count. Otherwise one visitor could lock out everyone who shares her address."""
     state = request.app.state
-    ip = request.client.host if request.client else ""
-    key = hmac.new(state.settings.secret_key.encode(), f"shared trip\n{ip}".encode(), sha256).hexdigest()
+    address = client_address(request)
+    key = hmac.new(state.settings.secret_key.encode(), f"shared trip\n{address}".encode(), sha256).hexdigest()
     if not state.shared_trip_limiter.hit(key):
         raise ApiError(429, *BY_STATUS[429], headers=KEEP_PRIVATE)
 
@@ -28,9 +28,9 @@ def limit_guesses(request: Request) -> None:
 # `:path` also takes a token with a slash in it, so that every wrong link gets the same reply.
 @router.get("/{token:path}")
 def shared_trip(token: str, request: Request, response: Response, db: Database, now: Now) -> SharedTripOut:
-    limit_guesses(request)
     trip = trip_service.find_shared_trip(db, token, now)
     if trip is None:
+        count_wrong_link(request)
         raise ApiError(
             404,
             "not_found",
