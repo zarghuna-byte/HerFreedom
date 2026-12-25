@@ -8,7 +8,7 @@ from collections.abc import Iterable
 from datetime import date
 from gzip import compress
 from hashlib import sha256
-from math import ceil
+from math import ceil, floor
 from statistics import median
 
 import numpy as np
@@ -271,10 +271,15 @@ def map_evidence(store: GeoStore, coverage: float | None, note: str) -> Evidence
     )
 
 
+def whole_percent(share: float) -> int:
+    """Rounded down like the coverage badge on the pages, so it never claims more than is known."""
+    return floor(100 * share + 1e-9)  # the small extra corrects floating point (100 * 0.29)
+
+
 def share_in_words(share: float) -> str:
     if share <= 0:
         return "none"
-    return "less than 1%" if share < 0.01 else f"{share:.0%}"
+    return "less than 1%" if share < 0.01 else f"{whole_percent(share)}%"
 
 
 def layer_evidence(store: GeoStore) -> LayerEvidence:

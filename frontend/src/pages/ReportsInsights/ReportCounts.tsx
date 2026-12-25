@@ -39,7 +39,7 @@ export function ReportCounts({ reports, by_category, by_time_band, by_month, sou
     const words = monthInWords(month);
     return {
       label: month === by_month.this_month ? `${words}, so far` : words,
-      short: `${words.slice(0, 3)}\u00a0${words.slice(-2)}`, // the no-break space keeps it in one line
+      short: `${words.slice(0, 3)}\u00a0’${words.slice(-2)}`, // the no-break space keeps it in one line
       value: count || null,
     };
   });

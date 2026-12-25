@@ -39,6 +39,7 @@ from backend.services.safety_service import (
     layer_evidence,
     months_in_words,
     report_evidence,
+    whole_percent,
 )
 
 RECENT_REPORTS = 5
@@ -202,7 +203,7 @@ def coverage_indicator(evidence: Evidence, *, key: str, what: str, question: str
         key=key,
         label=f"Map data about {what}",
         available=share > 0,
-        value=round(100 * share, 4) if share > 0 else None,
+        value=known_percent(share) if share > 0 else None,
         unit="%" if share > 0 else None,
         plain=evidence.note if share > 0 else f"Nobody has mapped {what} in Peshawar yet.",
         why=(
@@ -211,6 +212,11 @@ def coverage_indicator(evidence: Evidence, *, key: str, what: str, question: str
         ),
         evidence=evidence,
     )
+
+
+def known_percent(share: float) -> float:
+    """The number beside the words of `share_in_words`. Below 1% it keeps its decimals, but never becomes 1."""
+    return whole_percent(share) if share >= 0.01 else min(0.99, round(100 * share, 4))
 
 
 # Her own trip and routes

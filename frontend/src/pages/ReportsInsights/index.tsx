@@ -74,9 +74,13 @@ export default function ReportsInsights() {
 function useNews(data: Insights | undefined, error: ApiError | null, dataUpdatedAt: number) {
   const [last, setLast] = useState({ data, error, dataUpdatedAt, news: "" });
   if (last.dataUpdatedAt !== dataUpdatedAt || last.error !== error) {
-    const changed = last.data && last.data !== data; // an answer with the same numbers is the same object
+    const changed = last.data && data && countsOf(last.data) !== countsOf(data);
     const waited = !last.data || last.error;
     setLast({ data, error, dataUpdatedAt, news: changed ? "changed" : waited ? "loaded" : "" });
   }
   return last.news;
 }
+
+/** Only what comes from the reports. The present month and the sources can change without a new report. */
+const countsOf = ({ reports, by_category, by_time_band, by_month }: Insights) =>
+  JSON.stringify([reports.value, by_category, by_time_band, by_month.months.filter(({ count }) => count > 0)]);

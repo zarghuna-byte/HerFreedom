@@ -40,7 +40,7 @@ const OSM: Source = {
   coverage: [
     {
       what: "Walkways",
-      evidence: evidence("Known for 15% of the street length.", { coverage: 0.1495, level: "low" }),
+      evidence: evidence("Known for 14% of the street length.", { coverage: 0.1495, level: "low" }),
     },
     { what: "Facilities", evidence: evidence("Places may be missing and details may be old.") },
   ],
@@ -318,6 +318,26 @@ test("new numbers are told, also within one minute, and an answer with the same 
   expect(told()).toEqual([]);
 });
 
+test.each<[string, Insights]>([
+  [
+    "a new month without a report",
+    {
+      ...MANY,
+      by_month: { ...MANY.by_month, this_month: "2027-01", months: [...MANY.by_month.months, { month: "2027-01", count: 0 }] },
+    },
+  ],
+  ["another file of the UK study", { ...MANY, sources: [...MANY.sources.slice(0, 2), { ...UK, holds: "Other words." }] }],
+])("%s is not told as changed numbers", async (_, reply) => {
+  const { answerWith } = await openPage(MANY);
+  await waitFor(() => expect(told()).toHaveLength(1));
+  answerWith(ok(reply));
+  await comeBack();
+  await waitFor(() => expect(told()).toEqual([]));
+  answerWith(ok({ ...reply, by_category: { ...reply.by_category, other: 5 } }));
+  await comeBack();
+  await waitFor(() => expect(told()).toEqual([expect.stringMatching(/The numbers have changed\.$/)]));
+});
+
 test("after a failure the next answer is told, also when the numbers are the same", async () => {
   const { answerWith, user } = await openPage(FEW);
   answerWith(offline);
@@ -473,7 +493,8 @@ test("the axis has a short name for each month, which cannot break into two line
     [...main().querySelectorAll(".recharts-xAxis-tick-labels text")].map((name) => name.textContent);
   await waitFor(() => expect(names()).not.toHaveLength(0), { timeout: 5000 });
   // With a no-break space. At a usual one the year would go to a second line, for which there is no room.
-  for (const name of names()) expect(name).toMatch(/^(Sep|Oct|Nov|Dec)\u00a026$/);
+  // "Nov 26" would read as a day in November.
+  for (const name of names()) expect(name).toMatch(/^(Sep|Oct|Nov|Dec)\u00a0’26$/);
 });
 
 test("what can make the months misleading is one press away", async () => {
@@ -580,12 +601,14 @@ test("the names of categories in the file that differ from the page are explaine
   expect(words).toContain("concerning_conditions for “Worrying conditions”");
 });
 
+const GETTING = "Getting the file. On a slow connection this can take a few minutes.";
+
 test("while the file is on its way, the page says so and a second press does nothing", async () => {
   const files = stubSaving();
   let finish!: (response: Response) => void;
   const { asked, user } = await openPage(MANY, () => new Promise((resolve) => (finish = resolve)));
   await user.click(downloadButton());
-  expect(await region("Download the public reports").findByText("Getting the file.")).toBeDefined();
+  expect(await region("Download the public reports").findByText(GETTING)).toBeDefined();
   await user.click(downloadButton());
   expect(asked).toHaveBeenCalledTimes(2);
   expect(files).toEqual([]);
@@ -639,7 +662,7 @@ test.each<[string, Reply]>([
   onTestFinished(() => timeout.mockRestore());
   await user.click(downloadButton());
   expect(timeout).toHaveBeenCalledExactlyOnceWith(180_000);
-  expect(told()).toContain("Getting the file.");
+  expect(told()).toContain(GETTING);
 
   await act(async () => limit.abort(new DOMException("The time is over.", "TimeoutError")));
   const alert = await region("Download the public reports").findByRole("alert");

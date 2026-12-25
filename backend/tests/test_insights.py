@@ -9,6 +9,7 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime, timedelta
 from io import StringIO
+from math import floor
 
 import pytest
 from fastapi.testclient import TestClient
@@ -169,6 +170,26 @@ def test_walkways_and_lighting_are_two_figures_with_the_date_of_the_map(indicato
     assert [one["evidence"]["coverage"] for one in (walkways, lighting)] == [0.15, 0.0002]
     assert {one["evidence"]["collected_on"] for one in (walkways, lighting)} == {"2026-11-30"}
     assert {one["unit"] for one in (walkways, lighting)} == {"%"}
+
+
+@pytest.mark.parametrize(
+    "share, value, words",
+    [
+        (0.14953, 14, "14%"),
+        (0.29, 29, "29%"),  # 100 * 0.29 is a little less than 29
+        (0.9999, 99, "99%"),
+        (1, 100, "100%"),
+        (0.01, 1, "1%"),
+        (0.00996, 0.99, "less than 1%"),  # the card would show 0.996 as 1
+        (0.00023, 0.023, "less than 1%"),
+    ],
+)
+def test_the_known_share_is_rounded_down_in_the_number_and_in_the_words(use_map, indicator, share, value, words):
+    use_map(small_map(walkway=share, lit=share))
+    for key in ("walkway_coverage", "lighting_coverage"):
+        found = indicator(key)
+        assert found["value"] == value
+        assert f" for {words} of the street length" in found["plain"]
 
 
 def test_no_number_when_nothing_is_mapped(use_map, indicator):
@@ -641,7 +662,8 @@ def test_the_figures_of_the_real_map(app, ask, indicator):
     manifest = json.loads((folder / "manifest.json").read_text())
     assert indicator("facilities")["value"] == len(json.loads((folder / "facilities.json").read_text()))
     for key, tag in (("walkway_coverage", "walkway"), ("lighting_coverage", "lit")):
-        assert indicator(key)["value"] == pytest.approx(100 * manifest["coverage"][tag], abs=0.006)
+        exact = 100 * manifest["coverage"][tag]
+        assert indicator(key)["value"] == pytest.approx(floor(exact) if exact >= 1 else exact)
         assert indicator(key)["evidence"]["collected_on"] == manifest["osm_timestamp"][:10]
     assert f"{manifest['counts']['places']:,} named places" in ask(INSIGHTS)["sources"][0]["holds"]
 
