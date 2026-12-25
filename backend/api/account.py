@@ -5,7 +5,7 @@ from typing import Any
 from fastapi import APIRouter, Request, Response
 
 from backend.api.auth import open_session, remove_session_cookie
-from backend.api.deps import CurrentUser, Database, Now, check_password
+from backend.api.deps import CurrentUser, Database, Now, check_password, client_address
 from backend.api.errors import ApiError
 from backend.schemas.accounts import Account, PasswordChange, PasswordCheck, Preferences
 from backend.services import auth_service
@@ -28,7 +28,7 @@ def change_password(
     """Signs out every other device. This one gets a new session."""
     if not check_password(request, db, user.email, user, body.current_password):
         raise ApiError(403, "not_allowed", "The current password is not right. Your password was not changed.")
-    auth_service.change_password(db, user, body.new_password)
+    auth_service.change_password(db, user, body.new_password, client_address(request))
     open_session(request, response, db, user, now)
 
 

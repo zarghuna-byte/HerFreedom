@@ -31,9 +31,9 @@ def crash_report(error: BaseException) -> str:
 
 def make_safe_record(*args, **kwargs) -> logging.LogRecord:
     record = logging.LogRecord(*args, **kwargs)
-    # Usually three values. An error with a length of 0 can arrive as itself.
+    # Usually three values. An error with a length of 0 can arrive as itself, and False means no error.
     error = record.exc_info[1] if isinstance(record.exc_info, tuple) else record.exc_info
-    if error is not None:
+    if isinstance(error, BaseException):
         record.exc_text = crash_report(error)
         record.exc_info = None
     return record

@@ -328,6 +328,11 @@ def test_an_error_that_counts_as_false_is_hidden_too(app, caplog):
     assert "private-words" not in caplog.text
 
 
+def test_a_log_line_may_say_that_there_is_no_error(app, caplog):
+    logging.getLogger("any.library").error("A plain line", exc_info=False)
+    assert caplog.messages == ["A plain line"]
+
+
 def test_crash_report_survives_errors_that_point_at_each_other():
     inner = ValueError()
     group = ExceptionGroup("", [inner])

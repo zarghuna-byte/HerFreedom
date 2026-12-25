@@ -1,13 +1,13 @@
 import io
 import time
 from base64 import urlsafe_b64decode
-from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, as_completed, wait
 from datetime import timedelta
 from hashlib import sha256
-from threading import Event, Lock
+from itertools import islice
+from threading import Barrier, Event, Lock
 
 import pytest
-from argon2.exceptions import VerifyMismatchError
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select, text
 
@@ -259,9 +259,10 @@ def test_the_limiter_keeps_no_email_or_address(client):
 
 
 class SlowHasher:
-    """Every call waits for `go`. Counts how many calls run at the same time."""
+    """The real one, but every call waits for `go`. Counts how many calls run at the same time."""
 
     def __init__(self):
+        self.real = auth_service.hasher
         self.go = Event()
         self.running = self.most = 0
         self.lock = Lock()
@@ -276,25 +277,41 @@ class SlowHasher:
 
     def hash(self, password):
         self.work()
-        return "hash"
+        return self.real.hash(password)
 
     def verify(self, password_hash, password):
         self.work()
-        raise VerifyMismatchError
+        return self.real.verify(password_hash, password)
 
 
-def test_password_work_is_limited_and_the_rest_of_the_app_goes_on(app, client, monkeypatch):
+@pytest.fixture
+def slow_hasher(client, monkeypatch):
+    """Use it after the accounts of a test are there: call it to make the password work slow."""
+
+    def make_slow():
+        hasher = SlowHasher()
+        monkeypatch.setattr(auth_service, "hasher", hasher)
+        return hasher
+
+    return make_slow
+
+
+def visitor_from(address, client):
+    visitor = TestClient(client.app, client=(address, 50000))
+    visitor.portal = client.portal  # one event loop, as in the real server
+    return visitor
+
+
+def test_password_work_is_limited_and_the_rest_of_the_app_goes_on(client, slow_hasher):
     register(client)
-    guest = TestClient(app)
-    guest.portal = client.portal  # one event loop, as in the real server
-    hasher = SlowHasher()
-    monkeypatch.setattr(auth_service, "hasher", hasher)
+    hasher = slow_hasher()
     room = auth_service.HASHES_AT_ONCE + auth_service.HASHES_WAITING
 
     def send(number):
         # Mostly logins: they use the database first, and there are only 15 connections.
         action = login if number % 5 else register
-        return action(guest, email=f"visitor{number}@example.org")
+        # Four from each address, which is as many as one address may have.
+        return action(visitor_from(f"198.51.100.{number // 4}", client), email=f"visitor{number}@example.org")
 
     with ThreadPoolExecutor(room + 1) as pool:
         try:
@@ -313,6 +330,92 @@ def test_password_work_is_limited_and_the_rest_of_the_app_goes_on(app, client, m
             hasher.go.set()
     assert {request.result().status_code for request in waiting} == {201, 401}
     assert hasher.most == auth_service.HASHES_AT_ONCE == 4
+
+
+def test_one_visitor_cannot_keep_others_from_signing_in(client, slow_hasher):
+    register(client)
+    hasher = slow_hasher()
+
+    def send(number):
+        # One customer can use every address of her IPv6 network.
+        return register(visitor_from(f"2001:db8::{number:x}", client), email=f"visitor{number}@example.org")
+
+    with ThreadPoolExecutor(31) as pool:
+        try:
+            requests = [pool.submit(send, number) for number in range(30)]
+            refused = list(islice(as_completed(requests, timeout=10), 26))
+            assert {request.result().status_code for request in refused} == {429}
+            sign_in = pool.submit(login, client)
+            assert not wait([sign_in], timeout=0.3).done  # it waits for its turn
+        finally:
+            hasher.go.set()
+    assert sign_in.result().status_code == 200
+    assert [request.result().status_code for request in requests].count(201) == 4
+
+
+@pytest.mark.parametrize(
+    "action, slow_part",
+    [
+        (register, "hash"), (login, "verify"), (delete_account, "verify"),
+        (change_password, "verify"), (change_password, "hash"),
+    ],
+)
+def test_one_address_has_four_places_for_all_password_work(client, other_client, slow_hasher, action, slow_part):
+    register(client)
+    register(other_client, email="someone.else@example.org")
+    other_client.portal = client.portal
+    hasher = slow_hasher()
+    if slow_part == "hash":
+        hasher.verify = hasher.real.verify
+    with ThreadPoolExecutor(6) as pool:
+        try:
+            four = [pool.submit(action, client) for _ in range(4)]
+            deadline = time.monotonic() + 10
+            while hasher.running < 4 and time.monotonic() < deadline:
+                time.sleep(0.01)
+            assert hasher.running == 4
+            refused = pool.submit(login, client).result(timeout=10)
+            assert refused.status_code == 429
+            assert refused.json()["detail"]["code"] == "rate_limited"
+            elsewhere = pool.submit(login, other_client, email="someone.else@example.org")
+            assert not wait([elsewhere], timeout=0.3).done
+        finally:
+            hasher.go.set()
+    assert elsewhere.result().status_code == 200
+    assert 429 not in {request.result().status_code for request in four}
+
+
+def test_a_place_is_free_again_after_an_error(monkeypatch):
+    class BrokenHasher:
+        def hash(self, password):
+            raise MemoryError
+
+    monkeypatch.setattr(auth_service, "hasher", BrokenHasher())
+    for _ in range(5):
+        with pytest.raises(MemoryError):
+            auth_service.hash_password(PASSWORD, "192.0.2.1")
+    assert not auth_service._places  # and the address is forgotten
+
+
+def test_a_login_without_a_place_is_not_a_failed_login(client, monkeypatch):
+    register(client)
+    for _ in range(8):
+        assert login(client, password="not the password").status_code == 401
+    both_counted = Barrier(2)
+
+    def no_place(*_):
+        both_counted.wait(10)
+        raise auth_service.TooBusy
+
+    with monkeypatch.context() as busy, ThreadPoolExecutor(2) as pool:
+        busy.setattr(auth_service, "password_turn", no_place)
+        for _ in range(6):
+            replies = [pool.submit(login, client) for _ in range(2)]
+            assert [reply.result().status_code for reply in replies] == [429, 429]
+    # The 8 wrong passwords still count: two more, and even the right one is refused.
+    assert login(client, password="not the password").status_code == 401
+    assert login(client, password="not the password").status_code == 401
+    assert login(client).status_code == 429
 
 
 # Preferences
@@ -484,7 +587,7 @@ def test_a_password_that_changed_in_between_is_not_replaced(client, db):
     db.close()
     change_password(client)
     with pytest.raises(auth_service.AccountChanged):
-        auth_service.change_password(db, user, "from the old password")
+        auth_service.change_password(db, user, "from the old password", "")
     assert count(db, UserSession) == 1
     assert login(client, password=NEW_PASSWORD).status_code == 200
 
