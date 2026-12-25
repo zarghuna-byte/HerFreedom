@@ -116,7 +116,8 @@ export function Queue({ accountId, onRefused }: QueueProps) {
       decidedHeading.current?.focus();
     } catch (reason) {
       const { status: code, message } = reason as ApiError;
-      const unclear = code === 0 || code >= 500; // the decision may be saved all the same
+      // The decision may be saved all the same. A login page of a Wi-Fi network can answer with 200.
+      const unclear = code < 400 || code >= 500;
       if (code === 404) leaveOut(report.id);
       flushSync(() => {
         setDeciding(null);

@@ -484,6 +484,21 @@ test("when the reply is lost but the report has left the list, the page says so"
   expect(screen.queryByText(/has left the list/)).toBeNull();
 });
 
+test("when the login page of a Wi-Fi network answers, nobody knows whether the decision is saved", async () => {
+  const { left, queue } = smallQueue(report("a"), report("b", { category: "other" }));
+  const { asked, card } = openPage({
+    queue,
+    decide: () => new Response("<h1>Sign in to the Wi-Fi</h1>", { headers: { "Content-Type": "text/html" } }),
+  });
+  const one = await card("Poor lighting");
+  fireEvent.click(one.getByRole("button", REJECT));
+  expect((await one.findByRole("alert")).textContent).toMatch(/did not answer as expected.*may not be saved. Try again/);
+  await waitFor(() => expect(asked).toHaveLength(2)); // the queue is loaded again
+  left.delete("a");
+  fireEvent.click(one.getByRole("button", REJECT));
+  expect(await screen.findByText(/has left the list, so your decision may be saved/)).toBeDefined();
+});
+
 test("after a refused decision, a report that leaves the list is not said to be decided", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   onTestFinished(() => void vi.useRealTimers());

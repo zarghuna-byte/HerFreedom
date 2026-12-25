@@ -423,8 +423,9 @@ test("while a report is on its way, the question does not say that nothing is sa
   await press();
   await user.click(screen.getByRole("link", { name: "SafeRoute" }));
   const dialog = await screen.findByRole("dialog", { name: "Leave this page?" });
-  expect(dialog.textContent).toContain("Your report may already have been sent.");
+  expect(dialog.textContent).toContain("What you typed may already have been sent.");
   expect(dialog.textContent).not.toContain("not saved");
+  expect(dialog.textContent).not.toMatch(/report/i); // somebody may look at the screen with her
   await act(async () => arrive(refuse(429, "rate_limited", "Too many requests.")));
   await waitFor(() => expect(dialog.textContent).toContain("What you typed is not saved."));
   expect(dialog.textContent).not.toContain("already");
@@ -530,6 +531,22 @@ test("a reply that arrives after the page came back does not show that a report 
   comesBack(true);
   await act(async () => arrive(Response.json({ message: RECEIVED }, { status: 201 })));
   await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+  expect(main.queryByRole("heading", { name: "Your report was sent" })).toBeNull();
+  expect(description().value).toBe("");
+});
+
+test("a reply that arrives in the same moment as the page does not show that a report was sent", async () => {
+  let arrive!: (reply: Response) => void;
+  const { description, fill, main, press } = await openPage({
+    send: () => new Promise<Response>((resolve) => (arrive = resolve)),
+  });
+  await fill("Street harassment");
+  await press();
+  await act(async () => {
+    arrive(Response.json({ message: RECEIVED }, { status: 201 }));
+    window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
+    await new Promise((resolve) => setTimeout(resolve, 20)); // React waits with its work until the end of `act`
+  });
   expect(main.queryByRole("heading", { name: "Your report was sent" })).toBeNull();
   expect(description().value).toBe("");
 });
@@ -666,7 +683,7 @@ test.each(FAILURES.filter(([name]) => /offline|500|gateway/.test(name)))(
   "%s: nobody knows whether the report arrived, and the question before leaving says so",
   async (_, answer) => {
     const words = await leaveAfter(answer);
-    expect(words).toContain("Your report may already have been sent.");
+    expect(words).toContain("What you typed may already have been sent.");
     expect(words).not.toContain("not saved");
   },
 );
@@ -679,6 +696,31 @@ test.each(FAILURES.filter(([name]) => /422|429|401/.test(name)))(
     expect(words).not.toContain("already");
   },
 );
+
+test("after an unclear attempt, a refusal of the next one does not deny that the first may have arrived", async () => {
+  const words = "This date and time are in the future. Please check them and try again.";
+  const answers = [() => refuse(422, "invalid_input", words), () => Promise.reject(new TypeError("Failed to fetch"))];
+  const { description, fill, main, press, setDay, user } = await openPage({ send: () => answers.pop()!() }, "wide");
+  await fill();
+  await user.type(description(), "The lamp is off.");
+  await press();
+  expect((await main.findByRole("alert")).textContent).toMatch(/may not have arrived/);
+  setDay("2026-12-31");
+  await press();
+  const alert = await main.findByText(/in the future/, { selector: "[role=alert] *" });
+  expect(alert.textContent).toBe(`This version was not sent. An earlier one may have arrived. ${words}`);
+
+  const question = async () => {
+    await user.click(screen.getByRole("link", { name: "SafeRoute" }));
+    const { textContent } = await screen.findByRole("dialog", { name: "Leave this page?" });
+    await user.keyboard("{Escape}");
+    return textContent;
+  };
+  expect(await question()).toContain("What you typed may already have been sent.");
+  setDay("2026-11-24"); // takes the refusal away
+  expect(main.queryByRole("alert")).toBeNull();
+  expect(await question()).toContain("What you typed may already have been sent.");
+});
 
 test("a date that the server refuses is marked, and the focus goes there", async () => {
   const words = "This date and time are in the future. Please check them and try again.";

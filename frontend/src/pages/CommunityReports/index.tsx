@@ -19,8 +19,11 @@ export default function CommunityReports() {
   useEffect(() => {
     const startEmpty = (event: PageTransitionEvent) => {
       if (!event.persisted) return;
-      setSent(null);
-      setVisit((before) => before + 1);
+      // At once. The reply to a report can arrive in the same moment, and the old form would still pass it on.
+      flushSync(() => {
+        setSent(null);
+        setVisit((before) => before + 1);
+      });
     };
     window.addEventListener("pageshow", startEmpty);
     return () => window.removeEventListener("pageshow", startEmpty);

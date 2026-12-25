@@ -69,13 +69,13 @@ export function ReportForm({ onSent }: { onSent: (message: string, category: Cat
   const [checked, setChecked] = useState(false);
   const [sending, setSending] = useState(false);
   const [failure, setFailure] = useState<ApiError | null>(null);
+  const [mayHaveArrived, setMayHaveArrived] = useState(false); // stays, also when a later attempt is refused
   const [map, setMap] = useState<LeafletMap | null>(null); // null until the file of the map is here
   const sendButton = useRef<HTMLButtonElement>(null);
   const change = (changes: Partial<Answers>) => setAnswers((before) => ({ ...before, ...changes }));
   const problems = checked ? problemsOf(answers, !!map) : {};
   // The form has checked everything else that the server refuses with this code.
   const refusedDay = failure?.code === "invalid_input" ? failure.message : null;
-  const mayBeSent = sending || (!!failure && !isRefused(failure));
   const isLate = !!answers.category && isSensitive(answers.category);
   const hasText = !!(answers.description.trim() || answers.supportingText.trim());
   // Closing the tab and going to another site stay without a question, because she may have to leave fast.
@@ -136,6 +136,7 @@ export function ReportForm({ onSent }: { onSent: (message: string, category: Cat
     } catch (error) {
       flushSync(() => {
         setFailure(error as ApiError);
+        if (!isRefused(error as ApiError)) setMayHaveArrived(true);
         setSending(false);
       });
       form.querySelector<HTMLElement>("[type=date][aria-invalid=true]")?.focus();
@@ -147,7 +148,9 @@ export function ReportForm({ onSent }: { onSent: (message: string, category: Cat
     <form noValidate autoComplete="off" onSubmit={send} aria-labelledby={SEND_HEADING}>
       {/* It does not say what she was typing, because somebody may look at the screen with her. */}
       <Dialog open={leaving.state === "blocked"} onClose={() => leaving.reset?.()} title="Leave this page?">
-        <p>{mayBeSent ? "Your report may already have been sent." : "What you typed is not saved."}</p>
+        <p>
+          {sending || mayHaveArrived ? "What you typed may already have been sent." : "What you typed is not saved."}
+        </p>
         <div className="mt-5 flex flex-wrap gap-3">
           <LeaveButton onLeave={leave} />
           <Button variant="secondary" onClick={() => leaving.reset?.()}>
@@ -333,7 +336,7 @@ export function ReportForm({ onSent }: { onSent: (message: string, category: Cat
           <div role="alert" className="flex flex-wrap gap-3 rounded-control bg-amber-soft px-[min(1rem,5vw)] py-4 text-amber">
             <Icon name="alert" className="mt-0.5" />
             <div className="min-w-0 flex-1 basis-48 space-y-1">
-              <FailureText failure={failure} />
+              <FailureText failure={failure} mayHaveArrived={mayHaveArrived} />
               <p>Everything you typed is still here.</p>
             </div>
           </div>
@@ -367,8 +370,17 @@ function LeaveButton({ onLeave }: { onLeave: () => void }) {
 /** The server has said no. After any other failure, the report may have arrived. */
 const isRefused = ({ status }: ApiError) => status >= 400 && status < 500;
 
-function FailureText({ failure }: { failure: ApiError }) {
-  if (isRefused(failure)) return <p className="font-semibold">Your report was not sent. {failure.message}</p>;
+function FailureText({ failure, mayHaveArrived }: { failure: ApiError; mayHaveArrived: boolean }) {
+  if (isRefused(failure)) {
+    return (
+      <p className="font-semibold">
+        {mayHaveArrived
+          ? "This version was not sent. An earlier one may have arrived."
+          : "Your report was not sent."}{" "}
+        {failure.message}
+      </p>
+    );
+  }
   return (
     <>
       <p className="font-semibold">{failure.message}</p>
