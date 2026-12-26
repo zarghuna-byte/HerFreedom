@@ -3,7 +3,7 @@ import { type ReactNode, useEffect, useEffectEvent, useState } from "react";
 import { Link, useLocation } from "react-router";
 
 import { useAccountId } from "../../hooks/useMe";
-import { onOutcome, type Outcome, type Press } from "../../hooks/useOutcome";
+import { MAY_BE_DELETED, onOutcome, type Outcome, type Press } from "../../hooks/useOutcome";
 import { type Trip, tripQuery } from "../../pages/SafetyCheckIn/trip";
 import { isUnclear, onSessionChange } from "../../services/api";
 import { toServerTime } from "../../services/clock";
@@ -91,6 +91,8 @@ type Known = { accountId: string; tripId: string | undefined; hasLink: boolean }
 
 type Failure = Omit<Outcome, "error"> & { unclear: boolean };
 
+const mayBeDeleted = ({ press, unclear }: Failure) => press === "delete" && unclear;
+
 /**
  * She pressed something and it was not done, or nobody knows, and there is no page any more that says so. So this says
  * it, on every page, until she closes it or the same thing has worked. There are two reasons:
@@ -100,13 +102,16 @@ type Failure = Omit<Outcome, "error"> & { unclear: boolean };
  *
  * Once she has deleted the account, there is no trip and no link of it, so nothing about it is left to say.
  *
- * Somebody else may read it. When she is not signed in, it says nothing about the account or the trip.
+ * Somebody else may read it. When she is not signed in, it says nothing about the account or the trip, except when the
+ * reply to a deletion got lost: then nothing else can tell her why she is signed out.
  */
 export function NotDoneNotice() {
   const accountId = useAccountId();
   const { data: trip, dataUpdatedAt } = useQuery({ ...tripQuery(accountId ?? ""), enabled: false });
   const [refused, setRefused] = useState<{ accountId: string | undefined; endsLink: boolean } | null>(null);
   const [failures, setFailures] = useState<Failure[]>([]);
+  const [accountBefore, setAccountBefore] = useState(accountId);
+  if (accountId !== accountBefore) setAccountBefore(accountId);
   const [known, setKnown] = useState<Known>();
   if (accountId && trip !== undefined) {
     const now: Known = { accountId, tripId: trip?.id, hasLink: !!trip?.share_enabled };
@@ -149,6 +154,7 @@ export function NotDoneNotice() {
   const isOver = (failure: Failure) => {
     if (accountId === null) return failure.press === "sign out";
     if (failure.accountId !== accountId) return true; // the next person must not read about it
+    if (accountBefore === null && mayBeDeleted(failure)) return true; // she could sign in, so it is not deleted
     if (trip === undefined || dataUpdatedAt < failure.pressedAt) return false;
     if (failure.tripId && failure.tripId !== trip?.id) return true; // she could stop the wrong link
     return !!PRESSES[failure.press].isOver?.(trip, failure);
@@ -177,8 +183,10 @@ export function NotDoneNotice() {
   if (first) {
     return (
       <Notice onClose={() => setFailures([])}>
-        The account was signed out here, and a button press may not have counted.
-        {failures.some((one) => PRESSES[one.press].endsLink && canHaveLink(one)) &&
+        {failures.some(mayBeDeleted)
+          ? MAY_BE_DELETED
+          : "The account was signed out here, and a button press may not have counted."}
+        {failures.some((one) => PRESSES[one.press].endsLink && canHaveLink(one) && !mayBeDeleted(one)) &&
           " A trip link may still work. To end it, sign in to that account and press “Stop sharing”."}
       </Notice>
     );

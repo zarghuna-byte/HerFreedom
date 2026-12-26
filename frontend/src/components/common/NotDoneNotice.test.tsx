@@ -281,11 +281,12 @@ test.each(["Stop sharing", "Make a new link"])("she leaves after “%s”: nothi
   const { hold, press } = await openAppWithPosition();
   await press("I'm OK");
   await main().findByText(/Adding your position to the link/);
-  hold("POST /api/trips/stop-sharing");
+  const answer = hold("POST /api/trips/stop-sharing");
   await press(button);
   await goTo("Nearby Help");
   await aMoment();
   expect(notice()).toBeNull();
+  await answer(refuses); // or it fails after its 15 seconds, in the app of a later test
 });
 
 test.each([
@@ -643,6 +644,107 @@ test.each([
   await answer(reply);
   await aMoment();
   expect(notice()).toBeNull();
+});
+
+const MAY_BE_DELETED = "Your account may already be deleted. If you can still sign in, it is not deleted.";
+
+/** The server has deleted the account, and its reply gets lost. */
+async function deleteWithoutReply({ hold, server }: Awaited<ReturnType<typeof openApp>>) {
+  const answer = hold("DELETE /api/account");
+  await deleteAccount();
+  server.account = null;
+  await answer(noNetwork);
+  await main().findByRole("heading", { name: "You are signed out on this device" });
+}
+
+test("the account is deleted and the reply gets lost: the page that comes says it, once", async () => {
+  const app = await openApp();
+  await main().findByRole("heading", { name: "Your trip to Saddar" });
+  await goToSettings();
+  await deleteWithoutReply(app);
+  await waitFor(() => expect(words()).toBe(MAY_BE_DELETED)); // and nothing about her link
+  expect(screen.getAllByText(MAY_BE_DELETED)).toHaveLength(1);
+  await close();
+  await goTo("Nearby Help");
+  await aMoment();
+  expect(notice()).toBeNull();
+});
+
+test.each([
+  ["she can sign in, so the account is not deleted", ACCOUNT],
+  ["somebody else signs in", BUSHRA],
+])("the reply to a deletion gets lost, then %s: the words go for good", async (_, next) => {
+  const app = await openApp("/app/settings", null);
+  await deleteWithoutReply(app);
+  await waitFor(() => expect(words()).toBe(MAY_BE_DELETED));
+  app.server.account = next;
+  await comeBackToTheTab();
+  await screen.findByRole("link", { name: `Signed in as ${next.display_name}` });
+  await aMoment();
+  expect(notice()).toBeNull();
+  app.server.account = null;
+  await comeBackToTheTab();
+  await main().findByRole("heading", { name: "You are signed out on this device" });
+  await aMoment();
+  expect(notice()).toBeNull();
+});
+
+test("no reply to a deletion, and at the next press nobody is signed in: the first one may have worked", async () => {
+  const { hold, server } = await openApp("/app/settings");
+  const answer = hold("DELETE /api/account");
+  await deleteAccount();
+  server.offline = true; // so the page cannot find out yet
+  await answer(noNetwork);
+  const dialog = within(screen.getByRole("dialog"));
+  await dialog.findByText(new RegExp(MAY_BE_DELETED));
+  onTestFinished(() => void vi.useRealTimers());
+  vi.setSystemTime(Date.now() + 5_000); // she has read it
+  server.offline = false;
+  server.account = null;
+  server.answers["DELETE /api/account"] = signInRequired;
+  await userEvent.type(dialog.getByLabelText("Password"), "made-up password");
+  await userEvent.click(dialog.getByRole("button", { name: "Delete account" }));
+  await main().findByRole("heading", { name: "You are signed out on this device" });
+  await waitFor(() => expect(words()).toBe(MAY_BE_DELETED));
+});
+
+test("a deletion is lost on the way and she is still signed in: only the dialog says it", async () => {
+  const { server } = await openApp("/app/settings");
+  server.answers["DELETE /api/account"] = noNetwork;
+  await deleteAccount();
+  await screen.findByText(new RegExp(MAY_BE_DELETED));
+  await aMoment();
+  await userEvent.click(screen.getByRole("button", { name: "Keep my account" }));
+  await aMoment();
+  expect(notice()).toBeNull();
+});
+
+test("the first deletion is lost on the way and the second one works: no words about the first one", async () => {
+  const { server } = await openApp("/app/settings");
+  server.answers["DELETE /api/account"] = noNetwork;
+  await deleteAccount();
+  const dialog = within(screen.getByRole("dialog"));
+  await dialog.findByText(new RegExp(MAY_BE_DELETED));
+  server.answers["DELETE /api/account"] = () => void (server.account = null);
+  await userEvent.type(dialog.getByLabelText("Password"), "made-up password");
+  await userEvent.click(dialog.getByRole("button", { name: "Delete account" }));
+  await main().findByText(/Trip links do not work any more/);
+  await aMoment();
+  expect(notice()).toBeNull();
+});
+
+test("“Stop sharing” has failed, then the reply to a deletion gets lost: both are said, as long as nobody knows", async () => {
+  const app = await openApp();
+  const answer = app.hold("POST /api/trips/stop-sharing");
+  await app.press("Stop sharing");
+  await goToSettings();
+  await answer(noNetwork);
+  await waitFor(() => expect(words()).toMatch(/whether sharing has stopped/));
+  await deleteWithoutReply(app);
+  await waitFor(() => expect(words()).toBe(MAY_BE_DELETED + ABOUT_A_LINK));
+  app.server.account = ACCOUNT; // she can sign in
+  await comeBackToTheTab();
+  await waitFor(() => expect(words()).toMatch(/whether sharing has stopped/));
 });
 
 test("a deletion that is refused takes no words away", async () => {

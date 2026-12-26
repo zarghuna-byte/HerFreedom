@@ -1,10 +1,11 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { Button } from "../../components/common/Button";
 import { FormError } from "../../components/common/FormError";
 import { PasswordField } from "../../components/common/PasswordField";
 import { tellEveryTab } from "../../hooks/useOtherTabs";
+import { MAY_BE_DELETED, useTellOutcome } from "../../hooks/useOutcome";
 import { useTextFields, useTexts } from "../../hooks/useTextFields";
 import { typedPasswordError } from "../../services/account-rules";
 import { api, type ApiError, isUnclear, timeLimit } from "../../services/api";
@@ -18,17 +19,30 @@ type DeleteAccountProps = { accountId: string; onDeleted: () => void };
 
 export function DeleteAccount(props: DeleteAccountProps) {
   const [asking, setAsking] = useState(false);
+  const tellOutcome = useTellOutcome();
+  const lost = useRef<ApiError>(null);
+
+  /** When it has worked and only the reply got lost, the check finds her signed out, and this page goes. */
+  function onFailed(error: ApiError) {
+    if (isUnclear(error)) lost.current = error;
+    // Also when the next press finds nobody signed in: the first one can be the reason.
+    if (lost.current && mayBeSignedOut(error))
+      tellOutcome({ press: "delete", accountId: props.accountId, pressedAt: Date.now(), error: lost.current });
+  }
+
   return (
     <Section title="Delete your account" text={<p>You see what is deleted before you decide.</p>}>
       <Button variant="danger" onClick={() => setAsking(true)}>
         Delete my account
       </Button>
-      {asking && <DeleteAccountDialog {...props} onClose={() => setAsking(false)} />}
+      {asking && <DeleteAccountDialog {...props} onFailed={onFailed} onClose={() => setAsking(false)} />}
     </Section>
   );
 }
 
-function DeleteAccountDialog({ accountId, onDeleted, onClose }: DeleteAccountProps & { onClose: () => void }) {
+type DialogProps = DeleteAccountProps & { onFailed: (error: ApiError) => void; onClose: () => void };
+
+function DeleteAccountDialog({ accountId, onDeleted, onFailed, onClose }: DialogProps) {
   const client = useQueryClient();
   const [texts, change] = useTexts({ password: "" });
   const { field, showErrors } = useTextFields(texts, change);
@@ -42,6 +56,7 @@ function DeleteAccountDialog({ accountId, onDeleted, onClose }: DeleteAccountPro
       tellEveryTab(client, { accountId, news: "deleted" });
     },
     onError: (error) => {
+      onFailed(error);
       if (mayBeSignedOut(error)) tellEveryTab(client, { accountId, news: "asked to sign out" });
       tellEveryTab(client, { accountId, news: "ask again" });
     },
@@ -86,8 +101,7 @@ function DeleteAccountDialog({ accountId, onDeleted, onClose }: DeleteAccountPro
         </ul>
       </div>
       <FormError error={remove.error?.status === 403 ? null : remove.error}>
-        {isUnclear(remove.error) &&
-          "Your account may already be deleted. If you can still sign in, it is not deleted."}
+        {isUnclear(remove.error) && MAY_BE_DELETED}
       </FormError>
       <PasswordField {...field("password")} label="Password" autoComplete="current-password" />
     </RequestDialog>
