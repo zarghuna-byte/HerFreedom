@@ -2,6 +2,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
+import { herSummary } from "../pages/CommandCenter/fixtures";
 import { signInRequired, stubServer } from "../test-server";
 import { ACCOUNT, comeBackToTheTab, renderApp } from "../test-utils";
 import type { Account } from "./useMe";
@@ -17,7 +18,7 @@ const tripTo = (destination_name: string, id: string) => ({
   destination_name,
   destination: { lat: 34.002, lon: 71.54 },
   expected_arrival: new Date(Date.now() + 25 * 60_000).toISOString(),
-  status: "active",
+  status: "active" as const,
   share_enabled: true,
   share_location: false,
   notify_contact: false,
@@ -56,6 +57,9 @@ async function openApp(path: string) {
   server.answers = {
     "GET /api/contacts": answerFor(() => []),
     "GET /api/trips/current": answerFor((id) => trips[id]),
+    "GET /api/dashboard/summary": answerFor((id) =>
+      herSummary({ account_id: id, current_trip: { ...trips[id]!, late: false } }),
+    ),
     "POST /api/trips/checkin": change({ last_checkin_at: new Date().toISOString() }),
     "POST /api/trips/stop-sharing": change({ share_enabled: false }),
     "POST /api/trips/share": answerFor((id) => {
@@ -304,6 +308,50 @@ test("while the account cannot be checked, the page keeps her trip and says in p
   await aMoment();
   await tripOf("Saddar");
   expect(text()).not.toMatch(/409|account_changed/);
+  expect(mixed).toEqual([]);
+});
+
+test("the Command Center asks for the person whom it shows, and brings nothing of the other one", async () => {
+  const { askedFor, bushraSignsIn, count, delay, mixed } = await openApp("/app");
+  await tripOf("Saddar");
+  const arrives = delay("GET /api/dashboard/summary");
+  const checked = delay("GET /api/auth/me");
+  await comeBackToTheTab();
+  bushraSignsIn(); // the request about the numbers and the trip is on its way
+  await arrives();
+  await screen.findByText(new RegExp(REASON));
+  expect(count("GET /api/dashboard/summary")).toBe(2);
+  expect(askedFor.get("GET /api/dashboard/summary")).toBe(ACCOUNT.id);
+  await tripOf("Saddar");
+  await checked();
+  await tripOf("Hayatabad");
+  await nameOnPage("Bushra");
+  expect(askedFor.get("GET /api/dashboard/summary")).toBe(BUSHRA.id);
+  expect(text()).not.toContain(REASON);
+  expect(mixed).toEqual([]);
+});
+
+test("the Command Center remembers no trip of the next person for the one before", async () => {
+  const { bushraSignsIn, delay, mixed, network, server } = await openApp("/app");
+  await tripOf("Saddar");
+  bushraSignsIn();
+  await comeBackToTheTab();
+  await tripOf("Hayatabad");
+  await goTo("Nearby Help");
+  network.isGone = true;
+  await comeBackToTheTab();
+  await goTo("Command Center");
+  await screen.findByText("The newest numbers did not load");
+
+  server.account = ACCOUNT; // Amina signs in again in the other tab
+  network.isGone = false;
+  const loaded = delay("GET /api/dashboard/summary");
+  await comeBackToTheTab();
+  await nameOnPage("Amina");
+  await aMoment();
+  expect(text()).not.toContain("Hayatabad");
+  await loaded();
+  await tripOf("Saddar");
   expect(mixed).toEqual([]);
 });
 
