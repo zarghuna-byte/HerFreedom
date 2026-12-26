@@ -3,6 +3,7 @@ import { useBlocker } from "react-router";
 
 import { Button } from "../../components/common/Button";
 import { Dialog } from "../../components/common/Dialog";
+import { EmergencyCalls } from "../../components/common/EmergencyPanel";
 
 type RequestDialogProps = {
   title: string;
@@ -25,7 +26,8 @@ type RequestDialogProps = {
 
 /**
  * A dialog that asks before it sends something. While the request runs, nothing closes the dialog: "Keep" would
- * look as if it stopped the request, and it cannot. So the request needs a time limit.
+ * look as if it stopped the request, and it cannot. So the request needs a time limit. The Emergency button is behind
+ * the dialog, so two calls are in it for that time.
  */
 export function RequestDialog(props: RequestDialogProps) {
   const { title, send, danger, waiting, onSend, running, progress, alsoRunning, leave, onClose, children } = props;
@@ -64,6 +66,10 @@ export function RequestDialog(props: RequestDialogProps) {
           <p role="status" className="sr-only">
             {running ? progress : alsoRunning}
           </p>
+        </div>
+        {/* Its place is always there, so that nothing moves under her finger. */}
+        <div style={{ visibility: locked ? "visible" : "hidden" }}>
+          <EmergencyCalls />
         </div>
       </form>
     </Dialog>

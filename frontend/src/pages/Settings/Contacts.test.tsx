@@ -1,6 +1,7 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, test } from "vitest";
 
+import emergencyContacts from "../../content/emergency-contacts.json";
 import { failure, signInRequired, stubServer } from "../../test-server";
 import { ACCOUNT, comeBackToTheTab, describedBy, renderApp } from "../../test-utils";
 
@@ -67,6 +68,27 @@ test("a new contact appears in the list, and the focus goes back to the button",
   expect(screen.getByText("Sana", { selector: "p" })).toBeDefined();
   expect(server.sent).toContainEqual({ request: "POST /api/contacts", body: { name: "Sana", phone: "0301 2345678" } });
   expect(document.activeElement).toBe(screen.getByRole("button", { name: "Add a contact" }));
+});
+
+test("while a request keeps the dialog closed off from the page, she can still call for help", async () => {
+  let answer!: (reply: unknown) => void;
+  stubContacts([], { "POST /api/contacts": () => new Promise((resolve) => (answer = resolve)) });
+  const { user } = await openForm();
+  const calls = () => dialog().queryAllByRole("link").map((link) => [link.textContent, link.getAttribute("href")]);
+  await user.type(name(), "Sana");
+  expect(calls()).toEqual([]);
+  expect(dialog().getAllByRole("link", { hidden: true })).toHaveLength(2); // their place, so that nothing moves later
+
+  await user.click(dialog().getByRole("button", { name: "Save contact" }));
+  const numberOf = (id: string) => emergencyContacts.find((contact) => contact.id === id)!.number;
+  expect(calls()).toEqual([
+    ["Call Rescue 1122", `tel:${numberOf("rescue-1122")}`],
+    ["Call Police 15", `tel:${numberOf("police-15")}`],
+  ]);
+
+  await act(async () => answer(failure(500, "server_error", "Not now.")));
+  expect(await dialog().findByText(/Not now\./)).toBeDefined();
+  expect(calls()).toEqual([]); // the dialog can be closed again, and Emergency is behind it
 });
 
 test("the phone is optional", async () => {
