@@ -640,12 +640,29 @@ test("a check that fails is also said when only the answer for someone else made
 
 test("when the account that could not be checked is still hers, her trip comes back", async () => {
   const summary = () => bushras({ current_trip: HER_TRIP });
-  const { answer, user } = await comeFromCheckIn({ me: broken, summary });
+  const { answer, asked, user } = await comeFromCheckIn({ me: broken, summary });
   const tryAgain = await inMain().findByRole("button", { name: "Try again" });
+  await act(() => new Promise((resolve) => setTimeout(resolve, 200)));
+  const before = asked("me");
   answer("me", amina);
   answer("summary", () => herSummary({ current_trip: TRIP }));
   await user.click(tryAgain);
   expect(await inMain().findByRole("heading", { name: "Your trip to Saddar" })).toBeDefined();
+  expect(asked("me")).toBe(before + 1); // one press is one question
+});
+
+test("a check of the account that is still on its way when she leaves does nothing on the next page", async () => {
+  let fail!: () => void;
+  const me: Reply = () => new Promise((_, reject) => (fail = () => reject(new TypeError("Failed to fetch"))));
+  const { asked, router, user } = await comeFromCheckIn({ me, summary: () => bushras() }); // within the minute
+  await waitFor(() => expect(asked("me")).toBe(2));
+  await goToSettings(router);
+  const field = await screen.findByLabelText<HTMLInputElement>("Current password");
+  await user.type(field, "a long secret");
+  await act(async () => fail());
+  await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+  expect(field.isConnected).toBe(true);
+  expect(field.value).toBe("a long secret");
 });
 
 test("answers that never fit do not make the page ask without end", async () => {
@@ -882,6 +899,21 @@ test.each<[string, Reply]>([
   await open({ summary: broken, incidents: () => incidents(), hotspots: reply });
   await inMain().findByRole("alert");
   expect(await region("Map").findByText("The API explains the groups.")).toBeDefined(); // what it can miss
+});
+
+test("while the numbers load, the groups on the map already have the whole remark, and later it is there once", async () => {
+  let finish!: (reply: object) => void;
+  await open({
+    summary: () => new Promise((resolve) => (finish = resolve)),
+    incidents: () => incidents(),
+    hotspots: () => hotspots(GROUPS),
+  });
+  const section = region("Map");
+  expect(await section.findByText(/^2 groups of reports\./)).toBeDefined();
+  expect(section.getByText("The API explains the groups.")).toBeDefined();
+  await act(async () => finish(MANY));
+  await region("Peshawar in public data").findByText(/The API explains hotspots\./);
+  expect(section.queryByText("The API explains the groups.")).toBeNull();
 });
 
 test("the map asks for no pictures before it comes near the screen, and is not told when it comes", async () => {
