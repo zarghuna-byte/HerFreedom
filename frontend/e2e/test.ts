@@ -229,6 +229,31 @@ export async function choosePlace(page: Page, label: string, name: string) {
   await page.getByRole("option", { name }).first().click();
 }
 
+/** The names in the bar at the bottom of a phone. The other pages are under "More". */
+const IN_BAR: Record<string, string> = {
+  SafeRoute: "SafeRoute",
+  "Safety Map": "Map",
+  "Nearby Help": "Help",
+  "Safety Check-in": "Check-in",
+};
+
+/** Goes to another page of the app with its links, so that the Back button comes back without a new load. */
+export async function openPage(page: Page, name: string) {
+  const label = page.viewportSize()!.width < 1024 ? IN_BAR[name] : name;
+  if (!label) await page.getByRole("button", { name: "More" }).click();
+  await page.getByRole("navigation").getByRole("link", { name: label ?? name, exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+}
+
+/** Text of 200%, as somebody sets it in the browser. Use it before the page opens. */
+export const useLargeText = (page: Page) =>
+  page.addInitScript(() =>
+    document.addEventListener("DOMContentLoaded", () => (document.documentElement.style.fontSize = "200%")),
+  );
+
+/** For the arrival of a trip. The page reads a time of day in Peshawar, which is five hours ahead of UTC. */
+export const inTwoHours = () => new Date(Date.now() + (5 + 2) * 60 * 60 * 1000).toISOString().slice(11, 16);
+
 /** Sends a message to Rumi. The chat must be open. */
 export async function ask(page: Page, message: string) {
   await page.getByLabel("Your question").fill(message);
