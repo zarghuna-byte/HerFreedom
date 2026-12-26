@@ -11,6 +11,16 @@
   max-height: var(--not-done);
 }
 
+/* `Tooltip` keeps room for its text under the button. Between the message and `Dock.css` there is less of it. Where
+ * it is not enough, the text is over the message until it closes. */
+:root:has(.not-done) :has(> [role="tooltip"]) {
+  --free-height: max(2.75rem, 100svh - var(--not-done) - var(--dock-height) - 3rem);
+}
+
+:root:has(.not-done) [role="tooltip"] {
+  z-index: 1201;
+}
+
 /* The menu and the maps beside a list also stick to the top, and scrolling cannot move them. They wait until then. */
 @media (width >= 64rem) {
   :root:has(.not-done) :is(.sticky.lg\:flex, .lg\:sticky) {
