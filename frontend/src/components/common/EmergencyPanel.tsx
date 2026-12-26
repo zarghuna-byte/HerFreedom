@@ -44,11 +44,12 @@ export function useOpenEmergencyPanel() {
 export function EmergencyButton() {
   const { openPanel, buttonRef } = use(EmergencyContext)!;
   return (
-    // The spaces and the icon are in pixels. With large text on a phone, the word then still fits beside Rumi.
+    // The spaces, the height and the icon are in pixels. With large text on a phone, the word then still fits beside
+    // Rumi, and the button does not take the room of the page.
     <Button
       ref={buttonRef}
       variant="danger"
-      className="gap-[8px]! px-[12px]! shadow-card"
+      className="min-h-[48px]! gap-[8px]! px-[12px]! py-0! text-[min(1rem,10vw)] leading-tight whitespace-nowrap shadow-card"
       aria-haspopup="dialog"
       onClick={openPanel}
     >
