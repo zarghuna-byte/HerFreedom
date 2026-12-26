@@ -1,6 +1,6 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
+import { beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 
 import { failure, signInRequired, stubServer } from "../test-server";
 import { ACCOUNT, comeBackToTheTab, renderApp } from "../test-utils";
@@ -224,17 +224,45 @@ test("a sign-out that the server refuses leaves her signed in, in both tabs", as
   expect(checkIn.getByRole("button", { name: "I'm OK" })).toBeDefined();
 });
 
-test("a guest can use the app in a browser that stores nothing and refuses a channel", async () => {
-  vi.stubGlobal(
-    "BroadcastChannel",
-    class {
-      constructor() {
-        throw new DOMException("The operation is insecure.", "SecurityError");
-      }
+describe.each([
+  [
+    "refuses a channel",
+    () =>
+      vi.stubGlobal(
+        "BroadcastChannel",
+        class {
+          constructor() {
+            throw new DOMException("The operation is insecure.", "SecurityError");
+          }
+        },
+      ),
+  ],
+  [
+    "has no channels",
+    () => {
+      vi.stubGlobal("BroadcastChannel", undefined); // is put back after the test
+      Reflect.deleteProperty(globalThis, "BroadcastChannel");
     },
-  );
-  stubServer(null);
-  renderApp("/app/check-in");
-  expect(await screen.findByRole("heading", { name: "Safety Check-in" })).toBeDefined();
-  expect(screen.getAllByRole("button", { name: /Emergency/ })[0]).toBeDefined();
+  ],
+])("a browser that %s", (_, takeAway) => {
+  const emergencyIsThere = () => expect(screen.getAllByRole("button", { name: /Emergency/ })[0]).toBeDefined();
+
+  test("shows the app to a guest", async () => {
+    takeAway();
+    stubServer(null);
+    renderApp("/app/check-in");
+    await screen.findByRole("heading", { name: "Safety Check-in" });
+    emergencyIsThere();
+  });
+
+  test("signs her out in this tab, and the other one does not hear it", async () => {
+    takeAway();
+    const { first, signOut, tripIsThere } = await openTwoTabs();
+    emergencyIsThere();
+    await signOut();
+    await first.findByRole("heading", { name: "You are signed out on this device" });
+    await aMoment();
+    tripIsThere();
+    emergencyIsThere();
+  });
 });

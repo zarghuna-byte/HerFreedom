@@ -29,8 +29,12 @@ export function useOtherTabs() {
   if (accountId && accountId !== whose) setWhose(accountId);
 
   useEffect(() => {
-    if (!whose) return; // a browser that stores nothing can refuse a channel, and nobody can be signed in there
-    const channel = new BroadcastChannel("sheroute.sign-out");
+    let channel: BroadcastChannel;
+    try {
+      channel = new BroadcastChannel("sheroute.sign-out");
+    } catch {
+      return; // the browser has none or refuses it: the app goes on as if this were the only tab
+    }
     channel.onmessage = ({ data }: MessageEvent<SignOut>) => data.accountId === whose && forget(client, data);
     channels.set(client, channel);
     return () => {

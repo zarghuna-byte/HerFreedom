@@ -16,6 +16,7 @@ Some numbers below come from trials with made-up data on one laptop during devel
 - **A forgotten password cannot be reset.** SheRoute sends no email. The account and its trips stay locked, and you have to register again with another address.
 - **Registration shows whether an address is already used.** So somebody can find out that a certain person has an account.
 - **People who share an internet address share the limit for wrong passwords.** After ten wrong passwords for your email address from your network, nobody on that network can sign in with it for up to 15 minutes, also not with the right password.
+- **In some browsers, other tabs do not hear that you have signed out.** These browsers do not have `BroadcastChannel` or refuse it, so your trip can still be on the screen of another tab until you close that tab.
 
 ## Map data
 
