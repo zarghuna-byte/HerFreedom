@@ -35,7 +35,7 @@ function DeleteAccountDialog({ accountId, onDeleted, onClose }: DeleteAccountPro
   useForgetPassword(() => change(undefined));
 
   const remove = useMutation<void, ApiError>({
-    mutationFn: () => api.del("/api/account", texts, { signal: timeLimit() }),
+    mutationFn: () => api.del("/api/account", texts, { signal: timeLimit(), keepalive: true }),
     onMutate: () => tellEveryTab(client, { accountId, news: "asked to delete" }),
     onSuccess: () => {
       onDeleted();

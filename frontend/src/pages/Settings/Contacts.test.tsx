@@ -1,6 +1,7 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, expect, test } from "vitest";
+import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
+import emergencyContacts from "../../content/emergency-contacts.json";
 import { failure, signInRequired, stubServer } from "../../test-server";
 import { ACCOUNT, comeBackToTheTab, describedBy, renderApp } from "../../test-utils";
 
@@ -67,6 +68,45 @@ test("a new contact appears in the list, and the focus goes back to the button",
   expect(screen.getByText("Sana", { selector: "p" })).toBeDefined();
   expect(server.sent).toContainEqual({ request: "POST /api/contacts", body: { name: "Sana", phone: "0301 2345678" } });
   expect(document.activeElement).toBe(screen.getByRole("button", { name: "Add a contact" }));
+});
+
+test("while a request keeps the dialog closed off from the page, she can still call for help", async () => {
+  let answer!: (reply: unknown) => void;
+  stubContacts([], { "POST /api/contacts": () => new Promise((resolve) => (answer = resolve)) });
+  const { user } = await openForm();
+  const calls = () => dialog().queryAllByRole("link").map((link) => [link.textContent, link.getAttribute("href")]);
+  await user.type(name(), "Sana");
+  expect(calls()).toEqual([]);
+  expect(dialog().getAllByRole("link", { hidden: true })).toHaveLength(2); // their place, so that nothing moves later
+
+  await user.click(dialog().getByRole("button", { name: "Save contact" }));
+  const numberOf = (id: string) => emergencyContacts.find((contact) => contact.id === id)!.number;
+  expect(calls()).toEqual([
+    ["Call Rescue 1122", `tel:${numberOf("rescue-1122")}`],
+    ["Call Police 15", `tel:${numberOf("police-15")}`],
+  ]);
+
+  await act(async () => answer(failure(500, "server_error", "Not now.")));
+  expect(await dialog().findByText(/Not now\./)).toBeDefined();
+  expect(calls()).toEqual([]); // the dialog can be closed again, and Emergency is behind it
+});
+
+test("the pressed button keeps its size while its words are shorter, so nothing moves under her finger", async () => {
+  const size = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 142, 88));
+  onTestFinished(() => size.mockRestore());
+  const { user } = await openSharedTrip({
+    "POST /api/trips/stop-sharing": () => failure(429, "rate_limited", "Please wait a little."),
+    "DELETE /api/contacts/c1": () => new Promise(() => {}),
+  });
+  const stop = dialog().getByRole("button", { name: "Stop sharing my trip" });
+  const send = dialog().getByRole("button", { name: "Delete contact" });
+  expect([stop.style.minHeight, send.style.minHeight]).toEqual(["", ""]);
+  await user.click(stop);
+  expect([stop.style.minHeight, send.style.minHeight]).toEqual(["88px", ""]);
+  await dialog().findByText(/Sharing did not stop/);
+  await user.click(send);
+  expect(send.textContent).toBe("Deleting…");
+  expect(send.style.minHeight).toBe("88px");
 });
 
 test("the phone is optional", async () => {

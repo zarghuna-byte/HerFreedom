@@ -57,6 +57,7 @@ async function openTwoTabs({ second = ACCOUNT, path = "/app/check-in" } = {}) {
   const firstApp = renderApp("/app/settings");
   const first = within(firstApp.container);
   await first.findByRole("button", { name: "Sign out" });
+  await aMoment(); // a request of this page that is still on its way would tell it who has signed in now
   server.account = second;
   const { container } = renderApp(path);
   const checkIn = within(container);
@@ -194,6 +195,82 @@ test.each(LEAVING)("$what that the server refuses: a session that ends by itself
   tabs.tripIsThere();
 });
 
+type Tabs = Awaited<ReturnType<typeof openTwoTabs>>;
+const wrongPassword = () => failure(403, "not_allowed", "That password is not right. Your account was not deleted.");
+
+test.each<[string, (tabs: Tabs) => Promise<void>]>([
+  [
+    "a sign-out is refused, and the check after it gets lost",
+    async ({ server, signOut }) => {
+      server.answers["POST /api/auth/logout"] = () => failure(429, "rate_limited", "Please wait a little.");
+      server.offline = true;
+      await signOut();
+    },
+  ],
+  [
+    "the password for the deletion is wrong, and the check after it gets lost",
+    async ({ deleteAccount, server }) => {
+      server.answers["DELETE /api/account"] = wrongPassword;
+      server.offline = true;
+      await deleteAccount();
+    },
+  ],
+  [
+    "there is no network when she signs out",
+    async ({ server, signOut }) => {
+      server.answers["POST /api/auth/logout"] = goesOffline;
+      server.offline = true;
+      await signOut();
+    },
+  ],
+  [
+    "the password for the deletion is wrong, and the first tab is closed before the answer",
+    async ({ closeFirst, deleteAccount, server }) => {
+      const answers = gate();
+      server.answers["DELETE /api/account"] = () => answers.passed.then(wrongPassword);
+      await deleteAccount();
+      closeFirst();
+      await answers.open();
+    },
+  ],
+  [
+    "the first tab is closed, and she signs in again before the other tab asks",
+    async ({ closeFirst, server, signOut, tripIsThere }) => {
+      const arrives = gate();
+      server.answers["POST /api/auth/logout"] = () => arrives.passed.then(() => void (server.account = null));
+      await signOut();
+      await waitFor(tripIsThere);
+      closeFirst();
+      await arrives.open();
+      server.account = ACCOUNT;
+    },
+  ],
+])("%s: a session that ends by itself later leaves the trip", async (_, press) => {
+  const tabs = await openTwoTabs();
+  await press(tabs);
+  await aMoment();
+  tabs.server.offline = false;
+  onTestFinished(() => void vi.useRealTimers());
+  vi.setSystemTime(Date.now() + 16_000); // no request takes that long, so nothing of that press can still happen
+  await comeBackToTheTab(); // she is still signed in
+  await waitFor(tabs.tripIsThere);
+  await tabs.sessionEndsByItself();
+  tabs.tripIsThere();
+});
+
+test("somebody else signs in before the other tab asks: the trip of that person stays when her session ends by itself", async () => {
+  const { checkIn, closeFirst, server, sessionEndsByItself, signOut, text, tripIsThere } = await openTwoTabs();
+  server.answers["POST /api/auth/logout"] = () => gate().passed;
+  await signOut();
+  await waitFor(tripIsThere);
+  closeFirst();
+  server.account = BUSHRA;
+  await comeBackToTheTab();
+  await checkIn.findByRole("heading", { name: "Your trip to Hayatabad" });
+  await sessionEndsByItself();
+  expect(text()).toContain("Your trip to Hayatabad");
+});
+
 test("she signs out again while the tabs still ask about the first try: the second one counts", async () => {
   const { closeFirst, first, nothingOfHersIsHere, server, signedOutText, signOut, tripIsThere } = await openTwoTabs();
   const answer = window.fetch;
@@ -219,6 +296,15 @@ test("she signs out again while the tabs still ask about the first try: the seco
   await comeBackToTheTab();
   await signedOutText();
   nothingOfHersIsHere();
+});
+
+test.each(LEAVING)("$what: the browser sends it also when the tab is closed right after the press", async (one) => {
+  const tabs = await openTwoTabs();
+  const fetches = vi.spyOn(window, "fetch");
+  await tabs[one.press]();
+  await tabs.signedOutText();
+  const staysAlive = fetches.mock.calls.filter(([, init]) => init?.keepalive);
+  expect(staysAlive.map(([url, init]) => `${init!.method} ${url as string}`)).toEqual([one.request]);
 });
 
 test.each(LEAVING)("$what, and the reply is lost: both tabs find out that she is signed out", async (one) => {
@@ -303,7 +389,7 @@ test("a stop that waits in the other tab still goes out, and brings nothing back
   await aMoment();
   nothingOfHersIsHere();
   // The server has refused the second one, and the page has no place any more to say so.
-  const notice = checkIn.getByText(/reached SheRoute after the account was signed out here, so it may not have counted/);
+  const notice = checkIn.getByText(/The account was signed out here, and a button press may not have counted\./);
   expect(notice.textContent).toMatch(
     /A trip link may still work\. To end it, sign in to that account and press “Stop sharing”\.$/,
   );

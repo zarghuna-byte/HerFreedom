@@ -1,9 +1,10 @@
-import { type QueryClient, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useState } from "react";
 
 import { forgetTrip } from "../pages/SafetyCheckIn/kept";
+import { TIME_LIMIT_MS } from "../services/api";
 import { emptyPages } from "./forOnePerson";
-import { changeAccount, checkAccount, tellPersonChange, useAccountId } from "./useMe";
+import { changeAccount, checkAccount, meQuery, tellPersonChange, useAccountId } from "./useMe";
 
 /** The password for "asked to delete" can be wrong, so nothing goes from the screen yet. "ask again": it failed. */
 type News = "asked to sign out" | "asked to delete" | "signed out" | "ask again";
@@ -14,9 +15,9 @@ const channels = new WeakMap<QueryClient, BroadcastChannel>(); // one client for
 /**
  * She has asked to be signed out, here or in another tab, and it can still happen. The tab where she did that can be
  * closed before the answer, so every tab keeps this in mind itself. It ends when the server says that she is still
- * signed in, and with the next change of the account.
+ * signed in, after the answer or after `until` (the time limit of the request), and with the next change of the account.
  */
-const leaving = new WeakMap<QueryClient, symbol>();
+const leaving = new WeakMap<QueryClient, { until: number }>();
 
 function hear(client: QueryClient, news: News) {
   if (news === "signed out") return changeAccount(client, null);
@@ -25,7 +26,7 @@ function hear(client: QueryClient, news: News) {
     const isLast = () => leaving.get(client) === asked; // she can have pressed again in the meantime
     return void checkAccount(client).then((account) => account && isLast() && leaving.delete(client));
   }
-  leaving.set(client, Symbol());
+  leaving.set(client, { until: Date.now() + TIME_LIMIT_MS });
   if (news === "asked to sign out") {
     forgetTrip(client);
     emptyPages(client);
@@ -45,12 +46,17 @@ export function tellEveryTab(client: QueryClient, message: Message) {
 export function useOtherTabs() {
   const client = useQueryClient();
   const accountId = useAccountId();
+  const { dataUpdatedAt } = useQuery(meQuery);
   const [whose, setWhose] = useState(accountId); // also after the session has ended, while her trip is still there
   if (accountId && accountId !== whose) setWhose(accountId);
 
   useLayoutEffect(() => {
     if (leaving.delete(client) && accountId === null) tellPersonChange(client, null); // it did not end by itself
   }, [client, accountId]);
+
+  useLayoutEffect(() => {
+    if (accountId && dataUpdatedAt > (leaving.get(client)?.until ?? Infinity)) leaving.delete(client);
+  }, [client, accountId, dataUpdatedAt]);
 
   useEffect(() => {
     let channel: BroadcastChannel;

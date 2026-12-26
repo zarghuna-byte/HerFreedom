@@ -7,7 +7,8 @@ import { useOpenEmergencyPanel } from "../../components/common/EmergencyPanel";
 import { Icon } from "../../components/common/Icon";
 import { LocationMessage } from "../../components/maps/LocationMessage";
 import { useLocation } from "../../hooks/useLocation";
-import { api, type ApiError, timeLimit } from "../../services/api";
+import type { Outcome } from "../../hooks/useOutcome";
+import { api, type ApiError, isUnclear, timeLimit } from "../../services/api";
 import type { Point } from "../../services/area";
 import { serverNow } from "../../services/clock";
 import { dayOf, duration, timeOf, whenOf } from "../../services/karachi-time";
@@ -16,7 +17,7 @@ import { forgetPress, keepPress, readPress, usePress } from "./press";
 import { ShareTrip } from "./ShareTrip";
 import { Reminders } from "./StartForm";
 import type { Contact, Trip, TripWithLink } from "./trip";
-import { isUnclear, notDone, type Result, useActions } from "./useActions";
+import { notDone, type Result, useActions } from "./useActions";
 
 const MINUTE = 60_000;
 const ALERT_AFTER = 15 * MINUTE; // as in backend/services/trip_service.py
@@ -69,7 +70,7 @@ type ActiveTripProps = {
   headingRef: RefObject<HTMLHeadingElement | null>;
   show: (trip: Trip | null) => Promise<void>;
   showWithLink: (trip: TripWithLink) => Promise<void>;
-  refresh: () => void;
+  onOutcome: (outcome: Outcome) => void;
   onEnd: () => void;
 };
 
@@ -83,7 +84,7 @@ export function ActiveTrip({
   headingRef,
   show,
   showWithLink,
-  refresh,
+  onOutcome,
   onEnd,
 }: ActiveTripProps) {
   const openEmergencyPanel = useOpenEmergencyPanel();
@@ -91,7 +92,7 @@ export function ActiveTrip({
   const arrival = Date.parse(trip.expected_arrival);
   const isLate = trip.status === "overdue" || arrival <= now;
 
-  const { run, clear, results, isBusy } = useActions<Action>(refresh);
+  const { run, clear, results, isBusy } = useActions<Action>(onOutcome);
 
   // Once she has pressed "Stop sharing" or "Make a new link", no position is asked for or sent, whatever comes of the
   // request. With a new link she may be trying to cut somebody off from the old one.

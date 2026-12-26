@@ -1,4 +1,4 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 
@@ -10,7 +10,14 @@ import { usePersonNumber } from "../../hooks/forOnePerson";
 import { useAccountId, useMe } from "../../hooks/useMe";
 import { isInside, PESHAWAR } from "../../services/area";
 import { CheckIn } from "./CheckIn";
-import { type Destination, forgetTrip, keepWhileSigningIn, ownerOfKeptTrip } from "./kept";
+import {
+  type Destination,
+  forgetTrip,
+  keepWhileSigningIn,
+  keptWhileSigningIn,
+  offerToKeep,
+  ownerOfKeptTrip,
+} from "./kept";
 import { Intro } from "./StartForm";
 import { FROM_HERE, tripKey } from "./trip";
 
@@ -21,7 +28,7 @@ import { FROM_HERE, tripKey } from "./trip";
 export default function SafetyCheckIn() {
   const me = useMe();
   const client = useQueryClient();
-  const [brought, setBrought] = useBroughtDestination();
+  const [brought, setBrought] = useBroughtDestination(client);
 
   // Whose page this is. A failed check and the end of the session do not change that, so her trip and her text stay
   // on the screen. The `key` below takes everything away when someone else has signed in. When the check fails as this
@@ -53,7 +60,7 @@ export default function SafetyCheckIn() {
       ) : me.status === "guest" ? (
         <>
           <Intro />
-          <GuestPrompt brought={brought} onSignIn={() => brought && keepWhileSigningIn(client, brought)} />
+          <GuestPrompt brought={brought} />
         </>
       ) : (
         <Skeleton label="Loading your account" lines={6} />
@@ -62,7 +69,10 @@ export default function SafetyCheckIn() {
   );
 }
 
-function GuestPrompt({ brought, onSignIn }: { brought: Destination | null; onSignIn: () => void }) {
+function GuestPrompt({ brought }: { brought: Destination | null }) {
+  const client = useQueryClient();
+  useEffect(() => (brought ? offerToKeep(client, brought) : undefined), [client, brought]);
+  const onSignIn = () => keepWhileSigningIn(client);
   return (
     <Card>
       <h2 className="text-2xl">Sign in to start a trip</h2>
@@ -88,10 +98,10 @@ function GuestPrompt({ brought, onSignIn }: { brought: Destination | null; onSig
 }
 
 /** Takes the destination out of the navigation, so that it does not stay in the history of the browser. */
-function useBroughtDestination() {
+function useBroughtDestination(client: QueryClient) {
   const { state } = useLocation();
   const navigate = useNavigate();
-  const [brought, setBrought] = useState(() => readDestination(state));
+  const [brought, setBrought] = useState(() => readDestination(state) ?? keptWhileSigningIn(client));
   const person = usePersonNumber();
   const [broughtBy, setBroughtBy] = useState(person);
   if (broughtBy !== person) {

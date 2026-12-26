@@ -1,17 +1,10 @@
 import { useRef, useState } from "react";
 
-import { api, type ApiError, shownAccount } from "../../services/api";
+import type { Outcome, Press } from "../../hooks/useOutcome";
+import { api, type ApiError, isUnclear, shownAccount } from "../../services/api";
 
-const LIMIT_MS = 15_000;
-
-/**
- * Like `api.post`, for the account of the press. It gives up after a while: on a weak network the page would otherwise
- * wait without an end.
- */
+/** Like `api.post`, for the account of the press. */
 type Post = <T>(path: string, body?: unknown) => Promise<T>;
-
-/** The server can have got the request all the same. With any other error, it did not do what was asked. */
-export const isUnclear = ({ code }: ApiError) => code === "offline" || code === "server_error";
 
 /** For `run`. After every failure the page loads the trip again, so what the server has is soon on the screen. */
 export const notDone = (refused: string, unclear: string) => (error: ApiError) =>
@@ -24,7 +17,7 @@ type Results<Name extends string> = { [name in Name]?: Result | undefined };
  * Sends what she presses, one after the other. So a late reply never shows an older state of the trip, and no press
  * is lost while another one is on its way.
  */
-export function useActions<Name extends string>(onFailed: (error: ApiError) => void) {
+export function useActions<Name extends Press>(onOutcome: (outcome: Outcome) => void) {
   const [busy, setBusy] = useState<Name[]>([]);
   const [results, setResults] = useState<Results<Name>>({});
   const last = useRef(Promise.resolve());
@@ -49,7 +42,8 @@ export function useActions<Name extends string>(onFailed: (error: ApiError) => v
   function run(name: Name, failed: string | ((error: ApiError) => string), action: (post: Post) => Promise<string>) {
     // Someone else can be signed in when its turn comes, and this must not become a press of theirs.
     const account = shownAccount()?.id;
-    const post: Post = (path, body) => api.post(path, body, { signal: AbortSignal.timeout(LIMIT_MS), account });
+    const press = { press: name, accountId: account, pressedAt: Date.now() };
+    const post: Post = (path, body) => api.post(path, body, { account });
     const setResult = (result: Result) => setResults((all) => ({ ...all, [name]: result }));
     setBusy((names) => [...names, name]);
     clear(name);
@@ -57,10 +51,11 @@ export function useActions<Name extends string>(onFailed: (error: ApiError) => v
     last.current = last.current.then(async () => {
       try {
         setResult({ text: await action(post), failed: false });
+        onOutcome(press);
       } catch (thrown) {
         const error = thrown as ApiError;
         setResult({ text: typeof failed === "string" ? `${failed} ${error.message}` : failed(error), failed: true });
-        onFailed(error);
+        onOutcome({ ...press, error });
       }
       setBusy((names) => names.filter((other) => other !== name));
     });

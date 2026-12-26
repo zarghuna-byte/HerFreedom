@@ -18,7 +18,7 @@ const ME = ["me"];
 const lastAnswer = (client: QueryClient) => client.getQueryData<Account | null>(ME);
 
 /** `null` means guest. */
-const meQuery = queryOptions<Account | null, ApiError>({
+export const meQuery = queryOptions<Account | null, ApiError>({
   queryKey: ME,
   queryFn: async ({ signal, client }) => {
     const account = await askWhoIsSignedIn(signal);

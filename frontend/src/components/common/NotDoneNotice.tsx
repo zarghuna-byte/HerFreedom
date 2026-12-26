@@ -1,37 +1,181 @@
-import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { type ReactNode, useEffect, useState } from "react";
+import { Link, useLocation } from "react-router";
 
-import { onSessionChange } from "../../services/api";
-import { Button } from "./Button";
+import { useAccountId } from "../../hooks/useMe";
+import { onOutcome, type Press } from "../../hooks/useOutcome";
+import { type Trip, tripQuery } from "../../pages/SafetyCheckIn/trip";
+import { isUnclear, onSessionChange } from "../../services/api";
+import { Button, buttonClass } from "./Button";
 import { Icon } from "./Icon";
 import "./NotDoneNotice.css";
 
-/** What would also have ended the link of an open trip. */
-const ENDS_LINK = ["POST /api/trips/stop-sharing", "POST /api/trips/complete", "DELETE /api/account"];
+type AboutPress = {
+  refused: string;
+  /** Nobody knows whether it was done. */
+  unclear: string;
+  /** It would also have ended the link of an open trip. */
+  endsLink?: true;
+  /** Whether this trip, which is newer than the press, leaves nothing to say. */
+  isOver?: (trip: Trip | null, unclear: boolean) => boolean;
+  page?: "Settings";
+};
+
+/** When several presses have failed, the notice is about the first one of these. */
+const PRESSES: Record<Press, AboutPress> = {
+  stop: {
+    refused: "Sharing was not stopped, so the link may still work.",
+    unclear: "We do not know whether sharing has stopped, so the link may still work.",
+    endsLink: true,
+    isOver: (trip) => !trip?.share_enabled,
+  },
+  arrived: {
+    refused: "Your trip did not end, so a link to it may still work.",
+    unclear: "We do not know whether your trip has ended, so a link to it may still work.",
+    endsLink: true,
+    isOver: (trip) => !trip,
+  },
+  link: {
+    refused: "There is no new link, and an old one may still work.",
+    unclear: "We do not know whether there is a new link, and an old one may still work.",
+    endsLink: true,
+    isOver: (trip) => !trip?.share_enabled,
+  },
+  delete: {
+    refused: "Your account was not deleted.",
+    unclear: "We do not know whether your account was deleted.",
+    endsLink: true,
+    page: "Settings",
+  },
+  "sign out": {
+    refused: "You are still signed in here.",
+    unclear: "You may still be signed in here.",
+    page: "Settings",
+  },
+  start: {
+    refused: "Your trip did not start.",
+    unclear: "We do not know whether your trip started.",
+    isOver: (trip, unclear) => !!trip && unclear, // when it was refused, this is another trip
+  },
+  ok: {
+    refused: "Your check-in was not saved.",
+    unclear: "We do not know whether your check-in was saved.",
+    isOver: (trip) => !trip,
+  },
+  later: {
+    refused: "Your arrival time was not changed.",
+    unclear: "We do not know whether your arrival time was changed.",
+    isOver: (trip) => !trip,
+  },
+  position: {
+    refused: "Your position was not added to the link.",
+    unclear: "We do not know whether your position is on the link.",
+    isOver: (trip) => !trip?.share_enabled,
+  },
+};
+
+const ENDS_LINK: Record<string, Press> = {
+  "POST /api/trips/stop-sharing": "stop",
+  "POST /api/trips/complete": "arrived",
+  "DELETE /api/account": "delete",
+};
+
+type Failure = { press: Press; accountId: string | undefined; pressedAt: number; unclear: boolean };
 
 /**
- * She pressed something, and the server refused it because another account is signed in now. The page then changes to
- * that account, and with it goes every word about her press. So this says it, on every page and until it is closed.
- * Also for the end of a link when nobody is signed in any more: after a sign-out her trip is gone from the page.
- * Somebody else may read it: it says nothing about the account or the trip.
+ * She pressed something and it was not done, or nobody knows, and there is no page any more that says so. So this says
+ * it, on every page, until she closes it or the same thing has worked. There are two reasons:
+ * - She has left the page of the press (`useTellOutcome`). Also for the end of a link when nobody is signed in any more:
+ *   after a sign-out her trip is gone from the page.
+ * - Another account is signed in now. The page changes to that account, and with it goes every word about the press.
+ *
+ * Somebody else may read it. When she is not signed in, it says nothing about the account or the trip.
  */
 export function NotDoneNotice() {
-  const [refused, setRefused] = useState<"end of a link" | "something else" | "signed out" | null>(null);
+  const accountId = useAccountId();
+  const { data: trip, dataUpdatedAt } = useQuery({ ...tripQuery(accountId ?? ""), enabled: false });
+  const [refused, setRefused] = useState<"end of a link" | "something else" | null>(null);
+  const [failures, setFailures] = useState<Failure[]>([]);
 
-  useEffect(
-    () =>
-      onSessionChange((code, _sentAt, request) => {
-        const endsLink = ENDS_LINK.includes(request);
-        if (code === "sign_in_required") {
-          if (endsLink) setRefused("signed out");
-        } else if (!request.startsWith("GET ")) {
-          // What comes after it does not take away the words about the link.
-          setRefused((before) => (endsLink ? "end of a link" : (before ?? "something else")));
-        }
-      }),
-    [],
-  );
+  useEffect(() => {
+    const withoutPress = (press: Press) => (all: Failure[]) => all.filter((one) => one.press !== press);
+    const add = (failure: Failure) => setFailures((all) => [...withoutPress(failure.press)(all), failure]);
+    const stopOutcomes = onOutcome(({ error, ...outcome }) => {
+      if (!error) setFailures(withoutPress(outcome.press));
+      else if (error.code !== "account_changed") add({ ...outcome, unclear: isUnclear(error) }); // that is below
+    });
+    const stopSessionChanges = onSessionChange((code, sentAt, request, accountId) => {
+      const press = ENDS_LINK[request];
+      if (code === "sign_in_required") {
+        if (press) add({ press, accountId, pressedAt: sentAt, unclear: false });
+      } else if (!request.startsWith("GET ")) {
+        // What comes after it does not take away the words about the link.
+        setRefused((before) => (press ? "end of a link" : (before ?? "something else")));
+      }
+    });
+    return () => {
+      stopOutcomes();
+      stopSessionChanges();
+    };
+  }, []);
 
+  const isOver = (failure: Failure) => {
+    if (accountId === null) return failure.press === "sign out";
+    if (failure.accountId !== accountId) return true; // the next person must not read about it
+    return (
+      trip !== undefined &&
+      dataUpdatedAt >= failure.pressedAt &&
+      !!PRESSES[failure.press].isOver?.(trip, failure.unclear)
+    );
+  };
+  if (failures.some(isOver)) setFailures(failures.filter((failure) => !isOver(failure)));
+
+  const inOrder = (Object.keys(PRESSES) as Press[]).map((name) => failures.find(({ press }) => press === name));
+  const first = inOrder.find((failure) => failure !== undefined);
+  if (first && accountId) {
+    const { page = "Check-in", refused, unclear } = PRESSES[first.press];
+    return (
+      <Notice
+        page={page}
+        todo={first.unclear ? "to look" : "to try again"}
+        onClose={() => setFailures(failures.filter((one) => one !== first))}
+      >
+        {first.unclear ? unclear : refused}
+      </Notice>
+    );
+  }
+  if (first) {
+    return (
+      <Notice onClose={() => setFailures([])}>
+        The account was signed out here, and a button press may not have counted.
+        {failures.some(({ press }) => PRESSES[press].endsLink) &&
+          " A trip link may still work. To end it, sign in to that account and press “Stop sharing”."}
+      </Notice>
+    );
+  }
   if (!refused) return null;
+  return (
+    <Notice onClose={() => setRefused(null)}>
+      Another account has signed in here. Something that was pressed for the account before was not done.{" "}
+      {refused === "end of a link" && "A trip link of that account may still work. "}
+      Sign in to that account to do it again.
+    </Notice>
+  );
+}
+
+const PATHS = { "Check-in": "/app/check-in", Settings: "/app/settings" };
+
+type NoticeProps = {
+  /** Where she can see how it is, or try again. */
+  page?: keyof typeof PATHS;
+  todo?: string;
+  onClose: () => void;
+  children: ReactNode;
+};
+
+function Notice({ page, todo, onClose, children }: NoticeProps) {
+  const { pathname } = useLocation();
+  const goesTo = page && pathname !== PATHS[page] && page; // she can be there already
   return (
     // Above the chat, which covers the page on a phone. While a dialog is open, the page is `inert`: this waits then, and
     // a screen reader hears it when the dialog closes. With large text it scrolls, so the Emergency button stays free.
@@ -39,25 +183,20 @@ export function NotDoneNotice() {
       <div role="alert" className="flex min-w-0 flex-1 basis-60 gap-3">
         <Icon name="alert" className="mt-0.5" />
         <p>
-          {refused === "signed out" ? (
-            <>
-              A button press reached SheRoute after the account was signed out here, so it may not have counted. A trip
-              link may still work. To end it, sign in to that account and press “Stop sharing”.
-            </>
-          ) : (
-            <>
-              Another account has signed in here. Something that was pressed for the account before was not done.{" "}
-              {refused === "end of a link" && "A trip link of that account may still work. "}
-              Sign in to that account to do it again.
-            </>
-          )}
+          {children}
+          {goesTo && ` Open ${goesTo} ${todo}.`}
         </p>
       </div>
+      {goesTo && (
+        <Link to={PATHS[goesTo]} className={buttonClass("secondary")}>
+          Open {goesTo}
+        </Link>
+      )}
       <Button
         variant="secondary"
         aria-label="Close this message"
         onClick={() => {
-          setRefused(null);
+          onClose();
           document.getElementById("main")?.focus({ preventScroll: true }); // the button is gone
         }}
       >

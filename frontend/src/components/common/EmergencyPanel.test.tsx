@@ -4,7 +4,7 @@ import { expect, test, vi } from "vitest";
 
 import contacts from "../../content/emergency-contacts.json";
 import { renderApp, stubMe } from "../../test-utils";
-import { type EmergencyContact, EmergencyContactList } from "./EmergencyPanel";
+import { EmergencyCalls, type EmergencyContact, EmergencyContactList } from "./EmergencyPanel";
 
 const slowPage = vi.hoisted(() => ({ wait: async () => {} }));
 vi.mock("../../pages/SafetyMap", async () => {
@@ -55,6 +55,17 @@ test("only a number that is not confirmed carries the label", () => {
   const [unconfirmed, confirmed] = screen.getAllByRole("listitem");
   expect(within(unconfirmed!).getByText(UNCONFIRMED)).toBeDefined();
   expect(within(confirmed!).queryByText(UNCONFIRMED)).toBeNull();
+});
+
+test("the short list has two calls, and a number that is not confirmed carries the label there too", () => {
+  const police = contact({ id: "police-15", name: "Police", number: "15" });
+  const rescue = contact({ id: "rescue-1122", name: "Rescue 1122", number: "1122", confirmed: false });
+  render(<EmergencyCalls contacts={[contact({}), police, rescue]} />);
+  const calls = screen.getAllByRole("link");
+  expect(calls.map((call) => call.textContent)).toEqual(["Call Rescue 1122", "Call Police 15"]);
+  expect(calls.map((call) => call.getAttribute("href"))).toEqual(["tel:1122", "tel:15"]);
+  expect(screen.getAllByText(UNCONFIRMED)).toHaveLength(1);
+  expect(calls[0]!.parentElement!.textContent).toContain(UNCONFIRMED);
 });
 
 test("each contact shows when it was checked and where it comes from", () => {

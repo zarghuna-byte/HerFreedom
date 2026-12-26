@@ -1,7 +1,9 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { type RefObject, useLayoutEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router";
 
 import { useMe } from "../../hooks/useMe";
+import { keepWhileSigningIn } from "../../pages/SafetyCheckIn/kept";
 import { Icon } from "../common/Icon";
 
 const LINK =
@@ -10,6 +12,7 @@ const LINK =
 /** The user's name, or the way to sign in. The sign-in page gets the current page as `location.state.from`. */
 export function AccountLink({ withIcon = false }: { withIcon?: boolean }) {
   const me = useMe();
+  const client = useQueryClient();
   const { pathname, search, state } = useLocation();
   const icon = withIcon && <Icon name="account" />;
   const linkRef = useRef<HTMLAnchorElement>(null);
@@ -32,7 +35,13 @@ export function AccountLink({ withIcon = false }: { withIcon?: boolean }) {
     // These two pages pass on where the user came from.
     const from = ["/sign-in", "/register"].includes(pathname) ? state?.from : pathname + search;
     return (
-      <Link ref={linkRef} to="/sign-in" state={{ from }} className={`${LINK} whitespace-nowrap`}>
+      <Link
+        ref={linkRef}
+        to="/sign-in"
+        state={{ from }}
+        onClick={() => keepWhileSigningIn(client)}
+        className={`${LINK} whitespace-nowrap`}
+      >
         {icon}
         Sign in
       </Link>
