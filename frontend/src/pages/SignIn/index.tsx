@@ -7,10 +7,10 @@ import { Card } from "../../components/common/Card";
 import { Field } from "../../components/common/Field";
 import { FormError } from "../../components/common/FormError";
 import { PasswordField } from "../../components/common/PasswordField";
-import { type Account, changeAccount, useMe } from "../../hooks/useMe";
+import { type Account, changeAccount, checkAccount, useMe } from "../../hooks/useMe";
 import { useTextFields, useTexts } from "../../hooks/useTextFields";
 import { emailError, typedPasswordError } from "../../services/account-rules";
-import { api, type ApiError, timeLimit } from "../../services/api";
+import { api, type ApiError, isUnclear, timeLimit } from "../../services/api";
 import { returnPath } from "./return-path";
 
 export default function SignIn() {
@@ -25,6 +25,7 @@ export default function SignIn() {
     onSuccess: (account) => changeAccount(client, account),
     onError: (error) => {
       if (error.status === 401) change({ password: "" });
+      if (isUnclear(error)) void checkAccount(client); // she can be signed in all the same
     },
   });
 

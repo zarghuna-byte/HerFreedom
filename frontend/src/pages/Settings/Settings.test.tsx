@@ -273,6 +273,18 @@ test.each([true, false])("when the reply is lost, the box shows what the server 
   expect(focused()).toMatch(/may already be (deleted|saved)/);
 });
 
+test("a change of route history without a network does not clear a password that she has typed", async () => {
+  const server = stubServer(ACCOUNT, EMPTY);
+  const { user } = renderApp("/app/settings");
+  const password = await screen.findByLabelText<HTMLInputElement>("Current password");
+  await user.type(password, "made-up password");
+  server.offline = true;
+  await user.click(screen.getByRole("checkbox", { name: "Keep my recent routes" }));
+  await screen.findByText(/The change may already be saved/);
+  await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+  expect(password.value).toBe("made-up password");
+});
+
 // A copy of the data
 
 test("the copy of her data is a file with a neutral name that holds the whole reply", async () => {

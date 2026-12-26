@@ -2,7 +2,7 @@ import { hashKey, type QueryClient, queryOptions, useQuery, useQueryClient } fro
 import { useEffect } from "react";
 import { useLocation } from "react-router";
 
-import { api, ApiError, onSignInRequired } from "../services/api";
+import { api, ApiError, onSignInRequired, timeLimit } from "../services/api";
 import type { components } from "../services/api-types";
 
 export type Account = components["schemas"]["Account"];
@@ -90,9 +90,17 @@ export function updateAccount(client: QueryClient, account: Account) {
   if (lastAnswer(client)?.id === account.id) changeAccount(client, account);
 }
 
-/** Call this when a change of the account may be saved although it failed, for example because the reply was lost. */
-export function checkAccount(client: QueryClient) {
-  void client.refetchQueries({ queryKey: ME });
+/**
+ * Call this when the server may have done something with the account although the request failed, for example because
+ * the reply was lost. Without a network nothing changes: a failed check would clear a password that she has typed.
+ */
+export async function checkAccount(client: QueryClient) {
+  const isReachable = await askWhoIsSignedIn(timeLimit()).then(
+    () => true,
+    () => false,
+  );
+  // Asks again, because she can have signed out since. The query knows what to do then.
+  if (isReachable) await client.refetchQueries({ queryKey: ME });
 }
 
 /**
