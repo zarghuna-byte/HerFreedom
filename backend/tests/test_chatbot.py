@@ -4,6 +4,7 @@ import json
 import logging
 import re
 import time
+from datetime import timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -13,6 +14,8 @@ from backend.schemas.chatbot import APP_PATHS
 from backend.services import chatbot_service
 from backend.services.chatbot_service import CLOSE_ENOUGH, Entry, answer, closest_entry, knowledge_base, score_entries
 from backend.services.facility_service import emergency_contacts
+from backend.services.report_service import KEEP_MODERATED_TEXT, KEEP_PENDING_TEXT
+from backend.services.trip_service import CLOSES_AFTER, KEPT_AFTER_THE_END
 
 FRONTEND_CONTENT = REPO_ROOT / "frontend" / "src" / "content"
 CONTACTS_FILE = FRONTEND_CONTENT / "emergency-contacts.json"
@@ -170,7 +173,71 @@ def test_the_answers_fit_the_finished_pages():
     assert "add fifteen minutes to the arrival time" in entry_text("check-in")
     assert "When your arrival time has passed, a text at the top of the page reminds you" in entry_text("check-in")
     assert "your recent routes are in the Command Center" in entry_text("route-history")
-    assert "Directions opens openstreetmap.org" in entry_text("nearby-help")
+    # The link names only the destination.
+    assert "Directions opens openstreetmap.org with this place as the destination. You type your start" in entry_text(
+        "nearby-help"
+    )
+    # `cost_factor` in route_service.py: a street that is not known counts halfway.
+    assert "halfway between one with a walkway and one without" in entry_text("data-coverage")
+    assert "whoever runs this server" in entry_text("report-anonymous")
+
+
+def test_no_answer_says_what_is_not_true():
+    text = " ".join(entry.answer for entry in knowledge_base().entries.values())
+    assert "never makes a route look better" not in text and "never counted as good news" not in text
+    assert "Only moderators see" not in text
+
+
+def test_no_answer_begins_with_yes_or_no():
+    """Each answer belongs to several questions, and one word cannot be right for all of them."""
+    starts = {entry.id: entry.answer.split()[0].strip(".,") for entry in knowledge_base().entries.values()}
+    assert {id for id, word in starts.items() if word in {"Yes", "No", "Hardly", "Not", "Never", "Only"}} == set()
+
+
+@pytest.mark.parametrize("page", [None, "/app", "/app/help"])
+@pytest.mark.parametrize("message", [
+    "Is there a hospital open near me?", "which hospital is open now", "are hospitals open now",
+    "is lady reading hospital open", "is the pharmacy open now", "is the clinic open", "is the hospital closed",
+    "are the opening hours correct", "what time does the pharmacy open", "hospital khula hai",
+    "kya hospital abhi khula hai", "kaunsa hospital khula hai", "pharmacy khuli hai",
+])
+def test_a_question_about_an_open_place_is_never_answered_with_no(message, page):
+    reply = answer(message, page)
+    assert entry_given(message, page) == "opening-hours"
+    assert reply.reply.startswith("SheRoute cannot tell you if a place is open now.")
+    for part in ("can be wrong", "Call the place before you go", "needs an ambulance, press Emergency"):
+        assert part in reply.reply
+    assert [link.path for link in reply.links] == ([] if page == "/app/help" else ["/app/help"])
+
+
+@pytest.mark.parametrize(("message", "id"), [
+    ("how do i delete my report", "delete-a-report"),
+    ("can i delete my report", "delete-a-report"),
+    ("how long do you keep reports", "delete-a-report"),
+    ("report delete karo", "delete-a-report"),
+    ("how long are trips kept", "trips-kept"),
+    ("how long do you keep my trips", "trips-kept"),
+    ("when are my trips deleted", "trips-kept"),
+    ("what happens if i do not arrive", "check-in-alerts"),
+    ("what happens if i dont arrive", "check-in-alerts"),
+    ("does sheroute tell the police", "police-and-reports"),
+    # These had their answer before, and keep it.
+    ("is there a hospital near me", "find-a-place"),
+    ("nearest hospital", "find-a-place"),
+    ("delete my account", "export-and-delete"),
+    ("how do i report", "how-to-report"),
+])
+def test_questions_that_had_no_answer(message, id):
+    assert entry_given(message) == id
+
+
+def test_how_long_reports_and_trips_are_kept():
+    report, trip = entry_text("delete-a-report"), entry_text("trips-kept")
+    assert (KEEP_MODERATED_TEXT.days, KEEP_PENDING_TEXT.days) == (30, 90)
+    assert "30 days after a moderator decides" in report and "ninety days without a decision" in report
+    assert "not linked to you" in report
+    assert (KEPT_AFTER_THE_END.days, CLOSES_AFTER / timedelta(hours=1)) == (30, 12)
+    assert "30 days after it ends" in trip and "12 hours after its arrival time" in trip
 
 
 @pytest.mark.parametrize(

@@ -7,7 +7,7 @@
   {
     "id": "no-safety-score",
     "question": "What does this safety score mean?",
-    "answer": "SheRoute does not give a safety score, because a single number would hide too much. It shows separate facts, such as mapped walkways or nearby reports, and says how complete the data is for each one. Where there is no data, it says so. That is never counted as good news."
+    "answer": "SheRoute does not give a safety score, because a single number would hide too much. It shows separate facts, such as mapped walkways or nearby reports, and says how complete the data is for each one. Where there is no data, it says so. That does not mean lower risk."
   },
   {
     "id": "why-recommended",
@@ -22,6 +22,6 @@
   {
     "id": "historical-data",
     "question": "What does historical incident data mean?",
-    "answer": "It means records of things that have already happened. They cannot tell you what a street is like right now. SheRoute has no official incident records for Peshawar, only community reports that a moderator approved. A street without reports is not a street without risk."
+    "answer": "Historical data is a record of things that have already happened. It cannot tell you what a street is like right now. SheRoute has no official incident records for Peshawar, only community reports that a moderator approved. A street without reports is not a street without risk."
   }
 ]
