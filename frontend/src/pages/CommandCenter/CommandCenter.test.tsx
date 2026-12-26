@@ -342,7 +342,7 @@ const IN_CHECK_IN = { id: TRIP.id, share_enabled: false, share_location: false, 
 /** She has seen her late trip in Safety Check-in, and comes back to this page a second later. */
 async function comeFromCheckIn(then: Partial<Record<Name, Reply>> = {}) {
   const trip = () => ({ ...LATE, ...IN_CHECK_IN });
-  const { answer, asked, router } = await signedIn({ current_trip: LATE }, { trip });
+  const { answer, asked, router, user } = await signedIn({ current_trip: LATE }, { trip });
   vi.setSystemTime(NOW + 1000);
   await act(() => router.navigate("/app/check-in"));
   await screen.findByRole("heading", { name: /^Your trip to/ }, { timeout: 5000 });
@@ -350,7 +350,7 @@ async function comeFromCheckIn(then: Partial<Record<Name, Reply>> = {}) {
   vi.setSystemTime(NOW + 2000);
   await act(() => router.navigate("/app"));
   await screen.findByRole("heading", { level: 1, name: "Command Center" });
-  return { asked, router };
+  return { answer, asked, router, user };
 }
 
 /** Goes on to a page that knows of her trip only what Safety Check-in knew. */
@@ -623,6 +623,18 @@ test("when the first person is back before the account is checked, her trip come
   await waitFor(() => expect(asked("summary")).toBe(3));
   expect(await inMain().findByRole("heading", { name: "Your trip to Saddar" })).toBeDefined();
   expect(told()).toEqual([]);
+});
+
+test("a check that fails is also said when only the answer for someone else made the page ask", async () => {
+  const summary = () => bushras({ current_trip: HER_TRIP });
+  const { answer, asked, user } = await comeFromCheckIn({ me: broken, summary }); // within the minute
+  expect(await inMain().findByRole("heading", { name: "We could not check your account" })).toBeDefined();
+  expect(asked("me")).toBe(2);
+  expect(words()).not.toMatch(/Hayatabad|Saddar|no open trip/);
+
+  answer("me", bushra);
+  await user.click(inMain().getByRole("button", { name: "Try again" }));
+  expect(await inMain().findByRole("heading", { name: "Your trip to Hayatabad" })).toBeDefined();
 });
 
 test("answers that never fit do not make the page ask without end", async () => {

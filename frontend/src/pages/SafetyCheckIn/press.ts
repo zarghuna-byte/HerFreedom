@@ -24,6 +24,18 @@ export function readPress(tripId: string): Press | null {
   }
 }
 
+/** The ids of the trips that have a press right now. */
+export function pressedTrips(): string[] {
+  const start = keyOf("");
+  let stored: string[] = [];
+  try {
+    stored = Object.keys(localStorage).filter((key) => key.startsWith(start));
+  } catch {
+    // Then there is nothing in it.
+  }
+  return [...notStored.keys(), ...stored.map((key) => key.slice(start.length))];
+}
+
 /** Call it before the request goes out. */
 export function keepPress(tripId: string, press: Press) {
   notStored.delete(tripId);
@@ -36,7 +48,8 @@ export function keepPress(tripId: string, press: Press) {
 }
 
 /**
- * Call it with the id from an answer that shows that the link of that trip is gone. "No open trip" does not show it:
+ * Call it with the id from an answer that shows that the link of that trip is gone. The answer must be newer than the
+ * press, because a press can be about a newer link. "No open trip" does not show it:
  * someone else can have signed in in another tab, and then the answer is about that person.
  */
 export function forgetPress(tripId: string) {

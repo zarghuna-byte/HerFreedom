@@ -2,7 +2,7 @@ import { hashKey, type QueryClient, queryOptions, useQuery, useQueryClient } fro
 import { useEffect } from "react";
 import { useLocation } from "react-router";
 
-import { api, ApiError, onSignInRequired } from "../services/api";
+import { api, ApiError, onSignInRequired, timeLimit } from "../services/api";
 import type { components } from "../services/api-types";
 
 export type Account = components["schemas"]["Account"];
@@ -100,11 +100,20 @@ export function updateAccount(client: QueryClient, account: Account) {
 }
 
 /**
- * Call this when the account can be another one than this tab knows: a change may be saved although it failed, for
- * example because the reply was lost, or an answer is for someone else. A check that already runs is asked again,
- * because it can be older than that.
+ * Call this when the account can be another one than this tab knows: the server may have done something although the
+ * request failed, for example because the reply was lost, or an answer is for someone else. Without a network nothing
+ * changes: a failed check would clear a password that she has typed. `showFailure` is for a page without a form that
+ * tells her about a failed check.
  */
-export const checkAccount = (client: QueryClient) => client.refetchQueries({ queryKey: ME });
+export async function checkAccount(client: QueryClient, { showFailure = false } = {}) {
+  const isReachable = () =>
+    askWhoIsSignedIn(timeLimit()).then(
+      () => true,
+      () => false,
+    );
+  // Asks again, because she can have signed out since. The query knows what to do then.
+  if (showFailure || (await isReachable())) await client.refetchQueries({ queryKey: ME });
+}
 
 /**
  * Cancels and removes every query except "who is signed in" and public data. What is on the screen loads again.

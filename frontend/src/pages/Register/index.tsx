@@ -7,7 +7,7 @@ import { Card } from "../../components/common/Card";
 import { Field } from "../../components/common/Field";
 import { FormError } from "../../components/common/FormError";
 import { PasswordField } from "../../components/common/PasswordField";
-import { type Account, changeAccount, useMe } from "../../hooks/useMe";
+import { type Account, changeAccount, checkAccount, useMe } from "../../hooks/useMe";
 import { useTextFields, useTexts } from "../../hooks/useTextFields";
 import { emailError, nameError, newPasswordError } from "../../services/account-rules";
 import { api, type ApiError, isUnclear, timeLimit } from "../../services/api";
@@ -25,6 +25,9 @@ export default function Register() {
   const register = useMutation<Account, ApiError>({
     mutationFn: () => api.post("/api/auth/register", texts, { signal: timeLimit() }),
     onSuccess: (account) => changeAccount(client, account),
+    onError: (error) => {
+      if (isUnclear(error)) void checkAccount(client); // she can be signed in all the same
+    },
   });
 
   if (me.status === "signed-in") return <Navigate to={returnPath(state?.from)} replace />;

@@ -62,7 +62,7 @@ export function useSummary() {
   const doesNotFit = data !== undefined && accountId !== undefined && data.whose !== accountId;
   useEffect(() => {
     if (!doesNotFit) return;
-    void checkAccount(client).then(() =>
+    void checkAccount(client, { showFailure: true }).then(() =>
       // An answer that is still here did not go with a change of account. So she is back already, and it is old.
       client.refetchQueries({
         queryKey: ["dashboard", accountId ?? "guest"],
