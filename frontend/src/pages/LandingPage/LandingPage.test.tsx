@@ -244,7 +244,7 @@ test("the privacy section names what others can see and claims nothing that is n
     // PublicReport
     /The type of a public report, its rough area, the month, the time of day and whether a moderator checked it/,
     // KEEP_MODERATED_TEXT and KEEP_PENDING_TEXT
-    /What you write.*Only moderators read it.*30 days after their decision, or after 90 days if nobody decides/,
+    /What you write.*Only moderators and whoever runs this server can read it.*30 days after a moderator decides, or after 90 days if nobody does/,
     // SharedTripOut and CLOSES_AFTER
     /Your destination, your arrival time and whether you are late/,
     /If you share your location when you check in, also the last place and its time/,
@@ -271,7 +271,7 @@ test("the page has no invented numbers, quotes, people or partners", async () =>
   expect(pageText()).not.toMatch(/trusted by|loved by|as seen in|partner|testimonial|rated/i);
 
   // Every number has a source: the steps are 1 to 3, and the others are limits in the backend.
-  const limits = ["12 hours after your arrival", "30 public reports", "30 days after their decision", "90 days if nobody"];
+  const limits = ["12 hours after your arrival", "30 public reports", "30 days after a moderator decides", "90 days if nobody"];
   let text = pageText();
   for (const limit of limits) {
     expect(text).toContain(limit);

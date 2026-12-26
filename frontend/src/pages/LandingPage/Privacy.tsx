@@ -11,7 +11,7 @@ const PRIVATE = [
   },
   {
     title: "What you write in a report",
-    text: "Only moderators read it. SheRoute deletes it 30 days after their decision, or after 90 days if nobody decides.",
+    text: "Only moderators and whoever runs this server can read it. SheRoute deletes it 30 days after a moderator decides, or after 90 days if nobody does.",
   },
   {
     title: "Reports of harassment",
