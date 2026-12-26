@@ -283,7 +283,10 @@ test("after 10 minutes it is her earlier position with its time, and only a pres
   await comeBackToTheTab();
   expect(line(/^2 places within 2 km of your earlier position from 09:21, closest first/)).toBeDefined();
   expect(within(map).getByRole("img", { name: "Your earlier position from 09:21" })).toBeDefined();
-  expect(main.getByText(/^Your position was found at 09:21, and you may be somewhere else now/)).toBeDefined();
+  expect(main.getByText(/^Your position was found at 09:21/).textContent).toBe(
+    "Your position was found at 09:21, but only to about 3.4 km, and you may be somewhere else now. " +
+      "Press “Use my location” to look again. Search for a place or press on the map instead.",
+  );
   expect(main.getByText(/can be wrong by about 3\.4 km/).textContent).toBe(
     "Your earlier position from 09:21 is not exact, so these distances can be wrong by about 3.4 km. " +
       "The circle on the map shows where you may have been.",

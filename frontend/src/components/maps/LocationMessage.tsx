@@ -38,7 +38,9 @@ export function LocationMessage({ location: { status, accuracy, foundAt }, child
     <div role="status" className="mt-2 text-sm empty:mt-0">
       {earlier ? (
         <p className="rounded-control bg-amber-soft px-4 py-3 text-amber">
-          {`Your position was found at ${earlier}, and you may be somewhere else now. Press “Use my location” to look again.`}
+          {`Your position was found at ${earlier}, ${rough ? `but only to about ${distance(accuracy!)}, ` : ""}`}
+          and you may be somewhere else now. Press “Use my location” to look again.
+          {rough && <> {children}</>}
         </p>
       ) : isWarning ? (
         <p className="rounded-control bg-amber-soft px-4 py-3 text-amber">

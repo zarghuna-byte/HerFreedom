@@ -30,12 +30,17 @@ test("a good position needs no next step", () => {
   expect(textFor("ok", 40)).toBe("Your position was found.");
 });
 
-test.each([40, 3400])("an old position (%i m) says when it was found and how to look again", (accuracy) => {
+test.each([
+  [40, "Your position was found at 09:21, and you may be somewhere else now. Press “Use my location” to look again."],
+  [
+    3400,
+    "Your position was found at 09:21, but only to about 3.4 km, and you may be somewhere else now. " +
+      `Press “Use my location” to look again. ${NEXT}`,
+  ],
+])("an old position (%i m) says when it was found, how rough it is and how to look again", (accuracy, words) => {
   vi.useFakeTimers({ now: Date.parse("2026-12-14T12:21:00Z"), toFake: ["Date"] });
   onTestFinished(() => void vi.useRealTimers());
-  expect(textFor("ok", accuracy, Date.parse("2026-12-14T04:21:00Z"))).toBe(
-    "Your position was found at 09:21, and you may be somewhere else now. Press “Use my location” to look again.",
-  );
+  expect(textFor("ok", accuracy, Date.parse("2026-12-14T04:21:00Z"))).toBe(words);
 });
 
 test("while the browser asks, she knows where to look", () => {
