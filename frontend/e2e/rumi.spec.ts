@@ -93,7 +93,7 @@ for (const { width, height, textIsLarge, isMobile, hasTouch } of SIZES) {
           await page.getByRole("button", { name: "Read the answer" }).click();
           const answer = chat.log.locator("p[tabindex]");
           await expect(answer).toBeFocused();
-          await expect(answer).toBeInViewport();
+          await expect.poll(() => answer.evaluate(showsFirstLine), "The first line is to be seen").toBe(true);
           await chat.clear();
         });
       }
@@ -357,6 +357,14 @@ function countWholeNumbers(log: Locator, above = Infinity) {
     // `Infinity` does not get through to the page.
     { above: Math.min(above, 1e9), selector: NUMBER },
   );
+}
+
+/** False too when the first line is under something else, such as the header of the chat. */
+function showsFirstLine(text: Element) {
+  const lines = document.createRange();
+  lines.selectNodeContents(text.lastChild!); // before it comes a word that only a screen reader says
+  const { left, top, width, height } = lines.getClientRects()[0]!;
+  return text.contains(document.elementFromPoint(left + width / 2, top + height / 2));
 }
 
 /** Notes, with every change in the chat and every movement, where the first number is and whether it is a new one. */

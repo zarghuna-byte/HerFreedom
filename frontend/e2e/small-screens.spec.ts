@@ -5,7 +5,8 @@
 
 import type { Page } from "@playwright/test";
 
-import { newAccount } from "./accounts";
+import { moderator, newAccount } from "./accounts";
+import { PAGES } from "./pages";
 import { checkNothingSticksOut, choosePlace, expect, inTwoHours, ready, test, useLargeText } from "./test";
 
 const PHONE = { isMobile: true, hasTouch: true };
@@ -26,9 +27,9 @@ for (const [width, height] of [
     test("nothing covers the button for a check-in when the page of an open trip has loaded", async ({ newPerson }) => {
       const page = await newPerson(await newAccount());
       await openTrip(page);
-      const part = await page.getByRole("button", { name: "I'm OK" }).evaluate(coveredPart);
+      const { covered } = await page.getByRole("button", { name: "I'm OK" }).evaluate(lookAt);
       test.fail(true, "The bar at the bottom of the screen covers it until she scrolls");
-      expect(part).toBe(0);
+      expect(covered).toBe(0);
     });
   });
 }
@@ -36,19 +37,33 @@ for (const [width, height] of [
 test.describe("320 x 640 with text of 200%", () => {
   test.use({ viewport: { width: 320, height: 640 }, ...PHONE });
   const TOO_SMALL = "`scroll-padding-bottom` is less than the height of the buttons at the bottom with this text";
+  const WAITING: Record<string, string> = {
+    "/app": TOO_SMALL,
+    "/app/route": TOO_SMALL,
+    "/app/map": TOO_SMALL,
+    "/app/risk": TOO_SMALL,
+    "/app/check-in": TOO_SMALL,
+    "/app/reports": `${TOO_SMALL}. Also, in a text box the browser only brings the line of the cursor into view`,
+    "/app/settings": TOO_SMALL,
+    "/app/no-such-page": TOO_SMALL,
+  };
+
+  for (const { path, as, error } of PAGES) {
+    test(`nothing covers a control of ${path} that has the focus`, async ({ newPerson, watch }) => {
+      if (error) watch.expectError(error);
+      const page = await newPerson(as && moderator);
+      await useLargeText(page);
+      await page.goto(path);
+      const covered = await tabThrough(page);
+      test.fail(path in WAITING, WAITING[path]);
+      expect(covered).toEqual([]);
+    });
+  }
 
   test("nothing covers a control of an open trip that has the focus", async ({ newPerson }) => {
     const page = await newPerson(await newAccount());
     await useLargeText(page);
     await openTrip(page);
-    const covered = await tabThrough(page);
-    test.fail(true, TOO_SMALL);
-    expect(covered).toEqual([]);
-  });
-
-  test("nothing covers a control of Community Reports that has the focus", async ({ page }) => {
-    await useLargeText(page);
-    await page.goto("/app/reports");
     const covered = await tabThrough(page);
     test.fail(true, TOO_SMALL);
     expect(covered).toEqual([]);
@@ -77,21 +92,30 @@ async function openTrip(page: Page) {
   await ready(page);
 }
 
-/** Gives the focus to each control of the page with the Tab key, and returns those that are partly covered then. */
+/**
+ * Gives the focus to each control of the page with the Tab key, and returns those that are partly covered then. What is
+ * higher than the free part of the screen, such as a map, may be covered, but not completely.
+ */
 async function tabThrough(page: Page) {
   await ready(page);
-  const covered: { control: string; part: number }[] = [];
-  const focused = page.locator(":focus");
+  const free = (await page.getByRole("button", { name: "Emergency", exact: true }).boundingBox())!.y;
+  const stops = [];
   for (;;) {
     await page.keyboard.press("Tab");
-    if ((await focused.count()) === 0) return covered; // after the last one
-    const part = await focused.evaluate(coveredPart);
-    if (part > 0) covered.push({ control: await focused.evaluate((one) => one.outerHTML.slice(0, 150)), part });
+    // `:focus` finds nothing while the button for the calendar in a field for a date has the focus.
+    const focused = await page.evaluateHandle(() => document.activeElement ?? document.body);
+    if (await focused.evaluate((one) => one === document.body)) break; // after the last one
+    stops.push(await focused.evaluate(lookAt));
   }
+  // The list of what is covered may not be empty only because she did not get far. After the end comes the start again.
+  expect(stops.length, "Stops of the Tab key").toBeGreaterThan(5);
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("link", { name: "Skip to main content" })).toBeFocused();
+  return stops.filter(({ height, covered, seen }) => (height > free ? seen === 0 : covered > 0));
 }
 
-/** How much of `one` is under something that has a fixed place on the screen: 0 for nothing, 1 for all. */
-function coveredPart(one: Element) {
+/** How much of `one` is under something with a fixed place on the screen, and how much is to be seen: from 0 to 1. */
+function lookAt(one: Element) {
   const { left, top, width, height } = one.getBoundingClientRect();
   const steps = [0.1, 0.3, 0.5, 0.7, 0.9];
   const points = steps.flatMap((x) => steps.map((y) => [left + x * width, top + y * height] as const));
@@ -103,5 +127,11 @@ function coveredPart(one: Element) {
     }
     return false;
   };
-  return points.filter(isCovered).length / points.length;
+  const isOnScreen = ([x, y]: readonly [number, number]) => document.elementFromPoint(x, y) !== null;
+  return {
+    control: one.outerHTML.slice(0, 150) + one.textContent.slice(0, 40),
+    height,
+    covered: points.filter(isCovered).length / points.length,
+    seen: points.filter((point) => isOnScreen(point) && !isCovered(point)).length / points.length,
+  };
 }

@@ -54,8 +54,16 @@ test("after signing out, nothing of her is on the screen, not with Back and not 
   newPerson,
 }) => {
   const email = newEmail();
-  const hers = ["Zarmina", email, "Hira", "Hayatabad"];
+  const hers = ["Zarmina", email, "Hira", "Hayatabad", "Gulbahar Park"];
   const page = await newPerson(await newAccount("Zarmina", email));
+  await page.goto("/app/settings");
+  await page.getByRole("checkbox", { name: "Keep my recent routes" }).click();
+  await expect(page.getByText("Route history is on.")).toBeVisible();
+  await openPage(page, "SafeRoute");
+  await choosePlace(page, "Start", "Gulbahar Park");
+  await choosePlace(page, "Destination", "Saddar Bazar");
+  await page.getByRole("button", { name: "Compare routes" }).click();
+  await expect(page.getByRole("button", { name: "Start a check-in for this trip" })).toBeVisible();
   await page.goto("/app/check-in");
   await choosePlace(page, "Where are you going?", "Hayatabad");
   await page.getByLabel("When do you expect to arrive?").fill(inTwoHours());
@@ -67,6 +75,7 @@ test("after signing out, nothing of her is on the screen, not with Back and not 
   await page.getByRole("button", { name: "Minimise chat" }).click();
   await openPage(page, "Command Center");
   await expect(page.getByRole("heading", { name: "Your trip to Hayatabad" })).toBeVisible();
+  await expect(page.getByText(/^From Gulbahar Park to Saddar Bazar/)).toBeVisible();
   await openPage(page, "Settings & Privacy");
   await page.getByRole("button", { name: "Add a contact" }).click();
   await page.getByRole("dialog").getByLabel("Name").fill("Hira");

@@ -90,7 +90,7 @@ async function guard(context: BrowserContext, { outside, errors }: Watch) {
 /** Waits until nothing on the page is loading or moving any more. */
 export async function ready(page: Page) {
   await expect(page.locator("h1")).toBeVisible();
-  await expect(page.getByText(/^Loading\b/)).toHaveCount(0);
+  await expect(page.getByText(/^(Still )?loading\b/i)).toHaveCount(0);
   await expect(page.locator("[aria-busy=true]")).toHaveCount(0);
   await expect(page.locator(".animate-pulse")).toHaveCount(0); // what stands in the place of a chart
   // Not with their promise `finished`: on a page that draws nothing new, Chromium can leave it open for minutes.
