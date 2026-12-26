@@ -186,8 +186,15 @@ export function BaseMap({
       </div>
 
       {answer && (
-        // The second tap of a double tap on the map can land on a button in here.
-        <div ref={answerRef} onClickCapture={(event) => isSamePress(event) && event.stopPropagation()}>
+        // The second tap of a double tap on the map can land on a button or a link in here.
+        <div
+          ref={answerRef}
+          onClickCapture={(event) => {
+            if (!isSamePress(event)) return;
+            event.preventDefault(); // or the browser still follows a link
+            event.stopPropagation();
+          }}
+        >
           {answer}
         </div>
       )}

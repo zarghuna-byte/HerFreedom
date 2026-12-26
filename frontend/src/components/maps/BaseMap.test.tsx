@@ -327,6 +327,7 @@ function press(target: Element, clientY: number, time: number) {
   const click = createEvent.click(target, { clientX: 200, clientY, detail: 1 });
   Object.defineProperty(click, "timeStamp", { value: time });
   fireEvent(target, click);
+  return click;
 }
 
 test("a double tap on the map chooses one place, also when the page moved in between", () => {
@@ -372,6 +373,14 @@ test("a double tap on the map does not press a button of the reply that came und
   expect(onGo).toHaveBeenCalledOnce();
   press(button, 150, 1700);
   expect(onGo).toHaveBeenCalledTimes(2);
+});
+
+test("a double tap on the map does not open a link of the reply that came under the finger", () => {
+  const { container } = renderMap({ onPick: () => {}, answer: <a href="#summary">Read the summary</a> });
+  const link = screen.getByRole("link", { name: "Read the summary" });
+  press(container, 150, 1000);
+  expect(press(link, 150, 1150).defaultPrevented).toBe(true); // or the browser still follows it
+  expect(press(link, 150, 1700).defaultPrevented).toBe(false);
 });
 
 test("a double tap zooms only a map on which a press chooses nothing", () => {
