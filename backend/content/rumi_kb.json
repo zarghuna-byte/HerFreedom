@@ -1273,7 +1273,7 @@
         "کیا آپ اردو بولتے ہیں",
         "How do I change the language?"
       ],
-      "answer": "In this version I answer in English only. I know some urgent words in Urdu, Roman Urdu and Pashto, and then I show the emergency numbers first. For other questions, short English sentences work best.",
+      "answer": "In this version I answer in English. I know some urgent words in Urdu, Roman Urdu and Pashto. Then I show the emergency numbers first, with one line in that language. For other questions, short English sentences work best.",
       "links": [],
       "related": ["about-rumi", "first-steps", "chat-privacy"]
     },

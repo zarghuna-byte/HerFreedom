@@ -34,7 +34,7 @@ An Emergency button with phone numbers is on every page. Rumi, a small helper, a
 You need:
 
 - a Mac or a Linux computer. SheRoute was only tried on a Mac
-- [uv](https://docs.astral.sh/uv/getting-started/installation/), which also gets the right version of Python
+- [uv](https://docs.astral.sh/uv/getting-started/installation/). It also downloads Python 3.13 if your computer does not have it
 - [Node.js](https://nodejs.org/) 26, or a current 24 or 22 release
 - `git` and `make`. On a Mac, `xcode-select --install` installs both
 - an internet connection, for the set-up and for the pictures of the map
@@ -47,7 +47,7 @@ cd sheroute
 make setup
 ```
 
-The address is behind the **Code** button on the page of this repository. `make setup` installs everything inside the project folder and creates `.env` with a random secret key. It never replaces an existing `.env`.
+The address is behind the **Code** button on the page of this repository. `make setup` installs the packages in the project folder, in `.venv` and `frontend/node_modules`, and creates `.env` with a random secret key. It never replaces an existing `.env`. Two things are outside the folder: Python itself, and the downloads that uv and npm keep in your home folder.
 
 ## Run
 
@@ -60,6 +60,18 @@ Wait for the line `Uvicorn running on http://127.0.0.1:8010`. Then open http://l
 Only your own computer can open this address. The first start creates the database, the file `sheroute.db` in the project folder. To begin again with an empty one, stop SheRoute and delete that file.
 
 If another program already uses the port, take another one: `make start API_PORT=9000`.
+
+### Update
+
+Stop SheRoute first. Then, in the project folder:
+
+```sh
+git pull
+make setup
+make start
+```
+
+Your `.env` and your database stay as they are. SheRoute does not change the tables of an older database. When an update changes them, you have to start with a new file or change the old one by hand, so make a copy of `sheroute.db` before you update.
 
 ## First steps in the app
 
@@ -92,7 +104,7 @@ If the address already has an account, the command changes nothing and tells you
 | `make setup` | Installs everything, and creates `.env` |
 | `make start` | Builds the pages and runs the whole app on http://localhost:8010 |
 | `make dev` | For work on the code: open http://localhost:5183. Changes appear at once. The API runs on port 8010 |
-| `make test` | Tests the server, the pages, the types and the numbers in the documents |
+| `make test` | Tests the server, the pages and the types, and compares the tables in the documents with the files and the code |
 | `make e2e` | Tests the whole app in a browser |
 | `make geo` | Builds the map data again |
 | `make ml` | Runs the UK road-collision study again |
@@ -106,7 +118,7 @@ They are in `.env`, and [.env.example](.env.example) explains them. Never share 
 
 ### Behind a proxy
 
-`make start` ignores the address that a proxy reports, because without a proxy any visitor could invent one and get around the login limit. If you put SheRoute behind a proxy, start uvicorn yourself with the options from the `Makefile`, but replace `--no-proxy-headers` with `--proxy-headers --forwarded-allow-ips <address of the proxy>`. The proxy must set `X-Forwarded-For` and `X-Forwarded-Proto` itself and drop any values that the visitor sent. List the public address, such as `https://example.org`, in `SHEROUTE_ALLOWED_ORIGINS`.
+`make start` ignores the address that a proxy reports, because without a proxy any visitor could invent one and get around the login limit. If you put SheRoute behind a proxy, start uvicorn yourself. Build the pages first, also after each update: `cd frontend && npm run build`. The server looks for them only when it starts. Then use the options from the `Makefile`, but replace `--no-proxy-headers` with `--proxy-headers --forwarded-allow-ips <address of the proxy>`. The proxy must set `X-Forwarded-For` and `X-Forwarded-Proto` itself and drop any values that the visitor sent. List the public address, such as `https://example.org`, in `SHEROUTE_ALLOWED_ORIGINS`.
 
 Turn off the access log of the proxy as well. SheRoute keeps none, because the addresses of some requests hold what a visitor typed into a search, or the secret part of a trip link. [The privacy document](documentation/privacy.md) has more advice for people who run SheRoute for others.
 
@@ -131,13 +143,13 @@ You do not need this to run SheRoute. The results are in the repository.
 
 **The notebooks.** `make notebooks` needs the files that `make ml` downloads. It took about 12 minutes on a busy laptop and up to 2.6 GB of memory.
 
-After each of these, run `make test`. It says when a notebook or a document still shows numbers from the old data.
+After each of these, run `make test`. It fails when a notebook, or a table of results in the documents, still shows numbers from the old data. It does not check most numbers in sentences. [architecture.md](documentation/architecture.md#when-you-change-something) says exactly what it compares.
 
 ## Licences
 
 - **Map data:** © OpenStreetMap contributors, under the [ODbL](https://opendatacommons.org/licenses/odbl/1-0/).
 - **UK road collisions:** Contains public sector information licensed under the [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/).
-- **Software and fonts from others:** [data-sources.md](documentation/data-sources.md) lists them. One of them, react-leaflet, has a licence with conditions about how it may be used.
+- **Software and fonts from others:** [data-sources.md](documentation/data-sources.md) lists them. Each build writes their licence texts into `frontend/dist/licences.txt`. After `make start` you can read them at http://localhost:8010/licences.txt. One of them, react-leaflet, has a licence with conditions about how it may be used.
 - **SheRoute's own code** has no licence yet. Until its owner chooses one, you may read it here, but you have no permission to use it in your own work.
 
 ## Read more

@@ -45,9 +45,9 @@ These are the circles on the Safety Map, also called hotspots.
 
 ## Rumi
 
-- **Rumi follows rules. It is not a language model.** It knows a fixed list of questions about SheRoute. It answers in English only.
+- **Rumi follows rules. It is not a language model.** It knows a fixed list of questions about SheRoute. It answers in English. Only when a message sounds urgent, it can add one line in Urdu, Roman Urdu or Pashto that says to call the numbers.
 - **It misses about half of the urgent messages that use new words.** In a test with 96 urgent messages that it was not made for, it recognised 48. That is why the emergency numbers also stand beside every reply when Rumi does not understand. Do not wait for Rumi in an emergency. Use the Emergency button or call.
-- **The phrases in Urdu, Roman Urdu and Pashto were not checked by people who speak these languages.** This has to be done before real use.
+- **The phrases in Urdu, Roman Urdu and Pashto were not checked by people who speak these languages.** This is true for the urgent phrases that Rumi knows and also for the line that it shows. It has to be done before real use.
 - **There is no limit on the number of messages.** One message takes the server a few milliseconds, but somebody could send very many.
 
 ## Safety Check-in
@@ -84,7 +84,7 @@ These are the circles on the Safety Map, also called hotspots.
 - **One server process.** The limits against abuse are kept in the memory of that process. With several processes, each would count for itself. After a restart, they start from zero.
 - **Many reports make it slower.** In trials with 10,000 public reports and 20 people at once, the summary for the Command Center took 1.7 seconds and a check-in 0.26 seconds. With 54 people, it was 4.9 and 1.7 seconds.
 - **The search for groups needs memory.** In trials it took 73 MB for 10,000 reports, and 629 MB when every square of the city had a report. Keep that much free.
-- **One internet address can hold up route comparisons** for others for about five seconds, before its limit stops it. The public map addresses have no limit for each visitor.
+- **One internet address can hold up route comparisons** for others for about five seconds, before its limit stops it. The limit is for one minute, so this can come back every minute. The public map addresses have no limit for each visitor.
 - **IPv6 is counted in blocks (/64).** Somebody with a larger block gets more tries, and people in one block share the limits.
 - **No migrations.** SheRoute does not change the tables of an older database file. After an update that changes them, you have to start with a new file or change it by hand.
 - **Stop the server before you work on the database file.** A command such as `VACUUM` blocks the file, and requests fail meanwhile.

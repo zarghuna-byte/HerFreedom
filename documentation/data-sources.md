@@ -4,7 +4,7 @@ Where everything that SheRoute shows comes from, who made it, and under which li
 
 | Source | Used for | Licence | Where it is |
 |---|---|---|---|
-| OpenStreetMap | Streets, facilities, place names and map pictures | ODbL 1.0 | `data/geographic/`, and the map server for the pictures |
+| OpenStreetMap | Streets, facilities, place names and map pictures | ODbL 1.0 | `data/geographic/`, the drawing of the streets on the first page (`frontend/src/content/peshawar-streets.svg`), and the map server for the pictures |
 | STATS19 | The UK road-collision study only | Open Government Licence v3.0 | Results in `data/processed/ml_results.json` |
 | Community reports | Safety Map, Reports & Insights | See below | The database of each installation |
 | Official and news websites | Emergency numbers | See the table below | `frontend/src/content/emergency-contacts.json` |
@@ -13,7 +13,7 @@ Where everything that SheRoute shows comes from, who made it, and under which li
 
 **© OpenStreetMap contributors.** The data is available under the [Open Database License (ODbL)](https://opendatacommons.org/licenses/odbl/1-0/). Everybody can correct OpenStreetMap, so it can hold mistakes and gaps.
 
-- **The snapshot.** The streets, facilities and place names are a copy from 25 December 2026, saved in the repository. The exact time is `osm_timestamp` in [manifest.json](../data/geographic/manifest.json). The app does not ask OpenStreetMap for them again.
+- **The snapshot.** The streets, facilities and place names are a copy from 25 December 2026, saved in the repository. The drawing on the first page is made from the same copy. The exact time is `osm_timestamp` in [manifest.json](../data/geographic/manifest.json). The app does not ask OpenStreetMap for them again.
 - **The pictures.** The map in the background is different: the browser loads its pictures from OpenStreetMap's own server while somebody looks at the map. [privacy.md](privacy.md) says what that server sees. It runs on donated resources and has [rules for its use](https://operations.osmfoundation.org/policies/tiles/). For many visitors, choose another map server with `SHEROUTE_TILE_HOST` and `VITE_TILE_URL`.
 - **The area.** SheRoute covers a rectangle around Peshawar. Outside it, it knows nothing.
 - **What we changed** stands in [data/geographic/README.md](../data/geographic/README.md), with the list of entries that a person left out by hand.
@@ -73,6 +73,8 @@ These parts are sent to the browser, so their licences matter to everybody who p
 | Leaflet, which draws the map | BSD-2-Clause |
 | **react-leaflet** and `@react-leaflet/core`, which connect Leaflet to the pages | **Hippocratic License 2.1** |
 | The other packages, such as React, React Router and Recharts | MIT, ISC and BSD licences |
+
+**The licence texts.** Most of these licences ask for their text to be passed on together with the software. Each build of the pages writes all of them into `frontend/dist/licences.txt`, and SheRoute serves this file at `/licences.txt`. Leave it with the pages when you pass them on. `make dev` does not make it.
 
 **About react-leaflet.** The Hippocratic License is not an open-source licence in the sense of the Open Source Initiative, because it has conditions about what the software may be used for. It forbids uses that break human rights laws, and it asks for its text to be passed on together with the software. Read [the licence](https://github.com/PaulLeCam/react-leaflet/blob/master/LICENSE.md) before you build something on SheRoute. Without this package, the map parts of the pages would have to call Leaflet directly.
 
