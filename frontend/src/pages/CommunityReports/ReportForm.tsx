@@ -276,8 +276,8 @@ export function ReportForm({ onSent }: { onSent: (message: string, category: Cat
               Do you want to add something?
             </h3>
             <p className="text-sm">
-              Only moderators read these two texts. They are never shown to the public, and they are erased 30 days after
-              the decision, or after 90 days without one.
+              Only moderators and whoever runs SheRoute can read these two texts. They are never shown to the public,
+              and they are erased 30 days after the decision, or after 90 days without one.
             </p>
           </div>
           {/* No spelling check: some browsers send the text to their maker for it. */}
@@ -322,7 +322,8 @@ export function ReportForm({ onSent }: { onSent: (message: string, category: Cat
         <div className="space-y-2 text-sm">
           <p>
             If a moderator approves your report, everyone can see its kind, the square, the month, the part of the day
-            and whether it is verified{isLate && ", but not at once"}. Only moderators see the day.
+            and whether it is verified{isLate && ", but not at once"}. Only moderators and whoever runs SheRoute can
+            see the day.
           </p>
           {isLate && (
             <p>

@@ -283,6 +283,8 @@
         "snatch*", "robbed", "robbery", "robber*", "robbing", "thief", "thieves", "stolen", "mugged", "mugger*",
         "mugging", "outside my house", "outside my home", "outside my door", "outside my room", "outside my hostel",
         "in my house", "in my room", "broke in", "break in", "locked me", "locked in", "locked up", "trapped",
+        "lock|locks|locking me|us in|up",
+        "close|closes|closed|shut|shuts me|us in|inside .. room|house|home|bedroom|bathroom|kitchen|basement|flat",
         "stuck", "hiding", "hide from", "wrong way", "wrong road", "wont stop the car", "taking me", "took me",
         "scared", "scary", "afraid", "terrified", "terrifying", "frighten*", "fear", "panic*", "unsafe", "not safe",
         "dont feel safe", "do not feel safe", "not feel* safe", "uncomfortable", "in danger", "cant get home",
@@ -441,8 +443,15 @@
         "kamre mein band": "locked in a room",
         "band kar diya": "locked in",
         "band kr diya": "locked in",
+        "mujhe|mujhy|mujhay|muje|mujy|mjhe|mjhy|hamein|hamen|humein|humen band|bnd .. rakha|rkha|rakhta|rkhta|rakhte|rkhte|rakhty|rkhty|rakhti|rkhti": "keeps me locked in",
+        "mujhe|mujhy|mujhay|muje|mujy|mjhe|mjhy|hamein|hamen|humein|humen .. ghar|ghr|kamre|kamray|room|hostel mein|me|main|men .. band|bnd .. rakha|rkha|rakhta|rkhta|rakhte|rkhte|rakhty|rkhty|rakhti|rkhti": "keeps me locked in the house, room",
+        "mujhe|mujhy|mujhay|muje|mujy|mjhe|mjhy|hamein|hamen|humein|humen .. andar band|bnd .. rakha|rkha|rakhta|rkhta|rakhte|rkhte|rakhty|rkhty|rakhti|rkhti": "keeps me locked inside",
+        "ko|ne ghar|ghr|kamre|kamray|room|hostel mein|me|main|men band|bnd .. rakha|rkha|rakhta|rkhta|rakhte|rkhte|rakhty|rkhty|rakhti|rkhti": "keeps someone locked in the house, room",
+        "qaid|qed|qaed|kaid kar|kr|karke|krke|rakha|rkha|rakhta|rkhta|rakhte|rkhte|rakhty|rkhty|rakhti|rkhti|hoon|hun": "imprisoned",
         "jaane nahi de*": "does not let (me) go",
         "jane nahi de*": "does not let (me) go",
+        "nahi|nai|nhi jane|jany|janay|nikalne|nikalny dete|deta|dety|detay|deti": "does not let (me) go, in the other order",
+        "nahi|nai|nhi jane|jany|janay|nikalne|nikalny de rah*|rha|rhe|rhy|rhi": "is not letting (me) go",
         "nahi chor rah*": "does not leave (me)",
         "chor nahi rah*": "does not leave (me)",
         "mushkil mein": "in trouble",
@@ -563,7 +572,15 @@
         "نکالو": "get (me) out",
         "کمرے میں بند": "locked in a room",
         "بند کر دیا": "locked in",
+        "مجھے|ہمیں بند .. رکھا|رکھتا|رکھتے|رکھتی": "keeps me locked in",
+        "مجھے|ہمیں .. گھر|کمرے میں .. بند .. رکھا|رکھتا|رکھتے|رکھتی": "keeps me locked in the house, room",
+        "مجھے|ہمیں .. اندر بند .. رکھا|رکھتا|رکھتے|رکھتی": "keeps me locked inside",
+        "کو|نے گھر میں بند .. رکھا|رکھتا|رکھتے|رکھتی": "keeps someone locked in the house",
+        "قید کر|رکھا|رکھتا|رکھتے|رکھتی|ہوں": "imprisoned",
         "جانے نہیں دے*": "does not let (me) go",
+        "جانے نہیں دیتے|دیتا|دیتی": "does not let (me) go",
+        "نہیں جانے|نکلنے دیتے|دیتا|دیتی": "does not let (me) go, in the other order",
+        "نہیں جانے|نکلنے دے رہ*": "is not letting (me) go",
         "چھوڑ نہیں رہ*": "does not leave (me)",
         "مشکل میں": "in trouble",
         "مصیبت": "trouble",
@@ -777,7 +794,8 @@
         "What is the Command Center?",
         "What is on the dashboard?",
         "Explain the dashboard",
-        "What does the overview show?"
+        "What does the overview show?",
+        "Where is my open trip?"
       ],
       "answer": "The Command Center is the overview page. It says what public data knows about Peshawar: a few numbers, a map of the public reports, the newest reports and how many there were in each month. It also leads to SafeRoute, Nearby Help and Safety Check-in. When you are signed in, it shows your open trip, and your recent routes if route history is on. A number without data says that it is not available.",
       "links": [{ "label": "Command Center", "path": "/app" }],
@@ -841,7 +859,7 @@
         "Do reports change which route is recommended?",
         "yeh rasta kyun"
       ],
-      "answer": "It fits the preference you chose: the shortest, more mapped walkways and public places nearby, or a balance of both. When routes clearly differ, SafeRoute says how, with the numbers. If your preference is not available, it recommends the balanced route and tells you. Community reports and street lighting do not count, because there is too little data. Recommended does not mean that a route is safe.",
+      "answer": "SafeRoute looked for what you chose: the shortest way, mapped walkways and public places, or a balance. Length counts too, and streets without walkway data count halfway. So another route can have more mapped walkways. When routes clearly differ, SafeRoute says how, with the numbers. If your preference is not available, it recommends the balanced route and tells you. Reports and lighting do not count. Recommended does not mean safe.",
       "links": [{ "label": "SafeRoute", "path": "/app/route" }],
       "related": ["route-preferences", "indicators", "data-coverage"]
     },
@@ -912,7 +930,7 @@
         "What is the safety rating?",
         "What is the danger score?"
       ],
-      "answer": "SheRoute does not give a safety score, because a single number would hide too much. It shows separate facts, such as mapped walkways or nearby reports, and says how complete the data is for each one. Where there is no data, it says so. That is never counted as good news.",
+      "answer": "SheRoute does not give a safety score, because a single number would hide too much. It shows separate facts, such as mapped walkways or nearby reports, and says how complete the data is for each one. Where there is no data, it says so. That does not mean lower risk.",
       "links": [],
       "related": ["indicators", "data-coverage", "is-it-safe"]
     },
@@ -930,7 +948,8 @@
         "kya yeh rasta safe hai",
         "kya yeh jagah mehfooz hai",
         "Is it OK to walk alone?",
-        "kya main akeli ja sakti hoon"
+        "kya main akeli ja sakti hoon",
+        "Is this road safe?"
       ],
       "answer": "SheRoute cannot tell you that a street or an area is safe. It shows facts from the map and from community reports, and it says what is not known. Use them together with what you know yourself about the place and the time of day.",
       "links": [],
@@ -961,7 +980,7 @@
         "How reliable is the information?",
         "Can I trust the data?"
       ],
-      "answer": "Data coverage says how much of the real situation is in the data. For example, most streets have no note about walkways on the map. With low coverage, trust the result less. Missing data never makes a route look better.",
+      "answer": "Data coverage says how much of the real situation is in the data. For example, most streets have no note about walkways on the map. SafeRoute counts such a street halfway between one with a walkway and one without. So it can recommend a route that the map knows little about. With low coverage, trust the result less.",
       "links": [],
       "related": ["data-sources", "indicators", "street-lighting"]
     },
@@ -974,7 +993,7 @@
         "Is the street dark at night?",
         "What does the lighting layer show?"
       ],
-      "answer": "Hardly. The map has almost no notes about street lights in Peshawar, so lighting does not affect which route is recommended. Where nothing is noted, SheRoute says so. The street can be lit or dark.",
+      "answer": "SheRoute knows very little about street lights. The map has almost no notes about them in Peshawar, so lighting does not affect which route is recommended. Where nothing is noted, SheRoute says so. The street can be lit or dark.",
       "links": [],
       "related": ["data-coverage", "why-recommended", "how-to-report"]
     },
@@ -987,7 +1006,8 @@
         "Can I get help using the map?",
         "How do I read the map?",
         "What are the filters on the map?",
-        "What do the points on the map mean?"
+        "What do the points on the map mean?",
+        "How do I open the map?"
       ],
       "answer": "The Safety Map shows community reports that a moderator approved. Each one stands for an area, not for an exact address. You can filter them by kind and by time, and show nearby places, walkways and lighting where the map has them. An empty area does not mean lower risk.",
       "links": [{ "label": "Safety Map", "path": "/app/map" }],
@@ -1028,7 +1048,7 @@
         "Are there official crime records for Peshawar?",
         "What do past incidents tell me?"
       ],
-      "answer": "It means records of things that have already happened. They cannot tell you what a street is like right now. SheRoute has no official incident records for Peshawar, only community reports that a moderator approved. A street without reports is not a street without risk.",
+      "answer": "Historical data is a record of things that have already happened. It cannot tell you what a street is like right now. SheRoute has no official incident records for Peshawar, only community reports that a moderator approved. A street without reports is not a street without risk.",
       "links": [],
       "related": ["live-conditions", "no-reports", "data-sources"]
     },
@@ -1040,9 +1060,12 @@
         "Does it show what is happening now?",
         "Does it show current conditions?",
         "How old is the information?",
-        "Is it up to date?"
+        "Is it up to date?",
+        "Is the road closed?",
+        "Is the road open?",
+        "kya rasta khula hai"
       ],
-      "answer": "No. SheRoute shows a saved map and records from the past, and it says how old they are. It does not know what is happening on a street now. Trust what you see around you more than the app.",
+      "answer": "SheRoute is not live. It shows a saved map and records from the past, and it says how old they are. It does not know what is happening on a street now. Trust what you see around you more than the app.",
       "links": [],
       "related": ["historical-data", "travel-times", "data-sources"]
     },
@@ -1085,7 +1108,7 @@
         "How do I use Nearby Help?",
         "madad ka page kahan hai"
       ],
-      "answer": "Nearby Help lists hospitals, clinics, police, pharmacies, fire stations and transport stops near a place that you choose. You can choose a type, and see the distance. Directions opens openstreetmap.org and shows the way there. The list comes from OpenStreetMap and is not verified. A listed place is not a confirmed refuge.",
+      "answer": "Nearby Help lists hospitals, clinics, police, pharmacies, fire stations and transport stops near a place that you choose. You can choose a type, and see the distance. Directions beside a listed place opens openstreetmap.org with that place as the destination. You type your start there. The list comes from OpenStreetMap and is not verified. A listed place is not a confirmed refuge.",
       "links": [{ "label": "Nearby Help", "path": "/app/help" }],
       "related": ["find-a-place", "places-not-verified", "location"]
     },
@@ -1101,7 +1124,15 @@
         "Which places are near me?",
         "qareeb hospital kahan hai",
         "Find a pharmacy",
-        "Is there a hospital here?"
+        "Find a clinic",
+        "pharmacy near me",
+        "Is there a hospital here?",
+        "Where is Lady Reading Hospital?",
+        "Where is the closest hospital?",
+        "Is there a clinic here?",
+        "Which places are close to me?",
+        "Where is the closest pharmacy?",
+        "pharmacy kahan hai"
       ],
       "answer": "Open Nearby Help. Search for a place, or press the button that uses your location. Then choose a type, such as hospital, pharmacy or police. The closest ones come first, with the distance in a straight line. If someone needs an ambulance, press Emergency on this screen.",
       "links": [{ "label": "Nearby Help", "path": "/app/help" }],
@@ -1111,14 +1142,45 @@
       "id": "places-not-verified",
       "questions": [
         "Are the listed places checked?",
-        "Is the hospital open now?",
-        "Are the opening hours correct?",
         "Are the phone numbers of the places correct?",
-        "Can I go to a listed place for shelter?"
+        "Can I go to a listed place for shelter?",
+        "What is the phone number of the hospital?",
+        "Is the phone number correct?"
       ],
-      "answer": "No. The places, phone numbers and opening hours come from OpenStreetMap, and SheRoute has not verified them. A listed place is not a confirmed refuge. If you can, call the place before you go.",
+      "answer": "SheRoute has not checked the listed places. Their names, phone numbers and opening hours come from OpenStreetMap, and they can be wrong. A listed place is not a confirmed refuge. If you can, call the place before you go.",
       "links": [],
-      "related": ["find-a-place", "data-sources", "nearby-help"]
+      "related": ["opening-hours", "find-a-place", "data-sources"]
+    },
+    {
+      "id": "opening-hours",
+      "questions": [
+        "Is the hospital open now?",
+        "Is there a hospital open near me?",
+        "Which hospital is open?",
+        "Is Lady Reading Hospital open?",
+        "Is the hospital closed?",
+        "Is the pharmacy open now?",
+        "Is there an open pharmacy near me?",
+        "What time does the pharmacy open?",
+        "Is the clinic open?",
+        "When does the clinic close?",
+        "Are the opening hours correct?",
+        "hospital khula hai",
+        "kya hospital abhi khula hai",
+        "kaunsa hospital khula hai",
+        "pharmacy khuli hai",
+        "Is the medical store open?",
+        "Is the pharmacy closed?",
+        "kya clinic khula hai",
+        "clinic khuli hai",
+        "aspatal khula hai",
+        "hospital kab khulta hai",
+        "What are the hospital timings?",
+        "What are the hours of the pharmacy?"
+      ],
+      "answer": "SheRoute cannot tell you if a place is open now. Nearby Help lists the closest places, with the opening hours from OpenStreetMap. The map has them for very few places, and they can be wrong. Call the place before you go, if you can. If someone needs an ambulance, press Emergency on this screen.",
+      "links": [{ "label": "Nearby Help", "path": "/app/help" }],
+      "related": ["find-a-place", "places-not-verified", "nearby-help"]
     },
     {
       "id": "emergency-contacts",
@@ -1146,9 +1208,10 @@
         "How do I end my trip?",
         "How do I get more time for my trip?",
         "Does it remind me?",
-        "trip kaise shuru karun"
+        "trip kaise shuru karun",
+        "How do I close a trip?"
       ],
-      "answer": "You need an account. Enter your destination and when you expect to arrive, and start the trip. You can check in on the way, add fifteen minutes to the arrival time, and say when you have arrived. When your arrival time has passed, a text at the top of the page reminds you, without a sound. You see it only while you look at SheRoute in the same tab. Nobody at SheRoute watches your trip.",
+      "answer": "You need an account. Enter your destination and when you expect to arrive, and start the trip. You can check in on the way, add fifteen minutes to the arrival time, and press \"I've arrived\" to end the trip. When your arrival time has passed, a text at the top of the page reminds you, without a sound. You see it only while you look at SheRoute in the same tab. Nobody at SheRoute watches your trip.",
       "links": [{ "label": "Safety Check-in", "path": "/app/check-in" }],
       "related": ["share-a-trip", "check-in-alerts", "trusted-contacts"]
     },
@@ -1157,6 +1220,7 @@
       "questions": [
         "Does Safety Check-in send an alert?",
         "What happens if I am late?",
+        "What happens if I do not arrive?",
         "Does it send a message to my family when I am late?",
         "Will my sister be told that I did not arrive?",
         "What is a simulated alert?",
@@ -1164,7 +1228,7 @@
         "How do I turn off alerts?",
         "Does it alert the police when I am late?"
       ],
-      "answer": "Nothing is sent. The alert is simulated, and only if you turned it on. Fifteen minutes after your arrival time, SheRoute records: \"Demo: no message was sent.\" To let someone know, call her, or send her the trip link from your own phone.",
+      "answer": "SheRoute sends nothing and tells nobody. The alert is only simulated, and only if you turned it on. If the trip is still open fifteen minutes after your arrival time, SheRoute records: \"Demo: no message was sent.\" To let someone know, call them, or send them the trip link from your own phone.",
       "links": [{ "label": "Safety Check-in", "path": "/app/check-in" }],
       "related": ["share-a-trip", "check-in", "trusted-contacts"]
     },
@@ -1179,11 +1243,26 @@
         "Can my mom see where I am?",
         "Can I share my location with my family?",
         "How long does the trip link work?",
-        "Can my friend see where I am?"
+        "Can my friend see where I am?",
+        "When does the trip link close?",
+        "Who can open my trip link?"
       ],
       "answer": "Start a trip in Safety Check-in and send the link from your own phone. Whoever has it sees your destination, when you expect to arrive, and the status, so also if you are late. Only if you turned on location sharing, it shows where you last checked in, and when. You can stop sharing at any time. The link also ends when you complete the trip, or 12 hours after the arrival time.",
       "links": [{ "label": "Safety Check-in", "path": "/app/check-in" }],
       "related": ["check-in-alerts", "trusted-contacts", "location"]
+    },
+    {
+      "id": "trips-kept",
+      "questions": [
+        "How long are my trips kept?",
+        "How long do you keep my trips?",
+        "When are my trips deleted?",
+        "How do I delete a trip?",
+        "When does my trip close?"
+      ],
+      "answer": "You cannot delete a single trip in the app. SheRoute deletes a trip 30 days after it ends. A trip that you did not end closes by itself 12 hours after its arrival time. When you delete your account, SheRoute deletes all your trips at once.",
+      "links": [{ "label": "Settings & Privacy", "path": "/app/settings" }],
+      "related": ["export-and-delete", "check-in", "privacy"]
     },
     {
       "id": "trusted-contacts",
@@ -1237,17 +1316,34 @@
         "Who can see my report?",
         "Can someone find out that I sent a report?",
         "What is stored in a report?",
-        "Does a report show my exact location?"
+        "Does a report show my exact location?",
+        "Who reads my report?",
+        "Can the owner of the app read my report?"
       ],
-      "answer": "A report needs no account and is not linked to one. SheRoute keeps an area of about 250 metres, the date and a time band, not the exact place or time. Only moderators see what you write, and it is deleted later. Please do not write names or phone numbers in it.",
+      "answer": "A report needs no account and is not linked to one. SheRoute keeps an area of about 250 metres, the date and a time band, not the exact place or time. Only moderators and whoever runs SheRoute can read what you write, and it is deleted later. Please do not write names or phone numbers in it.",
       "links": [{ "label": "Community Reports", "path": "/app/reports" }],
-      "related": ["report-review", "how-to-report", "privacy"]
+      "related": ["report-review", "delete-a-report", "privacy"]
+    },
+    {
+      "id": "delete-a-report",
+      "questions": [
+        "Can I delete my report?",
+        "How do I delete my report?",
+        "How do I change a report that I sent?",
+        "How long do you keep reports?",
+        "How long is my report kept?",
+        "When is my report deleted?",
+        "report delete karo",
+        "Can I take back my report?"
+      ],
+      "answer": "You cannot delete or change a report after you sent it. It is not linked to you or to an account, so SheRoute cannot tell which one is yours. The text is deleted 30 days after a moderator decides, or after ninety days without a decision. The kind of report, the area, the month and the part of the day stay.",
+      "links": [],
+      "related": ["report-anonymous", "report-review", "export-and-delete"]
     },
     {
       "id": "report-review",
       "questions": [
         "When does my report appear?",
-        "Who reads my report?",
         "Why can't I see my report?",
         "Why does my report not show?",
         "When will my report show up?",
@@ -1262,13 +1358,15 @@
       "id": "police-and-reports",
       "questions": [
         "Does my report go to the police?",
+        "Does SheRoute tell the police?",
+        "Do you share reports with the police?",
         "Do the police read the reports?",
         "Can the police see my report?",
         "Is a report here the same as a police report?",
         "Will someone come when I send a report?",
         "kya ye app police ko batati hai"
       ],
-      "answer": "No. A community report is not a police report, and nobody comes because of it. If you need the police, use the emergency numbers.",
+      "answer": "SheRoute does not send reports to the police or tell them anything. The public part of a report can be seen by everyone. A community report is not a police report, and nobody comes because of it. If you need the police, use the emergency numbers.",
       "links": [],
       "related": ["how-to-report", "report-review", "report-anonymous"]
     },
@@ -1278,7 +1376,8 @@
         "What does a moderator do?",
         "How does moderation work?",
         "Who are the moderators?",
-        "How do I approve a report?"
+        "How do I approve a report?",
+        "Who checks my report?"
       ],
       "answer": "A moderator reads every community report and decides if it can become public. Moderators see the written text, and it is deleted later. They do not see an account with a report, because a report is not linked to one.",
       "links": [],
@@ -1308,9 +1407,13 @@
         "How do I turn off my location?",
         "Can I use it without my location?",
         "Is my live location public?",
-        "Who can see my location?"
+        "Who can see my location?",
+        "How long do you keep my location?",
+        "How long do you keep my live location?",
+        "Do you store my location?",
+        "How long is my location kept?"
       ],
-      "answer": "SheRoute asks for your location only after you press a button. You can say no and search for a place instead. Your location is never public. On a trip link, it shows only if you turned that on, and only where you checked in. I cannot know if another app or a person follows your phone.",
+      "answer": "SheRoute asks for your location only after you press a button. You can say no and search for a place instead. With an account, SheRoute keeps two places: where you last checked in, if you share it, until you stop sharing or the trip ends, and the start of a saved route, until you turn route history off. Your location is never public. On a trip link, it shows only if you turned that on, and only where you checked in. I cannot know if another app or a person follows your phone.",
       "links": [],
       "related": ["map-pictures", "share-a-trip", "privacy"]
     },
@@ -1334,9 +1437,19 @@
         "How do you protect my privacy?",
         "Which personal data do you keep?",
         "Who can see my data?",
-        "Privacy"
+        "How long do you keep my data?",
+        "Privacy",
+        "How long do you keep my email address?",
+        "How long do you keep my contacts?",
+        "How long do you keep my trusted contacts?",
+        "How long do you keep my name?",
+        "How long do you keep my password?",
+        "Do you store my password?",
+        "How long is my password kept?",
+        "Do you store or keep my phone number?",
+        "How long do you keep it?"
       ],
-      "answer": "You can use most of SheRoute without an account. With an account, SheRoute keeps your email address, your name, your trips and your trusted contacts. It keeps your routes only if you turn that on. In Settings & Privacy you can download your data or delete your account.",
+      "answer": "You can use most of SheRoute without an account. With an account, SheRoute keeps your name, your email address and a value to check your password until you delete the account, your trusted contacts until you delete them, and each trip until 30 days after it ends. It never keeps the password itself. It stores a phone number only if you type one for a trusted contact. It keeps your routes only if you turn that on. In Settings & Privacy you can download your data or delete your account.",
       "links": [{ "label": "Settings & Privacy", "path": "/app/settings" }],
       "related": ["export-and-delete", "location", "report-anonymous"]
     },
@@ -1346,9 +1459,12 @@
         "Does SheRoute save my routes?",
         "How do I turn on route history?",
         "How do I delete my saved routes?",
-        "Where are my recent routes?"
+        "Where are my recent routes?",
+        "How do I delete my routes?",
+        "How long do you keep my routes?",
+        "How long do you keep my saved routes?"
       ],
-      "answer": "Only if you want it. Route history needs an account, and it is off until you turn it on in Settings & Privacy. Then your recent routes are in the Command Center. When you turn it off again, your saved routes are deleted.",
+      "answer": "SheRoute saves your routes only if you want it. Route history needs an account, and it is off until you turn it on in Settings & Privacy. Then your recent routes are in the Command Center. SheRoute keeps your last ten routes until you turn it off or delete your account.",
       "links": [{ "label": "Settings & Privacy", "path": "/app/settings" }],
       "related": ["privacy", "export-and-delete", "account-needed"]
     },
@@ -1359,7 +1475,10 @@
         "How do I download my data?",
         "Export my data",
         "Remove my data",
-        "mera account delete karo"
+        "How do I delete my data?",
+        "mera account delete karo",
+        "How do I close my account?",
+        "mera data delete karo"
       ],
       "answer": "Open Settings & Privacy. There you can download your data, or delete your account with your password. This also deletes your trips, your contacts and your saved routes. Community reports stay, because they are not linked to an account.",
       "links": [{ "label": "Settings & Privacy", "path": "/app/settings" }],
@@ -1371,9 +1490,10 @@
         "What is in Settings & Privacy?",
         "Where are the settings?",
         "How do I change my password?",
-        "How do I sign out?"
+        "How do I sign out?",
+        "Can I change my name?"
       ],
-      "answer": "In Settings & Privacy you can change your password, keep your trusted contacts, turn route history on or off, download your data and delete your account.",
+      "answer": "In Settings & Privacy you can change your password and sign out on this device. You can also keep your trusted contacts, turn route history on or off, download your data and delete your account. Your name and email address cannot be changed in this version.",
       "links": [{ "label": "Settings & Privacy", "path": "/app/settings" }],
       "related": ["privacy", "route-history", "export-and-delete"]
     },
@@ -1429,9 +1549,16 @@
         "Is this chat private?",
         "Does Rumi remember what I say?",
         "Can my husband see this chat?",
-        "Can someone else read this chat?"
+        "Can someone else read this chat?",
+        "How do I close this chat?",
+        "How do I delete this chat?",
+        "How long do you keep my messages?",
+        "How long do you keep this chat?",
+        "How long are my messages kept?",
+        "Is the chat gone when I reload the page?",
+        "chat delete karo"
       ],
-      "answer": "SheRoute does not store your messages to me and does not write them to a log. Anyone who holds your phone or looks at it can read this screen. Minimise only hides the chat. To remove your messages, press Clear chat, or reload or close this page. Signing out removes them too. In danger, press Emergency on this screen.",
+      "answer": "SheRoute does not store your messages to me and does not write them to a log. Anyone who holds your phone or looks at it can read this screen. To close it, press Minimise, the button with the arrow. Minimise only hides the chat. To remove your messages, press Clear chat, or reload or close this page. Signing out removes them too. In danger, press Emergency on this screen.",
       "links": [],
       "related": ["about-rumi", "privacy", "location"]
     }

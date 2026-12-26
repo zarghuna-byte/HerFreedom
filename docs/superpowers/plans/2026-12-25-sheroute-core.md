@@ -426,7 +426,7 @@ Implementer loads the `dataviz` skill first. **Files:** `frontend/src/pages/Risk
 
 ## How it will be run
 
-1. Clone the repo into `/Users/mac/projects/she-route` (empty now) and create `feat/sheroute-core`. Copy this plan to `docs/superpowers/plans/2026-12-25-sheroute-core.md`.
+1. Clone the repo into the project folder (empty now) and create `feat/sheroute-core`. Copy this plan to `docs/superpowers/plans/2026-12-25-sheroute-core.md`.
 2. For each task, in order: a fresh **doer** agent on **Opus 5.5** builds it, then a fresh **reviewer** agent on Opus 5.5 checks it against the spec and for quality. Problems go back for fixing before the next task starts. That is at least 50 agent runs.
 3. **Checkpoint after Task 16:** landing page, SafeRoute, Safety Map, Nearby Help and Rumi all work. The run pauses there so the user can try the app before the other nine tasks.
 4. If the same error happens twice, the advisor is asked before a third attempt.

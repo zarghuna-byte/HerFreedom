@@ -237,7 +237,6 @@ def test_a_time_band_can_be_given_instead_of_a_time(send, rows, band):
         {"happened_on": "2026-02-30"},
         {"description": "x" * 1001},
         {"supporting_text": "x" * 501},
-        {"description": "\ud800"},
     ],
 )
 def test_a_report_needs_complete_and_valid_details(send, rows, changes):
@@ -248,6 +247,22 @@ def test_a_report_needs_complete_and_valid_details(send, rows, changes):
 def test_the_longest_texts_are_kept_whole(send, rows):
     assert send(description="م" * 1000, supporting_text="y" * 500).status_code == 201
     assert (rows()[0].description, rows()[0].supporting_text) == ("م" * 1000, "y" * 500)
+
+
+@pytest.mark.parametrize("sent, kept", [
+    # A text box with a length limit can cut an emoji in two.
+    ("Dark here \ud83c", "Dark here \N{REPLACEMENT CHARACTER}"),
+    # A copied text can bring marks that nobody sees.
+    ("One\x0blamp\x00is\x7fout\x85", "One lamp is out"),
+    ("\x00\x07", None),
+    # These have a meaning: new lines and tabs, and the joiners of Urdu words and of some emoji.
+    ("One line\nand\tanother\r\nand one more", "One line\nand\tanother\r\nand one more"),
+    ("می\u200cخواہم 👩\u200d⚕️", "می\u200cخواہم 👩\u200d⚕️"),
+])
+@pytest.mark.parametrize("field", ["description", "supporting_text"])
+def test_marks_that_cannot_be_shown_do_not_stop_a_report(send, rows, field, sent, kept):
+    assert send(**{field: sent}).status_code == 201
+    assert getattr(rows()[0], field) == kept
 
 
 @pytest.mark.parametrize(
@@ -602,9 +617,9 @@ def test_in_a_flood_every_report_gets_the_usual_reply(app, send, rows, clock, mo
 @pytest.mark.parametrize("texts", [{}, {"description": "The same text", "supporting_text": "And more"}])
 def test_a_duplicate_gets_the_same_reply_and_is_not_stored(send, rows, texts):
     first = send(**texts)
-    # Another point of the same cell, another time of the same day, spaces around the text.
+    # Another point of the same cell, another time of the same part of the day, spaces around the text.
     again = send(
-        **{key: f" {text}\n" for key, text in texts.items()}, point={"lat": 34.0101, "lon": 71.5551}, time="09:00"
+        **{key: f" {text}\n" for key, text in texts.items()}, point={"lat": 34.0101, "lon": 71.5551}, time="12:00"
     )
     assert (again.status_code, again.content) == (first.status_code, first.content)
     assert again.headers == first.headers
@@ -625,6 +640,13 @@ def test_a_duplicate_gets_the_same_reply_and_is_not_stored(send, rows, texts):
 def test_a_report_with_one_difference_is_not_a_duplicate(send, rows, change):
     send(description="The same text")
     send(**{"description": "The same text"} | change)
+    assert len(rows()) == 2
+
+
+@pytest.mark.parametrize("time", ["11:59", "17:00", "23:00"])
+def test_another_part_of_the_day_is_another_report_without_a_text_too(send, rows, time):
+    send()  # 14:37
+    send(time=time)
     assert len(rows()) == 2
 
 

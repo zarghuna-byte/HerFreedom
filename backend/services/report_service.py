@@ -132,6 +132,7 @@ def save_report(db: Session, new: NewReport, limit: ReportLimit, address: str, n
         Report.cell_lat == report.cell_lat,
         Report.cell_lon == report.cell_lon,
         Report.happened_on == report.happened_on,
+        Report.time_band == report.time_band,
         Report.description.is_not_distinct_from(report.description),
         Report.supporting_text.is_not_distinct_from(report.supporting_text),
         Report.status != "rejected",
