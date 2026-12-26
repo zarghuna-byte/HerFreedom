@@ -252,6 +252,53 @@ test("the answer to a press stands between the map and its notes", () => {
   expect(answer.compareDocumentPosition(notes)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 });
 
+test("the reply to a press comes into view, and nothing else moves the page", async () => {
+  const shown: [string | null, unknown][] = [];
+  Element.prototype.scrollIntoView = function (options) {
+    shown.push([this.textContent, options]); // jsdom cannot scroll
+  };
+  onTestFinished(() => void delete (Element.prototype as Partial<Element>).scrollIntoView);
+  const moment = () => act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+  const facility = { id: "node-1", type: "police", name: "Tehkal", label: "Tehkal", lat: 34, lon: 71.6 } as const;
+  const { map, container, user, update } = renderMap({
+    onPick: () => {},
+    zoom: 10,
+    children: <FacilityMarkers facilities={[facility]} selectedId={null} onSelect={() => {}} />,
+  });
+
+  // An answer comes from the search, the pictures fail, she asks for them again, uses the zoom and moves the map.
+  update({ answer: <p>Marked on the map</p> });
+  for (const picture of pictures(container)) fireEvent.error(picture);
+  await user.click(screen.getByRole("button", { name: "Load the pictures again" }));
+  await user.click(screen.getByRole("button", { name: "Zoom out" }));
+  const before = view(map);
+  fireEvent.mouseDown(container, { clientX: 200, clientY: 150, which: 1 });
+  fireEvent.mouseMove(container, { clientX: 260, clientY: 150 });
+  fireEvent.mouseUp(container, { clientX: 260, clientY: 150 });
+  fireEvent.click(container, { clientX: 260, clientY: 150 });
+  await moment();
+  expect(view(map)).not.toEqual(before);
+  expect(shown).toEqual([]);
+  fireEvent.mouseDown(container, { clientX: 200, clientY: 150 }); // the next press begins
+
+  fireEvent.click(container, { clientX: 200, clientY: 150 });
+  await moment();
+  expect(shown.splice(0)).toEqual([["Marked on the map", { block: "nearest" }]]);
+
+  for (const picture of pictures(container)) fireEvent.error(picture);
+  fireEvent.click(container, { clientX: 1, clientY: 1 });
+  await moment();
+  expect(shown.splice(0)).toEqual([[expect.stringContaining("outside the area"), { block: "nearest" }]]);
+  // The reply is closer to the map than the note about the pictures, so the page moves less.
+  expect(screen.getByRole("status").textContent).toMatch(/^This point is outside .*pictures could not be loaded/);
+
+  // A press on a mark gets its own reply, and not the one before.
+  await user.click(screen.getByRole("button", { name: "Tehkal, Police" }));
+  await moment();
+  expect(shown).toEqual([["Marked on the map", { block: "nearest" }]]);
+  expect(screen.queryByText(/outside the area/)).toBeNull();
+});
+
 test("a marker without a press is a picture with a name", () => {
   renderMap({ children: <MapPin point={{ lat: 34, lon: 71.52 }} label="Your position" /> });
   expect(screen.getByRole("img", { name: "Your position" })).toBeDefined();

@@ -62,6 +62,8 @@ export function BaseMap({
   const [picturesFailed, setPicturesFailed] = useState(false);
   const [pressedOutside, setPressedOutside] = useState(false);
   const [still] = useState(prefersReducedMotion);
+  const outsideRef = useRef<HTMLParagraphElement>(null);
+  const answerRef = useRef<HTMLDivElement>(null);
   const hintId = useId();
   useImperativeHandle(ref, () => map!, [map]);
 
@@ -79,6 +81,12 @@ export function BaseMap({
     container.setAttribute("aria-describedby", hintId);
   }, [map, label, hintId]);
 
+  /** She presses on the map or on a mark. The reply can be below the screen or under the bar, so it comes into view. */
+  function beforePress() {
+    setPressedOutside(false);
+    setTimeout(() => (outsideRef.current ?? answerRef.current)?.scrollIntoView({ block: "nearest" })); // when it is there
+  }
+
   function pick(point: Point) {
     if (!onPick) return;
     const inside = isInside(point, bounds);
@@ -94,6 +102,10 @@ export function BaseMap({
         onPointerDownCapture={(event) => {
           if (event.pointerType === "mouse") map?.dragging.enable();
           else map?.dragging.disable();
+        }}
+        onClickCapture={(event) => {
+          // Not for the zoom buttons.
+          if (map?.getContainer().contains(event.target as Node) && !wasMoved(map)) beforePress();
         }}
       >
         <MapContainer
@@ -131,8 +143,12 @@ export function BaseMap({
       <div className="relative">
         <div
           role="status"
-          className="pointer-events-none inset-x-2 bottom-2 mt-2 space-y-2 text-sm empty:mt-0 *:rounded-control *:bg-amber-soft *:px-3 *:py-2 *:text-amber *:shadow-raised [@media(width>=16rem)_and_(height>=22rem)]:absolute"
+          className="pointer-events-none inset-x-2 bottom-2 mt-2 space-y-2 text-sm empty:mt-0 *:rounded-control *:bg-amber-soft *:px-3 *:py-2 *:text-amber *:shadow-raised [@media(width>=16rem)_and_(height>=24rem)]:absolute"
         >
+          {/* The reply to her press is the closest to the map, so the page moves less to show it. */}
+          {pressedOutside && (
+            <p ref={outsideRef}>This point is outside the area that SheRoute covers. Choose one inside it.</p>
+          )}
           {picturesFailed && (
             // Kept low, because on a phone a taller note would cover the pin in the middle of the map.
             <p>
@@ -146,11 +162,10 @@ export function BaseMap({
               </button>
             </p>
           )}
-          {pressedOutside && <p>This point is outside the area that SheRoute covers. Choose one inside it.</p>}
         </div>
       </div>
 
-      {answer}
+      {answer && <div ref={answerRef}>{answer}</div>}
       <MapNotes hintId={hintId} />
     </div>
   );
@@ -181,6 +196,11 @@ function Presses({ onPress }: { onPress: (point: Point) => void }) {
     click: ({ latlng }) => onPress({ lat: aboutOneMetre(latlng.lat), lon: aboutOneMetre(latlng.lng) }),
   });
   return null;
+}
+
+/** Moving the map with the mouse ends in a click too. Leaflet does not count it, but has no public way to ask. */
+function wasMoved(map: LeafletMap): boolean {
+  return (map as unknown as { _draggableMoved(map: LeafletMap): boolean })._draggableMoved(map);
 }
 
 /** Tells when no picture of the current view arrived. One missing picture among others is not worth a message. */
