@@ -12,6 +12,7 @@ import { FACILITY_TYPE_KEYS, FACILITY_TYPES, FacilitySign, type FacilityType } f
 import { isRough, LocationMessage } from "../../components/maps/LocationMessage";
 import { lazyMap, MapSlot } from "../../components/maps/MapSlot";
 import { PlaceSearch } from "../../components/maps/PlaceSearch";
+import { roomForSign } from "../../components/maps/room";
 import { forOnePerson } from "../../hooks/forOnePerson";
 import { isEarlier, useEarlierTime } from "../../hooks/useEarlierTime";
 import { NOT_ASKED, useLocation } from "../../hooks/useLocation";
@@ -164,8 +165,7 @@ function NearbyHelp() {
 
   function showOnMap(facility: Facility) {
     setSelected(facility);
-    // With space for the zoom buttons on the right.
-    map?.panInside([facility.lat, facility.lon], { paddingTopLeft: [60, 60], paddingBottomRight: [80, 60] });
+    map?.panInside([facility.lat, facility.lon], roomForSign());
     // Without a map, its section says why and has a button to load it again.
     (map?.getContainer() ?? mapSection.current!).scrollIntoView({ block: "nearest" });
   }

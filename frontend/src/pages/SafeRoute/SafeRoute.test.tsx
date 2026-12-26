@@ -1,10 +1,12 @@
 import { MutationCache, QueryCache } from "@tanstack/react-query";
 import { act, fireEvent, isInaccessible, screen, waitFor, within } from "@testing-library/react";
+import { Map as LeafletMap } from "leaflet";
 import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
+import { roomForSign } from "../../components/maps/room";
 import { api } from "../../services/api";
 import type { components } from "../../services/api-types";
-import { ACCOUNT, comeBackToTheTab, renderApp, stubGeolocation, stubMe } from "../../test-utils";
+import { ACCOUNT, comeBackToTheTab, largeText, renderApp, stubGeolocation, stubMe } from "../../test-utils";
 
 type Schemas = components["schemas"];
 type Question = Schemas["RouteCompareRequest"];
@@ -947,6 +949,15 @@ test("every street is in the list too, in one group for the Tab key, and choosin
   await user.click(card("B").getByRole("radio"));
   expect(streets[1]!.checked).toBe(false);
   expect(within(map).getByRole("button", { name: "Option B", pressed: true })).toBeDefined();
+});
+
+test("with large text, a street that she chooses in the list is beside the larger zoom buttons", async () => {
+  const move = vi.spyOn(LeafletMap.prototype, "panInside");
+  largeText();
+  const { user } = await openWithAnswer();
+  await user.click(card("A").getByText("Streets on this route (3)"));
+  await user.click(card("A").getAllByRole("radio")[1]!);
+  expect(move.mock.lastCall![1]).toEqual(roomForSign());
 });
 
 test("the places by the route are listed, and are on the map when she asks for them", async () => {

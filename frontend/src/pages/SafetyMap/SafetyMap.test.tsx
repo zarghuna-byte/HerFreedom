@@ -1,9 +1,11 @@
 import { focusManager } from "@tanstack/react-query";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { Map as LeafletMap } from "leaflet";
 import { beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 
 import { api } from "../../services/api";
-import { ACCOUNT, listenIn, renderApp, stubMe, WAYS_TO_LOAD_AGAIN } from "../../test-utils";
+import { roomForSign } from "../../components/maps/room";
+import { ACCOUNT, largeText, listenIn, renderApp, stubMe, WAYS_TO_LOAD_AGAIN } from "../../test-utils";
 import { FACILITIES, GROUPS, hotspots, incidents, REPORTS, SADDAR, STREETS, SUMMARY } from "./fixtures";
 
 type Reply = object | Promise<object>;
@@ -151,13 +153,13 @@ test("when the newest reports and groups do not load, the old ones stay and the 
 
   answer = failed;
   comeBack();
-  const alert = (await main.findByText("The newest reports did not load")).closest<HTMLElement>("[role=alert]")!;
-  expect(alert.textContent).toMatch(/The map and the list show what they had at \d\d:\d\d\. The server has a problem\./);
-  const old = /^The newest reports did not load\. This list shows what it had at \d\d:\d\d\.$/;
-  expect(layer("Reports").getByText(old)).toBeDefined();
-  expect((await layer(HOTSPOTS).findByRole("alert")).textContent).toMatch(
-    /^The newest groups of reports did not load ?This list shows what it had at \d\d:\d\d\. The server has a problem\./,
+  const alert = await main.findByRole("alert"); // one for both
+  expect(alert.textContent).toMatch(
+    /^The newest reports and groups of reports did not load ?The map and the lists show what they had at \d\d:\d\d\. The server has a problem\.$/,
   );
+  const old = (what: string) => new RegExp(`^The newest ${what} did not load\\. This list shows what it had at \\d\\d:\\d\\d\\.$`);
+  expect(layer("Reports").getByText(old("reports"))).toBeDefined();
+  expect(layer(HOTSPOTS).getByText(old("groups of reports"))).toBeDefined();
   expect(mapSection.getByText("Not the newest: reports, groups of reports.")).toBeDefined();
   expect(onMap.getByRole("button", { name: /^2 reports/ })).toBeDefined();
   expect(layer(HOTSPOTS).getAllByRole("article")).toHaveLength(2);
@@ -165,10 +167,9 @@ test("when the newest reports and groups do not load, the old ones stay and the 
   let open!: () => void;
   const gate = new Promise<void>((resolve) => (open = resolve));
   answer = (reply) => gate.then(() => reply);
-  await user.click(within(alert.parentElement!).getByRole("button", { name: "Try again" }));
+  await user.click(main.getByRole("button", { name: "Try again" })); // one press asks for both
   const box = mapSection.getByText(/^2 groups of reports are/).closest("[role=status]")!;
-  expect(box.textContent).toMatch(/^Loading the newest: reports\.2 groups/); // one line, or the map would move
-  await user.click(layer(HOTSPOTS).getByRole("button", { name: "Try again" }));
+  // One line, or the map would move.
   expect(box.textContent).toMatch(/^Loading the newest: reports, groups of reports\.2 groups/);
   // The words in the other places are for the eye. The box at the map tells a screen reader, once.
   for (const text of [
@@ -198,23 +199,22 @@ test("each thing that happens to old data is told once", async () => {
     await waitFor(() => expect(said).toHaveLength(words.length));
     expect(said.splice(0)).toEqual(words);
   };
-  const reportsFailed = expect.stringMatching(/^The newest reports did not load/);
-  const tryReportsAgain = async () => {
-    const alert = main.getByText("The newest reports did not load").closest<HTMLElement>("[role=alert]")!;
-    await user.click(within(alert.parentElement!).getByRole("button", { name: "Try again" }));
-  };
+  const bothFailed = expect.stringMatching(/^The newest reports and groups of reports did not load/);
+  const bothLoad = expect.stringMatching(/^Loading the newest: reports, groups of reports\./);
+  const groupsStillLoad = expect.stringMatching(/^Loading the newest: groups of reports\./); // the reports answer first
+  const tryAgain = () => user.click(main.getByRole("button", { name: "Try again" }));
 
   works = false;
   comeBack();
-  await hears(reportsFailed, expect.stringMatching(/^The newest groups of reports did not load/));
-  await tryReportsAgain();
-  await hears(expect.stringMatching(/^Loading the newest: reports\./), reportsFailed);
+  await hears(bothFailed);
+  await tryAgain();
+  await hears(bothLoad, groupsStillLoad, bothFailed);
   works = true;
-  await tryReportsAgain();
-  await hears(expect.stringMatching(/^Loading the newest: reports\./), "The API counts the reports.");
-  await user.click(layer(HOTSPOTS).getByRole("button", { name: "Try again" }));
+  await tryAgain();
   await hears(
-    expect.stringMatching(/^Loading the newest: groups of reports\./),
+    bothLoad,
+    "The API counts the reports.",
+    groupsStillLoad,
     "The newest have loaded: groups of reports.",
   );
   expect(main.queryByRole("alert")).toBeNull();
@@ -227,6 +227,77 @@ test("each thing that happens to old data is told once", async () => {
   await layer(HOTSPOTS).findAllByRole("article");
   expect(said.length).toBeGreaterThan(0);
   expect(said.filter((words) => /newest/.test(words))).toEqual([]);
+});
+
+const tooBusy = () => failure(503, "too_busy", "The API is too busy.");
+
+test.each<[string, number, number]>([
+  ["the reports first", 10, 60],
+  ["the groups first", 60, 10],
+])("one lost connection gives one message, %s", async (_, reportsAfter, groupsAfter) => {
+  let works = false;
+  const after = (time: number, reply: object) =>
+    new Promise<Reply>((resolve) => setTimeout(() => resolve(works ? reply : failed()), time)) as Reply;
+  const { asked, layer, main, onMap, user } = await openPage({
+    incidents: () => after(reportsAfter, incidents()),
+    hotspots: () => after(groupsAfter, hotspots(GROUPS)),
+  });
+  const message = /^The reports and groups of reports did not load ?The server has a problem\.$/;
+  expect((await main.findByRole("alert")).textContent).toMatch(message);
+  const said = listenIn(screen.getByRole("main"));
+  await user.click(main.getByRole("button", { name: "Try again" }));
+  expect((await main.findByRole("alert")).textContent).toMatch(message);
+  expect(said.filter((words) => /did not load/.test(words))).toEqual([expect.stringMatching(message)]);
+  // The lists say it too, for the eye.
+  expect(layer("Reports").getByText("The reports did not load, so this list does not show them.")).toBeDefined();
+  expect(layer(HOTSPOTS).getByText("The groups of reports did not load, so this list does not show them.")).toBeDefined();
+
+  works = true;
+  await user.click(main.getByRole("button", { name: "Try again" }));
+  expect(await onMap.findByRole("button", { name: /^2 reports/ })).toBeDefined();
+  expect((await onMap.findAllByRole("button", { name: /^Group A/ })).length).toBeGreaterThan(0);
+  expect([asked("incidents").length, asked("hotspots").length]).toEqual([3, 3]);
+  expect(main.queryByRole("alert")).toBeNull();
+});
+
+test("when only one of the two did not load, the message names that one", async () => {
+  let answer: Answers = { incidents: failed, hotspots: failed };
+  const { layer, main, user } = await openPage({
+    incidents: () => (answer.incidents ?? incidents)(),
+    hotspots: () => (answer.hotspots ?? (() => hotspots(GROUPS)))(),
+  });
+  const tryAgain = () => user.click(main.getByRole("button", { name: "Try again" }));
+  await main.findByText("The reports and groups of reports did not load");
+
+  answer = { incidents: failed };
+  await tryAgain();
+  await layer(HOTSPOTS).findAllByRole("article");
+  expect((await main.findByRole("alert")).textContent).toMatch(/^The reports did not load ?The server has a problem\.$/);
+
+  answer = { hotspots: failed };
+  await tryAgain();
+  await main.findAllByText("The API counts the reports.");
+  expect(main.queryByRole("alert")).toBeNull();
+});
+
+test("two reasons are both in the one message", async () => {
+  const { main } = await openPage({ incidents: failed, hotspots: tooBusy });
+  expect((await main.findByRole("alert")).textContent).toMatch(
+    /^The reports and groups of reports did not load ?The server has a problem\. The API is too busy\.$/,
+  );
+});
+
+test("groups that did not load keep their message when she turns the reports off", async () => {
+  const { layer, main, user } = await openPage({ incidents: failed, hotspots: failed });
+  await main.findByRole("alert");
+  await user.click(layer("Reports").getByRole("checkbox", { name: "Show reports" }));
+  expect(main.getAllByRole("alert")).toEqual([layer(HOTSPOTS).getByRole("alert")]);
+  expect(layer(HOTSPOTS).getByRole("alert").textContent).toMatch(/^The groups of reports did not load/);
+});
+
+test("while the groups still load, she reads above the map that the reports did not", async () => {
+  const { main } = await openPage({ incidents: failed, hotspots: () => new Promise(() => {}) });
+  expect(await main.findByText("The reports did not load. The map does not show them.")).toBeDefined();
 });
 
 test("a layer that did not load is told by its own message only", async () => {
@@ -389,17 +460,18 @@ test("a server that is too busy to look for groups is not “no groups”", asyn
   expect(main.getByRole<HTMLSelectElement>("combobox", { name: "Time of day" }).value).toBe("night");
 });
 
-describe.each([
-  ["The reports did not load", "Safety Map", "The API counts the reports."],
-  ["The groups of reports did not load", HOTSPOTS, "The API found something."],
-  ["The summary did not load", "Within 1 km of the point you pressed", "The API found 2 medical places."],
-])("%s", (title, name, found) => {
+describe.each<[string, (keyof Answers)[], string, string]>([
+  ["The reports did not load", ["incidents"], "Safety Map", "The API counts the reports."],
+  ["The groups of reports did not load", ["hotspots"], HOTSPOTS, "The API found something."],
+  ["The reports and groups of reports did not load", ["incidents", "hotspots"], "Safety Map", "The API found something."],
+  ["The summary did not load", ["area-summary"], "Within 1 km of the point you pressed", "The API found 2 medical places."],
+])("%s", (title, broken, name, found) => {
   test.each(WAYS_TO_LOAD_AGAIN)("the focus goes to the heading above it when %s", async (_, loadAgain) => {
-    let answer = (_: object): Reply => failed();
+    let answer = (reply: object, what: keyof Answers): Reply => (broken.includes(what) ? failed() : reply);
     const { main, pressMap } = await openPage({
-      incidents: () => answer(incidents()),
-      hotspots: () => answer(hotspots(GROUPS)),
-      "area-summary": () => answer(SUMMARY),
+      incidents: () => answer(incidents(), "incidents"),
+      hotspots: () => answer(hotspots(GROUPS), "hotspots"),
+      "area-summary": () => answer(SUMMARY, "area-summary"),
     });
     pressMap();
     const alert = (await main.findByText(title)).closest<HTMLElement>("[role=alert]")!;
@@ -678,6 +750,14 @@ test("“Show on the map” moves the map to a thing that is out of view", async
   await user.click(await layer("Lighting").findByRole("button", { name: /^Show on the map: Mapped as lit/ }));
   const street = await middle();
   expect([street.lat, street.lon]).toEqual([34.0045, 71.506]);
+});
+
+test("with large text, “Show on the map” leaves room for the larger zoom buttons", async () => {
+  const move = vi.spyOn(LeafletMap.prototype, "panInside");
+  largeText();
+  const { layer, user } = await openPage(MANY_REPORTS);
+  await user.click((await layer(HOTSPOTS).findAllByRole("button", { name: /^Show on the map: Group/ }))[0]!);
+  expect(move.mock.lastCall![1]).toEqual(roomForSign());
 });
 
 test("a place without a name, or with the name of another one, says where it is", async () => {

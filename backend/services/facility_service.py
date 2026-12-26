@@ -63,11 +63,17 @@ def normalise(text: str) -> str:
     return " ".join(SAME_WORDS.get(word, word) for word in words)
 
 
+def undouble(text: str) -> str:
+    """The text without doubled letters: "qissa" becomes "qisa". People and the map write such names in both ways."""
+    return re.sub(r"([a-z])\1+", r"\1", text)
+
+
 # These do not count when the query has other words.
 CITY_NAMES = {"peshawar", "پشاور"}
 JOINING_WORDS = {
-    normalise(word)
+    spelling
     for word in "of the in at near and ka ki ke me mein paas qareeb کا کی کے میں پاس قریب اور آف".split()
+    for spelling in (normalise(word), undouble(normalise(word)))
 }
 
 # What people type for a type of facility, in English, Roman Urdu and Urdu. Railway stations are on the
@@ -147,6 +153,11 @@ def search_entry(place: Place, type: FacilityType | None) -> SearchEntry:
     )
 
 
+def undoubled_entry(entry: SearchEntry) -> SearchEntry:
+    names, words, joined = ({undouble(text) for text in texts} for texts in (entry.names, entry.words, entry.joined))
+    return entry._replace(names=names, words=words, joined=joined)
+
+
 def match_rank(query: str, name: str) -> int | None:
     """0 for the same name, then: starts with the query, has a word that does, has it anywhere."""
     if name == query:
@@ -217,6 +228,7 @@ class FacilityService:
             search_entry(place, self._facilities[id].type if id in self._facilities else None)
             for id, place in by_id.items()
         ]
+        self._undoubled_list = [undoubled_entry(entry) for entry in self._search_list]
         self._areas = [place for place in by_id.values() if place.kind in AREA_KINDS]
         self._landmarks = [place for place in by_id.values() if place.kind not in (*AREA_KINDS, "city", "road")]
         self._evidence = Evidence(
@@ -238,6 +250,23 @@ class FacilityService:
         query = normalise(q)
         if len(query) < MIN_QUERY_LETTERS:
             raise ApiError(422, "invalid_input", f"Please type at least {MIN_QUERY_LETTERS} letters.")
+        found = self._matches(query, self._search_list)
+        # Then those where only a doubled letter differs, as in "Qissa Khwani" and "Qisa Khwani".
+        if len(found) < limit and len(undouble(query)) >= MIN_QUERY_LETTERS:
+            known = {place.id for place in found}
+            others = self._matches(undouble(query), self._undoubled_list)
+            found += [place for place in others if place.id not in known]
+        return [
+            PlaceOut(
+                **place.model_dump(),
+                near_area=nearest_name(place, self._areas),
+                near_place=nearest_name(place, self._landmarks),
+            )
+            for place in found[:limit]
+        ]
+
+    def _matches(self, query: str, entries: list[SearchEntry]) -> list[Place]:
+        """The places that match a normalised query, the closest match first."""
         typed = query.split()
         without_city = " ".join(word for word in typed if word not in CITY_NAMES)
         words = (
@@ -250,7 +279,7 @@ class FacilityService:
         if wanted_type:
             query = main_words  # "bus stop in peshawar" is the same question as "bus stop"
         found = []
-        for entry in self._search_list:
+        for entry in entries:
             place = entry.place
             matches = [(rank, len(name)) for name in entry.names if (rank := match_rank(query, name)) is not None]
             if without_city in entry.names:
@@ -271,14 +300,7 @@ class FacilityService:
                     order = (1, rank, missing + lacks_city, lacks_city, kind_rank(place.kind), length)
                 found.append(((*order, place.name, place.id), place))
         found.sort(key=lambda entry: entry[0])
-        return [
-            PlaceOut(
-                **place.model_dump(),
-                near_area=nearest_name(place, self._areas),
-                near_place=nearest_name(place, self._landmarks),
-            )
-            for _, place in found[:limit]
-        ]
+        return [place for _, place in found]
 
     def nearby(
         self, p: Point, types: list[str] | None, radius_m: float = 2000, limit: int = 30

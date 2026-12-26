@@ -1,11 +1,14 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { Map as LeafletMap } from "leaflet";
 import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
+import { roomForSign } from "../../components/maps/room";
 import { api } from "../../services/api";
 import type { components } from "../../services/api-types";
 import {
   ACCOUNT,
   comeBackToTheTab,
+  largeText,
   renderApp,
   stubGeolocation,
   stubMe,
@@ -802,6 +805,27 @@ test("a list entry shows on the map, and a marker shows in the list", async () =
   expect(police!.getAttribute("aria-current")).toBeNull();
   await user.click(main.getByRole("button", { name: "Go to it in the list" }));
   expect(document.activeElement).toBe(within(unnamed!).getByRole("heading"));
+});
+
+test("with large text, “Show on the map” leaves room for the larger zoom buttons", async () => {
+  const move = vi.spyOn(LeafletMap.prototype, "panInside");
+  largeText();
+  const { entries, main, pressMap, user } = await openPage();
+  pressMap();
+  await entries();
+  await user.click(main.getByRole("button", { name: "Show Tehkal Police Station on the map" }));
+  expect(move.mock.lastCall![1]).toEqual(roomForSign());
+});
+
+test("a phone number stays on one line: she may read it aloud", async () => {
+  const { entries, pressMap } = await openPage();
+  pressMap();
+  const [police] = await entries();
+  const link = within(police!).getByRole("link", { name: "Call Tehkal Police Station, 091 5278269" });
+  const number = within(link).getByText("091 5278269");
+  expect(number.className).toContain("whitespace-nowrap");
+  // Its size follows this element, which is as wide as the column of the card.
+  expect(link.parentElement!.className).toContain("@container");
 });
 
 test("the Tab key follows the screen: the map is before the list on a phone and beside it on a wide screen", async () => {

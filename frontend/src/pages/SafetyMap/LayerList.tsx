@@ -171,6 +171,8 @@ const SquareInList = memo(function SquareInList({ square, facilities, onShow }: 
 
 type GroupsProps = {
   query: Query<Schemas["HotspotResult"]>;
+  /** The message about the reports is there, and names the groups too when they failed. */
+  toldAbove: boolean;
   /** To say where a group is. */
   facilities: MapFacility[];
   shown: boolean;
@@ -178,10 +180,10 @@ type GroupsProps = {
   onShow: ShowOnMap;
 };
 
-export function GroupsInList({ query, facilities, shown, onChange, onShow }: GroupsProps) {
+export function GroupsInList({ query, toldAbove, facilities, shown, onChange, onShow }: GroupsProps) {
   return (
     <Layer name="Groups of reports (hotspots)" toggle={{ label: "Show groups of reports", shown, onChange }}>
-      <Loaded query={query} what="groups of reports">
+      <Loaded query={query} what="groups of reports" toldAbove={toldAbove}>
         {({ reason, clusters, evidence }) => (
           <>
             {/* Never the reason alone: only the note says that the search can miss a group. */}

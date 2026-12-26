@@ -61,7 +61,7 @@ function NewestReports({ reports }: { reports: PublicReport[] }) {
         <li key={id} className="space-y-1 py-3 last:pb-0">
           <p className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
             <span className="font-semibold">{CATEGORIES[category].label}</span>{" "}
-            <Badge tone={verification === "verified" ? "mint" : "neutral"}>{VERIFICATION[verification].label}</Badge>
+            <Badge tone={verification === "verified" ? "mint" : "amber"}>{VERIFICATION[verification].label}</Badge>
           </p>{" "}
           <p className="text-sm">
             {monthInWords(month)}, {TIME_BANDS[time_band].label.toLowerCase()}
