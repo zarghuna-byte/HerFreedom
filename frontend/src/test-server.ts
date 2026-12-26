@@ -9,6 +9,9 @@ export function failure(status: number, code: string, message: string): Response
   return Response.json({ detail: { code, message } }, { status });
 }
 
+/** An answer that never comes, as on a connection that hangs. The request ends only when the page stops it. */
+export const never = () => new Promise<never>(() => {});
+
 export const signInRequired = () => failure(401, "sign_in_required", "Please sign in first.");
 const accountChanged = () =>
   failure(
@@ -34,7 +37,7 @@ export function stubServer(account: Account | null, answers: Record<string, Answ
 
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
     const request = `${init?.method ?? "GET"} ${url}`;
-    if (request === "GET /api/auth/me") {
+    if (request === "GET /api/auth/me" && !server.answers[request]) {
       if (server.offline) throw new TypeError("Failed to fetch");
       return server.account ? Response.json(server.account) : signInRequired();
     }
@@ -56,11 +59,17 @@ export function stubServer(account: Account | null, answers: Record<string, Answ
 
 /** The time limit of a request ends when the test says so. */
 export function stubTimeLimits() {
-  const limits: AbortController[] = [];
-  const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation(() => {
-    limits.push(new AbortController());
-    return limits.at(-1)!.signal;
+  const limits: { ms: number; controller: AbortController }[] = [];
+  const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+    limits.push({ ms, controller: new AbortController() });
+    return limits.at(-1)!.controller.signal;
   });
   onTestFinished(() => timeout.mockRestore());
-  return { runOut: () => limits.at(-1)!.abort(new DOMException("Too late", "TimeoutError")) };
+  const end = (limit: (typeof limits)[number]) => limit.controller.abort(new DOMException("Too late", "TimeoutError"));
+  return {
+    /** The one that started last. */
+    runOut: () => end(limits.at(-1)!),
+    /** Every limit that is over after this time. */
+    runOutAfter: (ms: number) => limits.filter((limit) => limit.ms <= ms).forEach(end),
+  };
 }

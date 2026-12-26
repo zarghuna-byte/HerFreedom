@@ -67,7 +67,7 @@ function SafetyMap() {
   const places = useQuery(facilitiesQuery);
   const streets = useQuery<Schemas["MapLayers"], ApiError>({
     queryKey: ["map-layers"],
-    queryFn: ({ signal }) => api.get("/api/map/layers", { signal }),
+    queryFn: ({ signal }) => api.get("/api/map/layers", { signal, isLarge: true }),
     enabled: shown.walkways || shown.lighting,
     staleTime: Infinity,
     meta: { public: true },

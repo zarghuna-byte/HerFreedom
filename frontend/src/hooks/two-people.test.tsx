@@ -34,7 +34,19 @@ const COMPARISON = {
       indicators: [],
       why: [],
       limitations: [],
-      segments: [],
+      segments: [
+        {
+          name: "Jamrud Road",
+          length_m: 700,
+          highway: "residential",
+          walkway: "unknown",
+          lit: "unknown",
+          geometry: [
+            { lat: 34.0, lon: 71.5 },
+            { lat: 34.0, lon: 71.51 },
+          ],
+        },
+      ],
       facilities: [],
     },
   ],

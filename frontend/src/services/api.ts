@@ -42,8 +42,27 @@ export class ApiError extends Error {
 /** There was no reply, or none that says what happened. What was asked for may be done all the same. */
 export const isUnclear = (error: ApiError | null) => error?.code === "offline" || error?.code === "server_error";
 
-/** For a request that somebody waits for: without a reply it ends after this time, as if there was no network. */
-export const timeLimit = () => AbortSignal.timeout(15_000);
+/** Without a reply, a request ends after this time, as if there was no network. */
+export const TIME_LIMIT_MS = 15_000;
+export const timeLimit = (ms = TIME_LIMIT_MS) => AbortSignal.timeout(ms);
+/**
+ * For what the server has to work on, and for a large reply. The slowest mobile networks take up to 27 seconds for
+ * 100 kB, and a shorter limit would stop such a reply each time, however often she tries.
+ */
+export const LONG_LIMIT_MS = 45_000;
+
+/**
+ * A signal that ends with the first of these. `AbortSignal.any` does it too, but not in a browser from before 2024.
+ * `letGo` takes some of them out again.
+ */
+function firstOf(signals: AbortSignal[]) {
+  const first = new AbortController();
+  const end = () => first.abort(signals.find(({ aborted }) => aborted)!.reason);
+  if (signals.some(({ aborted }) => aborted)) end();
+  for (const signal of signals) signal.addEventListener("abort", end);
+  const letGo = (some: AbortSignal[]) => some.forEach((signal) => signal.removeEventListener("abort", end));
+  return { signal: first.signal, letGo };
+}
 
 /**
  * What belongs to one person. Such a request says for which account it is, and the server refuses it when another one
@@ -85,7 +104,12 @@ const EXPECT_SIGN_IN_REQUIRED = ["/api/auth/login", "/api/auth/me"];
 export const TOO_LATE = "SheRoute did not answer in time. Please try again.";
 
 type Options = {
+  /** Cancels the request, because the page does not need the reply any more. The usual time limit stays. */
   signal?: AbortSignal;
+  /** For a request that can take longer: it ends with this signal, and not after the usual time. */
+  limit?: AbortSignal;
+  /** For a large reply: it has to start within the usual time, and can then take `LONG_LIMIT_MS` in all. */
+  isLarge?: boolean;
   /** Sends the request without the session cookie, so nothing in it tells who is signed in. */
   credentials?: "omit";
   /**
@@ -103,12 +127,16 @@ type RequestOptions = Options & {
 };
 
 async function request<T>(method: string, path: string, body: unknown, options: RequestOptions = {}): Promise<T> {
-  const { signal, credentials = "same-origin", fileType } = options;
+  const { credentials = "same-origin", fileType } = options;
   const isPersonal = PERSONAL.some((start) => path.startsWith(start));
   if (isPersonal && method === "GET" && options.account === undefined) {
     throw new Error(`Say for which account this is: ${path}`);
   }
   const account = options.account === undefined && isPersonal ? shown?.id : options.account;
+  const { isLarge, limit = timeLimit(isLarge ? LONG_LIMIT_MS : TIME_LIMIT_MS) } = options;
+  const untilItStarts = isLarge ? [timeLimit()] : [];
+  const signals = [...(options.signal ? [options.signal] : []), limit, ...untilItStarts];
+  const { signal, letGo } = firstOf(signals);
   const headers = new Headers();
   if (account) headers.set("X-SheRoute-Account", account);
   const init: RequestInit = { method, signal, credentials, headers };
@@ -122,6 +150,7 @@ async function request<T>(method: string, path: string, body: unknown, options: 
   let text: string;
   try {
     response = await fetch(path, init);
+    letGo(untilItStarts);
     noteServerTime(response.headers);
     if (fileType && response.ok && response.headers.get("Content-Type")?.toLowerCase().startsWith(fileType)) {
       const file = await response.blob();
@@ -130,8 +159,10 @@ async function request<T>(method: string, path: string, body: unknown, options: 
     } else text = await response.text();
   } catch (error) {
     // The page cancelled the request itself. Running out of time is a failure like any other.
-    if (signal?.aborted && signal.reason?.name !== "TimeoutError") throw error;
+    if (signal.aborted && signal.reason?.name !== "TimeoutError") throw error;
     throw new ApiError("offline", "We could not reach SheRoute. Check your internet connection and try again.", 0);
+  } finally {
+    letGo(signals);
   }
 
   const isAnswer = response.ok && !fileType;
