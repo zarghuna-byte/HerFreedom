@@ -1,9 +1,11 @@
 import { focusManager } from "@tanstack/react-query";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { Map as LeafletMap } from "leaflet";
 import { beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 
 import { api } from "../../services/api";
-import { ACCOUNT, listenIn, renderApp, stubMe, WAYS_TO_LOAD_AGAIN } from "../../test-utils";
+import { roomForSign } from "../../components/maps/room";
+import { ACCOUNT, largeText, listenIn, renderApp, stubMe, WAYS_TO_LOAD_AGAIN } from "../../test-utils";
 import { FACILITIES, GROUPS, hotspots, incidents, REPORTS, SADDAR, STREETS, SUMMARY } from "./fixtures";
 
 type Reply = object | Promise<object>;
@@ -748,6 +750,14 @@ test("“Show on the map” moves the map to a thing that is out of view", async
   await user.click(await layer("Lighting").findByRole("button", { name: /^Show on the map: Mapped as lit/ }));
   const street = await middle();
   expect([street.lat, street.lon]).toEqual([34.0045, 71.506]);
+});
+
+test("with large text, “Show on the map” leaves room for the larger zoom buttons", async () => {
+  const move = vi.spyOn(LeafletMap.prototype, "panInside");
+  largeText();
+  const { layer, user } = await openPage(MANY_REPORTS);
+  await user.click((await layer(HOTSPOTS).findAllByRole("button", { name: /^Show on the map: Group/ }))[0]!);
+  expect(move.mock.lastCall![1]).toEqual(roomForSign());
 });
 
 test("a place without a name, or with the name of another one, says where it is", async () => {

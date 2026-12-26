@@ -1,9 +1,11 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { Map as LeafletMap } from "leaflet";
 import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
 import { api } from "../../services/api";
 import type { components } from "../../services/api-types";
-import { ACCOUNT, renderApp, stubGeolocation, stubMe, WAYS_TO_LOAD_AGAIN } from "../../test-utils";
+import { roomForSign } from "../../components/maps/room";
+import { ACCOUNT, largeText, renderApp, stubGeolocation, stubMe, WAYS_TO_LOAD_AGAIN } from "../../test-utils";
 
 type Facility = components["schemas"]["FacilityOut"];
 type Search = components["schemas"]["NearbySearch"];
@@ -725,6 +727,16 @@ test("a list entry shows on the map, and a marker shows in the list", async () =
   expect(police!.getAttribute("aria-current")).toBeNull();
   await user.click(main.getByRole("button", { name: "Go to it in the list" }));
   expect(document.activeElement).toBe(within(unnamed!).getByRole("heading"));
+});
+
+test("with large text, “Show on the map” leaves room for the larger zoom buttons", async () => {
+  const move = vi.spyOn(LeafletMap.prototype, "panInside");
+  largeText();
+  const { entries, main, pressMap, user } = await openPage();
+  pressMap();
+  await entries();
+  await user.click(main.getByRole("button", { name: "Show Tehkal Police Station on the map" }));
+  expect(move.mock.lastCall![1]).toEqual(roomForSign());
 });
 
 test("a phone number stays on one line: she may read it aloud", async () => {

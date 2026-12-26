@@ -11,6 +11,7 @@ import { Legend } from "../../components/maps/Legend";
 import { LocationMessage } from "../../components/maps/LocationMessage";
 import { lazyMap, MapSlot } from "../../components/maps/MapSlot";
 import { PlaceSearch } from "../../components/maps/PlaceSearch";
+import { roomForSign } from "../../components/maps/room";
 import { type RouteId, routeLegend } from "../../components/maps/route-lines";
 import { type Location, useLocation } from "../../hooks/useLocation";
 import type { ApiError } from "../../services/api";
@@ -155,7 +156,7 @@ export default function SafeRoute() {
     setChosen({ id, street: index });
     const line = options.find((option) => option.id === id)!.segments[index]!.geometry;
     const { lat, lon } = line[Math.floor(line.length / 2)]!;
-    map?.panInside([lat, lon], { padding: [60, 60] });
+    map?.panInside([lat, lon], roomForSign());
   }
 
   function startCheckIn() {

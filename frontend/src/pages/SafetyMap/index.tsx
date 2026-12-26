@@ -17,6 +17,7 @@ import { facilitiesQuery, hotspotsQuery, incidentsQuery } from "../../components
 import { asOfNow, PATTERN_NOTE, squaresOf } from "../../components/maps/map-words";
 import { lazyMap, MapSlot } from "../../components/maps/MapSlot";
 import { PlaceSearch } from "../../components/maps/PlaceSearch";
+import { roomForSign } from "../../components/maps/room";
 import { api, type ApiError } from "../../services/api";
 import type { components } from "../../services/api-types";
 import type { Point } from "../../services/area";
@@ -136,7 +137,7 @@ export default function SafetyMap() {
         flushSync(() => setSelected(next));
         const { lat, lon } = pointOf(next);
         if (next.kind === "street") map.setView([lat, lon], 17); // a short street cannot be seen from further away
-        else map.panInside([lat, lon], { padding: [60, 60] });
+        else map.panInside([lat, lon], roomForSign());
         map.getContainer().scrollIntoView({ block: "nearest" });
       }),
     [map],

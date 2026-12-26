@@ -50,6 +50,12 @@ export function listenIn(place: HTMLElement): string[] {
   return said;
 }
 
+/** Text of 200%. jsdom has no layout, so this is only for what reads the size of the text. */
+export function largeText() {
+  document.documentElement.style.fontSize = "32px";
+  onTestFinished(() => void (document.documentElement.style.fontSize = ""));
+}
+
 /** Answers "who is signed in". Every other request fails, as it does with no network. */
 export function stubMe(me: Partial<Account> | "guest" | "offline") {
   const fetchMock = vi.fn<typeof fetch>(async (url) => {
