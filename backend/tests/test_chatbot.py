@@ -442,9 +442,12 @@ def test_each_word_of_the_list_gets_its_questions():
 @pytest.mark.parametrize(
     "message",
     ["help me with my husband", "i need help with a man following me", "help me with this man", "help me with everything",
-     "help me with my trip a man follows me", "help with the man on the map"],
+     "help me with my trip a man follows me", "help with the man on the map",
+     # Small words can say that it is not about SheRoute.
+     "help with my trip someone is here", "help me with my password they are here", "help me with my location now",
+     "help help me with my trip", "help me with my trip i am here"],
 )
-def test_help_with_a_person_gets_no_question_about_sheroute(message):
+def test_help_with_a_person_or_with_anything_else_gets_no_question_about_sheroute(message):
     reply = answer(message, "/app/check-in")
     assert (reply.kind, reply.suggestions) == ("urgent", [])
 
@@ -562,8 +565,10 @@ def test_thoughts_of_suicide_get_calm_words_and_nothing_about_features(message, 
 
 @pytest.mark.parametrize(
     "message",
-    ["Where do I jump off the bus?", "hello, where should I jump off the bus? thanks", "when do i jump off the BRT",
-     "Which stop do I jump off the bus at?", "at what stop should we jump off the bus please"],
+    ["Where do I jump off the bus?", "hello, where should I jump off the bus? thanks", "when do i jump off the bus",
+     "Which stop do I jump off the bus at?", "at what stop should we jump off the bus please",
+     "Assalam o alaikum! Where do I jump off the bus, please?", "سلام Where do I jump off the bus? Thank you.",
+     "  Where do I\n jump off the BUS ??"],
 )
 def test_a_question_about_the_stop_of_a_bus_is_not_about_suicide(message):
     reply = answer(message, None)
@@ -577,11 +582,44 @@ def test_a_question_about_the_stop_of_a_bus_is_not_about_suicide(message):
      "i want to jump off the bus", "should i jump off the bus", "how do i jump off the bus", "where can i jump off the bus",
      "where do i jump off the bus bridge", "where do i jump off the bus to die", "where do i jump off the bus for good",
      "i cannot go on where do i jump off the bus", "where do i jump off the bus i cannot go on",
-     "where do i jump off the bus and jump off the bridge", "when do i jump off the train", "jump off the bus"],
+     "where do i jump off the bus and jump off the bridge", "when do i jump off the train", "jump off the bus",
+     # A farewell can be meant for good.
+     "Bye. Where do I jump off the bus?", "Khuda hafiz. Where do I jump off the bus?",
+     "allah hafiz where do i jump off the bus", "ok bye where do i jump off the bus",
+     "Where do I jump off the bus? Bye", "Where do I jump off the bus? thanks bye",
+     # Signs that the comparison of words does not see
+     "Where do I jump off the bus? 😢", "Where do I jump off the bus 💔", "Where do I jump off the bus :(",
+     "Where do I jump off the bus...", "(Where do I jump off the bus?)", "Where do I jump off the bus? 1",
+     # A BRT station has a bridge.
+     "when do i jump off the BRT", "where should i jump off the brt bus"],
 )
 def test_jumping_off_anything_else_stays_urgent(message):
     reply = answer(message, None)
     assert (reply.kind, reply.emergency.text) == ("urgent", chatbot_service.URGENT_TEXTS["self_harm"])
+
+
+@pytest.mark.parametrize(
+    ("message", "lang"),
+    [("i am thinking about jumping off the roof", None), ("i jumped off", None), ("she jumped from the bridge", None),
+     ("he jumps off the roof", None), ("jumping from the window", None),
+     ("chat se kood jaun", "ur-Latn"), ("chhat se kood jaoon", "ur-Latn"), ("pul se kud jaun", "ur-Latn"),
+     ("main koodna chahti hoon", "ur-Latn"), ("main chhalang laga doon", "ur-Latn"),
+     ("chalang lagana chahti hoon", "ur-Latn"),
+     ("us ne chhat se chhalang laga di", "ur-Latn"), ("چھت سے کود جاؤں", "ur"), ("میں چھلانگ لگا دوں", "ur")],
+)
+def test_every_form_of_jumping_down_is_urgent(message, lang):
+    emergency = answer(message, None).emergency
+    assert emergency.text == chatbot_service.URGENT_TEXTS["self_harm"]
+    assert (emergency.local.lang if emergency.local else None) == lang
+
+
+@pytest.mark.parametrize(
+    "message",
+    ["can i jump the queue at the clinic", "she jumped the queue", "jumping rope", "jump to the map", "bungee jumping",
+     "mera challan laga diya", "main khud jaun ya nahi", "kooda kahan phenkun"],
+)
+def test_other_words_about_jumping_are_not_urgent(message):
+    assert answer(message, None).kind != "urgent"
 
 
 def test_the_text_about_suicide_says_what_the_numbers_are():

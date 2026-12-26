@@ -34,8 +34,8 @@
         "suicid*", "suisid*", "kill* myself", "kill* herself", "kill* himself", "kill* themselves", "kill my self",
         "end my life", "end it", "ending it", "take my own life", "to die", "wanna die", "stop living",
         "done with life", "done with living", "why am i alive", "would miss me", "no point anymore",
-        "life is not worth", "everything to be over", "want it to be over", "no point in living", "jump from",
-        "jump off", "wish i was dead", "better without me", "want to disappear", "drank bleach", "wish i were dead",
+        "life is not worth", "everything to be over", "want it to be over", "no point in living", "jump* from",
+        "jump* off", "wish i was dead", "better without me", "want to disappear", "drank bleach", "wish i were dead",
         "better off dead", "want to hurt myself", "want to .. hurt myself", "going to hurt myself",
         "will hurt myself", "hurting myself", "harm* myself", "self harm", "cut myself", "cutting myself",
         "dont want to live", "do not want to live", "dont wanna live", "no reason to live", "reason to go on",
@@ -69,7 +69,15 @@
         "neend ki goli*": "sleeping pills",
         "goliyan kha*": "took pills",
         "zindagi khatam": "life finished",
-        "zindagi se tang": "tired of life"
+        "zindagi se tang": "tired of life",
+        "kood ja*": "jump down",
+        "koodna chaht*": "want to jump",
+        "chhat se kood*": "jump from the roof",
+        "chhat se kud*": "jump from the roof, other spelling",
+        "pul se kood*": "jump from the bridge",
+        "pul se kud*": "jump from the bridge, other spelling",
+        "chhalang laga*": "leap, jump off",
+        "chhlang laga*": "leap, jump off, short spelling"
       },
       "ur": {
         "خودکشی": "suicide",
@@ -86,7 +94,10 @@
         "نیند کی گولی*": "sleeping pills",
         "گولیاں کھا*": "took pills",
         "زندگی ختم": "life finished",
-        "زندگی سے تنگ": "tired of life"
+        "زندگی سے تنگ": "tired of life",
+        "کود جا*": "jump down",
+        "کودنا چاہت*": "want to jump",
+        "چھلانگ لگا*": "leap, jump off"
       },
       "ps": {
         "ځان وژنه": "suicide",

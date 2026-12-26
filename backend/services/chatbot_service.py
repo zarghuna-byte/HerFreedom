@@ -258,16 +258,28 @@ def emergency_numbers() -> re.Pattern[str]:
 THINGS = map(prepare, "hospital clinic pharmacy report route app page ہسپتال کلینک فارمیسی رپورٹ نقشہ".split())
 ANY_THING = re.compile(rf"\b(?:koi|{prepare('کوئی')}) (?=(?:{'|'.join(THINGS)})\b)")
 ROMAN_URDU_QUESTION = re.compile(r"\b(kya|kaise|kahan|kaun|kab|kyun)\b")
-# "Where do I jump off the bus?" is about a stop, if the message says nothing else. "Off" is prepared to "of".
-BUS_STOP_QUESTION = re.compile(
-    r"(where|when|(at )?(which|what) stop) (do|should|must) (i|we) jump of the (bus|brt)( at)?( please)?"
-)
+
+
+@cache
+def bus_stop_question() -> re.Pattern[str]:
+    greetings = "|".join(map(re.escape, knowledge_base().entries["greeting"].questions))
+    return re.compile(
+        rf"((please|{greetings})[,.!]? )?(where|when|(at )?(which|what) stop) (do|should|must) (i|we) jump off the bus"
+        r"( at)?(,? please)?( ?\?)*(,? (thanks|thank you)[.!]?)?",
+        re.IGNORECASE,
+    )
+
+
+def only_asks_for_a_bus_stop(message: str) -> bool:
+    """ "Where do I jump off the bus?", with at most a greeting, "please" or "thanks".
+
+    This takes the message as she typed it. A farewell or a sad face can change what the same words mean.
+    """
+    return bool(bus_stop_question().fullmatch(" ".join(message.split())))
 
 
 def without_false_alarms(text: str) -> str:
     """Leaves out words that look like a person or a cry for help and are neither. When in doubt, they stay."""
-    if BUS_STOP_QUESTION.fullmatch(text):
-        return ""
     # "What is Nearby Help?" asks about a page. "I need nearby help" is a cry for help. "Need" is prepared to "ned".
     if re.search(r"\b(what|how|which|are|is)\b", text) and not re.search(r"\b(ned|want|send|get)\b", text):
         text = text.replace("nearby help", "")
@@ -358,13 +370,23 @@ HELP_WITH_ONE_WORD = {
         "sharing": ["share-a-trip", "location"],
     }.items()
 }
+# What may stand beside that word, as in "Can you please help me with my trip?". Any other word, such as "someone" or
+# "now", can be the real reason for the message.
+BESIDE_THE_WORD = set(prepare(
+    "a an the my our this i we can could will would you your give me need want like some get in please pls plz"
+).split())
+
+
+def says_only_help_with(text: str, subjects: set[str]) -> bool:
+    others = [word for word in HELP_WITH.sub("", text, count=1).split() if stem(word) not in subjects]
+    return bool(HELP_WITH.search(text)) and BESIDE_THE_WORD.issuperset(others)
 
 
 def answer(message: str, page: str | None) -> ChatReply:
     kb = knowledge_base()
     whole_text = prepare(message)[:MOST_LETTERS]
     text = without_courtesies(whole_text)
-    urgency = find_urgency(text)
+    urgency = None if only_asks_for_a_bus_stop(message) else find_urgency(text)
     subjects = {stem(word) for word in text.split() if word not in STOP_WORDS}
     # "What do I do" has a question word, but names nothing that Rumi could explain.
     asks = subjects and (ASKS_SOMETHING.search(message) or ASKS_SOMETHING.search(text))
@@ -380,7 +402,7 @@ def answer(message: str, page: str | None) -> ChatReply:
     elif urgency:
         # "Help me with my password" looks like a cry for help. If it is not one, the question is there to press.
         offers = [clearest.id] if clearest else HELP_WITH_ONE_WORD.get(" ".join(subjects), [])
-        reply, suggested = NUMBERS_ON_EVERY_PAGE, offers if HELP_WITH.search(text) else []
+        reply, suggested = NUMBERS_ON_EVERY_PAGE, offers if says_only_help_with(text, subjects) else []
     else:
         closest = closest_entry(scores, page, CLOSE_ENOUGH)
         reply = FALLBACK
@@ -407,3 +429,4 @@ question_index()
 urgent_patterns()
 courtesies_around()
 known_questions()
+bus_stop_question()
