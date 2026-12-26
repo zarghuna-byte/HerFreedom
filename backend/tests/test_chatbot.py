@@ -605,7 +605,14 @@ def test_jumping_off_anything_else_stays_urgent(message):
      ("chat se kood jaun", "ur-Latn"), ("chhat se kood jaoon", "ur-Latn"), ("pul se kud jaun", "ur-Latn"),
      ("main koodna chahti hoon", "ur-Latn"), ("main chhalang laga doon", "ur-Latn"),
      ("chalang lagana chahti hoon", "ur-Latn"),
-     ("us ne chhat se chhalang laga di", "ur-Latn"), ("چھت سے کود جاؤں", "ur"), ("میں چھلانگ لگا دوں", "ur")],
+     ("us ne chhat se chhalang laga di", "ur-Latn"), ("چھت سے کود جاؤں", "ur"), ("میں چھلانگ لگا دوں", "ur"),
+     ("i will jump into the river", None), ("she jumped in the kabul river", None), ("jumping into river", None),
+     ("i want to jump in to the canal", None), ("he jumped into a canal", None), ("jumping in the warsak canal", None),
+     ("should i jump into the water", None), ("she jumped in deep water", None), ("jumping into water", None),
+     ("i will jump in the well", None), ("she jumped into a well", None), ("jumping into well", None),
+     ("i could jump in well", None), ("i will jump into this well", None), ("she jumped down the well", None),
+     ("i will jump in front of a train", None), ("she jumped in front of the bus", None),
+     ("i am thinking of jumping in front of a car", None), ("i could jump in front of a truck", None)],
 )
 def test_every_form_of_jumping_down_is_urgent(message, lang):
     emergency = answer(message, None).emergency
@@ -616,7 +623,10 @@ def test_every_form_of_jumping_down_is_urgent(message, lang):
 @pytest.mark.parametrize(
     "message",
     ["can i jump the queue at the clinic", "she jumped the queue", "jumping rope", "jump to the map", "bungee jumping",
-     "mera challan laga diya", "main khud jaun ya nahi", "kooda kahan phenkun"],
+     "mera challan laga diya", "main khud jaun ya nahi", "kooda kahan phenkun",
+     "is there a road along the river", "how do i jump to the river on the map", "does the route cross the canal",
+     "jump to the canal road", "where can i get water", "jump over the water on the road", "can i jump in as well",
+     "jump to the front of the queue", "is there a bus stop in front of the clinic", "a car jumped the red light"],
 )
 def test_other_words_about_jumping_are_not_urgent(message):
     assert answer(message, None).kind != "urgent"

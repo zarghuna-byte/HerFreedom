@@ -1,5 +1,5 @@
-import { use, useEffect, useEffectEvent, useRef } from "react";
-import { UNSAFE_DataRouterContext, useLocation } from "react-router";
+import { use, useEffect, useEffectEvent, useRef, useSyncExternalStore } from "react";
+import { UNSAFE_DataRouterContext } from "react-router";
 
 type SecondEntry = {
   /** Whether the router shows the page that the browser is on. */
@@ -50,9 +50,10 @@ function leaveUsedEntry(routerIsHere: () => boolean) {
 export function useBackToClose(open: boolean, onClose: () => void, { isUnderDialogs = false } = {}) {
   const close = useEffectEvent(onClose);
   const own = useRef<SecondEntry>(null);
-  const { key } = useLocation(); // a page that arrives while it is open needs its own second entry
   // Only the router itself knows at any moment which page it shows. `useLocation` is a render behind.
   const { router } = use(UNSAFE_DataRouterContext)!;
+  // A page that arrives while it is open needs its own second entry.
+  const key = useSyncExternalStore(router.subscribe, () => router.state.location.key);
 
   useEffect(() => {
     const routerIsHere = () => (window.history.state?.key ?? "default") === router.state.location.key;

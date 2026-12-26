@@ -105,6 +105,24 @@ test.each(["chat", "chat and panel"])("a page arrives while %s is open: each Bac
   await screen.findByRole("heading", { name: "The page before" });
 });
 
+test("what she opens before React has drawn the page stays open, and leaves one step for one Back", async () => {
+  const { press, router } = await showPage();
+  await act(() => router.navigate("/next"));
+  const isBack = new Promise<void>((resolve) => {
+    onTestFinished(router.subscribe(({ location }) => void (location.pathname === "/page" && resolve())));
+  });
+  window.history.back();
+  await isBack; // the router is there, but on a slow phone React can still need a moment
+  fireEvent.click(screen.getByRole("button", { name: "Chat" }));
+  await steps();
+  await expectOpen("chat");
+  await press("Link in the chat");
+  await waitFor(() => expect(afterChat.mock.calls).toEqual([[false]]));
+  await steps();
+  window.history.back();
+  await screen.findByRole("heading", { name: "The page before" });
+});
+
 test.each(["Panel", "Chat"])("a page arrives while the panel closes: Back closes the %s there", async (name) => {
   const { press, router } = await showPage();
   await press("Panel");
