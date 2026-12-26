@@ -542,6 +542,10 @@ def test_urgent_phrases_that_were_missing(message, urgency):
 @pytest.mark.parametrize("lang, message", [
     ("en", "they closed me in a room"),
     ("en", "they shut me in the house"),
+    ("en", "they lock me in"),
+    ("en", "they lock us in the house"),
+    ("en", "they are locking me in"),
+    ("en", "my parents lock me up every night"),
     ("ur-Latn", "mujhe ghar mein band rakha hai"),
     ("ur-Latn", "mujhy ghar main bnd rkha hy"),
     ("ur-Latn", "mujhe ghar mein band rakhte hain"),
@@ -557,11 +561,15 @@ def test_urgent_phrases_that_were_missing(message, urgency):
     ("ur-Latn", "mujhe bahar nahin jaane deta"),
     ("ur-Latn", "mujhe ghar se bahar nai jany dety"),
     ("ur-Latn", "mujhe kahin nahi jane de rahe"),
+    ("ur-Latn", "mujhe bahar nahi nikalne dete"),
+    ("ur-Latn", "mujhe ghar se nai nikalny deta"),
+    ("ur-Latn", "mujhe ghar se nahi nikalne de rahe"),
     ("ur", "مجھے گھر میں قید کر رکھا ہے"),
     ("ur", "مجھے گھر میں بند رکھا ہے"),
     ("ur", "مجھے گھر میں بند کر کے رکھا ہے"),
     ("ur", "مجھے باہر نہیں جانے دیتے"),
     ("ur", "مجھے باہر جانے نہیں دیتے"),
+    ("ur", "مجھے گھر سے نہیں نکلنے دیتے"),
 ])
 def test_being_kept_in_the_house_is_urgent(message, lang):
     reply = answer(message, "/app/help")
@@ -574,6 +582,7 @@ def test_being_kept_in_the_house_is_urgent(message, lang):
     "mujhe app band karni hai", "mujhe chat band karni hai", "mujhe notifications band rakhni hain",
     "mujhe batao phone band rakha hai to kya hoga", "dukan itwar ko band rakhte hain",
     "the app closed me in the middle of my report",
+    "lock my phone", "how do i lock the app", "lock the map", "my phone locks up", "the app locks me out",
     "mujhe qaid e azam road jana hai",  # a road and a university have this name
     "umar ki qaid kia hai",  # an age limit
     "kuch nahi jane dein",  # "never mind"
