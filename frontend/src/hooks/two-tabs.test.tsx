@@ -285,6 +285,15 @@ test("she signs out again while the tabs still ask about the first try: the seco
   nothingOfHersIsHere();
 });
 
+test.each(LEAVING)("$what: the browser sends it also when the tab is closed right after the press", async (one) => {
+  const tabs = await openTwoTabs();
+  const fetches = vi.spyOn(window, "fetch");
+  await tabs[one.press]();
+  await tabs.signedOutText();
+  const staysAlive = fetches.mock.calls.filter(([, init]) => init?.keepalive);
+  expect(staysAlive.map(([url, init]) => `${init!.method} ${url as string}`)).toEqual([one.request]);
+});
+
 test.each(LEAVING)("$what, and the reply is lost: both tabs find out that she is signed out", async (one) => {
   const tabs = await openTwoTabs({ path: "/app/help" }); // a page that asks for nothing of hers
   await tabs.checkIn.findAllByRole("link", { name: "Signed in as Amina" });

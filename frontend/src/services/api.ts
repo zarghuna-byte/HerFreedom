@@ -94,6 +94,8 @@ type Options = {
   signal?: AbortSignal;
   /** Sends the request without the session cookie, so nothing in it tells who is signed in. */
   credentials?: "omit";
+  /** The browser sends the request also when the tab is closed in the meantime. */
+  keepalive?: boolean;
   /**
    * The id of the account that the request is for. A query for personal data must give the one that is in its key: it
    * can ask again after the page has changed. A press has it by itself: that of the page when it goes out. A press that
@@ -109,7 +111,7 @@ type RequestOptions = Options & {
 };
 
 async function request<T>(method: string, path: string, body: unknown, options: RequestOptions = {}): Promise<T> {
-  const { signal, credentials = "same-origin", fileType } = options;
+  const { signal, credentials = "same-origin", keepalive, fileType } = options;
   const isPersonal = PERSONAL.some((start) => path.startsWith(start));
   if (isPersonal && method === "GET" && options.account === undefined) {
     throw new Error(`Say for which account this is: ${path}`);
@@ -117,7 +119,7 @@ async function request<T>(method: string, path: string, body: unknown, options: 
   const account = options.account === undefined && isPersonal ? shown?.id : options.account;
   const headers = new Headers();
   if (account) headers.set("X-SheRoute-Account", account);
-  const init: RequestInit = { method, signal, credentials, headers };
+  const init: RequestInit = { method, signal, credentials, keepalive, headers };
   if (body !== undefined) {
     headers.set("Content-Type", "application/json");
     init.body = JSON.stringify(body);

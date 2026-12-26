@@ -14,7 +14,7 @@ export function AccountSection({ account }: { account: Account }) {
   const accountId = account.id;
   const tellOutcome = useTellOutcome();
   const signOut = useMutation<void, ApiError>({
-    mutationFn: () => api.post("/api/auth/logout", undefined, { signal: timeLimit() }),
+    mutationFn: () => api.post("/api/auth/logout", undefined, { signal: timeLimit(), keepalive: true }),
     // At once, because she may hand the phone over before the reply.
     onMutate: () => tellEveryTab(client, { accountId, news: "asked to sign out" }),
     onSuccess: () => tellEveryTab(client, { accountId, news: "signed out" }),
