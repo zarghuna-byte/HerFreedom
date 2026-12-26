@@ -2157,15 +2157,26 @@ test("a destination from SafeRoute waits while a trip is open", async () => {
   expect(main().getByRole<HTMLInputElement>("combobox", { name: "Where are you going?" }).value).toBe("Qissa Khwani");
 });
 
-test("a guest keeps the destination while she signs in", async () => {
+test.each([
+  [["on the page"]],
+  [["in the header"]],
+  [["in the header", "on the page"]], // she goes back in between
+  [["on the page", "in the header"]],
+])("a guest keeps the destination while she signs in with the link %j", async (links) => {
   const server = stubServer({ me: "guest" });
   const app = renderApp("/app/settings");
   await screen.findByRole("heading", { level: 1 });
   const { go, main } = tools(app);
   await go("/app/check-in", FROM_ROUTE);
-  await main().findByRole("heading", { name: "Sign in to start a trip" });
-  expect(main().getByText(/Qissa Khwani/)).toBeDefined();
-  await app.user.click(main().getByRole("link", { name: "Sign in" }));
+  for (const [i, link] of links.entries()) {
+    if (i > 0) await act(() => app.router.navigate(-1));
+    await main().findByRole("heading", { name: "Sign in to start a trip" });
+    expect(main().getByText(/Your destination, .* is filled in after you sign in here/).textContent).toContain("Qissa Khwani");
+    const onThePage = main().getByRole("link", { name: "Sign in" });
+    const [inTheHeader] = screen.getAllByRole("link", { name: "Sign in" }).filter((one) => one !== onThePage);
+    await app.user.click(link === "on the page" ? onThePage : inTheHeader!);
+    await waitFor(() => expect(app.router.state.location.pathname).toBe("/sign-in"));
+  }
   server.me = ACCOUNT;
   await later(2);
   await go("/app/check-in");

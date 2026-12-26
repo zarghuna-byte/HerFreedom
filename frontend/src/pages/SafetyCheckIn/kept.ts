@@ -110,8 +110,23 @@ export function ownerOfKeptTrip(client: QueryClient): string | null {
   return known?.trip ? accountId : null;
 }
 
-export const keepWhileSigningIn = (client: QueryClient, brought: Destination) =>
-  write(client, { ...read(client), brought });
+/** What Check-in shows to a guest at the moment. */
+const offers = new WeakMap<QueryClient, Destination>();
+
+/** For the page that shows `brought` to a guest. Returns the function for when it does not any more. */
+export function offerToKeep(client: QueryClient, brought: Destination) {
+  offers.set(client, brought);
+  return () => void offers.delete(client);
+}
+
+/** For every link to the sign-in page. Only such a press keeps it: a guest who goes away leaves nothing behind. */
+export function keepWhileSigningIn(client: QueryClient) {
+  const brought = offers.get(client);
+  if (brought) write(client, { ...read(client), brought });
+}
+
+/** For a guest who comes back from the sign-in page. */
+export const keptWhileSigningIn = (client: QueryClient) => read(client).brought;
 
 type Changes = { draft?: Partial<Draft> } & Partial<Pick<Kept, "link" | "known" | "contacts">>;
 export type KeptOfHer = ReturnType<typeof useKept>;
