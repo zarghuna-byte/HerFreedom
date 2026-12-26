@@ -74,6 +74,16 @@ def test_the_methodology_has_no_number_outside_these_tables():
     assert set(re.findall(r"\b\d[\d.,]*\b", prose)) <= years
 
 
+def test_the_methodology_says_that_the_forest_had_more_settings_to_choose_from():
+    tuning = json.loads(read("data/processed/ml_results.json"))["classifier"]["tuning"]
+    assert len(tuning["candidates"]) == 12
+    trees = [candidate["n_estimators"] for candidate in tuning["candidates"]]
+    assert tuning["chosen"]["n_estimators"] == max(trees)
+    text = read("documentation/methodology.md")
+    assert "choose from twelve settings, and the best one was at the edge of what was tried" in text
+    assert "Logistic regression had one fixed setting" in text
+
+
 def test_the_scores_on_the_training_years_are_in_the_notebook():
     limitations, notebook = read("documentation/limitations.md"), read("notebooks/03_supervised_learning.ipynb")
     scores = re.search(r"scored (0\.\d+) .* and logistic regression (0\.\d+)", limitations).groups()
