@@ -7,8 +7,11 @@ import { emptyPages } from "./forOnePerson";
 import { changeAccount, checkAccount, meQuery, tellPersonChange, useAccountId } from "./useMe";
 import { tell } from "./useOutcome";
 
-/** The password for "asked to delete" can be wrong, so nothing goes from the screen yet. "ask again": it failed. */
-type News = "asked to sign out" | "asked to delete" | "signed out" | "deleted" | "ask again";
+/**
+ * The password for "asked to delete" can be wrong, so nothing goes from the screen yet. "may be signed out": there is
+ * no answer to a sign-out. "ask again": it failed.
+ */
+type News = "asked to sign out" | "asked to delete" | "may be signed out" | "signed out" | "deleted" | "ask again";
 /** All that another tab hears. */
 type Message = { accountId: string; news: News };
 
@@ -29,10 +32,10 @@ function hear(client: QueryClient, { accountId, news }: Message) {
     return void checkAccount(client).then((account) => account && isLast() && leaving.delete(client));
   }
   leaving.set(client, { until: Date.now() + TIME_LIMIT_MS });
-  if (news === "asked to sign out") {
-    forgetTrip(client);
-    emptyPages(client);
-  }
+  if (news === "asked to delete") return;
+  forgetTrip(client);
+  // Only at the press. If she is still signed in, what she has typed since then stays.
+  if (news === "asked to sign out") emptyPages(client);
 }
 
 /**

@@ -2,7 +2,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test, vi } from "vitest";
 
-import { failure, signInRequired, stubServer } from "../test-server";
+import { failure, never, signInRequired, stubServer, stubTimeLimits } from "../test-server";
 import { ACCOUNT, comeBackToTheTab, renderApp, stubGeolocation } from "../test-utils";
 import type { Account } from "./useMe";
 
@@ -291,6 +291,20 @@ test("a sign-out without a reply: her route is gone, and what the next guest cho
   await waitFor(() => tabs.isGone(hers));
   await fill(tabs.second); // Bushra, who has not signed in yet
   await tabs.someoneIs(BUSHRA);
+  tabs.isThere(hers);
+});
+
+test("a sign-out gets no answer and she is still signed in: what she typed in the other tab after it stays", async () => {
+  const limits = stubTimeLimits();
+  const { path, fill, hers } = PAGES.find(({ page }) => page === "Community Reports")!;
+  const tabs = await openTabs(path);
+  tabs.server.answers["POST /api/auth/logout"] = never;
+  await tabs.signOut();
+  await aMoment();
+  await fill(tabs.second);
+  act(() => limits.runOutAfter(15_000));
+  await tabs.first.findByText(/You may still be signed in/);
+  await aMoment();
   tabs.isThere(hers);
 });
 

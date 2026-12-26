@@ -21,7 +21,7 @@ export function AccountSection({ account }: { account: Account }) {
     onError: (error) => {
       tellOutcome({ press: "sign out", accountId, pressedAt: Date.now(), error });
       // Check-in can have loaded her trip again in the meantime.
-      if (mayBeSignedOut(error)) tellEveryTab(client, { accountId, news: "asked to sign out" });
+      if (mayBeSignedOut(error)) tellEveryTab(client, { accountId, news: "may be signed out" });
       else void client.prefetchQuery(openTrip(accountId)); // the other pages say when her arrival time has passed
       tellEveryTab(client, { accountId, news: "ask again" });
     },
