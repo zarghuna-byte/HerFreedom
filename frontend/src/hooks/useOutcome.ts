@@ -15,6 +15,9 @@ export type Outcome = {
   error?: ApiError;
 };
 
+/** The reply to a deletion got lost. The dialog says this, and the notice when the dialog is gone with her session. */
+export const MAY_BE_DELETED = "Your account may already be deleted. If you can still sign in, it is not deleted.";
+
 const listeners = new Set<(outcome: Outcome) => void>();
 
 /** `NotDoneNotice` uses this once for the whole app. Returns the function that stops it. */
