@@ -258,10 +258,16 @@ def emergency_numbers() -> re.Pattern[str]:
 THINGS = map(prepare, "hospital clinic pharmacy report route app page ہسپتال کلینک فارمیسی رپورٹ نقشہ".split())
 ANY_THING = re.compile(rf"\b(?:koi|{prepare('کوئی')}) (?=(?:{'|'.join(THINGS)})\b)")
 ROMAN_URDU_QUESTION = re.compile(r"\b(kya|kaise|kahan|kaun|kab|kyun)\b")
+# "Where do I jump off the bus?" is about a stop, if the message says nothing else. "Off" is prepared to "of".
+BUS_STOP_QUESTION = re.compile(
+    r"(where|when|(at )?(which|what) stop) (do|should|must) (i|we) jump of the (bus|brt)( at)?( please)?"
+)
 
 
 def without_false_alarms(text: str) -> str:
     """Leaves out words that look like a person or a cry for help and are neither. When in doubt, they stay."""
+    if BUS_STOP_QUESTION.fullmatch(text):
+        return ""
     # "What is Nearby Help?" asks about a page. "I need nearby help" is a cry for help. "Need" is prepared to "ned".
     if re.search(r"\b(what|how|which|are|is)\b", text) and not re.search(r"\b(ned|want|send|get)\b", text):
         text = text.replace("nearby help", "")
@@ -335,6 +341,19 @@ ASKS_SOMETHING = re.compile(
     re.IGNORECASE,
 )
 HELP_WITH = re.compile(r"\bhelp( me)? with\b")
+# "Help with login" has one word that matters, and alone it is not close enough to any question. A word that is not here
+# gets none, because "help with my husband" is not about SheRoute.
+HELP_WITH_ONE_WORD = {
+    stem(prepare(word)): ids
+    for word, ids in {
+        "login": ["forgot-password", "account-needed"],
+        "logging": ["forgot-password", "account-needed"],
+        "map": ["safety-map"],
+        "trip": ["check-in", "share-a-trip"],
+        "contacts": ["trusted-contacts", "emergency-contacts"],
+        "lighting": ["street-lighting"],
+    }.items()
+}
 
 
 def answer(message: str, page: str | None) -> ChatReply:
@@ -356,8 +375,8 @@ def answer(message: str, page: str | None) -> ChatReply:
         reply, suggested = entry.answer, entry.related
     elif urgency:
         # "Help me with my password" looks like a cry for help. If it is not one, the question is there to press.
-        offers = clearest and HELP_WITH.search(text)
-        reply, suggested = NUMBERS_ON_EVERY_PAGE, [clearest.id] if offers else []
+        offers = [clearest.id] if clearest else HELP_WITH_ONE_WORD.get(" ".join(subjects), [])
+        reply, suggested = NUMBERS_ON_EVERY_PAGE, offers if HELP_WITH.search(text) else []
     else:
         closest = closest_entry(scores, page, CLOSE_ENOUGH)
         reply = FALLBACK

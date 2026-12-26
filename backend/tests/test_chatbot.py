@@ -414,9 +414,26 @@ def test_help_with_a_subject_gets_the_numbers_and_the_fitting_question_to_press(
     assert (reply.suggestions, reply.links) == ([knowledge_base().entries[id].questions[0]], [])
 
 
+@pytest.mark.parametrize("page", [None, "/app/check-in"])
+@pytest.mark.parametrize(
+    ("message", "ids"),
+    [
+        ("help with login", ["forgot-password", "account-needed"]), ("help me with logging in", ["forgot-password", "account-needed"]),
+        ("help with the map", ["safety-map"]), ("I need help with my trip please", ["check-in", "share-a-trip"]),
+        ("help with contacts", ["trusted-contacts", "emergency-contacts"]), ("help with lighting", ["street-lighting"]),
+    ],
+)
+def test_help_with_one_word_gets_the_numbers_and_the_fitting_questions_to_press(message, ids, page):
+    reply = answer(message, page)
+    assert (reply.kind, reply.reply) == ("urgent", chatbot_service.NUMBERS_ON_EVERY_PAGE)
+    assert reply.emergency.contacts == emergency_contacts()
+    assert reply.suggestions == [knowledge_base().entries[id].questions[0] for id in ids]
+
+
 @pytest.mark.parametrize(
     "message",
-    ["help me with my husband", "i need help with a man following me", "help me with this man", "help me with everything"],
+    ["help me with my husband", "i need help with a man following me", "help me with this man", "help me with everything",
+     "help me with my trip a man follows me", "help with the man on the map"],
 )
 def test_help_with_a_person_gets_no_question_about_sheroute(message):
     reply = answer(message, "/app/check-in")
@@ -532,6 +549,30 @@ def test_thoughts_of_suicide_get_calm_words_and_nothing_about_features(message, 
     assert reply.reply == chatbot_service.NUMBERS_ON_EVERY_PAGE
     assert (reply.suggestions, reply.links) == ([], [])
     assert "?" not in reply.emergency.text
+
+
+@pytest.mark.parametrize(
+    "message",
+    ["Where do I jump off the bus?", "hello, where should I jump off the bus? thanks", "when do i jump off the BRT",
+     "Which stop do I jump off the bus at?", "at what stop should we jump off the bus please"],
+)
+def test_a_question_about_the_stop_of_a_bus_is_not_about_suicide(message):
+    reply = answer(message, None)
+    assert reply.kind != "urgent"
+    assert reply.emergency.contacts == emergency_contacts()
+
+
+@pytest.mark.parametrize(
+    "message",
+    ["i want to jump off", "where can i jump off", "where can i jump off a bridge", "where do i jump off the roof",
+     "i want to jump off the bus", "should i jump off the bus", "how do i jump off the bus", "where can i jump off the bus",
+     "where do i jump off the bus bridge", "where do i jump off the bus to die", "where do i jump off the bus for good",
+     "i cannot go on where do i jump off the bus", "where do i jump off the bus i cannot go on",
+     "where do i jump off the bus and jump off the bridge", "when do i jump off the train", "jump off the bus"],
+)
+def test_jumping_off_anything_else_stays_urgent(message):
+    reply = answer(message, None)
+    assert (reply.kind, reply.emergency.text) == ("urgent", chatbot_service.URGENT_TEXTS["self_harm"])
 
 
 def test_the_text_about_suicide_says_what_the_numbers_are():

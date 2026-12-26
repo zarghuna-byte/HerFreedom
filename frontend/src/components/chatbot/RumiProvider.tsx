@@ -104,6 +104,7 @@ export function RumiProvider({ children }: { children: ReactNode }) {
     setTurns((before) => {
       const last = before.at(-1);
       if (!last || last.state === "answered") return [...before, { question, state: "waiting" }];
+      if (last.state === "waiting" && last.question === question) return before; // she pressed Send twice
       // It takes the place of the question without an answer. Nobody knows whether that one was urgent, so the
       // numbers show at once, or stay.
       return [...before.slice(0, -1), { question, state: "slow" }];

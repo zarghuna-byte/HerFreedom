@@ -84,6 +84,27 @@ test("what comes after the chat waits until its own step is gone, also under the
   await waitFor(() => expect(afterChat.mock.calls).toEqual([[false]]));
 });
 
+test.each(["chat", "chat and panel"])("a page arrives while %s is open: each Back has an effect", async (open) => {
+  const { press, router } = await showPage();
+  await press("Chat");
+  if (open !== "chat") await press("Panel");
+  await act(() => router.navigate("/next"));
+  await expectOpen(open);
+  if (open !== "chat") {
+    window.history.back();
+    await expectOpen("chat");
+  }
+  window.history.back();
+  await expectOpen("nothing");
+  expect(router.state.location.pathname).toBe("/next");
+
+  window.history.back();
+  await waitFor(() => expect(router.state.location.pathname).toBe("/page"));
+  await steps();
+  window.history.back();
+  await screen.findByRole("heading", { name: "The page before" });
+});
+
 test.each(["Panel", "Chat"])("a page arrives while the panel closes: Back closes the %s there", async (name) => {
   const { press, router } = await showPage();
   await press("Panel");

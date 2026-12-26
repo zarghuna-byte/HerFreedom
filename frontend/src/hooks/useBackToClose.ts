@@ -29,6 +29,16 @@ window.addEventListener(
 );
 
 /**
+ * When a page arrives while something is open, the second entry of the page before stays behind it. Whoever comes back
+ * from there lands on that entry, and nothing is open on it any more. Without this, the next Back would have no effect.
+ */
+function leaveUsedEntry(routerIsHere: () => boolean) {
+  if (openEntries.length > 0 || !window.history.state?.isSecondEntry || !routerIsHere()) return;
+  openEntries.push({ routerIsHere, next: () => leaveUsedEntry(routerIsHere) }); // there can be one more below it
+  window.history.back();
+}
+
+/**
  * While something is open on top of the page, the phone's Back button closes it and the page stays.
  * For that, the page gets a second entry in the browser's history.
  *
@@ -45,11 +55,9 @@ export function useBackToClose(open: boolean, onClose: () => void, { isUnderDial
   const { router } = use(UNSAFE_DataRouterContext)!;
 
   useEffect(() => {
-    if (!open) return;
-    const entry: SecondEntry = {
-      routerIsHere: () => (window.history.state?.key ?? "default") === router.state.location.key,
-      close: () => close(),
-    };
+    const routerIsHere = () => (window.history.state?.key ?? "default") === router.state.location.key;
+    if (!open) return leaveUsedEntry(routerIsHere);
+    const entry: SecondEntry = { routerIsHere, close: () => close() };
     // Whatever is still in the list is from a page before. It was closing there when this page arrived.
     if (!window.history.state?.isSecondEntry) openEntries.length = 0;
     window.history.pushState({ ...window.history.state, isSecondEntry: true }, "");
