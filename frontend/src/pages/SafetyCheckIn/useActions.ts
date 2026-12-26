@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 
+import { type Press, useTellOutcome } from "../../hooks/useOutcome";
 import { api, type ApiError, shownAccount } from "../../services/api";
 
 const LIMIT_MS = 15_000;
@@ -22,12 +23,13 @@ type Results<Name extends string> = { [name in Name]?: Result | undefined };
 
 /**
  * Sends what she presses, one after the other. So a late reply never shows an older state of the trip, and no press
- * is lost while another one is on its way.
+ * is lost while another one is on its way. When she has left the page, `NotDoneNotice` says what failed.
  */
-export function useActions<Name extends string>(onFailed: (error: ApiError) => void) {
+export function useActions<Name extends Press>(onFailed: (error: ApiError) => void) {
   const [busy, setBusy] = useState<Name[]>([]);
   const [results, setResults] = useState<Results<Name>>({});
   const last = useRef(Promise.resolve());
+  const tellOutcome = useTellOutcome();
 
   /** Forgets how `name` went. */
   function clear(name: Name) {
@@ -49,6 +51,7 @@ export function useActions<Name extends string>(onFailed: (error: ApiError) => v
   function run(name: Name, failed: string | ((error: ApiError) => string), action: (post: Post) => Promise<string>) {
     // Someone else can be signed in when its turn comes, and this must not become a press of theirs.
     const account = shownAccount()?.id;
+    const press = { press: name, accountId: account, pressedAt: Date.now() };
     const post: Post = (path, body) => api.post(path, body, { signal: AbortSignal.timeout(LIMIT_MS), account });
     const setResult = (result: Result) => setResults((all) => ({ ...all, [name]: result }));
     setBusy((names) => [...names, name]);
@@ -57,9 +60,11 @@ export function useActions<Name extends string>(onFailed: (error: ApiError) => v
     last.current = last.current.then(async () => {
       try {
         setResult({ text: await action(post), failed: false });
+        tellOutcome(press);
       } catch (thrown) {
         const error = thrown as ApiError;
         setResult({ text: typeof failed === "string" ? `${failed} ${error.message}` : failed(error), failed: true });
+        tellOutcome({ ...press, error });
         onFailed(error);
       }
       setBusy((names) => names.filter((other) => other !== name));

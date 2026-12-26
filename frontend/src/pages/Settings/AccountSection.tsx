@@ -4,6 +4,7 @@ import { Button } from "../../components/common/Button";
 import { FormError } from "../../components/common/FormError";
 import type { Account } from "../../hooks/useMe";
 import { tellEveryTab } from "../../hooks/useOtherTabs";
+import { useTellOutcome } from "../../hooks/useOutcome";
 import { api, type ApiError, isUnclear, timeLimit } from "../../services/api";
 import { mayBeSignedOut, openTrip } from "./open-trip";
 import { Section } from "./Section";
@@ -11,12 +12,14 @@ import { Section } from "./Section";
 export function AccountSection({ account }: { account: Account }) {
   const client = useQueryClient();
   const accountId = account.id;
+  const tellOutcome = useTellOutcome();
   const signOut = useMutation<void, ApiError>({
     mutationFn: () => api.post("/api/auth/logout", undefined, { signal: timeLimit() }),
     // At once, because she may hand the phone over before the reply.
     onMutate: () => tellEveryTab(client, { accountId, news: "asked to sign out" }),
     onSuccess: () => tellEveryTab(client, { accountId, news: "signed out" }),
     onError: (error) => {
+      tellOutcome({ press: "sign out", accountId, pressedAt: Date.now(), error });
       // Check-in can have loaded her trip again in the meantime.
       if (mayBeSignedOut(error)) tellEveryTab(client, { accountId, news: "asked to sign out" });
       else void client.prefetchQuery(openTrip(accountId)); // the other pages say when her arrival time has passed
