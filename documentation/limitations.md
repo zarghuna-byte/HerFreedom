@@ -6,7 +6,7 @@ What SheRoute cannot do, and what that means for you. Read this before you rely 
 
 - SheRoute cannot tell you whether a route or a place is safe. It shows what is recorded, and most things are not recorded.
 - SheRoute does not contact anybody. It does not call for help, and it does not send alerts.
-- This version was made to be tried out on one computer. It has not been used by real visitors.
+- This version was made to be tried out on one computer, not for many visitors.
 
 Some numbers below come from trials with made-up data on one laptop during development. No file in the repository holds them, and they are marked with "in trials". They show the size of a problem, not an exact value.
 

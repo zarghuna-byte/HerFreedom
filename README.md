@@ -10,7 +10,7 @@ This version runs on one computer, to try it out. Read [the limitations](documen
 
 | Page | What you can do there |
 |---|---|
-| Command Center | See the most important things on one page |
+| Command Center | See your trip, the newest public reports and what public data says about Peshawar, and choose where to go next |
 | SafeRoute | Compare up to three ways between two places, with facts about each |
 | Safety Map | See public reports, groups of reports, mapped walkways and lighting, and facilities |
 | Risk Intelligence | Read a study about road collisions in the United Kingdom. It is not about Peshawar and not about harassment |

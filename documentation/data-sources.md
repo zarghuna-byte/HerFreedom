@@ -14,7 +14,7 @@ Where everything that SheRoute shows comes from, who made it, and under which li
 **© OpenStreetMap contributors.** The data is available under the [Open Database License (ODbL)](https://opendatacommons.org/licenses/odbl/1-0/). Everybody can correct OpenStreetMap, so it can hold mistakes and gaps.
 
 - **The snapshot.** The streets, facilities and place names are a copy from 25 December 2026, saved in the repository. The exact time is `osm_timestamp` in [manifest.json](../data/geographic/manifest.json). The app does not ask OpenStreetMap for them again.
-- **The pictures.** The map in the background is different: the browser loads its pictures from OpenStreetMap's own server while somebody looks at the map. [privacy.md](privacy.md) says what that server sees. It is run by volunteers and has [rules for its use](https://operations.osmfoundation.org/policies/tiles/). For many visitors, choose another map server with `SHEROUTE_TILE_HOST` and `VITE_TILE_URL`.
+- **The pictures.** The map in the background is different: the browser loads its pictures from OpenStreetMap's own server while somebody looks at the map. [privacy.md](privacy.md) says what that server sees. It runs on donated resources and has [rules for its use](https://operations.osmfoundation.org/policies/tiles/). For many visitors, choose another map server with `SHEROUTE_TILE_HOST` and `VITE_TILE_URL`.
 - **The area.** SheRoute covers a rectangle around Peshawar. Outside it, it knows nothing.
 - **What we changed** stands in [data/geographic/README.md](../data/geographic/README.md), with the list of entries that a person left out by hand.
 
