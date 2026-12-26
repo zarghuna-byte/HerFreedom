@@ -52,8 +52,8 @@ ml:
 	env OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 .venv/bin/python -m backend.ml.evaluate
 
 # Browser tests. They run `make start` on a free port, with a new database in a folder that goes away at the end.
-# For some of them: make e2e ARGS="reports --project=phone"
+# That builds the frontend again, so first stop a `make start` that runs from this folder. `make dev` can stay open.
+# For some of the tests: make e2e ARGS="reports --project=phone"
 .PHONY: e2e
 e2e:
-	@dir=$$(mktemp -d) && trap 'rm -rf "$$dir"' EXIT && trap 'exit 130' INT TERM && \
-		cd frontend && E2E_DIR="$$dir" node_modules/.bin/playwright test $(ARGS)
+	@cd frontend && exec node_modules/.bin/playwright test $(ARGS)

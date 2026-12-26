@@ -2,6 +2,12 @@ import { defineConfig } from "@playwright/test";
 
 import { ORIGIN, REPO_ROOT, SETTINGS } from "./e2e/server";
 
+// Playwright stops the server and the browsers after Ctrl-C (SIGINT), but not after `kill` (SIGTERM) or when somebody
+// closes the terminal (SIGHUP). So these two do the same as Ctrl-C.
+for (const signal of ["SIGTERM", "SIGHUP"] as const) {
+  process.on(signal, () => process.emit("SIGINT") || process.exit(130));
+}
+
 export default defineConfig({
   testDir: "e2e",
   outputDir: "test-results", // git ignores it
@@ -19,8 +25,13 @@ export default defineConfig({
     timezoneId: "Asia/Karachi",
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
-    // The browser cannot find any other host, not even for a request that `test.ts` does not see.
-    launchOptions: { args: ["--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1"] },
+    launchOptions: {
+      // The browser cannot find any other host, not even for a request that `test.ts` does not see.
+      args: ["--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1"],
+      // The first process stops the browsers, as after Ctrl-C. Two at once would leave their folders behind.
+      handleSIGTERM: false,
+      handleSIGHUP: false,
+    },
   },
   projects: [
     { name: "phone", use: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } },

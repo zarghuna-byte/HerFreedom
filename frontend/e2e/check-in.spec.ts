@@ -1,7 +1,8 @@
 import { newAccount } from "./accounts";
 import { checkPage, choosePlace, expect, test } from "./test";
 
-test("a shared trip opens for somebody without an account, until the trip ends", async ({ newPerson }) => {
+test("a shared trip opens for somebody without an account, until the trip ends", async ({ newPerson, watch }) => {
+  watch.expectError(/status of 404 .*\/api\/shared-trips\/[^/]+\)$/); // at the end, when the link is dead
   const traveller = await newPerson(await newAccount("Amina"));
   await traveller.goto("/app/check-in");
   await choosePlace(traveller, "Where are you going?", "Saddar Bazar");

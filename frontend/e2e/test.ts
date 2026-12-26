@@ -8,7 +8,12 @@ import { ORIGIN, TILE_HOST } from "./server";
 
 export { expect };
 
-type Watch = { outside: string[]; errors: string[] };
+type Watch = {
+  outside: string[];
+  errors: string[];
+  /** Allows an error that this test causes on purpose, for example with a wrong password. The error then has to come. */
+  expectError: (error: RegExp) => void;
+};
 
 type Fixtures = {
   watch: Watch;
@@ -17,11 +22,17 @@ type Fixtures = {
 };
 
 export const test = base.extend<Fixtures>({
-  watch: async ({}, use) => {
-    const watch: Watch = { outside: [], errors: [] };
-    await use(watch);
-    expect.soft(watch.outside, "Nothing may leave this machine").toEqual([]);
-    expect.soft(watch.errors, "The browser may not report an error").toEqual([]);
+  watch: async ({}, use, info) => {
+    const outside: string[] = [];
+    const errors: string[] = [];
+    const expected: RegExp[] = [];
+    await use({ outside, errors, expectError: (error) => expected.push(error) });
+    const others = errors.filter((text) => !expected.some((error) => error.test(text)));
+    const missing = expected.filter((error) => !errors.some((text) => error.test(text)));
+    const early = info.errors.length > 0; // it stopped, perhaps before the error that it expects
+    expect.soft(outside, "Nothing may leave this machine").toEqual([]);
+    expect.soft(others, "The browser may not report an error").toEqual([]);
+    if (!early) expect.soft(missing, "The browser did not report an error that the test expects").toEqual([]);
   },
   context: async ({ context, watch }, use) => {
     await guard(context, watch);
@@ -48,16 +59,16 @@ const TILE_PICTURE = Buffer.from(
   "base64",
 );
 
-/** The browser reports each answer with an error code as an error, also where the app asks for it on purpose. */
-const EXPECTED_ERRORS = [
-  /status of 401 .*\/api\/auth\/me\)$/, // each page asks who is signed in, and this is the answer for a guest
-  /status of 404 .*\/api\/shared-trips\/[^/]+\)$/, // a link that has ended
-];
+/**
+ * The browser reports each answer with an error code as an error. This one comes on every page, which asks who is signed
+ * in, and it is the answer for a guest. For an error in one test there is `watch.expectError`.
+ */
+const NOT_SIGNED_IN = /status of 401 .*\/api\/auth\/me\)$/;
 
 async function guard(context: BrowserContext, { outside, errors }: Watch) {
   context.on("console", (message) => {
     const text = `${message.text()} (${message.location().url})`;
-    if (message.type() === "error" && !EXPECTED_ERRORS.some((expected) => expected.test(text))) errors.push(text);
+    if (message.type() === "error" && !NOT_SIGNED_IN.test(text)) errors.push(text);
   });
   context.on("weberror", (error) => errors.push(String(error.error())));
   await context.route(
@@ -102,29 +113,88 @@ export async function checkPage(page: Page) {
 
 const NARROWEST = 360;
 
+/** The page, each dialog and each box that scrolls by itself. Only tables may scroll sideways, in their `TableScroll`. */
 async function checkNothingSticksOut(page: Page) {
   const size = page.viewportSize()!;
   const width = size.width < 640 ? NARROWEST : size.width;
   await page.setViewportSize({ ...size, width });
-  const tooWide = await page.evaluate((width) => {
-    const { scrollWidth } = document.documentElement;
-    if (scrollWidth <= width) return null;
-    const out = [...document.body.querySelectorAll("*")].filter((one) => one.getBoundingClientRect().right > width);
-    return { scrollWidth, sticksOut: out.slice(-5).map((one) => one.outerHTML.slice(0, 150)) };
-  }, width);
-  expect(tooWide, `The page scrolls sideways on a screen of ${width} px`).toBeNull();
+  const tooWide = () =>
+    page.evaluate(() => {
+      const start = (one: Element) => one.outerHTML.slice(0, 150);
+      return [...document.querySelectorAll("*")]
+        .filter((box) => box.scrollWidth > box.clientWidth && !box.matches(".table-scroll"))
+        .filter((box) => box.matches(":root, [role=dialog]") || /auto|scroll/.test(getComputedStyle(box).overflowX))
+        .map((box) => {
+          const { right } = box.getBoundingClientRect();
+          const out = [...box.querySelectorAll("*")].filter((one) => one.getBoundingClientRect().right > right);
+          const { scrollWidth, clientWidth } = box;
+          return { box: start(box), scrollWidth, clientWidth, sticksOut: out.slice(-5).map(start) };
+        });
+    });
+  const message = `Nothing scrolls sideways on a screen of ${width} px`;
+  await expect.poll(tooWide, { message, timeout: 5_000 }).toEqual([]);
   await page.setViewportSize(size);
 }
 
 async function checkAccessibility(page: Page) {
-  const { violations } = await new AxeBuilder({ page }).analyze();
-  const bad = violations
-    .filter(({ impact }) => impact === "serious" || impact === "critical")
-    .map(({ id, impact, help, nodes }) => ({
-      rule: `${id} (${impact}): ${help}`,
-      where: nodes.map(({ target, failureSummary }) => `${target.join(" ")}: ${failureSummary}`),
-    }));
-  expect(bad, "axe finds no serious or critical problem").toEqual([]);
+  const { violations } = await new AxeBuilder({ page }).options({ rules: { "target-size": { enabled: true } } }).analyze();
+  const bad = violations.filter(({ impact }) => impact === "serious" || impact === "critical");
+  expect(bad.map(inWords), "axe finds no serious or critical problem").toEqual([]);
+  await checkContrast(page);
+}
+
+type Finding = Awaited<ReturnType<AxeBuilder["analyze"]>>["violations"][number];
+
+const inWords = ({ id, impact, help, nodes }: Finding) => ({
+  rule: `${id} (${impact}): ${help}`,
+  where: nodes.map(({ target, html, failureSummary }) => `${target.join(" ")}: ${html.slice(0, 150)} ${failureSummary}`),
+});
+
+/**
+ * Where something lies over a text or behind it, axe cannot tell the contrast, and says so without a failure. This takes
+ * such things away for a moment. So nobody measures a text against the streets of the landing page. There, plum on rose
+ * has 4.7:1, and white on berry at 45% over plum 6.2:1.
+ */
+const FLAT = `
+  /* fixed bars, and boxes that hide a part of what is in them */
+  [data-flat] { position: static !important; max-height: none !important }
+  /* the shadow at the edge of a wide table, and the columns that are out of sight */
+  .table-scroll { background: none !important }
+  .table-scroll > * { zoom: 0.4 }
+  /* a cell of two rows, for which axe takes the second row for something that lies over it. Tables are on white cards. */
+  [rowspan] { position: relative; z-index: 1; background: white; white-space: nowrap }
+  /* the streets behind the landing page, and the map, of which axe also sees what is cut off */
+  [aria-hidden=true]:has(svg) { visibility: hidden !important }
+  .leaflet-tile-pane, .leaflet-map-pane svg { display: none !important }
+`;
+
+/** What stays undecided all the same, each with its reason. */
+const UNDECIDED = [
+  // Letters in a chart or a drawing. Their colour is a `fill`, and axe reads only `color`. Look at them yourself.
+  /^<(text|tspan)\b/,
+];
+
+async function checkContrast(page: Page) {
+  await page.evaluate(() => {
+    for (const one of document.querySelectorAll<HTMLElement>("body *:not([aria-modal], :has([aria-modal]))")) {
+      const { position, overflowY } = getComputedStyle(one);
+      if (/fixed|sticky/.test(position) || /auto|scroll/.test(overflowY)) one.dataset.flat = "";
+    }
+  });
+  const flat = await page.addStyleTag({ content: FLAT });
+  const axe = new AxeBuilder({ page }).withRules("color-contrast");
+  if (await page.locator("[aria-modal=true]").count()) axe.include("[aria-modal=true]"); // the page behind it is dimmed
+  const { violations, incomplete } = await axe.analyze();
+  await flat.evaluate((style) => {
+    (style as Element).remove();
+    for (const one of document.querySelectorAll<HTMLElement>("[data-flat]")) delete one.dataset.flat;
+  });
+
+  const unclear = incomplete
+    .map((rule) => ({ ...rule, nodes: rule.nodes.filter(({ html }) => !UNDECIDED.some((known) => known.test(html))) }))
+    .filter(({ nodes }) => nodes.length);
+  expect(violations.map(inWords), "Each text has enough contrast").toEqual([]);
+  expect(unclear.map(inWords), "axe can tell the contrast of each text").toEqual([]);
 }
 
 /** Types into a place search and takes the first place found. */
@@ -133,14 +203,37 @@ export async function choosePlace(page: Page, label: string, name: string) {
   await page.getByRole("option", { name }).first().click();
 }
 
-/** Presses Tab until `target` has the focus, as somebody does who has only a keyboard. */
+/** Presses Tab until `target` has the focus, as somebody does who has only a keyboard. She must see where she is. */
 export async function tabTo(target: Locator) {
   const { keyboard } = target.page();
   for (let presses = 0; presses < 100; presses++) {
     await keyboard.press("Tab");
-    if (await target.evaluate((element) => element === document.activeElement)) {
-      return expect(target).toBeInViewport();
-    }
+    if (await target.evaluate((element) => element === document.activeElement)) return checkFocusIsSeen(target);
   }
   throw new Error(`The Tab key does not come to ${target}`);
+}
+
+async function checkFocusIsSeen(target: Locator) {
+  await expect(target).toBeInViewport();
+  const covered = () =>
+    target.evaluate((element) => {
+      const { x, y, width, height } = element.getBoundingClientRect();
+      const top = document.elementFromPoint(x + width / 2, y + height / 2);
+      return top && (element.contains(top) || top.contains(element)) ? null : (top?.outerHTML.slice(0, 150) ?? "nothing");
+    });
+  await expect.poll(covered, `Nothing lies over ${target}, which has the focus`).toBeNull();
+
+  // Two pictures of each side, the second without the ring. Where the ring is cut off or covered, they are the same.
+  const { x, y, width, height } = (await target.boundingBox())!;
+  const sides = {
+    above: { x: x + width / 4, y: y - 6, width: width / 2, height: 6 },
+    below: { x: x + width / 4, y: y + height, width: width / 2, height: 6 },
+    "left of": { x: x - 6, y: y + height / 4, width: 6, height: height / 2 },
+    "right of": { x: x + width, y: y + height / 4, width: 6, height: height / 2 },
+  };
+  for (const [side, clip] of Object.entries(sides)) {
+    const picture = (style?: string) => target.page().screenshot({ clip, animations: "disabled", style });
+    const same = (await picture()).equals(await picture("* { outline-color: transparent !important }"));
+    expect.soft(same, `No focus ring is to be seen ${side} ${target}`).toBe(false);
+  }
 }
