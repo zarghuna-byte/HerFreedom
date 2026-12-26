@@ -344,8 +344,8 @@ test("before she sends, she reads what the public will see and that a report can
   const words = () => main.getByRole("button", { name: "Send report" }).parentElement!.textContent!;
   await choose("Poor lighting");
   expect(words()).toMatch(/If a moderator approves your report, everyone can see/);
-  expect(words()).toMatch(/Only moderators and whoever runs this server can see the day\./);
-  expect(main.getByText(/Only moderators and whoever runs this server can read these two texts\./)).toBeDefined();
+  expect(words()).toMatch(/Only moderators and whoever runs SheRoute can see the day\./);
+  expect(main.getByText(/Only moderators and whoever runs SheRoute can read these two texts\./)).toBeDefined();
   expect(words()).not.toMatch(/next month|three or more/);
   for (const kind of ["Street harassment", "Worrying conditions"]) {
     await choose(kind);

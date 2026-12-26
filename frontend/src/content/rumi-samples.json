@@ -12,7 +12,7 @@
   {
     "id": "why-recommended",
     "question": "Why is this route recommended?",
-    "answer": "It fits the preference you chose: the shortest, more mapped walkways and public places nearby, or a balance of both. When routes clearly differ, SafeRoute says how, with the numbers. If your preference is not available, it recommends the balanced route and tells you. Community reports and street lighting do not count, because there is too little data. Recommended does not mean that a route is safe."
+    "answer": "SafeRoute looked for what you chose: the shortest way, mapped walkways and public places, or a balance. Length counts too, and streets without walkway data count halfway. So another route can have more mapped walkways. When routes clearly differ, SafeRoute says how, with the numbers. If your preference is not available, it recommends the balanced route and tells you. Reports and lighting do not count. Recommended does not mean safe."
   },
   {
     "id": "how-to-report",

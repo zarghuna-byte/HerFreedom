@@ -43,7 +43,7 @@ const STORED: Entry[] = [
   {
     title: "Community reports",
     what: "What happened, an area of about 250 m, the date, a time band, your text, the day that you sent it and what the moderator decided. If too many reports came from one internet address, a mark for that, but not the address. A report is not linked to an account, also when you are signed in. So you cannot see it again or take it back.",
-    why: "So that a moderator can check it, and so that others can see where people report problems. Only moderators and whoever runs this server can read the text.",
+    why: "So that a moderator can check it, and so that others can see where people report problems. Only moderators and whoever runs SheRoute can read the text.",
     until:
       "The text is deleted 30 days after the decision, or after 90 days without one. The day that you sent it goes too, and of the date only the month is kept. The rest stays.",
   },

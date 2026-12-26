@@ -98,7 +98,7 @@ stateDiagram-v2
   Held --> Public: next month, when enough are in the same square
 ```
 
-In words: nothing is public before a moderator has read it. Reports about harassment or worrying conditions wait longer, until the first of the next month and until several are in the same square. Only moderators and whoever runs the server can read the text of a report, and it is deleted after a while. A moderator can change a decision later.
+In words: nothing is public before a moderator has read it. Reports about harassment or worrying conditions wait longer, until the first of the next month and until several are in the same square. Only moderators and whoever runs SheRoute can read the text of a report, and it is deleted after a while. A moderator can change a decision later.
 
 ## What the server keeps where
 

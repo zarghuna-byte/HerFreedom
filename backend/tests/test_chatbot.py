@@ -174,12 +174,26 @@ def test_the_answers_fit_the_finished_pages():
     assert "When your arrival time has passed, a text at the top of the page reminds you" in entry_text("check-in")
     assert "your recent routes are in the Command Center" in entry_text("route-history")
     # The link names only the destination.
-    assert "Directions opens openstreetmap.org with this place as the destination. You type your start" in entry_text(
-        "nearby-help"
-    )
+    assert (
+        "Directions beside a listed place opens openstreetmap.org with that place as the destination. "
+        "You type your start there."
+    ) in entry_text("nearby-help")
     # `cost_factor` in route_service.py: a street that is not known counts halfway.
     assert "halfway between one with a walkway and one without" in entry_text("data-coverage")
-    assert "whoever runs this server" in entry_text("report-anonymous")
+    assert "Only moderators and whoever runs SheRoute can read what you write" in entry_text("report-anonymous")
+    # The search weighs length against walkways, so the recommended route can have fewer of them than another.
+    assert "So another route can have more mapped walkways." in entry_text("why-recommended")
+    assert "It fits the preference" not in entry_text("why-recommended")
+    assert entry_text("trips-kept").startswith("You cannot delete a single trip in the app.")
+    assert "sign out" in entry_text("settings")
+    assert "press Minimise" in entry_text("chat-privacy")
+    assert "I've arrived" in entry_text("check-in")
+
+
+def test_the_map_has_opening_hours_for_very_few_places():
+    assert "The map has them for very few places" in entry_text("opening-hours")
+    places = json.loads((REPO_ROOT / "data" / "geographic" / "facilities.json").read_text(encoding="utf-8"))
+    assert sum(bool(place.get("opening_hours")) for place in places) < len(places) / 10
 
 
 def test_no_answer_says_what_is_not_true():
@@ -231,9 +245,84 @@ def test_a_question_about_an_open_place_is_never_answered_with_no(message, page)
     ("where is lady reading hospital", "find-a-place"),
     ("how long do you keep my data", "privacy"),
     ("how do i delete my data", "export-and-delete"),
+    # "Close" is also about the chat, a trip, a link, an account and what is near.
+    ("close the chat", "chat-privacy"),
+    ("how do i close the chat", "chat-privacy"),
+    ("when does the link close", "share-a-trip"),
+    ("when does my trip close", "trips-kept"),
+    ("how do i close a trip", "check-in"),
+    ("how do i close my account", "export-and-delete"),
+    ("closest hospital", "find-a-place"),
+    ("is the road closed", "live-conditions"),
+    ("is the road open", "live-conditions"),
+    ("is the road safe now", "is-it-safe"),
+    ("how do i open the map", "safety-map"),
+    ("where is my open trip", "command-center"),
+    # "Delete" and "take" are not only about reports and trips.
+    ("can i take back my report", "delete-a-report"),
+    ("how do i delete my routes", "route-history"),
+    ("how do i delete this chat", "chat-privacy"),
+    ("chat delete karo", "chat-privacy"),
+    ("is the chat gone when i reload", "chat-privacy"),  # "reload" was read as "road"
+    ("mera data delete karo", "export-and-delete"),
+    ("how long is my trip", "travel-times"),
+    ("how long does it take", "travel-times"),
+    ("can anyone open my trip link", "share-a-trip"),
+    ("can i change my name", "settings"),
+    ("is the medical store open", "opening-hours"),
+    ("is the pharmacy closed", "opening-hours"),
+    ("hospital kab khulta hai", "opening-hours"),
+    ("aspatal khula hai", "opening-hours"),
+    ("clinic khuli hai", "opening-hours"),
+    ("24 hour pharmacy", "opening-hours"),
+    ("hospital timings", "opening-hours"),
+    ("kya clinic khula hai", "opening-hours"),
+    # Not only the moderator reads a report.
+    ("who reads my report", "report-anonymous"),
+    ("who can read my report", "report-anonymous"),
+    ("can the owner of the app read my report", "report-anonymous"),
+    ("how do i sign out", "settings"),
 ])
 def test_questions_that_had_no_answer(message, id):
     assert entry_given(message) == id
+
+
+@pytest.mark.parametrize("message", ["places close to me", "is there a clinic here", "closest pharmacy"])
+def test_what_is_close_is_not_a_question_about_opening_hours(message):
+    assert entry_given(message) == "find-a-place"
+
+
+@pytest.mark.parametrize("page", [None, *APP_PATHS])
+@pytest.mark.parametrize("what, id, how_long", [
+    ("my location", "location", "until you stop sharing or the trip ends"),
+    ("my location", "location", "until you turn route history off"),
+    ("my messages", "chat-privacy", "does not store your messages"),
+    ("my chat", "chat-privacy", "does not store your messages"),
+    ("this chat", "chat-privacy", "does not store your messages"),
+    ("my routes", "route-history", "your last ten routes until you turn it off"),
+    ("my email", "privacy", "until you delete the account"),
+    ("my email address", "privacy", "until you delete the account"),
+    ("my name", "privacy", "until you delete the account"),
+    ("my password", "privacy", "never keeps the password itself"),
+    ("my contacts", "privacy", "your trusted contacts until you delete them"),
+    ("my data", "privacy", "until you delete the account"),
+    ("my reports", "delete-a-report", "30 days after a moderator decides"),
+    ("my trips", "trips-kept", "30 days after it ends"),
+])
+def test_how_long_something_is_kept_is_answered_about_that_thing(what, id, how_long, page):
+    assert entry_given(f"how long do you keep {what}", page) == id
+    assert how_long in entry_text(id)
+
+
+@pytest.mark.parametrize("page", [None, *APP_PATHS])
+@pytest.mark.parametrize("message, id", [
+    ("how long are trips kept", "trips-kept"),
+    ("how long are my messages kept", "chat-privacy"),
+    ("do you store my location", "location"),
+    ("do you store my password", "privacy"),
+])
+def test_other_words_for_how_long_something_is_kept(message, id, page):
+    assert entry_given(message, page) == id
 
 
 def test_how_long_reports_and_trips_are_kept():
