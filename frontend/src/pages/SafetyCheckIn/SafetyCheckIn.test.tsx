@@ -700,6 +700,20 @@ test("a rough position is not sent, because the link would show it as an exact p
   expect(server.sent).toEqual([["/api/trips/checkin", {}]]);
 });
 
+test("11 minutes after a rough position, the page still says why it was not added, and names a button of its own", async () => {
+  const browser = stubGeolocation();
+  const { press, text } = await openPage({ trip: trip({ ...SHARED, share_location: true }) });
+  await activeTrip();
+  await press("I'm OK");
+  await waitFor(() => expect(browser.asked).toHaveBeenCalled());
+  await act(async () => browser.answer({ lat: 34.01, lon: 71.55 }, 3400));
+  const why = "Your device knows your position only to about 3.4 km. To try again, press “I'm OK” once more.";
+  await waitFor(() => expect(text()).toContain(why));
+  await later(11);
+  expect(text()).toContain(why);
+  expect(text()).not.toMatch(/Use my location/);
+});
+
 test.each(LOST)("after %s, the page does not know whether the position is on the link", async (_, answer) => {
   const browser = stubGeolocation();
   const { press, server, text } = await openPage({ trip: trip(WITH_POSITION) });

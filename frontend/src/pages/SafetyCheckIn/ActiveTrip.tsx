@@ -309,7 +309,10 @@ export function ActiveTrip({
         />
         {addsPosition && !signedOut && (location.status !== "ok" || tooRough) && (
           <div className="mt-2">
-            <LocationMessage location={location}>To try again, press “I'm OK” once more.</LocationMessage>
+            {/* A rough position is not used here, so its age does not matter. The reason has to stay. */}
+            <LocationMessage location={{ ...location, foundAt: null }}>
+              To try again, press “I'm OK” once more.
+            </LocationMessage>
           </div>
         )}
 
