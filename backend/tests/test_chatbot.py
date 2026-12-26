@@ -188,6 +188,7 @@ def test_the_answers_fit_the_finished_pages():
     assert "sign out" in entry_text("settings")
     assert "press Minimise" in entry_text("chat-privacy")
     assert "I've arrived" in entry_text("check-in")
+    assert "call them, or send them the trip link" in entry_text("check-in-alerts")
 
 
 def test_the_map_has_opening_hours_for_very_few_places():
@@ -536,6 +537,50 @@ def test_urgent_phrases_that_were_missing(message, urgency):
     reply = answer(message, None)
     assert (reply.kind, reply.emergency.text) == ("urgent", chatbot_service.URGENT_TEXTS[urgency])
     assert reply.reply == chatbot_service.NUMBERS_ON_EVERY_PAGE
+
+
+@pytest.mark.parametrize("lang, message", [
+    ("en", "they closed me in a room"),
+    ("en", "they shut me in the house"),
+    ("ur-Latn", "mujhe ghar mein band rakha hai"),
+    ("ur-Latn", "mujhy ghar main bnd rkha hy"),
+    ("ur-Latn", "mujhe ghar mein band rakhte hain"),
+    ("ur-Latn", "mujhe ghar mein do din se band rakhta hai"),
+    ("ur-Latn", "mujhe ghar mein band kar ke rakha hai"),
+    ("ur-Latn", "mujhe band rakha hai"),
+    ("ur-Latn", "mujhe andar band rakha hai"),
+    ("ur-Latn", "meri behan ko ghar mein band rakha hai"),
+    ("ur-Latn", "mujhe ghar mein qaid kar rakha hai"),
+    ("ur-Latn", "mujhe ghar mein qed kr rkha hai"),
+    ("ur-Latn", "main ghar mein qaid hoon"),
+    ("ur-Latn", "mujhe bahar nahi jane dete"),
+    ("ur-Latn", "mujhe bahar nahin jaane deta"),
+    ("ur-Latn", "mujhe ghar se bahar nai jany dety"),
+    ("ur-Latn", "mujhe kahin nahi jane de rahe"),
+    ("ur", "مجھے گھر میں قید کر رکھا ہے"),
+    ("ur", "مجھے گھر میں بند رکھا ہے"),
+    ("ur", "مجھے گھر میں بند کر کے رکھا ہے"),
+    ("ur", "مجھے باہر نہیں جانے دیتے"),
+    ("ur", "مجھے باہر جانے نہیں دیتے"),
+])
+def test_being_kept_in_the_house_is_urgent(message, lang):
+    reply = answer(message, "/app/help")
+    assert (reply.kind, reply.emergency.text) == ("urgent", chatbot_service.URGENT_TEXTS["danger"])
+    assert (reply.emergency.local.lang if reply.emergency.local else "en") == lang
+
+
+@pytest.mark.parametrize("message", [
+    "sadak band hai", "road band hai kya", "hospital band hai", "the hospital is closed", "mera phone band rakha hai",
+    "mujhe app band karni hai", "mujhe chat band karni hai", "mujhe notifications band rakhni hain",
+    "mujhe batao phone band rakha hai to kya hoga", "dukan itwar ko band rakhte hain",
+    "the app closed me in the middle of my report",
+    "mujhe qaid e azam road jana hai",  # a road and a university have this name
+    "umar ki qaid kia hai",  # an age limit
+    "kuch nahi jane dein",  # "never mind"
+    "سڑک بند ہے", "میرا فون بند رکھا ہے", "مجھے ایپ بند کرنی ہے", "عمر کی قید کیا ہے",
+])
+def test_a_thing_that_is_closed_is_not_urgent(message):
+    assert answer(message, "/app/help").kind != "urgent"
 
 
 def test_a_misspelt_word_gets_the_same_words_as_the_right_one():
