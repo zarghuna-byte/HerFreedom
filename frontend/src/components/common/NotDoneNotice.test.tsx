@@ -338,6 +338,35 @@ test.each([
   expect(notice()).toBeNull();
 });
 
+const TRIP_2 = { ...TRIP, id: "trip-2", destination_name: "Hayatabad" };
+
+test.each(PRESSES)("“$button” fails, and another trip is open now: nothing is said about the trip before", async (one) => {
+  const { hold, press, state } = await openApp();
+  const answer = hold(one.request);
+  await press(one.button);
+  await goTo("Nearby Help");
+  await answer(noNetwork);
+  await waitFor(() => expect(notice()).not.toBeNull());
+  state.trip = TRIP_2; // from another tab, where she has ended the first one
+  await goTo("Safety Check-in");
+  await main().findByRole("heading", { name: "Your trip to Hayatabad" });
+  expect(notice()).toBeNull();
+});
+
+test("“Stop sharing” finds the session ended, and another trip is open when she is back: nothing is said", async () => {
+  const { hold, press, server, state } = await openApp();
+  const answer = hold("POST /api/trips/stop-sharing");
+  await press("Stop sharing");
+  server.account = null;
+  await answer(signInRequired);
+  await waitFor(() => expect(words()).toMatch(/A trip link may still work/));
+  server.account = ACCOUNT;
+  state.trip = TRIP_2;
+  await comeBackToTheTab();
+  await main().findByRole("heading", { name: "Your trip to Hayatabad" });
+  expect(notice()).toBeNull();
+});
+
 test("“Stop sharing” comes before all other presses, and closing it leaves the next one", async () => {
   const { hold, press } = await openApp();
   const saved = hold("POST /api/trips/checkin");

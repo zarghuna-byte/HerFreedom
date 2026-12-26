@@ -1,9 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useEffectEvent, useState } from "react";
 import { Link, useLocation } from "react-router";
 
 import { useAccountId } from "../../hooks/useMe";
-import { onOutcome, type Press } from "../../hooks/useOutcome";
+import { onOutcome, type Outcome, type Press } from "../../hooks/useOutcome";
 import { type Trip, tripQuery } from "../../pages/SafetyCheckIn/trip";
 import { isUnclear, onSessionChange } from "../../services/api";
 import { Button, buttonClass } from "./Button";
@@ -18,7 +18,7 @@ type AboutPress = {
   link?: string;
   /** It would also have ended the link of an open trip. */
   endsLink?: true;
-  /** Whether this trip, which is newer than the press, leaves nothing to say. */
+  /** Whether this trip, which is newer than the press, leaves nothing to say. Another trip always does. */
   isOver?: (trip: Trip | null, unclear: boolean) => boolean;
   page?: "Settings";
 };
@@ -65,12 +65,10 @@ const PRESSES: Record<Press, AboutPress> = {
   ok: {
     refused: "Your check-in was not saved",
     unclear: "We do not know whether your check-in was saved",
-    isOver: (trip) => !trip,
   },
   later: {
     refused: "Your arrival time was not changed",
     unclear: "We do not know whether your arrival time was changed",
-    isOver: (trip) => !trip,
   },
   position: {
     refused: "Your position was not added to the link",
@@ -86,9 +84,9 @@ const ENDS_LINK: Record<string, Press> = {
 };
 
 /** The last trip that this tab knew of. It outlives the session, because the trip itself goes from the memory then. */
-type Known = { accountId: string; hasLink: boolean };
+type Known = { accountId: string; tripId: string | undefined; hasLink: boolean };
 
-type Failure = { press: Press; accountId: string | undefined; pressedAt: number; unclear: boolean };
+type Failure = Omit<Outcome, "error"> & { unclear: boolean };
 
 /**
  * She pressed something and it was not done, or nobody knows, and there is no page any more that says so. So this says
@@ -98,6 +96,7 @@ type Failure = { press: Press; accountId: string | undefined; pressedAt: number;
  * - Another account is signed in now. The page changes to that account, and with it goes every word about the press.
  *
  * Once she has deleted the account, there is no trip and no link of it, so nothing about it is left to say.
+ *
  * Somebody else may read it. When she is not signed in, it says nothing about the account or the trip.
  */
 export function NotDoneNotice() {
@@ -106,9 +105,13 @@ export function NotDoneNotice() {
   const [refused, setRefused] = useState<{ accountId: string | undefined; endsLink: boolean } | null>(null);
   const [failures, setFailures] = useState<Failure[]>([]);
   const [known, setKnown] = useState<Known>();
-  const hasLink = !!trip?.share_enabled;
-  if (accountId && trip !== undefined && (known?.accountId !== accountId || known.hasLink !== hasLink))
-    setKnown({ accountId, hasLink });
+  if (accountId && trip !== undefined) {
+    const now: Known = { accountId, tripId: trip?.id, hasLink: !!trip?.share_enabled };
+    if (known?.accountId !== accountId || known.tripId !== now.tripId || known.hasLink !== now.hasLink) setKnown(now);
+  }
+  const tripOf = useEffectEvent((account: string | undefined) =>
+    known?.accountId === account ? known?.tripId : undefined,
+  );
 
   useEffect(() => {
     const deleted = new Set<string | undefined>();
@@ -127,7 +130,8 @@ export function NotDoneNotice() {
       if (deleted.has(accountId)) return;
       const press = ENDS_LINK[request];
       if (code === "sign_in_required") {
-        if (press) add({ press, accountId, pressedAt: sentAt, unclear: false });
+        const tripId = press === "delete" ? undefined : tripOf(accountId); // the account is more than one trip
+        if (press) add({ press, accountId, tripId, pressedAt: sentAt, unclear: false });
       } else if (!request.startsWith("GET ")) {
         // What comes after it does not take away the words about the link.
         setRefused((before) => (press ? { accountId, endsLink: true } : (before ?? { accountId, endsLink: false })));
@@ -142,11 +146,9 @@ export function NotDoneNotice() {
   const isOver = (failure: Failure) => {
     if (accountId === null) return failure.press === "sign out";
     if (failure.accountId !== accountId) return true; // the next person must not read about it
-    return (
-      trip !== undefined &&
-      dataUpdatedAt >= failure.pressedAt &&
-      !!PRESSES[failure.press].isOver?.(trip, failure.unclear)
-    );
+    if (trip === undefined || dataUpdatedAt < failure.pressedAt) return false;
+    if (failure.tripId && failure.tripId !== trip?.id) return true; // she could stop the wrong link
+    return !!PRESSES[failure.press].isOver?.(trip, failure.unclear);
   };
   if (failures.some(isOver)) setFailures(failures.filter((failure) => !isOver(failure)));
 

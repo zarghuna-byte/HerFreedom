@@ -161,7 +161,7 @@ export function CheckIn({ accountId, me, brought, onForget }: CheckInProps) {
             headingRef={heading}
             show={show}
             showWithLink={showWithLink}
-            onOutcome={onOutcome}
+            onOutcome={(outcome) => onOutcome({ ...outcome, tripId: trip.id })}
             onEnd={() => setEndedHere(trip.id)}
           />
           {draft.destination && (

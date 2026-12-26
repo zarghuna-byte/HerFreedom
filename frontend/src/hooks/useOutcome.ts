@@ -6,7 +6,14 @@ import type { ApiError } from "../services/api";
 export type Press = "stop" | "arrived" | "link" | "delete" | "sign out" | "start" | "ok" | "later" | "position";
 
 /** How a press went. Without an `error` it has worked. */
-export type Outcome = { press: Press; accountId: string | undefined; pressedAt: number; error?: ApiError };
+export type Outcome = {
+  press: Press;
+  accountId: string | undefined;
+  /** The trip that the press was for. */
+  tripId?: string;
+  pressedAt: number;
+  error?: ApiError;
+};
 
 const listeners = new Set<(outcome: Outcome) => void>();
 
