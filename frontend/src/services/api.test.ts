@@ -256,6 +256,18 @@ test.each([
   expect(await error).toMatchObject({ code: "offline", status: 0 });
 });
 
+test("a request that goes on after the tab is closed has the same limit while the tab is open", async () => {
+  const limits = stubTimeLimits();
+  hang();
+  const error = errorFrom(api.post("/api/auth/logout", undefined, { keepalive: true }));
+  const init = vi.mocked(window.fetch).mock.calls[0]![1]!;
+  expect(init.keepalive).toBe(true);
+  expect(init.signal!.aborted).toBe(false);
+  limits.runOutAfter(15_000);
+  expect(init.signal!.aborted).toBe(true);
+  expect(await error).toMatchObject({ code: "offline", status: 0 });
+});
+
 /** The reply starts, and the rest comes with the function that this gives back, or not at all. */
 function startReply() {
   let body!: ReadableStreamDefaultController<Uint8Array>;

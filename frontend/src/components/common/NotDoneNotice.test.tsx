@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
 import type { Account } from "../../hooks/useMe";
-import { failure, signInRequired, stubServer } from "../../test-server";
+import { failure, never, signInRequired, stubServer, stubTimeLimits } from "../../test-server";
 import { ACCOUNT, comeBackToTheTab, renderApp } from "../../test-utils";
 
 // She presses a button and opens another page before the answer is there.
@@ -78,12 +78,14 @@ const PRESSES = [
     request: "POST /api/trips/complete",
     refused: "Your trip did not end, so a link to it may still work.",
     unclear: "We do not know whether your trip has ended, so a link to it may still work.",
+    unclearHere: "We do not know whether your trip ended.",
   },
   {
     button: "Make a new link",
     request: "POST /api/trips/stop-sharing", // that comes first
     refused: "There is no new link, and an old one may still work.",
     unclear: "We do not know whether there is a new link, and an old one may still work.",
+    unclearHere: "We do not know whether the old link still works, so we did not make a new one.",
   },
   {
     button: "I'm OK",
@@ -141,6 +143,32 @@ test.each(PRESSES)("“$button” fails while its page is open: only the page sa
   await goTo("Nearby Help");
   await aMoment();
   expect(notice()).toBeNull();
+});
+
+/** The connection is there, and nothing comes back. The server may have done it all the same. */
+async function pressWithoutAnswer({ button, request }: (typeof PRESSES)[number]) {
+  const limits = stubTimeLimits();
+  const { press, server } = await openApp();
+  server.answers[request] = never;
+  await press(button);
+  return () => act(async () => limits.runOutAfter(15_000));
+}
+
+test.each(PRESSES)("“$button” has no answer after 15 seconds: the page says that nobody knows", async (one) => {
+  const waitTooLong = await pressWithoutAnswer(one);
+  expect(screen.queryByText(/We do not know whether/)).toBeNull();
+  await waitTooLong();
+  const says = await main().findByText(/We do not know whether/);
+  expect(says.closest("[role=alert]")!.textContent).toContain(one.unclearHere ?? one.unclear);
+  expect(notice()).toBeNull();
+});
+
+test.each(PRESSES)("“$button” has no answer after 15 seconds, and she has left: every page says that nobody knows", async (one) => {
+  const waitTooLong = await pressWithoutAnswer(one);
+  await goTo("Nearby Help");
+  expect(notice()).toBeNull();
+  await waitTooLong();
+  await waitFor(() => expect(words()).toBe(`${one.unclear} Open Check-in to look.`));
 });
 
 test("a failure in the moment before the next page is there is told on that page", async () => {
