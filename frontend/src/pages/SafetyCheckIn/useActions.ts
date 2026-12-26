@@ -66,5 +66,8 @@ export function useActions<Name extends string>(onFailed: (error: ApiError) => v
     });
   }
 
-  return { run, clear, results, isBusy: (name: Name) => busy.includes(name) };
+  /** Without a name: whether anything is on its way. */
+  const isBusy = (name?: Name) => (name ? busy.includes(name) : busy.length > 0);
+
+  return { run, clear, results, isBusy };
 }

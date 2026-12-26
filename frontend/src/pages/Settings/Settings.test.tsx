@@ -281,7 +281,11 @@ test("a change of route history without a network does not clear a password that
   server.offline = true;
   await user.click(screen.getByRole("checkbox", { name: "Keep my recent routes" }));
   await screen.findByText(/The change may already be saved/);
-  await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+  const aMoment = () => act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+  await aMoment();
+  expect(password.value).toBe("made-up password");
+  await user.click(screen.getByRole("button", { name: "Delete my account" })); // this also looks who she is
+  await aMoment();
   expect(password.value).toBe("made-up password");
 });
 

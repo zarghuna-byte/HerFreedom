@@ -7,7 +7,7 @@ import { expect, onTestFinished, test, vi } from "vitest";
 import { api } from "../services/api";
 import { createQueryClient } from "../services/query-client";
 import { ACCOUNT, stubMe } from "../test-utils";
-import { type Account, changeAccount, useAccountChecks, useMe } from "./useMe";
+import { type Account, changeAccount, checkAccount, useAccountChecks, useMe } from "./useMe";
 
 const OTHER: Account = { ...ACCOUNT, id: "account-2", display_name: "Zara" };
 
@@ -118,6 +118,19 @@ test("opening a page asks again once the answer is a minute old", async () => {
   await act(() => go("/app/route"));
   await statusIs("guest");
   expect(ended).toHaveBeenCalledTimes(1);
+});
+
+test("a check that gets no answer changes nothing, and the next page asks at once", async () => {
+  stubMe("guest");
+  const { client, go, me, statusIs } = renderMe();
+  await statusIs("guest");
+  stubMe("offline"); // she has just signed in, and the reply got lost
+  await act(() => checkAccount(client));
+  await settle();
+  expect(me().status).toBe("guest");
+  stubMe({});
+  await act(() => go("/app/map"));
+  await statusIs("signed-in");
 });
 
 test("opening a page asks again after a failed check", async () => {

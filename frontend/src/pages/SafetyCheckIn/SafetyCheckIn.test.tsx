@@ -817,12 +817,17 @@ test.each([
   const checkedIn = hold(server, "/api/trips/checkin");
   await press("I'm OK");
   expect(browser.asked).toHaveBeenCalledTimes(1);
+  const { instead } = server;
+  server.instead = (path, body) => (path === "/api/trips/stop-sharing" ? answer?.() : instead(path, body));
   await press("Stop sharing");
-  await act(async () => browser.answer(HERE)); // while both requests are on their way
-  server.instead = (path) => (path === "/api/trips/stop-sharing" ? answer?.() : undefined);
+  await act(async () => browser.answer(HERE)); // while the requests are on their way
   await checkedIn();
   await waitFor(() => expect(text()).toMatch(answer ? /the link may still work/ : /Nobody can see this trip/));
-  expect(server.sent.map(([path]) => path)).toEqual(["/api/trips/checkin", "/api/trips/stop-sharing"]);
+  expect(server.sent.map(([path]) => path)).toEqual([
+    "/api/trips/checkin",
+    "/api/trips/stop-sharing",
+    "/api/trips/stop-sharing",
+  ]);
   if (answer) await staysStopped(page, browser, 1);
 });
 
@@ -850,6 +855,81 @@ async function staysStopped(
   await waitFor(() => expect(text()).toContain("Nobody can see this trip"));
   expect(text()).not.toMatch(/may still work/);
 }
+
+// "Stop sharing" does not wait for another request that is on its way.
+
+test.each([
+  ["has not reached the server", "instead"],
+  ["has its answer on the way", "onTheWay"],
+] as const)("Stop sharing ends the link at once while “I'm OK” %s", async (_, where) => {
+  stubGeolocation();
+  const { press, server, text } = await openPage({
+    trip: trip({ ...WITH_POSITION, last_location: { ...HERE, at: inMinutes(-2) } }),
+  });
+  await activeTrip();
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  server[where] = async (path: string) => {
+    if (path === "/api/trips/checkin") await released;
+    return undefined;
+  };
+  await press("I'm OK");
+  await press("Stop sharing");
+  await waitFor(() => expect(server.trip).toMatchObject({ share_enabled: false, last_location: null }));
+  expect(text()).not.toMatch(/The link no longer works/); // the page says so when it knows it
+
+  await act(async () => release());
+  await waitFor(() => expect(text()).toContain("The link no longer works."));
+  expect(text()).toContain("Nobody can see this trip");
+  expect(text()).toMatch(/Your check-in is saved/);
+  expect(positionsIn(server.sent)).toEqual([]);
+  expect(localStorage).toHaveLength(0);
+});
+
+test("Stop sharing ends the old link at once while a new one is being made, and then the new one too", async () => {
+  const { main, press, server, text } = await openPage({ trip: trip(SHARED) });
+  await activeTrip();
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  let stops = 0;
+  server.instead = async (path) => {
+    if (path === "/api/trips/stop-sharing" && ++stops === 1) await released;
+    return undefined;
+  };
+  await press("Make a new link");
+  await press("Stop sharing");
+  await waitFor(() => expect(server.trip!.share_enabled).toBe(false));
+
+  await act(async () => release());
+  await waitFor(() => expect(text()).toContain("The link no longer works."));
+  expect(server.sent.map(([path]) => path)).toEqual([
+    "/api/trips/stop-sharing",
+    "/api/trips/stop-sharing",
+    "/api/trips/share",
+    "/api/trips/stop-sharing",
+  ]);
+  expect(server.trip!.share_enabled).toBe(false);
+  expect(text()).toContain("Nobody can see this trip");
+  expect(main().queryByRole("textbox", { name: "Link to this trip" })).toBeNull();
+});
+
+test("the stop that goes out at once can fail without a word, because the one after it says how it went", async () => {
+  stubGeolocation();
+  const { main, press, server, text } = await openPage({ trip: trip(SHARED) });
+  await activeTrip();
+  const checkedIn = hold(server, "/api/trips/checkin");
+  const { instead } = server;
+  let stops = 0;
+  server.instead = (path, body) =>
+    path === "/api/trips/stop-sharing" && ++stops === 1 ? tooMany() : instead(path, body);
+  await press("I'm OK");
+  await press("Stop sharing");
+  expect(main().queryByRole("alert")).toBeNull();
+  await checkedIn();
+  await waitFor(() => expect(text()).toContain("The link no longer works."));
+  expect(server.trip!.share_enabled).toBe(false);
+  expect(main().queryByRole("alert")).toBeNull();
+});
 
 test("a position that waits behind another request is not sent when she stops sharing before its turn", async () => {
   const browser = stubGeolocation();

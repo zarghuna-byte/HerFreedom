@@ -187,6 +187,20 @@ test("the second step of “Make a new link” gives no link to the trip of the 
   expect(text()).not.toMatch(/new link\./);
 });
 
+test("a stop that goes out at once does not end the link of the other person", async () => {
+  const { bushraSignsIn, count, delay, press, trips } = await openCheckIn();
+  const arrives = delay("POST /api/trips/checkin");
+  await press("I'm OK");
+  bushraSignsIn();
+  await press("Stop sharing");
+  await aMoment();
+  expect(trips[BUSHRA.id]!.share_enabled).toBe(true);
+  await arrives();
+  await waitFor(() => expect(count("POST /api/trips/stop-sharing")).toBe(2));
+  await tripOf("Hayatabad");
+  expect(trips[BUSHRA.id]!.share_enabled).toBe(true);
+});
+
 test("while the account cannot be checked, the page keeps her trip and says in plain words what is wrong", async () => {
   const { bushraSignsIn, mixed, press, server } = await openCheckIn();
   bushraSignsIn();

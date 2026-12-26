@@ -7,7 +7,7 @@ import { useOpenEmergencyPanel } from "../../components/common/EmergencyPanel";
 import { Icon } from "../../components/common/Icon";
 import { LocationMessage } from "../../components/maps/LocationMessage";
 import { useLocation } from "../../hooks/useLocation";
-import type { ApiError } from "../../services/api";
+import { api, type ApiError, timeLimit } from "../../services/api";
 import type { Point } from "../../services/area";
 import { serverNow } from "../../services/clock";
 import { dayOf, duration, timeOf, whenOf } from "../../services/karachi-time";
@@ -185,6 +185,9 @@ export function ActiveTrip({
   function stopSharing() {
     keepPress(trip.id, "stop");
     setPosition("not wanted"); // a position that is found from now on is not sent
+    // The link and her last place go now, and not when an earlier action has its answer. What this one answers does not
+    // count: the stop below comes last. It also ends a link that is made in between, and gives the page the newest state.
+    if (isBusy()) api.post("/api/trips/stop-sharing", undefined, { signal: timeLimit() }).catch(() => {});
     run("stop", NOT_STOPPED, async (post) => {
       keepPress(trip.id, "stop"); // it also counts for a link that was made while this waited for its turn
       const unshared = await unlessEnded(post<Trip>("/api/trips/stop-sharing"));

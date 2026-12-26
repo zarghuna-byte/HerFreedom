@@ -31,6 +31,8 @@ const meQuery = queryOptions<Account | null, ApiError>({
     return account;
   },
   staleTime: 60_000,
+  // Every page asks once (`useAccountChecks`). A dialog that opens does not, because a failed check clears a password.
+  refetchOnMount: false,
   // Someone else can have signed in in another tab, and what she types here would go to that account.
   refetchOnWindowFocus: "always",
 });
@@ -92,7 +94,8 @@ export function updateAccount(client: QueryClient, account: Account) {
 
 /**
  * Call this when the server may have done something with the account although the request failed, for example because
- * the reply was lost. Without a network nothing changes: a failed check would clear a password that she has typed.
+ * the reply was lost. Without a network nothing changes until she opens another page, which asks again: a failed check
+ * would clear a password that she has typed.
  */
 export async function checkAccount(client: QueryClient) {
   const isReachable = await askWhoIsSignedIn(timeLimit()).then(
@@ -101,6 +104,7 @@ export async function checkAccount(client: QueryClient) {
   );
   // Asks again, because she can have signed out since. The query knows what to do then.
   if (isReachable) await client.refetchQueries({ queryKey: ME });
+  else await client.invalidateQueries({ queryKey: ME, refetchType: "none" });
 }
 
 /**
