@@ -552,6 +552,7 @@ test("the source, its licence and the completeness of the data are named", async
     STUDY.dataset.licence_url,
   );
   expect(quality.getByText(/High data coverage, 99%/)).toBeDefined();
+  expect(quality.getByText("Collected").nextElementSibling!.textContent).toBe("2021 to 2025");
 });
 
 test("a link to a part of the page takes the focus there", async () => {

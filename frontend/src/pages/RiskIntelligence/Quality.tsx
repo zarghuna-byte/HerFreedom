@@ -34,7 +34,7 @@ export function Quality({
         <Card className="space-y-4">
           <h3 className="text-lg">Where the records come from</h3>
           <div className="@container">
-            <EvidenceDetails evidence={dataset.evidence} />
+            <EvidenceDetails evidence={dataset.evidence} period={period(dataset.years)} />
           </div>
           <p>
             Files: <OutsideLink href={dataset.url}>{dataset.name}</OutsideLink>, {dataset.publisher}
