@@ -8,6 +8,7 @@ from collections.abc import Iterator
 
 import pytest
 from fastapi import FastAPI, Request, Response
+from fastapi.responses import FileResponse
 from fastapi.routing import iter_route_contexts
 from fastapi.testclient import TestClient
 from pydantic import BaseModel
@@ -185,12 +186,13 @@ def test_reading_is_not_limited_by_origin(client):
 # Requests that are too large
 
 
-def send_chunks(app: FastAPI, chunks: list[bytes], **headers: str) -> tuple[Response, int]:
+def send_chunks(app: FastAPI, chunks: list[bytes], to: str = "POST /api/reports", **headers: str) -> tuple[Response, int]:
     """Send a report in pieces, like a server gets it. Gives the reply and how many pieces were read."""
+    method, path = to.split()
     sent = {"content-type": "application/json", **{name.replace("_", "-"): value for name, value in headers.items()}}
     scope = {
-        "type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "scheme": "http", "method": "POST",
-        "path": "/api/reports", "raw_path": b"/api/reports", "query_string": b"", "root_path": "",
+        "type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "scheme": "http", "method": method,
+        "path": path, "raw_path": path.encode(), "query_string": b"", "root_path": "",
         "headers": [(name.encode(), value.encode()) for name, value in sent.items()],
         "client": ("203.0.113.9", 50000), "server": ("testserver", 80),
     }
@@ -198,7 +200,9 @@ def send_chunks(app: FastAPI, chunks: list[bytes], **headers: str) -> tuple[Resp
     reply = Response()
 
     async def receive():
-        return {"type": "http.request", "body": left.pop(0) if left else b"", "more_body": bool(left)}
+        if not left:
+            await asyncio.Event().wait()  # everything is sent, and the browser stays for the reply
+        return {"type": "http.request", "body": left.pop(0), "more_body": bool(left)}
 
     async def send(message):
         if message["type"] == "http.response.start":
@@ -244,6 +248,28 @@ def test_a_request_that_is_too_large_is_not_read_to_its_end(app, client, clock, 
     assert read <= most_read
     # The next person is served as always.
     assert send_chunks(app, [report_of(200)])[0].status_code == 201
+
+
+def test_a_long_body_for_a_page_leaves_no_error_in_the_log(app, tmp_path):
+    """A page is on its way while the body still arrives, so the size is noticed too late for a 413."""
+    page = tmp_path / "page.html"
+    page.write_text("<p>A page</p>" * 100_000)
+
+    @app.get("/probe")
+    def probe():
+        return FileResponse(page)
+
+    reply, _ = send_chunks(app, [KILOBYTE] * 1000, to="GET /probe")  # an error would come out here
+    assert (reply.status_code, reply.body) == (200, page.read_bytes())
+
+
+def test_what_is_over_the_limit_is_thrown_away_when_a_page_is_asked_for(app):
+    @app.get("/probe")
+    async def probe(request: Request):
+        return {"read": len(await request.body())}
+
+    reply, _ = send_chunks(app, [KILOBYTE] * 1000, to="GET /probe")
+    assert json.loads(reply.body) == {"read": MAX_BODY_BYTES}
 
 
 @pytest.mark.parametrize("headers", [{}, {"content_length": str(MAX_BODY_BYTES)}])

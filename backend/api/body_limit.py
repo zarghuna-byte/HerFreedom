@@ -36,6 +36,9 @@ class BodyLimitMiddleware:
             message = await receive()
             received += len(message.get("body", b""))
             if received > MAX_BODY_BYTES:
+                if scope["method"] in ("GET", "HEAD"):
+                    # Only a page or file that is already on its way reads here, too late for a 413.
+                    return {**message, "body": b""}
                 raise ApiError(*TOO_LONG)
             return message
 
