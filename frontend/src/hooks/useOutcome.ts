@@ -16,15 +16,29 @@ export function onOutcome(listener: (outcome: Outcome) => void): () => void {
   return () => void listeners.delete(listener);
 }
 
-/** For the page of a press. While the page is open, it says itself what failed, so that goes no further. */
+const tell = (outcome: Outcome) => listeners.forEach((listener) => listener(outcome));
+
+/** Time to notice a failure on the page and to read it. */
+const READ_MS = 5_000;
+
+/**
+ * For the page of a press. While the page is open, it says itself what failed, so that goes no further. But a failure
+ * that came shortly before she left goes on: on a slow network, the page stays for a while after her click on a link.
+ */
 export function useTellOutcome() {
   const isOpen = useRef(true);
+  const shown = useRef(new Map<Press, { outcome: Outcome; since: number }>());
   useEffect(() => {
+    const failures = shown.current;
     isOpen.current = true;
-    return () => void (isOpen.current = false);
+    return () => {
+      isOpen.current = false;
+      for (const { outcome, since } of failures.values()) if (Date.now() - since < READ_MS) tell(outcome);
+    };
   }, []);
   return (outcome: Outcome) => {
-    if (outcome.error && isOpen.current) return;
-    for (const listener of listeners) listener(outcome);
+    shown.current.delete(outcome.press);
+    if (outcome.error && isOpen.current) shown.current.set(outcome.press, { outcome, since: Date.now() });
+    else tell(outcome);
   };
 }

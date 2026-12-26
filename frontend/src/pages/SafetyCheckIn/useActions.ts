@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 
-import { type Press, useTellOutcome } from "../../hooks/useOutcome";
+import type { Outcome, Press } from "../../hooks/useOutcome";
 import { api, type ApiError, shownAccount } from "../../services/api";
 
 const LIMIT_MS = 15_000;
@@ -23,13 +23,12 @@ type Results<Name extends string> = { [name in Name]?: Result | undefined };
 
 /**
  * Sends what she presses, one after the other. So a late reply never shows an older state of the trip, and no press
- * is lost while another one is on its way. When she has left the page, `NotDoneNotice` says what failed.
+ * is lost while another one is on its way.
  */
-export function useActions<Name extends Press>(onFailed: (error: ApiError) => void) {
+export function useActions<Name extends Press>(onOutcome: (outcome: Outcome) => void) {
   const [busy, setBusy] = useState<Name[]>([]);
   const [results, setResults] = useState<Results<Name>>({});
   const last = useRef(Promise.resolve());
-  const tellOutcome = useTellOutcome();
 
   /** Forgets how `name` went. */
   function clear(name: Name) {
@@ -60,12 +59,11 @@ export function useActions<Name extends Press>(onFailed: (error: ApiError) => vo
     last.current = last.current.then(async () => {
       try {
         setResult({ text: await action(post), failed: false });
-        tellOutcome(press);
+        onOutcome(press);
       } catch (thrown) {
         const error = thrown as ApiError;
         setResult({ text: typeof failed === "string" ? `${failed} ${error.message}` : failed(error), failed: true });
-        tellOutcome({ ...press, error });
-        onFailed(error);
+        onOutcome({ ...press, error });
       }
       setBusy((names) => names.filter((other) => other !== name));
     });

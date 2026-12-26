@@ -9,6 +9,7 @@ import { Skeleton } from "../../components/common/Skeleton";
 import { contactsQuery } from "../../hooks/useContacts";
 import type { Me } from "../../hooks/useMe";
 import { useNow } from "../../hooks/useNow";
+import { type Outcome, useTellOutcome } from "../../hooks/useOutcome";
 import { toServerTime } from "../../services/clock";
 import { whenOf } from "../../services/karachi-time";
 import { ActiveTrip } from "./ActiveTrip";
@@ -92,6 +93,11 @@ export function CheckIn({ accountId, me, brought, onForget }: CheckInProps) {
     void current.refetch();
     void contactList.refetch();
   }
+  const tellOutcome = useTellOutcome();
+  function onOutcome(outcome: Outcome) {
+    tellOutcome(outcome);
+    if (outcome.error) refresh();
+  }
   const problem = me.status === "unavailable" ? me.error : current.error;
   const tryAgain = () => (me.status === "unavailable" ? me.retry() : refresh());
 
@@ -154,7 +160,7 @@ export function CheckIn({ accountId, me, brought, onForget }: CheckInProps) {
             headingRef={heading}
             show={show}
             showWithLink={showWithLink}
-            refresh={refresh}
+            onOutcome={onOutcome}
             onEnd={() => setEndedHere(trip.id)}
           />
           {draft.destination && (
@@ -188,9 +194,9 @@ export function CheckIn({ accountId, me, brought, onForget }: CheckInProps) {
               setWasOpenAlready(false);
               await showWithLink(started);
             }}
-            onFailed={(error) => {
-              setWasOpenAlready(error.code === "trip_active");
-              refresh();
+            onOutcome={(outcome) => {
+              setWasOpenAlready(outcome.error?.code === "trip_active");
+              onOutcome(outcome);
             }}
           />
         </>

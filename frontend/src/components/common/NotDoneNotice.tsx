@@ -60,14 +60,17 @@ const PRESSES: Record<Press, AboutPress> = {
   ok: {
     refused: "Your check-in was not saved.",
     unclear: "We do not know whether your check-in was saved.",
+    isOver: (trip) => !trip,
   },
   later: {
     refused: "Your arrival time was not changed.",
     unclear: "We do not know whether your arrival time was changed.",
+    isOver: (trip) => !trip,
   },
   position: {
     refused: "Your position was not added to the link.",
     unclear: "We do not know whether your position is on the link.",
+    isOver: (trip) => !trip?.share_enabled,
   },
 };
 

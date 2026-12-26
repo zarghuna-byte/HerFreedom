@@ -5,7 +5,7 @@ import { Button } from "../../components/common/Button";
 import { Card } from "../../components/common/Card";
 import { Field } from "../../components/common/Field";
 import { PlaceSearch } from "../../components/maps/PlaceSearch";
-import type { ApiError } from "../../services/api";
+import type { Outcome } from "../../hooks/useOutcome";
 import { serverNow } from "../../services/clock";
 import { dayOf, duration, nextTime, timeOf } from "../../services/karachi-time";
 import type { Draft } from "./kept";
@@ -21,7 +21,7 @@ type StartFormProps = {
   onChange: (changes: Partial<Draft>) => void;
   onReloadContacts: () => void;
   onStarted: (trip: TripWithLink) => Promise<void>;
-  onFailed: (error: ApiError) => void;
+  onOutcome: (outcome: Outcome) => void;
 };
 
 /** What she types is in `draft`, above everything that can load again. */
@@ -34,11 +34,11 @@ export function StartForm({
   onChange,
   onReloadContacts,
   onStarted,
-  onFailed,
+  onOutcome,
 }: StartFormProps) {
   const { destination, arrival } = draft;
   const [tried, setTried] = useState(false);
-  const { run, results, isBusy } = useActions<"start">(onFailed);
+  const { run, results, isBusy } = useActions<"start">(onOutcome);
   const place = useRef<HTMLInputElement>(null);
   const time = useRef<HTMLInputElement>(null);
   const contactField = useRef<HTMLSelectElement>(null);

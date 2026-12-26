@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, expect, test } from "vitest";
+import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
 import type { Account } from "../../hooks/useMe";
 import { failure, signInRequired, stubServer } from "../../test-server";
@@ -135,7 +135,45 @@ test.each(PRESSES)("“$button” fails while its page is open: only the page sa
   await main().findByText(/Please wait a little/);
   await aMoment();
   expect(notice()).toBeNull();
-  await goTo("Nearby Help"); // she has read it
+
+  onTestFinished(() => void vi.useRealTimers());
+  vi.setSystemTime(Date.now() + 5_000); // time to read it
+  await goTo("Nearby Help");
+  await aMoment();
+  expect(notice()).toBeNull();
+});
+
+test("a failure in the moment before the next page is there is told on that page", async () => {
+  const { hold, press } = await openApp();
+  const answer = hold("POST /api/trips/stop-sharing");
+  await press("Stop sharing");
+  await answer(noNetwork); // on a slow network, the next page can take seconds after her click
+  expect(notice()).toBeNull();
+  await goTo("Nearby Help");
+  await waitFor(() => expect(words()).toMatch(/whether sharing has stopped/));
+});
+
+test("a failure that the same button has made good, or the end of the trip, is not told when she leaves", async () => {
+  const { hold, press, server, state } = await openApp();
+  const answer = hold("POST /api/trips/checkin");
+  await press("I'm OK");
+  await answer(refuses);
+  await main().findByText(/Please wait a little/);
+  await press("Add 15 minutes");
+  await main().findAllByText(/Please wait a little/);
+  server.answers["POST /api/trips/checkin"] = () => TRIP;
+  await press("I'm OK");
+  await main().findByText(/Your check-in is saved\./);
+  server.answers["POST /api/trips/complete"] = () => {
+    state.trip = null;
+    return { ...TRIP, status: "completed" };
+  };
+  await press("I've arrived");
+  await main().findByRole("heading", { name: "Start a trip" });
+  await aMoment();
+  expect(notice()).toBeNull();
+  await goTo("Nearby Help");
+  await aMoment();
   expect(notice()).toBeNull();
 });
 
