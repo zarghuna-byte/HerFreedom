@@ -16,7 +16,7 @@ export function onOutcome(listener: (outcome: Outcome) => void): () => void {
   return () => void listeners.delete(listener);
 }
 
-const tell = (outcome: Outcome) => listeners.forEach((listener) => listener(outcome));
+export const tell = (outcome: Outcome) => listeners.forEach((listener) => listener(outcome));
 
 /** Time to notice a failure on the page and to read it. */
 export const READ_MS = 5_000;

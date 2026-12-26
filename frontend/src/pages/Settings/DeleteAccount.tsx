@@ -39,7 +39,7 @@ function DeleteAccountDialog({ accountId, onDeleted, onClose }: DeleteAccountPro
     onMutate: () => tellEveryTab(client, { accountId, news: "asked to delete" }),
     onSuccess: () => {
       onDeleted();
-      tellEveryTab(client, { accountId, news: "signed out" });
+      tellEveryTab(client, { accountId, news: "deleted" });
     },
     onError: (error) => {
       if (mayBeSignedOut(error)) tellEveryTab(client, { accountId, news: "asked to sign out" });

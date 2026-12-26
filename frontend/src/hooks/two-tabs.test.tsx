@@ -395,18 +395,36 @@ test("a stop that waits in the other tab still goes out, and brings nothing back
   );
 });
 
-test("the other tabs hear nothing about her but the id of the account", async () => {
+test("she deletes the account in another tab after “Stop sharing” has failed here: no words about a link", async () => {
+  const { checkIn, closeFirst, pressInCheckIn, server } = await openTwoTabs();
+  closeFirst();
+  const answer = gate();
+  server.answers["POST /api/trips/stop-sharing"] = () => answer.passed.then(goesOffline);
+  await pressInCheckIn("Stop sharing");
+  await userEvent.click(checkIn.getByRole("link", { name: "Nearby Help" }));
+  await checkIn.findByRole("heading", { level: 1, name: "Nearby Help" });
+  await answer.open();
+  await checkIn.findByText(/We do not know whether sharing has stopped/);
+  const otherTab = new BroadcastChannel("sheroute.sign-out");
+  onTestFinished(() => otherTab.close());
+  server.account = null;
+  otherTab.postMessage({ accountId: ACCOUNT.id, news: "deleted" });
+  await checkIn.findByRole("link", { name: "Sign in" });
+  expect(checkIn.queryByRole("button", { name: "Close this message" })).toBeNull();
+});
+
+test.each([
+  ["signOut", ["asked to sign out", "signed out"]],
+  ["deleteAccount", ["asked to delete", "deleted"]],
+] as const)("%s: the other tabs hear nothing about her but the id of the account", async (press, news) => {
   const heard: unknown[] = [];
   const channel = new BroadcastChannel("sheroute.sign-out");
   channel.onmessage = ({ data }) => void heard.push(data);
   onTestFinished(() => channel.close());
-  const { signedOutText, signOut } = await openTwoTabs();
-  await signOut();
-  await signedOutText();
-  expect(heard).toEqual([
-    { accountId: ACCOUNT.id, news: "asked to sign out" },
-    { accountId: ACCOUNT.id, news: "signed out" },
-  ]);
+  const tabs = await openTwoTabs();
+  await tabs[press]();
+  await tabs.signedOutText();
+  expect(heard).toEqual(news.map((one) => ({ accountId: ACCOUNT.id, news: one })));
   expect(Object.keys(localStorage)).toEqual([]);
 });
 

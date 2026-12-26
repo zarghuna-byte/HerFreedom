@@ -442,6 +442,80 @@ test("“I'm OK” finds the session ended while its page is open: no notice, th
   expect(notice()).toBeNull();
 });
 
+async function goToSettings() {
+  await userEvent.click(screen.getByRole("link", { name: "Signed in as Amina" }));
+  await screen.findByRole("heading", { level: 1, name: /^Settings/ });
+}
+
+async function deleteAccount() {
+  await userEvent.click(await main().findByRole("button", { name: "Delete my account" }));
+  const dialog = within(screen.getByRole("dialog"));
+  await userEvent.type(dialog.getByLabelText("Password"), "made-up password");
+  await userEvent.click(dialog.getByRole("button", { name: "Delete account" }));
+}
+
+test("she deletes the account after “Stop sharing” has failed: no notice says that a link may work", async () => {
+  const { hold, press, server } = await openApp();
+  const answer = hold("POST /api/trips/stop-sharing");
+  await press("Stop sharing");
+  await goToSettings();
+  await answer(noNetwork);
+  await waitFor(() => expect(words()).toMatch(/whether sharing has stopped/));
+  server.answers["DELETE /api/account"] = () => void (server.account = null);
+  await deleteAccount();
+  await main().findByText(/Trip links do not work any more/);
+  expect(notice()).toBeNull();
+  await goTo("Nearby Help");
+  expect(notice()).toBeNull();
+});
+
+test.each([
+  ["nobody is signed in", signInRequired],
+  ["there is no network", noNetwork],
+  ["somebody else is signed in", () => failure(409, "account_changed", "Another account is signed in on this device now.")],
+])("“Stop sharing” fails after she has deleted the account, because %s: nothing is said", async (_, reply) => {
+  const { hold, press, server } = await openApp();
+  const answer = hold("POST /api/trips/stop-sharing");
+  await press("Stop sharing");
+  await goToSettings();
+  server.answers["DELETE /api/account"] = () => void (server.account = null);
+  await deleteAccount();
+  await main().findByText(/Trip links do not work any more/);
+  await answer(reply);
+  await aMoment();
+  expect(notice()).toBeNull();
+});
+
+test("a deletion that is refused takes no words away", async () => {
+  const { hold, press, server } = await openApp();
+  const answer = hold("POST /api/trips/stop-sharing");
+  await press("Stop sharing");
+  await goToSettings();
+  await answer(noNetwork);
+  await waitFor(() => expect(notice()).not.toBeNull());
+  server.answers["DELETE /api/account"] = () => failure(403, "not_allowed", "That password is not right.");
+  await deleteAccount();
+  await screen.findByText("That password is not right.");
+  expect(words()).toMatch(/whether sharing has stopped/);
+});
+
+test("she deletes the account after another one was signed in for a while: the words about her link go", async () => {
+  const { press, server } = await openApp();
+  await main().findByRole("heading", { name: "Your trip to Saddar" });
+  server.account = BUSHRA;
+  await press("Stop sharing"); // the server refuses it, because it is for Amina
+  await waitFor(() => expect(words()).toMatch(/A trip link of that account may still work/));
+  server.account = ACCOUNT;
+  await comeBackToTheTab();
+  await screen.findByRole("link", { name: "Signed in as Amina" });
+  await goToSettings();
+  expect(words()).toMatch(/A trip link of that account may still work/);
+  server.answers["DELETE /api/account"] = () => void (server.account = null);
+  await deleteAccount();
+  await main().findByText(/Trip links do not work any more/);
+  expect(notice()).toBeNull();
+});
+
 test("on the page of the next person, nothing is said about a press of the person before", async () => {
   const { hold, press, server, state } = await openApp();
   const answer = hold("POST /api/trips/stop-sharing");

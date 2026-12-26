@@ -4,9 +4,10 @@ import { useEffect, useLayoutEffect, useState } from "react";
 import { forgetTrip } from "../pages/SafetyCheckIn/kept";
 import { LIMIT_MS } from "../services/api";
 import { changeAccount, checkAccount, meQuery, useAccountId } from "./useMe";
+import { tell } from "./useOutcome";
 
 /** The password for "asked to delete" can be wrong, so nothing goes from the screen yet. "ask again": it failed. */
-type News = "asked to sign out" | "asked to delete" | "signed out" | "ask again";
+type News = "asked to sign out" | "asked to delete" | "signed out" | "deleted" | "ask again";
 /** All that another tab hears. */
 type Message = { accountId: string; news: News };
 
@@ -18,8 +19,9 @@ const channels = new WeakMap<QueryClient, BroadcastChannel>(); // one client for
  */
 const leaving = new WeakMap<QueryClient, { until: number }>();
 
-function hear(client: QueryClient, news: News) {
-  if (news === "signed out") return changeAccount(client, null);
+function hear(client: QueryClient, { accountId, news }: Message) {
+  if (news === "deleted") tell({ press: "delete", accountId, pressedAt: Date.now() });
+  if (news === "deleted" || news === "signed out") return changeAccount(client, null);
   if (news === "ask again") {
     const asked = leaving.get(client);
     const isLast = () => leaving.get(client) === asked; // she can have pressed again in the meantime
@@ -34,7 +36,7 @@ function hear(client: QueryClient, news: News) {
  * this browser. A session that ends by itself is not told to the others, because then her trip has to stay.
  */
 export function tellEveryTab(client: QueryClient, message: Message) {
-  hear(client, message.news);
+  hear(client, message);
   channels.get(client)?.postMessage(message);
 }
 
@@ -61,7 +63,7 @@ export function useOtherTabs() {
     } catch {
       return; // the browser has none or refuses it: the app goes on as if this were the only tab
     }
-    channel.onmessage = ({ data }: MessageEvent<Message>) => data.accountId === whose && hear(client, data.news);
+    channel.onmessage = ({ data }: MessageEvent<Message>) => data.accountId === whose && hear(client, data);
     channels.set(client, channel);
     return () => {
       channels.delete(client);
