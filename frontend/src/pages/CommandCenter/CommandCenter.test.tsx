@@ -248,6 +248,13 @@ test("below 30 reports, the newest reports are there and the trend says why it i
   expect(reported.queryByRole("link", { name: "Report a problem" })).toBeNull();
 });
 
+test("the check of a report has the same two colours as in the list of all reports", async () => {
+  await openPage({ summary: () => FEW });
+  const reported = region("What people reported");
+  expect(reported.getAllByText("Verified")[0]!.className).toContain("text-mint");
+  expect(reported.getAllByText("Unverified")[0]!.className).toContain("text-amber");
+});
+
 test("without the names of places, a report still says where its square is", async () => {
   await openPage({ summary: () => FEW, facilities: broken });
   await region("What people reported").findAllByText("In a square at latitude 34.00125, longitude 71.50125");
