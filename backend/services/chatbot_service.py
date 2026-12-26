@@ -352,6 +352,10 @@ HELP_WITH_ONE_WORD = {
         "trip": ["check-in", "share-a-trip"],
         "contacts": ["trusted-contacts", "emergency-contacts"],
         "lighting": ["street-lighting"],
+        "alerts": ["check-in-alerts"],
+        "location": ["location", "share-a-trip"],
+        "insights": ["insights"],
+        "sharing": ["share-a-trip", "location"],
     }.items()
 }
 

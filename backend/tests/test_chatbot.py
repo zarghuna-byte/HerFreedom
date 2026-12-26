@@ -421,6 +421,8 @@ def test_help_with_a_subject_gets_the_numbers_and_the_fitting_question_to_press(
         ("help with login", ["forgot-password", "account-needed"]), ("help me with logging in", ["forgot-password", "account-needed"]),
         ("help with the map", ["safety-map"]), ("I need help with my trip please", ["check-in", "share-a-trip"]),
         ("help with contacts", ["trusted-contacts", "emergency-contacts"]), ("help with lighting", ["street-lighting"]),
+        ("help with alerts", ["check-in-alerts"]), ("help me with my location", ["location", "share-a-trip"]),
+        ("help with insights", ["insights"]), ("I need help with sharing", ["share-a-trip", "location"]),
     ],
 )
 def test_help_with_one_word_gets_the_numbers_and_the_fitting_questions_to_press(message, ids, page):
@@ -428,6 +430,13 @@ def test_help_with_one_word_gets_the_numbers_and_the_fitting_questions_to_press(
     assert (reply.kind, reply.reply) == ("urgent", chatbot_service.NUMBERS_ON_EVERY_PAGE)
     assert reply.emergency.contacts == emergency_contacts()
     assert reply.suggestions == [knowledge_base().entries[id].questions[0] for id in ids]
+
+
+def test_each_word_of_the_list_gets_its_questions():
+    # So a word that joins the list later is tested too, without a second list here.
+    for word, ids in chatbot_service.HELP_WITH_ONE_WORD.items():
+        reply = answer(f"help with {word}", None)
+        assert (reply.kind, reply.suggestions) == ("urgent", [knowledge_base().entries[id].questions[0] for id in ids])
 
 
 @pytest.mark.parametrize(
