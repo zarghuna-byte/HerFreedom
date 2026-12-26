@@ -676,6 +676,22 @@ test("a check of the account that finds another person after she has left change
   expect(words()).not.toMatch(/Amina|Saddar/);
 });
 
+test("when an answer fits again during the check of the account, that check goes on and there is no other one", async () => {
+  const { answer, asked, router } = await signedIn({ current_trip: TRIP });
+  answer("me", never);
+  answer("summary", () => bushras());
+  await comeBack();
+  await waitFor(() => expect(asked("me")).toBe(3)); // the second one was for the return to the tab
+  answer("summary", () => herSummary({ current_trip: TRIP }));
+  await comeBack();
+  expect(await inMain().findByRole("heading", { name: "Your trip to Saddar" })).toBeDefined();
+  await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+  expect(asked("me")).toBe(3);
+  // It can still fail, so leaving the page stops it and lets one go on that keeps a failure to itself.
+  await goToSettings(router);
+  await waitFor(() => expect(asked("me")).toBe(4));
+});
+
 test("answers that never fit do not make the page ask without end", async () => {
   const { answer, asked } = await signedIn({ current_trip: TRIP });
   answer("summary", () => {
@@ -1077,10 +1093,16 @@ test("when the newest groups do not load, the old ones stay and the map says fro
   expect(section.getByText(/^2 groups of reports\./)).toBeDefined();
   expect(map.getAllByRole("button", { name: /^Group A/ }).length).toBeGreaterThan(0);
 
-  answer("hotspots", () => hotspots(GROUPS));
+  const box = section.getByText(/^2 groups of reports\./).closest("[role=status]")!;
+  let finish!: (reply: object) => void;
+  answer("hotspots", () => new Promise((resolve) => (finish = resolve)));
   await user.click(section.getByRole("button", { name: "Try again" }));
-  await waitFor(() => expect(section.queryByRole("alert")).toBeNull());
-  expect((await section.findByText("This page now has the newest groups of reports.")).getAttribute("role")).toBe("status");
+  await waitFor(() => expect(box.textContent).toMatch(/^Loading the newest: groups of reports\.2 groups/));
+  expect(section.queryByRole("alert")).toBeNull();
+  expect(section.getAllByText(/loading the newest/i)).toHaveLength(1);
+  await act(async () => finish(hotspots(GROUPS)));
+  await waitFor(() => expect(box.textContent).toMatch(/^The newest have loaded: groups of reports\.2 groups/));
+  expect(box.isConnected).toBe(true); // a new element would not be told
 });
 
 test("when the newest reports and groups do not load, the map says it once, and one press asks for both", async () => {
@@ -1101,7 +1123,7 @@ test("when the newest reports and groups do not load, the map says it once, and 
   answer("incidents", () => incidents());
   answer("hotspots", () => hotspots(GROUPS));
   await user.click(section.getByRole("button", { name: "Try again" }));
-  expect(await section.findByText("This page now has the newest reports and groups of reports.")).toBeDefined();
+  expect(await section.findByText("The newest have loaded: reports, groups of reports.")).toBeDefined();
   expect([asked("incidents"), asked("hotspots")]).toEqual(before.map((times) => times + 1));
 });
 

@@ -5,7 +5,7 @@ import { Link } from "react-router";
 
 import { Button, buttonClass } from "../../components/common/Button";
 import { TryAgain } from "../../components/common/ErrorState";
-import { NotTheNewest } from "../../components/common/NotTheNewest";
+import { LoadingTheNewest, NotTheNewest } from "../../components/common/NotTheNewest";
 import { AreaSummary } from "../../components/maps/AreaSummary";
 import { ChosenOnMap } from "../../components/maps/ChosenOnMap";
 import type { PublicPlace, Selected } from "../../components/maps/details";
@@ -83,6 +83,7 @@ export function CityMapSection({ showNote }: { showNote: boolean }) {
               <p>{failed[0]!.query.error!.message}</p>
             </>
           )}
+          <LoadingTheNewest parts={layers} />
           {groups.length > 0 ? (
             <p>
               {groups.length === 1 ? "1 group of reports." : `${groups.length} groups of reports.`}{" "}
@@ -105,7 +106,7 @@ export function CityMapSection({ showNote }: { showNote: boolean }) {
           <p className="mt-1">An empty part of the map does not mean lower risk. Many events are never reported.</p>
         )}
       </div>
-      <div className="mt-2">
+      <div className="mt-2 empty:hidden">
         <NotTheNewest parts={layers} where="The map" />
       </div>
 

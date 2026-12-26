@@ -62,14 +62,17 @@ export function useSummary() {
   const doesNotFit = data !== undefined && accountId !== undefined && data.whose !== accountId;
   const checkFailed = me.status === "unavailable";
   const hadFailed = useRef(false);
+  const runningCheck = useRef<Promise<void>>(null);
   useEffect(() => {
     // When "Try again" finds that the account is still hers, the answer for someone else is old too. But that press
     // has just asked who is there, so only the answer has to come again.
-    let isChecking = !hadFailed.current || checkFailed;
+    const hasToCheck = !hadFailed.current || checkFailed;
     hadFailed.current = checkFailed;
     if (!doesNotFit) return;
-    void (isChecking ? checkAccount(client, { showFailure: true }) : Promise.resolve()).then(() => {
-      isChecking = false;
+    const check = hasToCheck ? checkAccount(client, { showFailure: true }) : Promise.resolve();
+    if (hasToCheck) runningCheck.current = check;
+    void check.then(() => {
+      if (runningCheck.current === check) runningCheck.current = null;
       // An answer that is still here did not go with a change of account. So she is back already, and it is old.
       return client.refetchQueries({
         queryKey: ["dashboard", accountId ?? "guest"],
@@ -77,14 +80,17 @@ export function useSummary() {
         predicate: ({ state }) => state.data !== undefined,
       });
     });
-    return () => {
-      if (!isChecking) return;
+  }, [client, doesNotFit, accountId, checkFailed]);
+  useEffect(
+    () => () => {
+      if (!runningCheck.current) return;
       // After she has left, a check that fails would clear a password that she types on the next page. So a check that
       // keeps a failure to itself goes on, because the next page must not stay with the wrong account.
       void client.cancelQueries({ queryKey: ["me"] }); // the key of `useMe`
       void checkAccount(client);
-    };
-  }, [client, doesNotFit, accountId, checkFailed]);
+    },
+    [client], // an effect of its own, or each answer that changes something above would start one more check
+  );
 
   const timesAsked = useRef(0);
   const isLooking = shared !== undefined && isLookingForHotspots(shared);

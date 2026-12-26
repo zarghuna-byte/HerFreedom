@@ -70,8 +70,8 @@ type LoadedProps<Data> = {
 /** Loading, failed or loaded. Neither of the first two may read as "there is nothing", or old data as the newest. */
 function Loaded<Data>({ query, what, toldAbove, children }: LoadedProps<Data>) {
   const { data, error, dataUpdatedAt, errorUpdateCount, isFetching, refetch } = query;
+  // What loads has no `role="status"` here: the line above the map already tells a screen reader.
   if (data === undefined) {
-    // No `role="status"`: the line above the map already tells a screen reader.
     if (isFetching || !error) return <p>Loading the {what}.</p>;
     if (toldAbove) return <p>The {what} did not load, so this list does not show them.</p>;
     return (
@@ -85,13 +85,10 @@ function Loaded<Data>({ query, what, toldAbove, children }: LoadedProps<Data>) {
   }
   return (
     <>
+      {error && isFetching && <p>Loading the newest {what}.</p>}
       {!toldAbove && <NotTheNewest parts={[{ name: what, query }]} where="This list" />}
-      {toldAbove && error && (
-        <p>
-          {isFetching
-            ? `Loading the newest ${what}.`
-            : `The newest ${what} did not load. This list shows what it had at ${timeOfCheck(dataUpdatedAt)}.`}
-        </p>
+      {toldAbove && error && !isFetching && (
+        <p>{`The newest ${what} did not load. This list shows what it had at ${timeOfCheck(dataUpdatedAt)}.`}</p>
       )}
       {children(data)}
     </>

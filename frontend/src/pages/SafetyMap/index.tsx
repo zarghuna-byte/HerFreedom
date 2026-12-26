@@ -6,6 +6,7 @@ import { flushSync } from "react-dom";
 import { Button } from "../../components/common/Button";
 import { ErrorState } from "../../components/common/ErrorState";
 import { timeOfCheck } from "../../components/common/LastCheck";
+import { LoadingTheNewest } from "../../components/common/NotTheNewest";
 import { AreaSummary } from "../../components/maps/AreaSummary";
 import { ChosenOnMap } from "../../components/maps/ChosenOnMap";
 import type { PublicPlace, Selected } from "../../components/maps/details";
@@ -89,10 +90,12 @@ export default function SafetyMap() {
   const notOnMap = layersOn.filter(({ query }) => query.data === undefined);
   const loading = notOnMap.filter(({ query }) => !query.isError).map(({ name }) => name);
   const missing = notOnMap.filter(({ query }) => query.isError).map(({ name }) => name);
-  // It loaded before, and the last try to load it again failed.
-  const old = layersOn.filter(({ query }) => query.data !== undefined && query.isError).map(({ name }) => name);
+  // They loaded before, and the last try to load them again failed.
+  const old = layersOn.filter(({ query }) => query.data !== undefined && query.isError);
+  const isLoadingAgain = old.some(({ query }) => query.isFetching);
   const reportsAsOf =
-    old.includes("reports") && `The map and the list show what they had at ${timeOfCheck(incidents.dataUpdatedAt)}.`;
+    old.some(({ name }) => name === "reports") &&
+    `The map and the list show what they had at ${timeOfCheck(incidents.dataUpdatedAt)}.`;
 
   // What she chose can be gone after each of these three.
   function changeFilters(next: Filters) {
@@ -147,13 +150,14 @@ export default function SafetyMap() {
           <p role="status" className="font-semibold">
             {!shown.reports
               ? "You turned the reports off, so the map does not show them."
-              : reportsAsOf && incidents.isFetching
-                ? `Loading the newest reports. ${reportsAsOf}`
-                : incidents.data?.plain}
+              : !(reportsAsOf && incidents.isFetching) && incidents.data?.plain}
           </p>
           {/* No `role="status"`: the line above the map already tells a screen reader. */}
           {loading.includes("reports") && (
             <p className="font-semibold">The reports are loading. The map does not show them yet.</p>
+          )}
+          {reportsAsOf && incidents.isFetching && (
+            <p className="font-semibold">{`Loading the newest reports. ${reportsAsOf}`}</p>
           )}
           <p>An empty part of the map does not mean lower risk. Many events are never reported.</p>
         </div>
@@ -195,7 +199,11 @@ export default function SafetyMap() {
                 {`${groups.length > 0 ? "Did not load" : "Not on the map, because it did not load"}: ${missing.join(", ")}.`}
               </p>
             )}
-            {old.length > 0 && <p>{`Not the newest: ${old.join(", ")}.`}</p>}
+            {/* The key: groups from memory for other filters are not the newest, after groups that did not load. */}
+            <LoadingTheNewest key={filterQuery} parts={layersOn} />
+            {old.length > 0 && !isLoadingAgain && (
+              <p>{`Not the newest: ${old.map(({ name }) => name).join(", ")}.`}</p>
+            )}
             {!shown.groups ? (
               <p>You turned the groups of reports off, so the map does not show them.</p>
             ) : groups.length > 0 ? (
@@ -320,7 +328,6 @@ export default function SafetyMap() {
               onShow={onShow}
             />
             <GroupsInList
-              key={filterQuery} // or groups from memory would read as the newest, after others that did not load
               query={hotspots}
               facilities={allFacilities}
               shown={shown.groups}

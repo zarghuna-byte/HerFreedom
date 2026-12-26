@@ -141,7 +141,7 @@ test("reports that did not load are never an empty map, and she can try again", 
 
 test("when the newest reports and groups do not load, the old ones stay and the page says from when they are", async () => {
   let answer = (reply: object): Reply => reply;
-  const { comeBack, layer, main, mapSection, onMap, user } = await openPage({
+  const { comeBack, layer, loadingMessages, main, mapSection, onMap, user } = await openPage({
     incidents: () => answer(incidents()),
     hotspots: () => answer(hotspots(GROUPS)),
   });
@@ -166,40 +166,69 @@ test("when the newest reports and groups do not load, the old ones stay and the 
   const gate = new Promise<void>((resolve) => (open = resolve));
   answer = (reply) => gate.then(() => reply);
   await user.click(within(alert.parentElement!).getByRole("button", { name: "Try again" }));
-  const loading = main.getByText(/^Loading the newest reports\. The map and the list show what they had at \d\d:\d\d\.$/);
-  expect(loading.getAttribute("role")).toBe("status");
+  const box = mapSection.getByText(/^2 groups of reports are/).closest("[role=status]")!;
+  expect(box.textContent).toMatch(/^Loading the newest: reports\.2 groups/); // one line, or the map would move
   await user.click(layer(HOTSPOTS).getByRole("button", { name: "Try again" }));
-  expect(layer(HOTSPOTS).getByText("Loading the newest groups of reports.")).toBeDefined();
+  expect(box.textContent).toMatch(/^Loading the newest: reports, groups of reports\.2 groups/);
+  // The words in the other places are for the eye. The box at the map tells a screen reader, once.
+  for (const text of [
+    main.getByText(/^Loading the newest reports\. The map and the list show what they had at \d\d:\d\d\.$/),
+    layer("Reports").getByText("Loading the newest reports."),
+    layer(HOTSPOTS).getByText("Loading the newest groups of reports."),
+  ])
+    expect(text.closest("[role=status]")).toBeNull();
+  expect(loadingMessages()).toHaveLength(1);
   await act(async () => open());
   await waitFor(() => expect(main.queryByText(/newest .*did not load|loading the newest|not the newest/i)).toBeNull());
-  expect(loading.textContent).toBe("The API counts the reports."); // so a screen reader says that it worked
+  expect(box.textContent).toMatch(/^The newest have loaded: reports, groups of reports\.2 groups/);
 });
 
-test("when “Try again” brings the newest groups only, a screen reader hears it", async () => {
+test("when “Try again” brings the newest groups only, a screen reader hears it at the map", async () => {
   let groups: () => Reply = () => hotspots(GROUPS);
-  const { comeBack, layer, user } = await openPage({ incidents: () => incidents(), hotspots: () => groups() });
+  const { comeBack, layer, mapSection, user } = await openPage({
+    incidents: () => incidents(),
+    hotspots: () => groups(),
+  });
   await layer(HOTSPOTS).findAllByRole("article");
-  const status = layer(HOTSPOTS).getByRole("status");
-  expect(status.textContent).toBe(""); // the first groups are told at the map
+  const box = mapSection.getByText(/^2 groups of reports are/).closest("[role=status]")!;
+  expect(box.textContent).toMatch(/^2 groups/);
 
   for (let time = 1; time <= 2; time++) {
     groups = failed;
     comeBack();
     await layer(HOTSPOTS).findByRole("alert");
-    expect(status.textContent).toBe("");
+    expect(box.textContent).toMatch(/^Not the newest: groups of reports\.2 groups/);
     let finish!: (reply: object) => void;
     groups = () => new Promise((resolve) => (finish = resolve));
     await user.click(layer(HOTSPOTS).getByRole("button", { name: "Try again" }));
-    await waitFor(() => expect(status.textContent).toBe("Loading the newest groups of reports."));
+    await waitFor(() => expect(box.textContent).toMatch(/^Loading the newest: groups of reports\.2 groups/));
     await act(async () => finish(hotspots(GROUPS))); // the same ones, so no other words on the page change
-    await waitFor(() => expect(status.textContent).toBe("This page now has the newest groups of reports."));
-    expect(status.isConnected).toBe(true); // a new element would not be told
+    await waitFor(() => expect(box.textContent).toMatch(/^The newest have loaded: groups of reports\.2 groups/));
+    expect(box.isConnected).toBe(true); // a new element would not be told
   }
+});
+
+test("a layer with old data that she turns off is not called the newest", async () => {
+  let groups: () => Reply = () => hotspots(GROUPS);
+  const { comeBack, layer, mapSection, user } = await openPage({
+    incidents: () => incidents(),
+    hotspots: () => groups(),
+  });
+  await layer(HOTSPOTS).findAllByRole("article");
+  const box = mapSection.getByText(/^2 groups of reports are/).closest("[role=status]")!;
+  groups = failed;
+  comeBack();
+  await layer(HOTSPOTS).findByRole("alert");
+  await user.click(layer(HOTSPOTS).getByRole("checkbox", { name: "Show groups of reports" }));
+  expect(box.textContent).toBe("You turned the groups of reports off, so the map does not show them.");
 });
 
 test("groups for another filter that are still in memory are not called the newest", async () => {
   let groups: () => Reply = () => hotspots(GROUPS);
-  const { comeBack, layer, main, user } = await openPage({ incidents: () => incidents(), hotspots: () => groups() });
+  const { comeBack, layer, main, mapSection, user } = await openPage({
+    incidents: () => incidents(),
+    hotspots: () => groups(),
+  });
   const timeOfDay = main.getByRole("combobox", { name: "Time of day" });
   await layer(HOTSPOTS).findAllByRole("article");
   await user.selectOptions(timeOfDay, "night");
@@ -211,7 +240,7 @@ test("groups for another filter that are still in memory are not called the newe
   await user.selectOptions(timeOfDay, "");
   await waitFor(() => expect(layer(HOTSPOTS).queryByRole("alert")).toBeNull());
   expect(layer(HOTSPOTS).getAllByRole("article")).toHaveLength(2);
-  expect(layer(HOTSPOTS).getByRole("status").textContent).toBe("");
+  expect(mapSection.getByText(/^2 groups of reports are/).closest("[role=status]")!.textContent).toMatch(/^2 groups/);
 });
 
 test("beside the map she reads what still loads, and then how many groups came", async () => {
