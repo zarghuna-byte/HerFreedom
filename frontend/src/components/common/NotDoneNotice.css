@@ -1,0 +1,20 @@
+/*
+ * The message stays at the top of the screen, and a control that gets the focus must not be under it. So the most
+ * height that the message can have is also the space that such a control keeps clear, with its ring.
+ */
+:root:has(.not-done) {
+  --not-done: min(40dvh, 15rem);
+  scroll-padding-top: calc(var(--not-done) + 0.5rem);
+}
+
+.not-done {
+  max-height: var(--not-done);
+}
+
+/* The menu and the maps beside a list also stick to the top, and scrolling cannot move them. They wait until then. */
+@media (width >= 64rem) {
+  :root:has(.not-done) :is(.sticky.lg\:flex, .lg\:sticky) {
+    position: relative;
+    top: auto;
+  }
+}

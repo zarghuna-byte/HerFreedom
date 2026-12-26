@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { onSessionChange } from "../../services/api";
 import { Button } from "./Button";
 import { Icon } from "./Icon";
+import "./NotDoneNotice.css";
 
 /** What would also have ended the link of an open trip. */
 const ENDS_LINK = ["POST /api/trips/stop-sharing", "POST /api/trips/complete", "DELETE /api/account"];
@@ -29,7 +30,7 @@ export function NotDoneNotice() {
   return (
     // Above the chat, which covers the page on a phone. While a dialog is open, the page is `inert`: this waits then, and
     // a screen reader hears it when the dialog closes. With large text it scrolls, so the Emergency button stays free.
-    <div className="sticky top-0 z-[1200] flex max-h-[50dvh] flex-wrap items-start justify-between gap-x-4 gap-y-2 overflow-y-auto bg-amber-soft px-4 py-3 text-amber shadow-card in-[[inert]]:invisible sm:px-6 lg:px-10">
+    <div className="not-done sticky top-0 z-[1200] flex flex-wrap items-start justify-between gap-x-4 gap-y-2 overflow-y-auto bg-amber-soft px-4 py-3 text-amber shadow-card in-[[inert]]:invisible sm:px-6 lg:px-10">
       <div role="alert" className="flex min-w-0 flex-1 basis-60 gap-3">
         <Icon name="alert" className="mt-0.5" />
         <p>
