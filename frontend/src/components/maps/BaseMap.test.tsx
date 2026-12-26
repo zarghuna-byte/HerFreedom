@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, createEvent, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Map as LeafletMap } from "leaflet";
 import { type ComponentProps, createRef } from "react";
@@ -297,6 +297,86 @@ test("the reply to a press comes into view, and nothing else moves the page", as
   await moment();
   expect(shown).toEqual([["Marked on the map", { block: "nearest" }]]);
   expect(screen.queryByText(/outside the area/)).toBeNull();
+});
+
+/** A press with its own time in milliseconds. */
+function press(target: Element, clientY: number, time: number) {
+  const click = createEvent.click(target, { clientX: 200, clientY, detail: 1 });
+  Object.defineProperty(click, "timeStamp", { value: time });
+  fireEvent(target, click);
+}
+
+test("a double tap on the map chooses one place, also when the page moved in between", () => {
+  const onPick = vi.fn();
+  const onSelect = vi.fn();
+  const places = [
+    { id: "node-1", type: "police", name: "Tehkal", label: "Tehkal", lat: 34, lon: 71.6 },
+    { id: "node-2", type: "police", name: "Hayatabad", label: "Hayatabad", lat: 34, lon: 71.45 },
+  ] as const;
+  const { container } = renderMap({
+    onPick,
+    zoom: 10,
+    children: <FacilityMarkers facilities={[...places]} selectedId={null} onSelect={onSelect} />,
+  });
+  press(container, 150, 1000);
+  press(container, 120, 1150);
+  press(container, 90, 1600); // still the same burst of taps
+  expect(onPick).toHaveBeenCalledOnce();
+  press(container, 120, 2600);
+  expect(onPick).toHaveBeenCalledTimes(2);
+
+  press(screen.getByRole("button", { name: "Tehkal, Police" }), 150, 4000);
+  press(screen.getByRole("button", { name: "Hayatabad, Police" }), 150, 4150);
+  press(container, 120, 4300);
+  expect(onSelect).toHaveBeenCalledExactlyOnceWith(places[0]);
+  expect(onPick).toHaveBeenCalledTimes(2);
+
+  // A key or a screen reader presses without a finger on the screen, so there is no double tap.
+  screen.getByRole("button", { name: "Hayatabad, Police" }).click();
+  screen.getByRole("button", { name: "Tehkal, Police" }).click();
+  expect(onSelect).toHaveBeenCalledTimes(3);
+});
+
+test("a double tap on the map does not press a button of the reply that came under the finger", () => {
+  const onGo = vi.fn();
+  const answer = <button onClick={onGo}>Go to the summary</button>;
+  const { container } = renderMap({ onPick: () => {}, answer });
+  const button = screen.getByRole("button", { name: "Go to the summary" });
+  press(container, 150, 1000);
+  press(button, 150, 1150);
+  expect(onGo).not.toHaveBeenCalled();
+  button.click(); // a key
+  expect(onGo).toHaveBeenCalledOnce();
+  press(button, 150, 1700);
+  expect(onGo).toHaveBeenCalledTimes(2);
+});
+
+test("a double tap zooms only a map on which a press chooses nothing", () => {
+  vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(prefers-reduced-motion: reduce)" }));
+  onTestFinished(() => void vi.unstubAllGlobals());
+  const { map, container, update } = renderMap();
+  // Some phones only send two presses, and Leaflet makes the double press of them.
+  press(container, 150, 1000);
+  press(container, 150, 1150);
+  expect(map.getZoom()).toBe(14);
+  fireEvent.doubleClick(container, { clientX: 200, clientY: 150 });
+  expect(map.getZoom()).toBe(15);
+
+  // The page moved after the first press, so a zoom would go to another place.
+  update({ onPick: () => {} });
+  press(container, 150, 3000);
+  press(container, 120, 3150);
+  fireEvent.doubleClick(container, { clientX: 200, clientY: 120 });
+  expect(map.getZoom()).toBe(15);
+});
+
+test("each quick press on a zoom button counts", () => {
+  vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(prefers-reduced-motion: reduce)" }));
+  onTestFinished(() => void vi.unstubAllGlobals());
+  const { map, container } = renderMap({ onPick: () => {} });
+  press(container, 150, 1000);
+  for (const time of [1100, 1200, 1300]) press(screen.getByRole("button", { name: "Zoom in" }), 20, time);
+  expect(map.getZoom()).toBe(16);
 });
 
 test("a marker without a press is a picture with a name", () => {

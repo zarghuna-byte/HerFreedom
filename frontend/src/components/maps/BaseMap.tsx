@@ -11,6 +11,12 @@ import { MapNotes, TILE_URL } from "./MapNotes";
 
 const PICTURES_LIMIT_MS = 10_000;
 
+/**
+ * The page can move after a press, so the second tap of a double tap would land on another place of the map. Within
+ * this time it is the same press. The time decides and not `event.detail`, because not every phone counts taps.
+ */
+const SAME_PRESS_MS = 500;
+
 type BaseMapProps = {
   /** What the map shows, for screen readers. */
   label: string;
@@ -64,6 +70,7 @@ export function BaseMap({
   const [still] = useState(prefersReducedMotion);
   const outsideRef = useRef<HTMLParagraphElement>(null);
   const answerRef = useRef<HTMLDivElement>(null);
+  const lastPress = useRef(-Infinity);
   const hintId = useId();
   useImperativeHandle(ref, () => map!, [map]);
 
@@ -87,6 +94,11 @@ export function BaseMap({
     setTimeout(() => (outsideRef.current ?? answerRef.current)?.scrollIntoView({ block: "nearest" })); // when it is there
   }
 
+  /** `detail` is 0 for a key or a screen reader. There is no finger on the screen then, and each press counts. */
+  function isSamePress({ detail, timeStamp }: Pick<UIEvent, "detail" | "timeStamp">) {
+    return detail > 0 && timeStamp - lastPress.current < SAME_PRESS_MS;
+  }
+
   function pick(point: Point) {
     if (!onPick) return;
     const inside = isInside(point, bounds);
@@ -105,8 +117,13 @@ export function BaseMap({
         }}
         onClickCapture={(event) => {
           // Not for the zoom buttons.
-          if (map?.getContainer().contains(event.target as Node) && !wasMoved(map)) beforePress();
+          if (!map?.getContainer().contains(event.target as Node) || wasMoved(map)) return;
+          if (onPick && isSamePress(event)) event.stopPropagation();
+          else beforePress();
+          if (event.detail) lastPress.current = event.timeStamp;
         }}
+        // A map that opened without `onPick` still zooms by a double press when it gets one.
+        onDoubleClickCapture={(event) => onPick && event.stopPropagation()}
       >
         <MapContainer
           ref={setMap}
@@ -165,7 +182,12 @@ export function BaseMap({
         </div>
       </div>
 
-      {answer && <div ref={answerRef}>{answer}</div>}
+      {answer && (
+        // The second tap of a double tap on the map can land on a button in here.
+        <div ref={answerRef} onClickCapture={(event) => isSamePress(event) && event.stopPropagation()}>
+          {answer}
+        </div>
+      )}
       <MapNotes hintId={hintId} />
     </div>
   );
@@ -200,7 +222,7 @@ function Presses({ onPress }: { onPress: (point: Point) => void }) {
 
 /** Moving the map with the mouse ends in a click too. Leaflet does not count it, but has no public way to ask. */
 function wasMoved(map: LeafletMap): boolean {
-  return (map as unknown as { _draggableMoved(map: LeafletMap): boolean })._draggableMoved(map);
+  return (map as unknown as { _draggableMoved?(map: LeafletMap): boolean })._draggableMoved?.(map) ?? false;
 }
 
 /** Tells when no picture of the current view arrived. One missing picture among others is not worth a message. */
