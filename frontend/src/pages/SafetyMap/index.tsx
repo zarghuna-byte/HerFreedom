@@ -219,6 +219,7 @@ export default function SafetyMap() {
                 <ChosenOnMap
                   selected={selected}
                   chosen={chosen}
+                  isFiltered={filterQuery !== ""}
                   place={place}
                   facilities={allFacilities}
                   onGoToSummary={() => summaryHeading.current!.focus()}

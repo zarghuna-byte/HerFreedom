@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 
-import { checkAccountAgain, useAccountId, useMe } from "../../hooks/useMe";
+import { checkAccount, useAccountId, useMe } from "../../hooks/useMe";
 import { api, type ApiError } from "../../services/api";
 import type { components } from "../../services/api-types";
 import { tripQuery } from "../SafetyCheckIn/trip";
@@ -58,7 +58,7 @@ export function useSummary() {
   const doesNotFit = data !== undefined && accountId !== undefined && data.whose !== accountId;
   useEffect(() => {
     if (!doesNotFit) return;
-    void checkAccountAgain(client).then(() =>
+    void checkAccount(client).then(() =>
       // An answer that is still here did not go with a change of account. So she is back already, and it is old.
       client.refetchQueries({
         queryKey: ["dashboard", accountId ?? "guest"],

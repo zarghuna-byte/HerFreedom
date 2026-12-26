@@ -78,11 +78,13 @@ function subscribe(listener: () => void) {
 /**
  * For the moment when she takes her trip off the screen, and when she may be signed out without a reply that says so:
  * then it looks as if the session had ended by itself, and the next person at this tab would see her trip. The account
- * stays, because if she is still signed in, Check-in loads the trip again and goes on.
+ * stays, because if she is still signed in, Check-in loads the trip again and goes on. The Command Center has a copy of
+ * the trip, and her routes.
  */
 export function forgetTrip(client: QueryClient) {
   write(client, { ...NOTHING, accountId: read(client).accountId });
   void client.resetQueries({ queryKey: ["trips"] });
+  void client.resetQueries({ queryKey: ["dashboard"] });
 }
 
 /** For another page that has seen that the link is gone. A guest must not read that it still works. */

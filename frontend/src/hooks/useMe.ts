@@ -61,10 +61,6 @@ export function useAccountId(): string | null | undefined {
   return data === undefined ? undefined : (data?.id ?? null);
 }
 
-/** For an answer that does not fit the person whom this tab knows, because she signed in or out somewhere else. */
-export const checkAccountAgain = (client: QueryClient) =>
-  client.refetchQueries({ queryKey: ME }, { cancelRefetch: false });
-
 type PersonChange = (client: QueryClient, accountId: string | null) => void;
 const personListeners = new Set<PersonChange>();
 const tellPersonChange: PersonChange = (...change) => personListeners.forEach((listener) => listener(...change));
@@ -103,10 +99,12 @@ export function updateAccount(client: QueryClient, account: Account) {
   if (lastAnswer(client)?.id === account.id) changeAccount(client, account);
 }
 
-/** Call this when a change of the account may be saved although it failed, for example because the reply was lost. */
-export function checkAccount(client: QueryClient) {
-  void client.refetchQueries({ queryKey: ME });
-}
+/**
+ * Call this when the account can be another one than this tab knows: a change may be saved although it failed, for
+ * example because the reply was lost, or an answer is for someone else. A check that already runs is asked again,
+ * because it can be older than that.
+ */
+export const checkAccount = (client: QueryClient) => client.refetchQueries({ queryKey: ME });
 
 /**
  * Cancels and removes every query except "who is signed in" and public data. What is on the screen loads again.

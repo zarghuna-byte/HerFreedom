@@ -1,7 +1,8 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, describe, expect, test, vi } from "vitest";
 
-import { ACCOUNT, renderApp, stubMe } from "../../test-utils";
+import { ACCOUNT, renderApp, stubMe, WAYS_TO_LOAD_AGAIN } from "../../test-utils";
+import { keepPress, readPress } from "../SafetyCheckIn/press";
 import { FACILITIES, GROUPS, hotspots, incidents, REPORTS, SUMMARY as AREA } from "../SafetyMap/fixtures";
 import {
   EMPTY,
@@ -30,6 +31,7 @@ const PATHS = {
   trip: "/api/trips/current",
   complete: "/api/trips/complete",
   contacts: "/api/contacts",
+  signOut: "/api/auth/logout",
 };
 type Name = keyof typeof PATHS;
 
@@ -56,6 +58,7 @@ function stubServer(answers: Partial<Record<Name, Reply>>) {
     trip: guest,
     complete: guest,
     contacts: () => [],
+    signOut: offline,
     ...answers,
   };
   stubMe("guest"); // removes the stub after the test
@@ -77,6 +80,7 @@ function stubServer(answers: Partial<Record<Name, Reply>>) {
 const NOW = Date.parse("2026-12-25T13:05:00Z");
 
 beforeEach(() => {
+  localStorage.clear();
   vi.useFakeTimers({ toFake: ["Date"], now: NOW });
   // jsdom has no layout, and Leaflet needs the size of the map.
   vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(400);
@@ -386,6 +390,22 @@ test.each<[string, OpenTrip, number, number]>([
   expect(screen.queryAllByText(PASSED)).toHaveLength(lines);
 });
 
+test.each<[string, OpenTrip | null, string]>([
+  ["has ended", null, "You have no open trip"],
+  ["is another one", { ...TRIP, destination_name: "Hayatabad" }, "Your trip to Hayatabad"],
+])("a press on “Stop sharing” still counts when this page hears that the trip %s", async (_, next, name) => {
+  const { answer, router } = await signedIn({ current_trip: TRIP }, { trip: () => ({ ...TRIP, ...IN_CHECK_IN }) });
+  vi.setSystemTime(NOW + 1000);
+  await act(() => router.navigate("/app/check-in"));
+  await screen.findByRole("heading", { name: /^Your trip to/ }, { timeout: 5000 });
+  keepPress(IN_CHECK_IN.id, "stop");
+  answer("summary", () => herSummary({ current_trip: next }));
+  vi.setSystemTime(NOW + 2000);
+  await act(() => router.navigate("/app"));
+  await inMain().findByRole("heading", { name });
+  expect(readPress(IN_CHECK_IN.id)).toBe("stop"); // the answer can be about the next person at this browser
+});
+
 /** She looked at Safety Check-in three hours ago, and opens this page for the first time while the summary fails. */
 async function openAfterCheckIn(trip: object | null) {
   const server = stubServer({ me: amina, summary: broken, trip: () => Response.json(trip) });
@@ -483,8 +503,8 @@ test("nothing of a person who signed in a moment ago stands under the name of th
   const { answer, asked } = await signedIn({ current_trip: TRIP, recent_routes: ROUTES });
   answer("me", () => new Promise((resolve) => (tell = resolve)));
   answer("summary", () => bushras({ current_trip: HER_TRIP, recent_routes: HER_ROUTES }));
-  await comeBack(); // long before the account is checked again by itself
-  await waitFor(() => expect(asked("me")).toBe(2));
+  await comeBack(); // within the minute
+  await waitFor(() => expect(asked("me")).toBe(3));
   expect(screen.getByRole("link", { name: "Signed in as Amina" })).toBeDefined();
   expect(words()).not.toMatch(/Hayatabad|Saddar|saved comparison|no open trip|no longer open|Sign in/);
   expect(told()).toEqual([]);
@@ -515,8 +535,28 @@ test("an answer for someone else does not bring back what Check-in knew before t
   answer("me", never);
   answer("summary", () => bushras());
   await comeBack();
-  await waitFor(() => expect(asked("me")).toBe(2));
+  await waitFor(() => expect(asked("me")).toBe(3));
   expect(words()).not.toMatch(/no longer open|no open trip/);
+});
+
+test("a check of the account that began before the other person signed in is asked again", async () => {
+  const { answer, asked } = await signedIn({ current_trip: TRIP });
+  answer("me", () => (asked("me") === 2 ? new Promise(() => {}) : BUSHRA));
+  answer("summary", () => bushras({ current_trip: HER_TRIP }));
+  await comeBack();
+  await screen.findByRole("link", { name: "Signed in as Bushra" });
+  expect(await inMain().findByRole("heading", { name: "Your trip to Hayatabad" })).toBeDefined();
+});
+
+test("after “Sign out” without a reply, nothing of hers is left on this page", async () => {
+  const { answer, router, user } = await signedIn({ current_trip: TRIP, recent_routes: ROUTES });
+  await goToSettings(router);
+  await user.click(await screen.findByRole("button", { name: "Sign out" }));
+  await screen.findByText(/you may already be signed out/);
+  answer("summary", offline);
+  await act(() => router.navigate("/app"));
+  await inMain().findByRole("alert");
+  expect(words()).not.toMatch(/Saddar|City Hospital|saved comparison/);
 });
 
 test("when the account cannot be checked after an answer for someone else, she can check again", async () => {
@@ -527,7 +567,7 @@ test("when the account cannot be checked after an answer for someone else, she c
   expect(await inMain().findByRole("heading", { name: "We could not check your account" })).toBeDefined();
   expect(words()).not.toMatch(/Hayatabad|Saddar/);
   answer("me", bushra);
-  await user.click(inMain().getByRole("button", { name: "Check again" }));
+  await user.click(inMain().getByRole("button", { name: "Try again" }));
   expect(await inMain().findByRole("heading", { name: "Your trip to Hayatabad" })).toBeDefined();
 });
 
@@ -590,12 +630,8 @@ test("when the account cannot be checked, the public parts stay and she can chec
   expect(screen.queryByRole("alert")).toBeNull();
 
   answer("me", amina);
-  const again = inMain().getByRole("button", { name: "Check again" });
-  const place = again.closest("section")!;
-  await user.click(again);
+  await user.click(inMain().getByRole("button", { name: "Try again" }));
   expect(await inMain().findByRole("heading", { name: "Your trip to Saddar" })).toBeDefined();
-  expect(document.activeElement).toBe(place);
-  expect(place.textContent).toContain("Your trip to Saddar");
 });
 
 test("a check of the account that fails later takes nothing away", async () => {
@@ -654,12 +690,27 @@ test.each<[string, Reply, string]>([
   answer("summary", () => new Promise((resolve) => (finish = resolve)));
   await user.click(inMain().getByRole("button", { name: "Try again" }));
   const heading = screen.getByRole("heading", { level: 1 });
-  expect(document.activeElement).toBe(heading);
+  await waitFor(() => expect(document.activeElement).toBe(heading));
   expect(told()).toEqual([LOADING]);
   await act(async () => finish(herSummary({ current_trip: TRIP })));
   expect(await inMain().findByRole("heading", { name: "Your trip to Saddar" })).toBeDefined();
   expect(told()).toEqual([expect.stringMatching(CHECKED)]);
   expect(document.activeElement).toBe(heading);
+});
+
+describe.each<[string, Partial<Record<Name, Reply>>, string, string]>([
+  ["the numbers", { summary: broken }, "summary", "Command Center"],
+  ["the account", { me: broken }, "me", "Command Center"],
+  ["the map", { incidents: broken }, "incidents", "Map"],
+])("when %s did not load", (_, answers, name, heading) => {
+  test.each(WAYS_TO_LOAD_AGAIN)("the focus goes to the heading above it when %s", async (_, loadAgain) => {
+    const { answer } = await open(answers);
+    const again = await inMain().findByRole("button", { name: "Try again" });
+    answer(name as Name, never);
+    await loadAgain(again);
+    await waitFor(() => expect(textOf(document.activeElement!)).toBe(heading));
+    expect(again.isConnected).toBe(false);
+  });
 });
 
 test("with no connection there is one alert, and one press asks for everything again", async () => {
@@ -883,7 +934,6 @@ test("when only the groups fail, the reports stay on the map and she can ask for
   await user.click(section.getByRole("button", { name: "Try again" }));
   expect((await map.findAllByRole("button", { name: /^Group A/ })).length).toBeGreaterThan(0);
   expect(section.queryByText(/did not load/)).toBeNull();
-  expect(textOf(document.activeElement!)).toBe("Map");
 });
 
 test("a map that has no reports says so in the words of the API, and one that waits does not", async () => {

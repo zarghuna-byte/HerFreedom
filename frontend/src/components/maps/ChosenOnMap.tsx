@@ -6,13 +6,22 @@ type ChosenOnMapProps = {
   selected: Selected | null;
   /** The same as it is now, from `asOfNow`. */
   chosen: Selected | null;
+  /** The page asks only for the reports that match her filters. */
+  isFiltered?: boolean;
   place: { label: string } | null;
   facilities: MapFacility[];
   onGoToSummary: () => void;
 };
 
 /** What she chose on the map, in words. For `answer` of the map, so it is on the same screen as the press. */
-export function ChosenOnMap({ selected, chosen, place, facilities, onGoToSummary }: ChosenOnMapProps) {
+export function ChosenOnMap({
+  selected,
+  chosen,
+  isFiltered = false,
+  place,
+  facilities,
+  onGoToSummary,
+}: ChosenOnMapProps) {
   return (
     <div
       role="status"
@@ -25,7 +34,7 @@ export function ChosenOnMap({ selected, chosen, place, facilities, onGoToSummary
         <p>
           {`The reports loaded again, and ${
             selected.kind === "square"
-              ? "now none is in the square that you chose"
+              ? `now none ${isFiltered ? "that matches your filters " : ""}is in the square that you chose`
               : "the group that you chose has changed or is gone"
           }. That does not mean lower risk.`}
         </p>

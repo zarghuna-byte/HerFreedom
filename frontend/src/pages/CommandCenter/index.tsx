@@ -1,5 +1,4 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useRef } from "react";
 
 import { ErrorState } from "../../components/common/ErrorState";
 import { IndicatorCard } from "../../components/common/IndicatorCard";
@@ -14,15 +13,12 @@ import { YourTrip } from "./YourTrip";
 
 export default function CommandCenter() {
   const client = useQueryClient();
-  const heading = useRef<HTMLHeadingElement>(null);
-  const tripBox = useRef<HTMLElement>(null);
   const { summary, me, accountId, shared, hers, trip, tripUpdatedAt, sessionHasEnded, isSomeoneElse } = useSummary();
   const { dataUpdatedAt, error, errorUpdateCount, isFetching } = summary;
   const failed = error !== null && !isFetching;
   const hasNothing = failed && !shared;
 
   function tryAgain() {
-    heading.current!.focus(); // the button goes away
     // Without a network the map and the account failed too, and one press is enough for all of them.
     void client.refetchQueries({ type: "active", predicate: ({ state }) => state.status === "error" });
   }
@@ -43,9 +39,7 @@ export default function CommandCenter() {
     <div className="@container space-y-10 wrap-anywhere">
       <div className="space-y-6">
         <div>
-          <h1 ref={heading} tabIndex={-1} className="text-3xl outline-none">
-            Command Center
-          </h1>
+          <h1 className="text-3xl">Command Center</h1>
           <p className="mt-2 max-w-prose">What public data says about Peshawar, and where to go next.</p>
           <LastCheck
             query={{ data: shared, dataUpdatedAt, error, isFetching }}
@@ -62,7 +56,6 @@ export default function CommandCenter() {
           />
         )}
         <YourTrip
-          ref={tripBox}
           me={me}
           accountId={accountId}
           trip={trip}

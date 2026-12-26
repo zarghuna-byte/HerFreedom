@@ -12,6 +12,6 @@ export function usePreferences() {
     // Also removes what was loaded, because turning route history off deletes the saved routes.
     onSuccess: (account) => updateAccount(client, account),
     // It may be saved all the same, and then the page has to show it.
-    onError: () => checkAccount(client),
+    onError: () => void checkAccount(client),
   });
 }

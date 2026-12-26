@@ -1,9 +1,10 @@
-import { type ReactNode, type RefObject, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Link } from "react-router";
 
 import { Badge } from "../../components/common/Badge";
-import { Button, buttonClass } from "../../components/common/Button";
+import { buttonClass } from "../../components/common/Button";
 import { Card } from "../../components/common/Card";
+import { TryAgain } from "../../components/common/ErrorState";
 import { Icon } from "../../components/common/Icon";
 import type { Me } from "../../hooks/useMe";
 import { useNow } from "../../hooks/useNow";
@@ -24,29 +25,21 @@ type YourTripProps = {
   isSomeoneElse: boolean;
   /** The numbers and her trip did not load, and the page says so above this. */
   failed: boolean;
-  /** Takes the focus when a button in here goes away. */
-  ref: RefObject<HTMLElement | null>;
 };
 
 /** The first thing on the page: her open trip, or what she can do about one. */
-export function YourTrip({ ref, ...props }: YourTripProps) {
+export function YourTrip(props: YourTripProps) {
   const { accountId, sessionHasEnded, trip } = props;
-  function checkAgain(retry: () => void) {
-    ref.current!.focus({ preventScroll: true }); // the button goes away
-    retry();
-  }
   return (
-    <section ref={ref} tabIndex={-1} aria-label="Your trip" className="outline-none">
+    <section aria-label="Your trip">
       {accountId && !sessionHasEnded && <TripNews key={accountId} trip={trip} />}
-      <State {...props} onCheckAgain={checkAgain} />
+      <State {...props} />
     </section>
   );
 }
 
-type StateProps = Omit<YourTripProps, "ref"> & { onCheckAgain: (retry: () => void) => void };
-
 /** `Way` has a key, so it is the same link in all of these. It keeps the focus when her trip or her session ends. */
-function State({ me, accountId, trip, sessionHasEnded, isSomeoneElse, failed, onCheckAgain }: StateProps) {
+function State({ me, accountId, trip, sessionHasEnded, isSomeoneElse, failed }: YourTripProps) {
   const now = useNow();
   if ((accountId === undefined || isSomeoneElse) && me.status === "unavailable") {
     return (
@@ -55,11 +48,7 @@ function State({ me, accountId, trip, sessionHasEnded, isSomeoneElse, failed, on
           This does not mean that you are signed out, and an open trip goes on. {!failed && me.error.message}
         </p>
         {/* When the numbers failed too, their "Try again" is above this and also checks the account. */}
-        {!failed && (
-          <Button variant="secondary" onClick={() => onCheckAgain(me.retry)}>
-            Check again
-          </Button>
-        )}
+        {!failed && <TryAgain onClick={me.retry} />}
       </Panel>
     );
   }

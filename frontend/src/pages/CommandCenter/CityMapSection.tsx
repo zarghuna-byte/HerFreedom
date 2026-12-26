@@ -4,6 +4,7 @@ import { useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 
 import { Button, buttonClass } from "../../components/common/Button";
+import { TryAgain } from "../../components/common/ErrorState";
 import { AreaSummary } from "../../components/maps/AreaSummary";
 import { ChosenOnMap } from "../../components/maps/ChosenOnMap";
 import type { PublicPlace, Selected } from "../../components/maps/details";
@@ -27,7 +28,6 @@ export function CityMapSection() {
   const [selected, setSelected] = useState<Selected | null>(null);
   const [place, setPlace] = useState<Place | null>(null);
   const [map, setMap] = useState<LeafletMap | null>(null); // null until the file of the map is here
-  const heading = useRef<HTMLHeadingElement>(null);
   const placeHeading = useRef<HTMLHeadingElement>(null);
   const summaryHeading = useRef<HTMLHeadingElement>(null);
 
@@ -47,7 +47,6 @@ export function CityMapSection() {
   const failed = layers.filter(({ query }) => query.isError);
 
   function loadAgain() {
-    heading.current!.focus(); // the button goes away
     for (const query of [incidents, hotspots, places]) if (query.isError) void query.refetch();
   }
 
@@ -63,7 +62,7 @@ export function CityMapSection() {
 
   return (
     <section aria-labelledby="map-heading">
-      <h2 id="map-heading" ref={heading} tabIndex={-1} className="scroll-mt-6 text-2xl">
+      <h2 id="map-heading" className="text-2xl">
         Map
       </h2>
       <div className={`mt-4 rounded-card p-4 ${layers.length > 0 ? "bg-amber-soft text-amber" : "bg-blush"}`}>
@@ -96,11 +95,7 @@ export function CityMapSection() {
         )}
         {/* Never the groups or the reason alone: only the note says that the search can miss a group. */}
         {hotspots.data && <p className="mt-1">{hotspots.data.evidence.note}</p>}
-        {failed.length > 0 && (
-          <Button variant="secondary" className="my-2" onClick={loadAgain}>
-            Try again
-          </Button>
-        )}
+        {failed.length > 0 && <TryAgain className="my-2" onClick={loadAgain} />}
         {/* Without any report, the words of the API say it. */}
         {incidents.data?.reports.length !== 0 && (
           <p className="mt-1">An empty part of the map does not mean lower risk. Many events are never reported.</p>
