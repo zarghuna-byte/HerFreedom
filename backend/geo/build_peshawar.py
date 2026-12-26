@@ -272,6 +272,12 @@ class ReviewedEntry(BaseModel):
         return self
 
 
+def first_phone(tags: Mapping[str, str]) -> str | None:
+    """One number. The map often has several in one tag, with ";" between them."""
+    values = [tags.get(key, "") for key in ("phone", "contact:phone", "mobile")]
+    return next((number.strip() for value in values for number in value.split(";") if number.strip()), None)
+
+
 def find_facilities(frame: gpd.GeoDataFrame, reviewed: Mapping[str, ReviewedEntry] = {}) -> list[Facility]:
     by_type: dict[FacilityType, list[Feature]] = {}
     for feature in read_features(frame):
@@ -287,7 +293,7 @@ def find_facilities(frame: gpd.GeoDataFrame, reviewed: Mapping[str, ReviewedEntr
             name_ur=feature.tags.get("name:ur"),
             lat=feature.lat,
             lon=feature.lon,
-            phone=next(filter(None, map(feature.tags.get, ("phone", "contact:phone", "mobile"))), None),
+            phone=first_phone(feature.tags),
             opening_hours=feature.tags.get("opening_hours"),
             osm_url=f"https://www.openstreetmap.org/{feature.id.replace('-', '/')}",
         )

@@ -289,7 +289,7 @@ def test_search_looks_in_places_and_facilities_and_shows_each_feature_once():
 
 
 @pytest.mark.parametrize(
-    "q", ["Qissa Khwani", "qisa khwanni bazar", "QISSAKHWANI", "bazar qissa", "Qiss", "Qissa Khwani ke qareeb"]
+    "q", ["Qissa Khwani", "qisa khwanni bazar", "QISSAKHWANI", "bazar qissa", "Qissa Khwani ke qareeb"]
 )
 def test_a_doubled_letter_is_the_same_as_a_single_one(q):
     assert search(q, [make_place("node-1", "marketplace", "Qisa Khwani Bazaar")]) == ["Qisa Khwani Bazaar"]
@@ -315,7 +315,10 @@ def test_the_typed_spelling_comes_before_the_other_one():
     [
         ("street 55", "Street 5"),
         ("اللہ چوک", "الہ چوک"),
-        ("aa", "Park"),  # one letter is not enough to search for
+        ("aa", "Park"),
+        ("Qiss", "Qisa Khwani Bazaar"),  # three letters would be left, and these are in too many names
+        ("noor", "Northwest Hospital"),
+        ("nor", "Noor Hospital"),
     ],
 )
 def test_what_a_doubled_letter_does_not_find(q, name):
@@ -731,6 +734,14 @@ def test_ordinary_wording_finds_the_right_place(client, q, ids):
 def test_a_well_known_place_is_found_with_another_spelling(client, q, name):
     first = client.get("/api/places/search", params={"q": q}).json()[0]
     assert (first["name_en"] or first["name"]) == name
+
+
+@pytest.mark.parametrize("q", ["Noor", "Cool", "Neem", "Hoor", "Moon", "Deen"])
+def test_a_short_word_finds_only_names_that_have_all_its_letters(client, q):
+    # With one letter less, "noor" is in "Northwest", "cool" in "College" and "neem" in "Cinema".
+    for place in client.get("/api/places/search", params={"q": q, "limit": 20}).json():
+        names = [normalise(place[key] or "").replace(" ", "") for key in ("name", "name_en", "name_ur")]
+        assert any(q.lower() in name for name in names), names
 
 
 @pytest.mark.parametrize(

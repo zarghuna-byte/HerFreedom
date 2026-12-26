@@ -280,6 +280,30 @@ test("when only one of the two did not load, the message names that one", async 
   expect(main.queryByRole("alert")).toBeNull();
 });
 
+test.each<["incidents" | "hotspots", RegExp]>([
+  [
+    "incidents",
+    /^The reports did not load, and neither did the newest groups of reports ?The map and the list show the groups of reports that they had at \d\d:\d\d\. The server has a problem\.$/,
+  ],
+  [
+    "hotspots",
+    /^The groups of reports did not load, and neither did the newest reports ?The map and the list show the reports that they had at \d\d:\d\d\. The server has a problem\.$/,
+  ],
+])("when both fail and the %s never loaded, the message calls only the other one old", async (neverLoaded, message) => {
+  let works = true;
+  const { comeBack, main } = await openPage({
+    incidents: () => (works && neverLoaded !== "incidents" ? incidents() : failed()),
+    hotspots: () => (works && neverLoaded !== "hotspots" ? hotspots(GROUPS) : failed()),
+  });
+  const alert = await main.findByRole("alert");
+  expect(alert.textContent).toMatch(/^The (reports|groups of reports) did not load ?The server has a problem\.$/);
+
+  works = false;
+  comeBack();
+  await main.findByText(/, and neither did the newest/);
+  expect(main.getByRole("alert").textContent).toMatch(message);
+});
+
 test("two reasons are both in the one message", async () => {
   const { main } = await openPage({ incidents: failed, hotspots: tooBusy });
   expect((await main.findByRole("alert")).textContent).toMatch(

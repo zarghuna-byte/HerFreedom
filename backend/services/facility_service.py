@@ -63,9 +63,14 @@ def normalise(text: str) -> str:
     return " ".join(SAME_WORDS.get(word, word) for word in words)
 
 
+# With fewer letters, a word is a part of too many names: "nor" for "noor" is in "Northwest" too.
+MIN_LETTERS_LEFT = 4
+
+
 def undouble(text: str) -> str:
     """The text without doubled letters: "qissa" becomes "qisa". People and the map write such names in both ways."""
-    return re.sub(r"([a-z])\1+", r"\1", text)
+    pairs = [(word, re.sub(r"([a-z])\1+", r"\1", word)) for word in text.split()]
+    return " ".join(short if len(short) >= MIN_LETTERS_LEFT else word for word, short in pairs)
 
 
 # These do not count when the query has other words.
@@ -143,18 +148,19 @@ def search_entry(place: Place, type: FacilityType | None) -> SearchEntry:
     names |= {normalise(name) for name in OTHER_NAMES.get(place.id, ())}
     # Urdu has two spellings of "hospital". With both here, a half-typed word finds the place too.
     names |= {name.replace("ہسپتال", "اسپتال") for name in names} | {name.replace("اسپتال", "ہسپتال") for name in names}
+    return SearchEntry(place, types, names, *parts_of(names), type_words=type_words, detail=detail)
+
+
+def parts_of(names: set[str]) -> tuple[set[str], set[str]]:
+    """The fields `words` and `joined` of a `SearchEntry`."""
     split_names = [name.split() for name in names]
-    return SearchEntry(
-        place, types, names,
-        words=set().union(*split_names),
-        joined={"".join(words[start:]) for words in split_names for start in range(len(words))},
-        type_words=type_words,
-        detail=detail,
-    )
+    joined = {"".join(words[start:]) for words in split_names for start in range(len(words))}
+    return set().union(*split_names), joined
 
 
 def undoubled_entry(entry: SearchEntry) -> SearchEntry:
-    names, words, joined = ({undouble(text) for text in texts} for texts in (entry.names, entry.words, entry.joined))
+    names = {undouble(name) for name in entry.names}
+    words, joined = parts_of(names)
     return entry._replace(names=names, words=words, joined=joined)
 
 
@@ -252,7 +258,7 @@ class FacilityService:
             raise ApiError(422, "invalid_input", f"Please type at least {MIN_QUERY_LETTERS} letters.")
         found = self._matches(query, self._search_list)
         # Then those where only a doubled letter differs, as in "Qissa Khwani" and "Qisa Khwani".
-        if len(found) < limit and len(undouble(query)) >= MIN_QUERY_LETTERS:
+        if len(found) < limit:
             known = {place.id for place in found}
             others = self._matches(undouble(query), self._undoubled_list)
             found += [place for place in others if place.id not in known]
