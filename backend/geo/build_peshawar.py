@@ -265,6 +265,12 @@ class ReviewedEntry(BaseModel):
             raise ValueError("Set either keep_as_place or show_as.")
         return self
 
+    @model_validator(mode="after")
+    def says_what_it_is_and_why(self) -> Self:
+        if not self.name.strip() or not self.reason.strip():
+            raise ValueError(f"The entry {self.osm_id} needs a name and a reason.")
+        return self
+
 
 def find_facilities(frame: gpd.GeoDataFrame, reviewed: Mapping[str, ReviewedEntry] = {}) -> list[Facility]:
     by_type: dict[FacilityType, list[Feature]] = {}
@@ -407,7 +413,10 @@ def read_osm_timestamp() -> str:
 
 def read_reviewed_entries() -> dict[str, ReviewedEntry]:
     entries = TypeAdapter(list[ReviewedEntry]).validate_json(EXCLUSIONS_FILE.read_bytes())
-    return {entry.osm_id.replace("/", "-"): entry for entry in entries}
+    ids = [entry.osm_id.replace("/", "-") for entry in entries]
+    if repeated := sorted({entry.osm_id for osm_id, entry in zip(ids, entries) if ids.count(osm_id) > 1}):
+        raise ValueError(f"{EXCLUSIONS_FILE.name} has more than one entry for {', '.join(repeated)}.")
+    return dict(zip(ids, entries))
 
 
 def write_rows(filename: str, rows: list[BaseModel]) -> None:

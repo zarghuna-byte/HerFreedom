@@ -96,6 +96,9 @@ export function RumiProvider({ children }: { children: ReactNode }) {
   }, [isWaiting]);
 
   async function ask(question: string) {
+    const waiting = turns.at(-1);
+    if (waiting?.state === "waiting" && waiting.question === question) return; // she pressed Send twice
+
     const controller = new AbortController();
     request.current?.abort();
     request.current = controller;

@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
-import { ACCOUNT, renderApp, stubMe, WAYS_TO_LOAD_AGAIN } from "../../test-utils";
+import { ACCOUNT, listenIn, renderApp, stubMe, WAYS_TO_LOAD_AGAIN } from "../../test-utils";
 import { keepPress, readPress } from "../SafetyCheckIn/press";
 import { FACILITIES, GROUPS, hotspots, incidents, REPORTS, SUMMARY as AREA } from "../SafetyMap/fixtures";
 import {
@@ -640,12 +640,56 @@ test("a check that fails is also said when only the answer for someone else made
 
 test("when the account that could not be checked is still hers, her trip comes back", async () => {
   const summary = () => bushras({ current_trip: HER_TRIP });
-  const { answer, user } = await comeFromCheckIn({ me: broken, summary });
+  const { answer, asked, user } = await comeFromCheckIn({ me: broken, summary });
   const tryAgain = await inMain().findByRole("button", { name: "Try again" });
+  await act(() => new Promise((resolve) => setTimeout(resolve, 200)));
+  const before = asked("me");
   answer("me", amina);
   answer("summary", () => herSummary({ current_trip: TRIP }));
   await user.click(tryAgain);
   expect(await inMain().findByRole("heading", { name: "Your trip to Saddar" })).toBeDefined();
+  expect(asked("me")).toBe(before + 1); // one press is one question
+});
+
+test("a check of the account that fails after she has left does not clear a password that she has typed", async () => {
+  const waiting: (() => void)[] = [];
+  const me: Reply = () => new Promise((_, reject) => waiting.push(() => reject(new TypeError("Failed to fetch"))));
+  const { asked, router, user } = await comeFromCheckIn({ me, summary: () => bushras() }); // within the minute
+  await waitFor(() => expect(asked("me")).toBe(2));
+  await goToSettings(router);
+  await waitFor(() => expect(asked("me")).toBe(3)); // the check goes on
+  const field = await screen.findByLabelText<HTMLInputElement>("Current password");
+  await user.type(field, "a long secret");
+  await act(async () => waiting.forEach((fail) => fail()));
+  await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+  expect(asked("me")).toBe(3);
+  expect(field.isConnected).toBe(true);
+  expect(field.value).toBe("a long secret");
+});
+
+test("a check of the account that finds another person after she has left changes the account", async () => {
+  const { answer, asked, router } = await comeFromCheckIn({ me: never, summary: () => bushras() });
+  await waitFor(() => expect(asked("me")).toBe(2));
+  answer("me", bushra);
+  await goToSettings(router);
+  expect(await screen.findByRole("link", { name: "Signed in as Bushra" })).toBeDefined();
+  expect(words()).not.toMatch(/Amina|Saddar/);
+});
+
+test("when an answer fits again during the check of the account, that check goes on and there is no other one", async () => {
+  const { answer, asked, router } = await signedIn({ current_trip: TRIP });
+  answer("me", never);
+  answer("summary", () => bushras());
+  await comeBack();
+  await waitFor(() => expect(asked("me")).toBe(3)); // the second one was for the return to the tab
+  answer("summary", () => herSummary({ current_trip: TRIP }));
+  await comeBack();
+  expect(await inMain().findByRole("heading", { name: "Your trip to Saddar" })).toBeDefined();
+  await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+  expect(asked("me")).toBe(3);
+  // It can still fail, so leaving the page stops it and lets one go on that keeps a failure to itself.
+  await goToSettings(router);
+  await waitFor(() => expect(asked("me")).toBe(4));
 });
 
 test("answers that never fit do not make the page ask without end", async () => {
@@ -884,6 +928,21 @@ test.each<[string, Reply]>([
   expect(await region("Map").findByText("The API explains the groups.")).toBeDefined(); // what it can miss
 });
 
+test("while the numbers load, the groups on the map already have the whole remark, and later it is there once", async () => {
+  let finish!: (reply: object) => void;
+  await open({
+    summary: () => new Promise((resolve) => (finish = resolve)),
+    incidents: () => incidents(),
+    hotspots: () => hotspots(GROUPS),
+  });
+  const section = region("Map");
+  expect(await section.findByText(/^2 groups of reports\./)).toBeDefined();
+  expect(section.getByText("The API explains the groups.")).toBeDefined();
+  await act(async () => finish(MANY));
+  await region("Peshawar in public data").findByText(/The API explains hotspots\./);
+  expect(section.queryByText("The API explains the groups.")).toBeNull();
+});
+
 test("the map asks for no pictures before it comes near the screen, and is not told when it comes", async () => {
   let seen!: (entries: { isIntersecting: boolean }[]) => void;
   vi.stubGlobal(
@@ -1012,6 +1071,125 @@ test("when only the groups fail, the reports stay on the map and she can ask for
   await user.click(section.getByRole("button", { name: "Try again" }));
   expect((await map.findAllByRole("button", { name: /^Group A/ })).length).toBeGreaterThan(0);
   expect(section.queryByText(/did not load/)).toBeNull();
+});
+
+test("when the newest groups do not load, the old ones stay and the map says from when they are", async () => {
+  const { answer, user } = await openPage({
+    summary: () => MANY,
+    incidents: () => incidents(),
+    hotspots: () => hotspots(GROUPS),
+  });
+  const map = within(await theMap());
+  await map.findAllByRole("button", { name: /^Group A/ });
+  const section = region("Map");
+  expect(section.queryByText(/newest/)).toBeNull();
+
+  answer("hotspots", busy);
+  await comeBack(3);
+  const alert = await section.findByRole("alert");
+  expect(textOf(alert)).toMatch(
+    /^The newest groups of reports did not load ?The map shows what it had at 18:05\. SheRoute is busy with other maps\.$/,
+  );
+  expect(section.getByText(/^2 groups of reports\./)).toBeDefined();
+  expect(map.getAllByRole("button", { name: /^Group A/ }).length).toBeGreaterThan(0);
+
+  const box = section.getByText(/^2 groups of reports\./).closest("[role=status]")!;
+  let finish!: (reply: object) => void;
+  answer("hotspots", () => new Promise((resolve) => (finish = resolve)));
+  await user.click(section.getByRole("button", { name: "Try again" }));
+  await waitFor(() => expect(box.textContent).toMatch(/^Loading the newest: groups of reports\.2 groups/));
+  expect(section.queryByRole("alert")).toBeNull();
+  expect(section.getAllByText(/loading the newest/i)).toHaveLength(1);
+  await act(async () => finish(hotspots(GROUPS)));
+  const news = await section.findByText("The newest have loaded: groups of reports.");
+  expect(news.closest("[role=status]")!.textContent).toBe("The newest have loaded: groups of reports.");
+  expect(box.isConnected).toBe(true); // a new element would not be told
+});
+
+test("when the newest reports and groups do not load, the map says it once, and one press asks for both", async () => {
+  const { answer, asked, user } = await openPage({
+    summary: () => MANY,
+    incidents: () => incidents(),
+    hotspots: () => hotspots(GROUPS),
+  });
+  await theMap();
+  const section = region("Map");
+  answer("incidents", offline);
+  answer("hotspots", offline);
+  await comeBack(3);
+  await section.findByText("The newest reports and groups of reports did not load");
+  expect(section.getAllByRole("alert")).toHaveLength(1);
+  const before = [asked("incidents"), asked("hotspots")];
+
+  answer("incidents", () => incidents());
+  answer("hotspots", () => hotspots(GROUPS));
+  await user.click(section.getByRole("button", { name: "Try again" }));
+  expect(await section.findByText("The newest have loaded: reports, groups of reports.")).toBeDefined();
+  expect([asked("incidents"), asked("hotspots")]).toEqual(before.map((times) => times + 1));
+});
+
+test.each([["reports first"], ["groups first"]])(
+  "when the newest reports and groups fail and then arrive one after the other, it is told once: %s",
+  async (order) => {
+    const { answer, user } = await openPage({
+      summary: () => MANY,
+      incidents: () => incidents(),
+      hotspots: () => hotspots(GROUPS),
+    });
+    await within(await theMap()).findAllByRole("button", { name: /^Group A/ });
+    const section = region("Map");
+    const said = listenIn(screen.getByRole("region", { name: "Map" }));
+    /** Both wait for their answer, and get it in this order. */
+    const wait = () => {
+      const finish = { incidents: (_: object) => {}, hotspots: (_: object) => {} };
+      answer("incidents", () => new Promise((resolve) => (finish.incidents = resolve)));
+      answer("hotspots", () => new Promise((resolve) => (finish.hotspots = resolve)));
+      return async (replies: { incidents: Reply; hotspots: Reply }) => {
+        const names = ["incidents", "hotspots"] as const;
+        for (const name of order === "reports first" ? names : names.toReversed()) {
+          await act(async () => finish[name](await replies[name]()));
+          await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+        }
+      };
+    };
+
+    const fail = wait();
+    await comeBack(3);
+    await fail({ incidents: broken, hotspots: broken });
+    await section.findByText("The newest reports and groups of reports did not load");
+    expect(said.splice(0)).toEqual([expect.stringMatching(/^The newest reports and groups of reports did not load/)]);
+
+    const arrive = wait();
+    await user.click(section.getByRole("button", { name: "Try again" }));
+    await arrive({ incidents: () => incidents(), hotspots: () => hotspots(GROUPS) });
+    await section.findByText("The newest have loaded: reports, groups of reports.");
+    expect(said.filter((words) => /have loaded/.test(words))).toEqual([
+      "The newest have loaded: reports, groups of reports.",
+    ]);
+  },
+);
+
+test("what came is told also when the rest fails again, and not a second time with the rest", async () => {
+  const { answer, user } = await openPage({
+    summary: () => MANY,
+    incidents: () => incidents(),
+    hotspots: () => hotspots(GROUPS),
+  });
+  await within(await theMap()).findAllByRole("button", { name: /^Group A/ });
+  const section = region("Map");
+  answer("incidents", broken);
+  answer("hotspots", broken);
+  await comeBack(3);
+  await section.findByText("The newest reports and groups of reports did not load");
+
+  answer("incidents", () => incidents());
+  await user.click(section.getByRole("button", { name: "Try again" }));
+  await section.findByText("The newest groups of reports did not load");
+  expect(section.getByText("The newest have loaded: reports.")).toBeDefined();
+
+  answer("hotspots", () => hotspots(GROUPS));
+  await user.click(section.getByRole("button", { name: "Try again" }));
+  expect(await section.findByText("The newest have loaded: groups of reports.")).toBeDefined();
 });
 
 test("a map that has no reports says so in the words of the API, and one that waits does not", async () => {

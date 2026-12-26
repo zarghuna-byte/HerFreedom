@@ -71,6 +71,12 @@ MAX_FACILITIES_LISTED = 20
 
 MAIN_ROADS = {"motorway", "trunk", "primary", "secondary"}
 LARGE_SHARE = 0.25
+LEAST_MAIN_ROAD_METRES = 10  # a shorter piece is only a corner, and `in_words` would make 10 m of it
+# What the map says about the walkway of a main road. A road that is not known must never read like one without.
+MAIN_ROAD_WORDS = {
+    "no": "marked as having no walkway",
+    "unknown": "where the map does not say if there is a walkway",
+}
 
 PREFERENCE_WORDS: dict[Preference, str] = {
     "shortest": "shortest",
@@ -302,6 +308,10 @@ class Route:
     def main_road_share(self) -> float:
         """The share of the length along main roads without a mapped walkway."""
         return self.share_where(lambda tags: is_main_road(tags) and tags["walkway"] != "yes")
+
+    def main_road_metres(self, walkway: str) -> float:
+        """The length along main roads where the map says this about a walkway."""
+        return self.length * self.share_where(lambda tags: is_main_road(tags) and tags["walkway"] == walkway)
 
     def seconds(self, mode: Mode) -> float:
         if mode == "walk":
@@ -667,15 +677,15 @@ def walkway_reasons(this: Route, others: dict[str, Route]) -> list[str]:
     def differing(share: Callable[[Route], float]) -> dict[str, Route]:
         return {name: other for name, other in others.items() if abs(share(other) - share(this)) >= NOTABLE_DIFFERENCE}
 
-    def main_road_metres(route: Route) -> float:
-        return route.main_road_share * route.length
+    def by_main_road(value: str) -> dict[str, Route]:
+        return {
+            name: other
+            for name, other in differing(lambda route: route.main_road_metres(value) / route.length).items()
+            if abs(other.main_road_metres(value) - this.main_road_metres(value)) >= NOTABLE_METRES
+        }
 
     mapped = differing(lambda route: route.share("walkway", "yes"))
-    by_main_road = {
-        name: other
-        for name, other in differing(lambda route: route.main_road_share).items()
-        if abs(main_road_metres(other) - main_road_metres(this)) >= NOTABLE_METRES
-    }
+    main_roads_without = by_main_road("no")
     # The line about main roads is clearer, so the same roads are not told again as a share without a walkway.
     elsewhere = differing(
         lambda route: route.share_where(lambda tags: tags["walkway"] == "no" and not is_main_road(tags))
@@ -683,7 +693,7 @@ def walkway_reasons(this: Route, others: dict[str, Route]) -> list[str]:
     none = {
         name: other
         for name, other in differing(lambda route: route.share("walkway", "no")).items()
-        if name not in by_main_road or name in elsewhere
+        if name not in main_roads_without or name in elsewhere
     }
 
     lines = []
@@ -692,12 +702,22 @@ def walkway_reasons(this: Route, others: dict[str, Route]) -> list[str]:
         lines.append(f"A mapped walkway covers {walkway_shares('yes', mapped)}")
     if none:
         lines.append(f"Marked as having no walkway: {walkway_shares('no', {'this route': this} | none, told=mapped)}")
-    if by_main_road:
+    main_roads_not_known = by_main_road("unknown")
+    told_below = {"this route", *main_roads_not_known} if main_roads_not_known else set()
+    if main_roads_without:
+        metres = []
+        for name, route in ({"this route": this} | main_roads_without).items():
+            metres.append(f"{in_words(route.main_road_metres('no'))} of {name}")
+            unknown = route.main_road_metres("unknown")
+            if unknown >= LEAST_MAIN_ROAD_METRES and name not in told_below:
+                metres[-1] += f" (not known for {in_words(unknown)})"  # else "0 m" would hide it
+        lines.append(f"Main roads {MAIN_ROAD_WORDS['no']}: {joined(metres)}.")
+    if main_roads_not_known:
         metres = [
-            f"{in_words(main_road_metres(route))} of {name}"
-            for name, route in ({"this route": this} | by_main_road).items()
+            f"{in_words(route.main_road_metres('unknown'))} of {name}"
+            for name, route in ({"this route": this} | main_roads_not_known).items()
         ]
-        lines.append(f"Main roads where the map shows no walkway: {joined(metres)}.")
+        lines.append(f"Main roads {MAIN_ROAD_WORDS['unknown']}: {joined(metres)}.")
     return lines
 
 
@@ -731,8 +751,9 @@ def make_limitations(route: Route, start: Stop, end: Stop, mode: Mode) -> list[s
 
     if mode == "walk":
         if route.main_road_share >= LARGE_SHARE:
-            by_main_road = in_words(route.main_road_share * route.length)
-            lines.append(f"{by_main_road} of this route goes along main roads where the map shows no walkway.")
+            for value, words in MAIN_ROAD_WORDS.items():
+                if (metres := route.main_road_metres(value)) >= LEAST_MAIN_ROAD_METRES:
+                    lines.append(f"{in_words(metres)} of this route goes along main roads {words}.")
         lines.append("The map does not show every place where you can cross a road. Please look for crossings.")
         lines.append(f"The time is for walking {WALKING_KPH} km in an hour without stops.")
     else:

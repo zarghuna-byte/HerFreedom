@@ -594,6 +594,17 @@ test("the download asks for the file, saves it and says so, and the focus stays"
   expect(told().filter((words) => words.includes("file"))).toHaveLength(1);
 });
 
+test("when all public reports go away while the focus is on the download, it goes to the words about that", async () => {
+  const { answerWith } = await openPage(FEW);
+  act(() => downloadButton().focus());
+  answerWith(ok(EMPTY));
+  await comeBack();
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Download the file" })).toBeNull());
+  await waitFor(() =>
+    expect(document.activeElement).toBe(screen.getByRole("heading", { level: 3, name: EMPTY.reports.label })),
+  );
+});
+
 test("the names of categories in the file that differ from the page are explained beside the download", async () => {
   await openPage(MANY);
   const words = textOf(screen.getByRole("region", { name: "Download the public reports" }));

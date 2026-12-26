@@ -325,6 +325,32 @@ test("a hint and an error belong to the field, as in a form", async () => {
   expect(inputRef.current).toBe(input);
 });
 
+test("a form that brings her back to the field shows her the places again, under the words of the error", async () => {
+  const inputRef = createRef<HTMLInputElement>();
+  const { input, user } = renderSearch(undefined, { error: "Choose a place from the list.", inputRef });
+  await user.type(input, "uni");
+  await screen.findByRole("listbox");
+  await user.click(screen.getByRole("button", { name: "After the search" })); // such as "Send"
+  expect(screen.queryByRole("listbox")).toBeNull();
+  act(() => inputRef.current!.focus());
+  const error = screen.getByText("Choose a place from the list.");
+  expect(error.compareDocumentPosition(screen.getByRole("listbox"))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  await user.keyboard("{Escape}{ArrowDown}");
+  expect(screen.getByRole("listbox")).toBeDefined();
+});
+
+test("coming back to a place that she chose asks nothing", async () => {
+  const { fetchMock, input, user } = renderSearch();
+  await user.type(input, "uni");
+  await user.click((await screen.findAllByRole("option"))[0]!);
+  await user.tab();
+  await user.tab({ shift: true });
+  expect(document.activeElement).toBe(input);
+  await longerThanThePause();
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole("listbox")).toBeNull();
+});
+
 test("without a hint and an error the field has no description", () => {
   const { input } = renderSearch();
   expect(input.getAttribute("aria-describedby")).toBeNull();
