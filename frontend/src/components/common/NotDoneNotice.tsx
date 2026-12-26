@@ -11,17 +11,22 @@ const ENDS_LINK = ["POST /api/trips/stop-sharing", "POST /api/trips/complete", "
 /**
  * She pressed something, and the server refused it because another account is signed in now. The page then changes to
  * that account, and with it goes every word about her press. So this says it, on every page and until it is closed.
+ * Also for the end of a link when nobody is signed in any more: after a sign-out her trip is gone from the page.
  * Somebody else may read it: it says nothing about the account or the trip.
  */
 export function NotDoneNotice() {
-  const [refused, setRefused] = useState<"end of a link" | "something else" | null>(null);
+  const [refused, setRefused] = useState<"end of a link" | "something else" | "signed out" | null>(null);
 
   useEffect(
     () =>
       onSessionChange((code, _sentAt, request) => {
-        if (code !== "account_changed" || request.startsWith("GET ")) return;
-        // What comes after it does not take away the words about the link.
-        setRefused((before) => (ENDS_LINK.includes(request) ? "end of a link" : (before ?? "something else")));
+        const endsLink = ENDS_LINK.includes(request);
+        if (code === "sign_in_required") {
+          if (endsLink) setRefused("signed out");
+        } else if (!request.startsWith("GET ")) {
+          // What comes after it does not take away the words about the link.
+          setRefused((before) => (endsLink ? "end of a link" : (before ?? "something else")));
+        }
       }),
     [],
   );
@@ -34,9 +39,19 @@ export function NotDoneNotice() {
       <div role="alert" className="flex min-w-0 flex-1 basis-60 gap-3">
         <Icon name="alert" className="mt-0.5" />
         <p>
-          Another account has signed in here. Something that was pressed for the account before was not done.{" "}
-          {refused === "end of a link" && "A trip link of that account may still work. "}
-          Sign in to that account to do it again.
+          {refused === "signed out" ? (
+            <>
+              Something that was pressed reached SheRoute only after the account was signed out here, so it may not have
+              counted. A trip link of that account may still work. To end it, sign in to that account and press “Stop
+              sharing”.
+            </>
+          ) : (
+            <>
+              Another account has signed in here. Something that was pressed for the account before was not done.{" "}
+              {refused === "end of a link" && "A trip link of that account may still work. "}
+              Sign in to that account to do it again.
+            </>
+          )}
         </p>
       </div>
       <Button

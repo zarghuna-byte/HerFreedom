@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Button } from "../../components/common/Button";
 import { FormError } from "../../components/common/FormError";
 import { PasswordField } from "../../components/common/PasswordField";
-import { forgetInEveryTab } from "../../hooks/useOtherTabs";
+import { tellEveryTab } from "../../hooks/useOtherTabs";
 import { useTextFields, useTexts } from "../../hooks/useTextFields";
 import { typedPasswordError } from "../../services/account-rules";
 import { api, type ApiError, isUnclear, timeLimit } from "../../services/api";
@@ -36,12 +36,14 @@ function DeleteAccountDialog({ accountId, onDeleted, onClose }: DeleteAccountPro
 
   const remove = useMutation<void, ApiError>({
     mutationFn: () => api.del("/api/account", texts, { signal: timeLimit() }),
+    onMutate: () => tellEveryTab(client, { accountId, news: "asked to delete" }),
     onSuccess: () => {
       onDeleted();
-      forgetInEveryTab(client, { accountId, isSure: true });
+      tellEveryTab(client, { accountId, news: "signed out" });
     },
     onError: (error) => {
-      if (mayBeSignedOut(error)) forgetInEveryTab(client, { accountId, isSure: false });
+      if (mayBeSignedOut(error)) tellEveryTab(client, { accountId, news: "asked to sign out" });
+      tellEveryTab(client, { accountId, news: "ask again" });
     },
   });
 

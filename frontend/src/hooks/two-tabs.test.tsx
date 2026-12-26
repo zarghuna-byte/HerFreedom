@@ -54,7 +54,8 @@ async function openTwoTabs({ second = ACCOUNT, path = "/app/check-in" } = {}) {
     "POST /api/auth/logout": endsSession,
     "DELETE /api/account": endsSession,
   };
-  const first = within(renderApp("/app/settings").container);
+  const firstApp = renderApp("/app/settings");
+  const first = within(firstApp.container);
   await first.findByRole("button", { name: "Sign out" });
   server.account = second;
   const { container } = renderApp(path);
@@ -67,7 +68,19 @@ async function openTwoTabs({ second = ACCOUNT, path = "/app/check-in" } = {}) {
     first,
     checkIn,
     text,
+    closeFirst: () => firstApp.unmount(),
     signOut: () => userEvent.click(first.getByRole("button", { name: "Sign out" })),
+    async deleteAccount() {
+      await userEvent.click(first.getByRole("button", { name: "Delete my account" }));
+      const dialog = within(screen.getByRole("dialog"));
+      await userEvent.type(dialog.getByLabelText("Password"), "made-up password");
+      await userEvent.click(dialog.getByRole("button", { name: "Delete account" }));
+    },
+    async sessionEndsByItself() {
+      server.account = null;
+      await comeBackToTheTab();
+      await checkIn.findByRole("heading", { name: "You are signed out on this device" });
+    },
     pressInCheckIn: (name: string) => userEvent.click(checkIn.getByRole("button", { name })),
     signedOutText: () => checkIn.findByRole("heading", { name: "You are signed out on this device" }),
     tripIsThere: () => expect(text()).toContain(`Your trip to ${place}`),
@@ -87,20 +100,15 @@ test("signing out in one tab takes her trip off the screen in the other one", as
 });
 
 test("deleting the account in one tab takes her trip off the screen in the other one", async () => {
-  const { first, nothingOfHersIsHere, signedOutText } = await openTwoTabs();
-  await userEvent.click(first.getByRole("button", { name: "Delete my account" }));
-  const dialog = within(screen.getByRole("dialog"));
-  await userEvent.type(dialog.getByLabelText("Password"), "made-up password");
-  await userEvent.click(dialog.getByRole("button", { name: "Delete account" }));
+  const { deleteAccount, nothingOfHersIsHere, signedOutText } = await openTwoTabs();
+  await deleteAccount();
   await signedOutText();
   nothingOfHersIsHere();
 });
 
 test("a session that ends without a sign-out leaves the trip on the screen", async () => {
-  const { checkIn, server, signedOutText, tripIsThere } = await openTwoTabs();
-  server.account = null;
-  await comeBackToTheTab();
-  await signedOutText();
+  const { checkIn, sessionEndsByItself, tripIsThere } = await openTwoTabs();
+  await sessionEndsByItself();
   tripIsThere();
   expect(checkIn.getByText(/Your trip is still running/)).toBeDefined();
 });
@@ -140,13 +148,93 @@ test.each([
   await arrives.open();
   await comeBackToTheTab();
   await signedOutText();
-  tripIsThere(); // as after any session that has ended
+  nothingOfHersIsHere(); // it does not wait for the reply: the first tab can be closed, and then nobody tells it
   await replies.open();
-  await waitFor(nothingOfHersIsHere);
+  await aMoment();
+  nothingOfHersIsHere();
+});
+
+/** What she does in the first tab, and the request of it. */
+const LEAVING = [
+  { what: "Sign out", request: "POST /api/auth/logout", press: "signOut" },
+  { what: "Delete account", request: "DELETE /api/account", press: "deleteAccount" },
+] as const;
+
+test.each(LEAVING)("$what, and the first tab is closed before the answer: the trip goes when the session ends", async (one) => {
+  const tabs = await openTwoTabs();
+  const arrives = gate();
+  tabs.server.answers[one.request] = async () => {
+    await arrives.passed;
+    tabs.server.account = null;
+  };
+  await tabs[one.press]();
+  await aMoment();
+  await waitFor(tabs.tripIsThere); // she is still signed in
+  tabs.closeFirst();
+  await arrives.open();
+  await comeBackToTheTab();
+  await tabs.signedOutText();
+  tabs.nothingOfHersIsHere();
+
+  tabs.server.account = ACCOUNT; // she signs in again
+  await comeBackToTheTab();
+  await waitFor(tabs.tripIsThere);
+  await tabs.sessionEndsByItself();
+  tabs.tripIsThere();
+});
+
+test.each(LEAVING)("$what that the server refuses: a session that ends by itself later leaves the trip", async (one) => {
+  const tabs = await openTwoTabs();
+  tabs.server.answers[one.request] = () => failure(429, "rate_limited", "Please wait a little.");
+  await tabs[one.press]();
+  await screen.findByText(/Please wait a little/);
+  await aMoment();
+  await waitFor(tabs.tripIsThere);
+  await tabs.sessionEndsByItself();
+  tabs.tripIsThere();
+});
+
+test("she signs out again while the tabs still ask about the first try: the second one counts", async () => {
+  const { closeFirst, first, nothingOfHersIsHere, server, signedOutText, signOut, tripIsThere } = await openTwoTabs();
+  const answer = window.fetch;
+  const slow = gate();
+  let checks = 0;
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    const reply = await answer(url, init);
+    if (url === "/api/auth/me" && ++checks) await slow.passed;
+    return reply;
+  });
+  server.answers["POST /api/auth/logout"] = () => failure(429, "rate_limited", "Please wait a little.");
+  await signOut();
+  await first.findByText(/Please wait a little/);
+  await waitFor(() => expect(checks).toBe(2)); // one of each tab
+  const arrives = gate();
+  server.answers["POST /api/auth/logout"] = () => arrives.passed.then(() => void (server.account = null));
+  await signOut();
+  await waitFor(tripIsThere);
+  closeFirst();
+  await slow.open();
+  await aMoment();
+  await arrives.open();
+  await comeBackToTheTab();
+  await signedOutText();
+  nothingOfHersIsHere();
+});
+
+test.each(LEAVING)("$what, and the reply is lost: both tabs find out that she is signed out", async (one) => {
+  const tabs = await openTwoTabs({ path: "/app/help" }); // a page that asks for nothing of hers
+  await tabs.checkIn.findAllByRole("link", { name: "Signed in as Amina" });
+  tabs.server.answers[one.request] = () => {
+    tabs.server.account = null;
+    return goesOffline();
+  };
+  await tabs[one.press]();
+  await tabs.first.findByRole("heading", { name: "You are signed out on this device" });
+  await waitFor(tabs.nothingOfHersIsHere);
 });
 
 test("a sign-out that never arrived: the other tab asks again and goes on", async () => {
-  const { checkIn, count, server, signOut, text, tripIsThere } = await openTwoTabs();
+  const { checkIn, count, server, sessionEndsByItself, signOut, text, tripIsThere } = await openTwoTabs();
   server.answers["POST /api/auth/logout"] = goesOffline;
   await signOut();
   await waitFor(() => expect(count("GET /api/trips/current")).toBeGreaterThan(1));
@@ -155,6 +243,22 @@ test("a sign-out that never arrived: the other tab asks again and goes on", asyn
   tripIsThere();
   expect(checkIn.getByRole("button", { name: "I'm OK" })).toBeDefined();
   expect(text()).not.toMatch(/signed out/);
+  await sessionEndsByItself(); // later
+  tripIsThere();
+});
+
+test("no reply to a sign-out, and nobody can say who is signed in: when the server does it later, the trip goes", async () => {
+  const { nothingOfHersIsHere, server, signedOutText, signOut, tripIsThere } = await openTwoTabs();
+  server.answers["POST /api/auth/logout"] = goesOffline;
+  server.offline = true;
+  await signOut();
+  await aMoment();
+  await waitFor(tripIsThere); // that request still got through
+  server.offline = false;
+  server.account = null;
+  await comeBackToTheTab();
+  await signedOutText();
+  nothingOfHersIsHere();
 });
 
 test("a sign-out without a network, when the other tab could not check the account: it says so, and can try again", async () => {
@@ -186,7 +290,7 @@ test("a sign-out on the page of one person changes nothing on the page of anothe
 });
 
 test("a stop that waits in the other tab still goes out, and brings nothing back", async () => {
-  const { count, nothingOfHersIsHere, pressInCheckIn, server, signedOutText, signOut } = await openTwoTabs();
+  const { checkIn, count, nothingOfHersIsHere, pressInCheckIn, server, signedOutText, signOut } = await openTwoTabs();
   const answered = gate();
   server.answers["POST /api/trips/checkin"] = () => answered.passed.then(() => TRIPS[ACCOUNT.id]);
   await pressInCheckIn("I'm OK");
@@ -198,6 +302,11 @@ test("a stop that waits in the other tab still goes out, and brings nothing back
   await waitFor(() => expect(count("POST /api/trips/stop-sharing")).toBe(2));
   await aMoment();
   nothingOfHersIsHere();
+  // The server has refused the second one, and the page has no place any more to say so.
+  const notice = checkIn.getByText(/reached SheRoute only after the account was signed out here, so it may not have counted/);
+  expect(notice.textContent).toMatch(
+    /A trip link of that account may still work\. To end it, sign in to that account and press “Stop sharing”\.$/,
+  );
 });
 
 test("the other tabs hear nothing about her but the id of the account", async () => {
@@ -209,8 +318,8 @@ test("the other tabs hear nothing about her but the id of the account", async ()
   await signOut();
   await signedOutText();
   expect(heard).toEqual([
-    { accountId: ACCOUNT.id, isSure: false },
-    { accountId: ACCOUNT.id, isSure: true },
+    { accountId: ACCOUNT.id, news: "asked to sign out" },
+    { accountId: ACCOUNT.id, news: "signed out" },
   ]);
   expect(Object.keys(localStorage)).toEqual([]);
 });

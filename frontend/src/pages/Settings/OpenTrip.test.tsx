@@ -313,9 +313,9 @@ test.each(LEAVING)("$what, done but the reply is lost: nothing of her trip is le
   const app = await startInSettings({ browserHistory: true });
   loseReply(app, one);
   await one.press(app);
-  await noReplyText();
+  await signedOutText(); // the page asks who is signed in
   await app.go("/app/check-in");
-  await signedOutText();
+  await guestPage();
   nothingOfHersIsHere();
   expect(main().queryByRole("button", { name: "Remove this from the screen" })).toBeNull(); // there is nothing to remove
 
@@ -339,9 +339,9 @@ test.each(LEAVING)("$what with a lost reply, and then someone else signs in: an 
   const app = await startInSettings();
   loseReply(app, one);
   await one.press(app);
-  await noReplyText();
-  await app.go("/app/check-in");
   await signedOutText();
+  await app.go("/app/check-in");
+  await guestPage();
   await signIn(app, BILAL);
   await main().findByRole("heading", { name: "Start a trip" });
   expect(main().getByRole<HTMLInputElement>("combobox", { name: "Where are you going?" }).value).toBe("");
