@@ -6,6 +6,7 @@ import { buttonClass } from "../../components/common/Button";
 import { Card } from "../../components/common/Card";
 import { ErrorState } from "../../components/common/ErrorState";
 import { Skeleton } from "../../components/common/Skeleton";
+import { usePersonNumber } from "../../hooks/forOnePerson";
 import { useAccountId, useMe } from "../../hooks/useMe";
 import { isInside, PESHAWAR } from "../../services/area";
 import { CheckIn } from "./CheckIn";
@@ -29,10 +30,7 @@ export default function SafetyCheckIn() {
   const [owner, setOwner] = useState(() =>
     lastId && client.getQueryData(tripKey(lastId)) !== undefined ? lastId : ownerOfKeptTrip(client),
   );
-  if (me.account && me.account.id !== owner) {
-    if (owner) setBrought(null);
-    setOwner(me.account.id);
-  }
+  if (me.account && me.account.id !== owner) setOwner(me.account.id);
 
   function forget() {
     forgetTrip(client);
@@ -94,6 +92,12 @@ function useBroughtDestination() {
   const { state } = useLocation();
   const navigate = useNavigate();
   const [brought, setBrought] = useState(() => readDestination(state));
+  const person = usePersonNumber();
+  const [broughtBy, setBroughtBy] = useState(person);
+  if (broughtBy !== person) {
+    setBroughtBy(person);
+    setBrought(null);
+  }
   useEffect(() => {
     if (state !== null) void navigate(".", { replace: true, state: null });
   }, [state, navigate]);

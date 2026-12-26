@@ -12,6 +12,7 @@ import { LocationMessage } from "../../components/maps/LocationMessage";
 import { lazyMap, MapSlot } from "../../components/maps/MapSlot";
 import { PlaceSearch } from "../../components/maps/PlaceSearch";
 import { type RouteId, routeLegend } from "../../components/maps/route-lines";
+import { forOnePerson } from "../../hooks/forOnePerson";
 import { type Location, useLocation } from "../../hooks/useLocation";
 import type { ApiError } from "../../services/api";
 import { distance } from "../../services/area";
@@ -52,7 +53,9 @@ const other = (end: End): End => (end === "origin" ? "destination" : "origin");
  * Her start, her destination and what she asks for are kept in this page and nowhere else: not in the address, not in
  * storage and not in the memory of TanStack Query. They are gone when she leaves.
  */
-export default function SafeRoute() {
+export default forOnePerson(SafeRoute);
+
+function SafeRoute() {
   const navigate = useNavigate();
   const location = useLocation();
   const [stops, setStops] = useState({ origin: EMPTY, destination: EMPTY });

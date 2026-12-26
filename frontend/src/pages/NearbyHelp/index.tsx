@@ -12,6 +12,7 @@ import { FACILITY_TYPE_KEYS, FACILITY_TYPES, FacilitySign, type FacilityType } f
 import { isRough, LocationMessage } from "../../components/maps/LocationMessage";
 import { lazyMap, MapSlot } from "../../components/maps/MapSlot";
 import { PlaceSearch } from "../../components/maps/PlaceSearch";
+import { forOnePerson } from "../../hooks/forOnePerson";
 import { useLocation } from "../../hooks/useLocation";
 import { api, type ApiError } from "../../services/api";
 import type { components } from "../../services/api-types";
@@ -47,7 +48,9 @@ type Position = {
   view: number;
 };
 
-export default function NearbyHelp() {
+export default forOnePerson(NearbyHelp);
+
+function NearbyHelp() {
   // What she typed, chose and moved to lives here and in the parts that stay on the screen. None of it comes from
   // a query, so it is still there after her session ends or the data loads again.
   const location = useLocation();

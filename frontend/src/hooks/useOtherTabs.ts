@@ -2,7 +2,8 @@ import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useState } from "react";
 
 import { forgetTrip } from "../pages/SafetyCheckIn/kept";
-import { changeAccount, checkAccount, useAccountId } from "./useMe";
+import { emptyPages } from "./forOnePerson";
+import { changeAccount, checkAccount, tellPersonChange, useAccountId } from "./useMe";
 
 /** The password for "asked to delete" can be wrong, so nothing goes from the screen yet. "ask again": it failed. */
 type News = "asked to sign out" | "asked to delete" | "signed out" | "ask again";
@@ -25,7 +26,10 @@ function hear(client: QueryClient, news: News) {
     return void checkAccount(client).then((account) => account && isLast() && leaving.delete(client));
   }
   leaving.set(client, Symbol());
-  if (news === "asked to sign out") forgetTrip(client);
+  if (news === "asked to sign out") {
+    forgetTrip(client);
+    emptyPages(client);
+  }
 }
 
 /**
@@ -45,7 +49,7 @@ export function useOtherTabs() {
   if (accountId && accountId !== whose) setWhose(accountId);
 
   useLayoutEffect(() => {
-    if (leaving.delete(client) && accountId === null) forgetTrip(client); // this session did not end by itself
+    if (leaving.delete(client) && accountId === null) tellPersonChange(client, null); // it did not end by itself
   }, [client, accountId]);
 
   useEffect(() => {
@@ -55,7 +59,9 @@ export function useOtherTabs() {
     } catch {
       return; // the browser has none or refuses it: the app goes on as if this were the only tab
     }
-    channel.onmessage = ({ data }: MessageEvent<Message>) => data.accountId === whose && hear(client, data.news);
+    // A tab that knows no account may be hers too: she used it as a guest and then signed in in the other one.
+    channel.onmessage = ({ data }: MessageEvent<Message>) =>
+      (!whose || data.accountId === whose) && hear(client, data.news);
     channels.set(client, channel);
     return () => {
       channels.delete(client);

@@ -17,6 +17,7 @@ import { facilitiesQuery, hotspotsQuery, incidentsQuery } from "../../components
 import { asOfNow, PATTERN_NOTE, squaresOf } from "../../components/maps/map-words";
 import { lazyMap, MapSlot } from "../../components/maps/MapSlot";
 import { PlaceSearch } from "../../components/maps/PlaceSearch";
+import { forOnePerson } from "../../hooks/forOnePerson";
 import { api, type ApiError } from "../../services/api";
 import type { components } from "../../services/api-types";
 import type { Point } from "../../services/area";
@@ -43,7 +44,9 @@ type Place = {
   searched?: string;
 };
 
-export default function SafetyMap() {
+export default forOnePerson(SafetyMap);
+
+function SafetyMap() {
   // What she typed, chose and moved to lives here and in the parts that stay on the screen. None of it comes from
   // a query, so it is still there after her session ends or the data loads again.
   const [filters, setFilters] = useState(NO_FILTERS);
