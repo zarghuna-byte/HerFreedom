@@ -175,6 +175,45 @@ test("when the newest reports and groups do not load, the old ones stay and the 
   expect(loading.textContent).toBe("The API counts the reports."); // so a screen reader says that it worked
 });
 
+test("when “Try again” brings the newest groups only, a screen reader hears it", async () => {
+  let groups: () => Reply = () => hotspots(GROUPS);
+  const { comeBack, layer, user } = await openPage({ incidents: () => incidents(), hotspots: () => groups() });
+  await layer(HOTSPOTS).findAllByRole("article");
+  const status = layer(HOTSPOTS).getByRole("status");
+  expect(status.textContent).toBe(""); // the first groups are told at the map
+
+  for (let time = 1; time <= 2; time++) {
+    groups = failed;
+    comeBack();
+    await layer(HOTSPOTS).findByRole("alert");
+    expect(status.textContent).toBe("");
+    let finish!: (reply: object) => void;
+    groups = () => new Promise((resolve) => (finish = resolve));
+    await user.click(layer(HOTSPOTS).getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(status.textContent).toBe("Loading the newest groups of reports."));
+    await act(async () => finish(hotspots(GROUPS))); // the same ones, so no other words on the page change
+    await waitFor(() => expect(status.textContent).toBe("This page now has the newest groups of reports."));
+    expect(status.isConnected).toBe(true); // a new element would not be told
+  }
+});
+
+test("groups for another filter that are still in memory are not called the newest", async () => {
+  let groups: () => Reply = () => hotspots(GROUPS);
+  const { comeBack, layer, main, user } = await openPage({ incidents: () => incidents(), hotspots: () => groups() });
+  const timeOfDay = main.getByRole("combobox", { name: "Time of day" });
+  await layer(HOTSPOTS).findAllByRole("article");
+  await user.selectOptions(timeOfDay, "night");
+  await layer(HOTSPOTS).findAllByRole("article");
+  groups = failed;
+  comeBack();
+  await layer(HOTSPOTS).findByRole("alert");
+  groups = () => new Promise(() => {});
+  await user.selectOptions(timeOfDay, "");
+  await waitFor(() => expect(layer(HOTSPOTS).queryByRole("alert")).toBeNull());
+  expect(layer(HOTSPOTS).getAllByRole("article")).toHaveLength(2);
+  expect(layer(HOTSPOTS).getByRole("status").textContent).toBe("");
+});
+
 test("beside the map she reads what still loads, and then how many groups came", async () => {
   let answer!: (reply: object) => void;
   const { layer, loadingMessages, mapSection, user } = await openPage({

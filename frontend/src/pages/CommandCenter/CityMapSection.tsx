@@ -5,6 +5,7 @@ import { Link } from "react-router";
 
 import { Button, buttonClass } from "../../components/common/Button";
 import { TryAgain } from "../../components/common/ErrorState";
+import { NotTheNewest } from "../../components/common/NotTheNewest";
 import { AreaSummary } from "../../components/maps/AreaSummary";
 import { ChosenOnMap } from "../../components/maps/ChosenOnMap";
 import type { PublicPlace, Selected } from "../../components/maps/details";
@@ -45,9 +46,10 @@ export function CityMapSection({ showNote }: { showNote: boolean }) {
   const layers = [
     { name: "reports", query: incidents },
     { name: "groups of reports", query: hotspots },
-  ].filter(({ query }) => query.data === undefined);
-  const loading = layers.filter(({ query }) => !query.isError).map(({ name }) => name);
-  const failed = layers.filter(({ query }) => query.isError);
+  ];
+  const notOnMap = layers.filter(({ query }) => query.data === undefined);
+  const loading = notOnMap.filter(({ query }) => !query.isError).map(({ name }) => name);
+  const failed = notOnMap.filter(({ query }) => query.isError);
 
   function loadAgain() {
     for (const query of [incidents, hotspots, places]) if (query.isError) void query.refetch();
@@ -68,7 +70,7 @@ export function CityMapSection({ showNote }: { showNote: boolean }) {
       <h2 id="map-heading" className="text-2xl">
         Map
       </h2>
-      <div className={`mt-4 rounded-card p-4 ${layers.length > 0 ? "bg-amber-soft text-amber" : "bg-blush"}`}>
+      <div className={`mt-4 rounded-card p-4 ${notOnMap.length > 0 ? "bg-amber-soft text-amber" : "bg-blush"}`}>
         {/* Two of them, so that a screen reader does not say the number again when the groups arrive. */}
         <p role="status" className="mb-1 min-h-6 font-semibold">
           {incidents.data?.plain}
@@ -102,6 +104,9 @@ export function CityMapSection({ showNote }: { showNote: boolean }) {
         {incidents.data?.reports.length !== 0 && (
           <p className="mt-1">An empty part of the map does not mean lower risk. Many events are never reported.</p>
         )}
+      </div>
+      <div className="mt-2">
+        <NotTheNewest parts={layers} where="The map" />
       </div>
 
       <div className="mt-4 grid gap-8 *:min-w-0 @4xl:grid-cols-5 @4xl:items-start">

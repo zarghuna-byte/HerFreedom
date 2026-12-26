@@ -78,8 +78,11 @@ export function useSummary() {
       });
     });
     return () => {
-      // After she has left, a check that fails would clear a password that she types on the next page.
-      if (isChecking) void client.cancelQueries({ queryKey: ["me"] }); // the key of `useMe`
+      if (!isChecking) return;
+      // After she has left, a check that fails would clear a password that she types on the next page. So a check that
+      // keeps a failure to itself goes on, because the next page must not stay with the wrong account.
+      void client.cancelQueries({ queryKey: ["me"] }); // the key of `useMe`
+      void checkAccount(client);
     };
   }, [client, doesNotFit, accountId, checkFailed]);
 

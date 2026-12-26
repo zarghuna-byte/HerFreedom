@@ -7,6 +7,7 @@ import { ErrorState } from "../../components/common/ErrorState";
 import { EvidenceDetails } from "../../components/common/EvidenceBadge";
 import { Field } from "../../components/common/Field";
 import { timeOfCheck } from "../../components/common/LastCheck";
+import { NotTheNewest } from "../../components/common/NotTheNewest";
 import { GroupDetails, PlaceNames, type PublicPlace, type Selected, SquareDetails } from "../../components/maps/details";
 import type { MapFacility } from "../../components/maps/FacilityMarkers";
 import { FACILITY_TYPE_KEYS, FACILITY_TYPES, FacilitySign, type FacilityType } from "../../components/maps/facility-types";
@@ -69,26 +70,30 @@ type LoadedProps<Data> = {
 /** Loading, failed or loaded. Neither of the first two may read as "there is nothing", or old data as the newest. */
 function Loaded<Data>({ query, what, toldAbove, children }: LoadedProps<Data>) {
   const { data, error, dataUpdatedAt, errorUpdateCount, isFetching, refetch } = query;
-  const isOld = data !== undefined && error !== null;
-  const all = isOld ? `newest ${what}` : what;
-  const title = `The ${all} did not load`;
-  const asOf = isOld && `This list shows what it had at ${timeOfCheck(dataUpdatedAt)}.`;
+  if (data === undefined) {
+    // No `role="status"`: the line above the map already tells a screen reader.
+    if (isFetching || !error) return <p>Loading the {what}.</p>;
+    if (toldAbove) return <p>The {what} did not load, so this list does not show them.</p>;
+    return (
+      <ErrorState
+        key={errorUpdateCount} // a new element, or a screen reader would not tell a second failure
+        title={`The ${what} did not load`}
+        message={error.message}
+        onRetry={() => void refetch()}
+      />
+    );
+  }
   return (
     <>
-      {isFetching || !error ? (
-        // No `role="status"`: the line above the map already tells a screen reader.
-        (isOld || data === undefined) && <p>Loading the {all}.</p>
-      ) : toldAbove ? (
-        <p>{asOf ? `${title}. ${asOf}` : `${title}, so this list does not show them.`}</p>
-      ) : (
-        <ErrorState
-          key={errorUpdateCount} // a new element, or a screen reader would not tell a second failure
-          title={title}
-          message={asOf ? `${asOf} ${error.message}` : error.message}
-          onRetry={() => void refetch()}
-        />
+      {!toldAbove && <NotTheNewest parts={[{ name: what, query }]} where="This list" />}
+      {toldAbove && error && (
+        <p>
+          {isFetching
+            ? `Loading the newest ${what}.`
+            : `The newest ${what} did not load. This list shows what it had at ${timeOfCheck(dataUpdatedAt)}.`}
+        </p>
       )}
-      {data !== undefined && children(data)}
+      {children(data)}
     </>
   );
 }

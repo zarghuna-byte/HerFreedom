@@ -320,6 +320,7 @@ export default function SafetyMap() {
               onShow={onShow}
             />
             <GroupsInList
+              key={filterQuery} // or groups from memory would read as the newest, after others that did not load
               query={hotspots}
               facilities={allFacilities}
               shown={shown.groups}
