@@ -145,6 +145,8 @@ export function PlaceSearch({
             setActive(-1);
             setOpen(true);
           }}
+          // Also when a form brings her back here with an error. A place that she chose is no question to ask again.
+          onFocus={() => source === "typed" && setOpen(true)}
           onClick={reopen}
           onKeyDown={onKeyDown}
           // Without a next element, only the keyboard of a phone went away, and she still reads the results.
@@ -152,6 +154,12 @@ export function PlaceSearch({
           onBlur={(event) => event.relatedTarget && setOpen(false)}
           className="min-h-11 w-full rounded-control border border-plum bg-white px-3 py-2 text-base text-plum aria-invalid:border-2 aria-invalid:border-red"
         />
+        {error && ( // here, so that the list opens under it and does not cover it
+          <p id={`${id}-error`} className="mt-1.5 flex items-start gap-1.5 text-sm font-semibold text-red">
+            <Icon name="alert" />
+            {error}
+          </p>
+        )}
         {isShown && (
           <ul
             id={`${id}-list`}
@@ -175,12 +183,6 @@ export function PlaceSearch({
           </ul>
         )}
       </div>
-      {error && (
-        <p id={`${id}-error`} className="mt-1.5 flex items-start gap-1.5 text-sm font-semibold text-red">
-          <Icon name="alert" />
-          {error}
-        </p>
-      )}
       <p role="status" className={places?.length ? "sr-only" : "mt-1.5 text-sm empty:mt-0"}>
         {!isAsking || searchError
           ? ""

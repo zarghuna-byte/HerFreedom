@@ -67,7 +67,7 @@ export default function CommandCenter() {
       </div>
       <WhereNext />
       {!hasNothing && <Numbers summary={shared} />}
-      <CityMapSection showNote={hasNothing} />
+      <CityMapSection showNote={!shared} />
       {!hasNothing && <Reported summary={shared} />}
       {hers && (
         <RecentRoutes

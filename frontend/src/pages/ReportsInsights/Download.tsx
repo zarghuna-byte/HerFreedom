@@ -1,9 +1,11 @@
 import { useMutation } from "@tanstack/react-query";
+import { useRef } from "react";
 
 import type { Insights } from ".";
 import { Button } from "../../components/common/Button";
 import { Card } from "../../components/common/Card";
 import { ErrorState } from "../../components/common/ErrorState";
+import { useFocusAbove } from "../../hooks/useFocusAbove";
 import { api, ApiError, TOO_LATE } from "../../services/api";
 import { CATEGORIES } from "../../services/reports";
 import { Licence } from "./Sources";
@@ -20,6 +22,8 @@ export function Download({ source }: { source?: Insights["sources"][number] }) {
   const { mutate, isPending, isSuccess, error, submittedAt } = useMutation<void, ApiError>({
     mutationFn: async () => save(await getFile()),
   });
+  const button = useRef<HTMLButtonElement>(null);
+  useFocusAbove(button); // this part goes away when there are no public reports any more
   return (
     <section aria-labelledby="download-heading" className="space-y-5">
       <h2 id="download-heading" className="text-2xl">
@@ -38,7 +42,7 @@ export function Download({ source }: { source?: Insights["sources"][number] }) {
         </p>
         {source && <Licence {...source} />}
         <div>
-          <Button busy={isPending} onClick={() => mutate()}>
+          <Button ref={button} busy={isPending} onClick={() => mutate()}>
             Download the file
           </Button>
           <p role="status" className="mt-3 empty:mt-0">

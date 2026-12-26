@@ -65,7 +65,8 @@ def create_moderator(email: str, password_stdin: bool, promote_existing: bool) -
                 db.commit()
                 return "This account is now a moderator. Its password did not change. It must sign in again."
             try:
-                auth_service.create_user(db, email, read_password(password_stdin), "Moderator", role="moderator")
+                password = read_password(password_stdin)
+                auth_service.create_user(db, email, password, "Moderator", address="", role="moderator")
             except auth_service.EmailTaken:
                 raise BadInput(ALREADY_EXISTS) from None
             db.commit()

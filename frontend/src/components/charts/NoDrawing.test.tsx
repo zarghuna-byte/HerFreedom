@@ -44,6 +44,17 @@ test("another try asks for the file again, and keeps her place in the page", asy
   expect(document.activeElement).not.toBe(document.body); // the button is gone
 });
 
+test("when the file does not arrive a second time, she also keeps her place in the page", async () => {
+  const user = userEvent.setup();
+  render(chart());
+  await user.click(await screen.findByRole("button", { name: "Load the chart again" }));
+  const again = await screen.findByRole("button", { name: "Load the chart again" });
+  expect(load).toHaveBeenCalledTimes(2);
+  expect(document.activeElement).not.toBe(document.body);
+  await user.tab();
+  expect(document.activeElement).toBe(again); // her place is directly before it
+});
+
 test("the next visit to the page also asks for a missing file again", async () => {
   const first = render(chart());
   await screen.findByRole("button", { name: "Load the chart again" });

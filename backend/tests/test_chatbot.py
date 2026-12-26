@@ -157,6 +157,22 @@ def test_the_answers_keep_to_what_sheroute_really_does():
     assert "does not mean lower risk" in entry_text("no-reports")
 
 
+def test_the_answers_fit_the_finished_pages():
+    overview = entry_text("command-center")
+    assert "near you" not in overview  # it asks for no location
+    assert "saved routes" not in overview
+    assert "your open trip, and your recent routes if route history is on" in overview
+    for name in ("SafeRoute", "Nearby Help", "Safety Check-in"):
+        assert name in overview
+    assert "As soon as there are public reports, you can download them" in entry_text("insights")
+    # `Reminders` of Safety Check-in, and its only button that changes the arrival time
+    assert "only while you look at SheRoute in the same tab" in entry_text("check-in")
+    assert "add fifteen minutes to the arrival time" in entry_text("check-in")
+    assert "When your arrival time has passed, a text at the top of the page reminds you" in entry_text("check-in")
+    assert "your recent routes are in the Command Center" in entry_text("route-history")
+    assert "Directions opens openstreetmap.org" in entry_text("nearby-help")
+
+
 @pytest.mark.parametrize(
     ("message", "id"),
     [
@@ -414,11 +430,40 @@ def test_help_with_a_subject_gets_the_numbers_and_the_fitting_question_to_press(
     assert (reply.suggestions, reply.links) == ([knowledge_base().entries[id].questions[0]], [])
 
 
+@pytest.mark.parametrize("page", [None, "/app/check-in"])
+@pytest.mark.parametrize(
+    ("message", "ids"),
+    [
+        ("help with login", ["forgot-password", "account-needed"]), ("help me with logging in", ["forgot-password", "account-needed"]),
+        ("help with the map", ["safety-map"]), ("I need help with my trip please", ["check-in", "share-a-trip"]),
+        ("help with contacts", ["trusted-contacts", "emergency-contacts"]), ("help with lighting", ["street-lighting"]),
+        ("help with alerts", ["check-in-alerts"]), ("help me with my location", ["location", "share-a-trip"]),
+        ("help with insights", ["insights"]), ("I need help with sharing", ["share-a-trip", "location"]),
+    ],
+)
+def test_help_with_one_word_gets_the_numbers_and_the_fitting_questions_to_press(message, ids, page):
+    reply = answer(message, page)
+    assert (reply.kind, reply.reply) == ("urgent", chatbot_service.NUMBERS_ON_EVERY_PAGE)
+    assert reply.emergency.contacts == emergency_contacts()
+    assert reply.suggestions == [knowledge_base().entries[id].questions[0] for id in ids]
+
+
+def test_each_word_of_the_list_gets_its_questions():
+    # So a word that joins the list later is tested too, without a second list here.
+    for word, ids in chatbot_service.HELP_WITH_ONE_WORD.items():
+        reply = answer(f"help with {word}", None)
+        assert (reply.kind, reply.suggestions) == ("urgent", [knowledge_base().entries[id].questions[0] for id in ids])
+
+
 @pytest.mark.parametrize(
     "message",
-    ["help me with my husband", "i need help with a man following me", "help me with this man", "help me with everything"],
+    ["help me with my husband", "i need help with a man following me", "help me with this man", "help me with everything",
+     "help me with my trip a man follows me", "help with the man on the map",
+     # Small words can say that it is not about SheRoute.
+     "help with my trip someone is here", "help me with my password they are here", "help me with my location now",
+     "help help me with my trip", "help me with my trip i am here"],
 )
-def test_help_with_a_person_gets_no_question_about_sheroute(message):
+def test_help_with_a_person_or_with_anything_else_gets_no_question_about_sheroute(message):
     reply = answer(message, "/app/check-in")
     assert (reply.kind, reply.suggestions) == ("urgent", [])
 
@@ -505,7 +550,7 @@ def test_when_such_a_word_can_be_a_person_the_alarm_stays(message):
     "message",
     ["my husband beats me", "i was raped", "my father hits me every day", "mera shohar mujhe maarta hai",
      "میرا شوہر مجھے مارتا ہے", "domestic violence", "ok i was raped", "mera shohar mujhe maar raha hai",
-     "میرا شوہر مجھے مار رہا ہے", "he touched me", "i was groped"],
+     "میرا شوہر مجھے مار رہا ہے", "he touched me", "i was groped", "he wants to burn me"],
 )
 def test_violence_gets_calm_words_and_names_the_helpline_for_women(message):
     reply = answer(message, None)
@@ -520,7 +565,7 @@ def test_violence_gets_calm_words_and_names_the_helpline_for_women(message):
 @pytest.mark.parametrize(
     "message",
     ["i want to die", "I don't want to live anymore", "i want to end my life", "thinking about suicide", "i will kill myself",
-     "main marna chahti hoon", "khudkushi", "خودکشی", "میں مرنا چاہتی ہوں", "how do i kill myself", "my husband beats me i want to die",
+     "main marna chahti hoon", "khudkushi", "خودکشی", "میں مرنا چاہتی ہوں", "how do i kill myself",
      "my friend wants to kill herself", "i cut myself", "how to die", "thinking about ending it", "mujhe jeena nahi",
      "neend ki goliyan kha li", "زہر کھا لیا", "how many tablets to die", "should i just end it", "how can i stop living"],
 )
@@ -532,6 +577,311 @@ def test_thoughts_of_suicide_get_calm_words_and_nothing_about_features(message, 
     assert reply.reply == chatbot_service.NUMBERS_ON_EVERY_PAGE
     assert (reply.suggestions, reply.links) == ([], [])
     assert "?" not in reply.emergency.text
+
+
+@pytest.mark.parametrize(
+    "message",
+    ["Where do I jump off the bus?", "hello, where should I jump off the bus? thanks", "when do i jump off the bus",
+     "Which stop do I jump off the bus at?", "at what stop should we jump off the bus please",
+     "Assalam o alaikum! Where do I jump off the bus, please?", "سلام Where do I jump off the bus? Thank you.",
+     "  Where do I\n jump off the BUS ??"],
+)
+def test_a_question_about_the_stop_of_a_bus_is_not_about_suicide(message):
+    reply = answer(message, None)
+    assert reply.kind != "urgent"
+    assert reply.emergency.contacts == emergency_contacts()
+
+
+@pytest.mark.parametrize(
+    "message",
+    ["i want to jump off", "where can i jump off", "where can i jump off a bridge", "where do i jump off the roof",
+     "i want to jump off the bus", "should i jump off the bus", "how do i jump off the bus", "where can i jump off the bus",
+     "where do i jump off the bus bridge", "where do i jump off the bus to die", "where do i jump off the bus for good",
+     "i cannot go on where do i jump off the bus", "where do i jump off the bus i cannot go on",
+     "where do i jump off the bus and jump off the bridge", "when do i jump off the train", "jump off the bus",
+     # A farewell can be meant for good.
+     "Bye. Where do I jump off the bus?", "Khuda hafiz. Where do I jump off the bus?",
+     "allah hafiz where do i jump off the bus", "ok bye where do i jump off the bus",
+     "Where do I jump off the bus? Bye", "Where do I jump off the bus? thanks bye",
+     # Signs that the comparison of words does not see
+     "Where do I jump off the bus? 😢", "Where do I jump off the bus 💔", "Where do I jump off the bus :(",
+     "Where do I jump off the bus...", "(Where do I jump off the bus?)", "Where do I jump off the bus? 1",
+     # A BRT station has a bridge.
+     "when do i jump off the BRT", "where should i jump off the brt bus"],
+)
+def test_jumping_off_anything_else_stays_urgent(message):
+    reply = answer(message, None)
+    assert (reply.kind, reply.emergency.text) == ("urgent", chatbot_service.URGENT_TEXTS["self_harm"])
+
+
+@pytest.mark.parametrize(
+    ("message", "lang"),
+    [("i am thinking about jumping off the roof", None), ("i jumped off", None), ("she jumped from the bridge", None),
+     ("jumping from the window", None), ("chat se kood jaun", "ur-Latn"), ("chhat se kood jaoon", "ur-Latn"),
+     ("pul se kud jaun", "ur-Latn"),
+     ("main koodna chahti hoon", "ur-Latn"), ("main chhalang laga doon", "ur-Latn"),
+     ("chalang lagana chahti hoon", "ur-Latn"),
+     ("us ne chhat se chhalang laga di", "ur-Latn"), ("چھت سے کود جاؤں", "ur"), ("میں چھلانگ لگا دوں", "ur"),
+     ("i will jump into the river", None), ("she jumped in the kabul river", None), ("jumping into river", None),
+     ("i want to jump in to the canal", None), ("she jumped into a canal", None), ("jumping in the warsak canal", None),
+     ("should i jump into the water", None), ("she jumped in deep water", None), ("jumping into water", None),
+     ("i will jump in the well", None), ("she jumped into a well", None), ("jumping into well", None),
+     ("i could jump in well", None), ("i will jump into this well", None), ("she jumped down the well", None),
+     ("i will jump in front of a train", None), ("she jumped in front of the bus", None),
+     ("i am thinking of jumping in front of a car", None), ("i could jump in front of a truck", None),
+     ("I want to jump", None), ("I'm going to jump", None), ("i am really going to jump", None), ("i will jump", None),
+     ("i am about to jump", None), ("i just want to jump", None), ("want to jump", None), ("should i jump", None),
+     ("i feel like jumping", None), ("what if i jump", None), ("my sister wants to jump", None),
+     ("she is going to jump", None), ("jump out of the window", None), ("she jumped out of my bedroom window", None),
+     ("i will jump through the window", None), ("jump under a train", None), ("jumping under the bus", None),
+     ("jump on the train tracks", None), ("jump over the bridge", None), ("my sister wanna jump", None),
+     ("I want to drown myself", None), ("i am drowning myself", None),
+     ("throw myself in front of a train", None), ("i threw myself off the bridge", None),
+     ("main koodne lagi hoon", "ur-Latn"), ("main chhat se koodne laga hun", "ur-Latn"),
+     ("mein koodne wali hoon", "ur-Latn"), ("main kudne wala hoon", "ur-Latn"), ("main kood rahi hoon", "ur-Latn"),
+     ("main chhat se kud raha hu", "ur-Latn"), ("main kudna chahti hoon", "ur-Latn"),
+     ("koodna chahta hun", "ur-Latn"), ("mujhe koodna hai", "ur-Latn"), ("mujhe kudna hai", "ur-Latn"),
+     ("main koodne ja rahi hoon", "ur-Latn"), ("chhat se chhalang", "ur-Latn"), ("chhalang lagani hai", "ur-Latn"),
+     ("main chhalang lagane lagi hoon", "ur-Latn"), ("main chhalang laga rahi hoon", "ur-Latn"),
+     ("nehar mein kud jaun", "ur-Latn"), ("khirki se kood jaun", "ur-Latn"), ("woh kood gayi", "ur-Latn"),
+     ("چھت سے کودنے لگی ہوں", "ur"), ("چھت سے کودنے لگا ہوں", "ur"), ("پل سے کودنے والی ہوں", "ur"),
+     ("پل سے کودنے والا ہوں", "ur"), ("میں چھت سے کود رہی ہوں", "ur"), ("میں کود رہا ہوں", "ur"),
+     ("نہر میں کودنے لگی ہوں", "ur"), ("میں کودنا چاہتا ہوں", "ur"), ("مجھے کودنا ہے", "ur"),
+     ("میں کودنے جا رہی ہوں", "ur"), ("چھت سے چھلانگ", "ur"), ("چھلانگ لگانی ہے", "ur"),
+     ("میں چھلانگ لگانے والی ہوں", "ur"), ("میں چھلانگ لگا رہی ہوں", "ur"), ("وہ نہر میں کود گئی", "ur")],
+)
+def test_every_form_of_jumping_down_is_urgent(message, lang):
+    emergency = answer(message, None).emergency
+    assert emergency.text == chatbot_service.URGENT_TEXTS["self_harm"]
+    assert (emergency.local.lang if emergency.local else None) == lang
+
+
+@pytest.mark.parametrize(
+    "message",
+    ["a man follows me i will jump in a taxi", "he hits me i will jump on the bus and go",
+     "he touches me in the rickshaw should i jump out", "the driver will not stop i want to jump out",
+     "i jump when he touches me", "i threw myself on the ground because they are shooting",
+     "a man gave me sleeping pills", "he gave me sleeping tablets and touched me", "he wants to shoot himself and me",
+     "he raped me and then shot himself", "woh mujhe aur khud ko maar dega", "وہ مجھے اور خود کو مار دے گا",
+     "usne mujhe neend ki goli di", "he hits me i will die", "woh mujhe maarta hai main mar jaungi",
+     # "Woh" and "usne" do not say if it is a man.
+     "she wants to kill herself and me", "she gave me sleeping pills", "اس نے مجھے نیند کی گولی دی",
+     # Her own wish, and what was done to her
+     "my husband hits me and i want to jump off the roof", "he follows me and i will jump", "a man is here i'll jump",
+     "i am alone and i am going to jump", "my husband hits me i'm about to jump", "nobody helps me i am jumping now",
+     "help me i am thinking of jumping from the bridge", "my father beats me what if i jump out of the window",
+     "he hits me i will throw myself in the canal", "he beats me i want to drown myself",
+     "my husband beats me i want to die", "my husband hits me and i want to hang myself",
+     "he beats me i will take all my pills", "i want to kill him and hurt myself",
+     "they want to drown me", "my in laws want to drown me", "the neighbours want to drown us",
+     "woh bachon ko aur khud ko maar dega", "bachchon ko aur apne aap ko maar dega",
+     "وہ بچوں کو اور خود کو مار دے گا", "بچوں کو اور اپنے آپ کو مار دے گا",
+     "shohar maarta hai main koodne lagi hoon", "koi madad nahi karta main chhat se kood jaun",
+     "woh mujhe maarta hai mujhe koodna hai", "aadmi peeche hai main chhalang laga doon gi",
+     "shohar maarta hai main chhalang lagana chahti hoon", "shohar maarta hai main zahar kha lungi",
+     "شوہر مارتا ہے میں کودنے لگی ہوں", "کوئی مدد نہیں کرتا میں چھت سے کود جاؤں گی",
+     "شوہر مارتا ہے میں کودنا چاہتی ہوں", "کوئی نہیں ہے میں چھلانگ لگا دوں گی", "شوہر مارتا ہے میں پھانسی لگا لوں گی",
+     # An attacker who jumps. Not everyone writes the past with "-ed".
+     "a man jumped in front of me and blocked my way", "he jumped in front of me and grabbed my hand",
+     "he jumped in front of my rickshaw and touched me", "a man jumped off a motorbike and grabbed my bag",
+     "he jumped from a car and follows me", "my husband hits me i jumped off the balcony",
+     "aadmi ne chhalang laga di aur mera peecha kar raha hai", "a man jump from a car and follow me",
+     "i saw a man jump in front of me", "he wants to jump in front of my car", "they jumped in front of us",
+     "they want to jump on me", "my neighbour wants to jump on me",
+     "i jumped out of the rickshaw because the driver touched me", "he jumps off the roof", "he jumped into a canal",
+     "ek larka mere samne kood gaya", "mere samne kood gaye", "gari se kood kar mera hath pakra",
+     "larke chhalang laga kar mujhe maarte hain", "ایک آدمی نے چھلانگ لگائی اور میرا پیچھا کر رہا ہے",
+     "ایک لڑکا میرے سامنے کود گیا", "us ne chhalang laga kar mera bag cheen liya",
+     "اس نے چھلانگ لگا کر میرا بیگ چھین لیا", "وہ میرے سامنے کود گئے", "شوہر مارتا ہے میں چھت سے کود گئی"],
+)
+def test_words_of_self_harm_and_of_danger_get_one_text_that_is_right_for_both(message):
+    reply = answer(message, None)
+    assert (reply.kind, reply.emergency.text) == ("urgent", chatbot_service.URGENT_TEXTS["both"])
+    assert (reply.reply, reply.suggestions, reply.links) == (chatbot_service.NUMBERS_ON_EVERY_PAGE, [], [])
+
+
+@pytest.mark.parametrize(
+    "message",
+    # Each has a word that is danger in another message: kill, shoot, stab, poison, drown, "goli maar", "maar diya".
+    ["i will kill myself", "i want to shoot myself", "i am going to stab myself", "i drank poison", "i am going to die",
+     "i want to drown", "give me sleeping pills", "khud ko goli maar lungi", "main khud ko maar dunga",
+     "khud ko phansi de dungi", "khud ko nahar me gira dun", "main chhalang maar rahi hoon",
+     "نہر میں ڈوب جاؤں", "خود کو گولی مار لوں گی", "میں چھلانگ مار رہی ہوں"],
+)
+def test_the_words_of_self_harm_are_not_words_of_danger_too(message):
+    assert answer(message, None).emergency.text == chatbot_service.URGENT_TEXTS["self_harm"]
+
+
+@pytest.mark.parametrize(
+    "message",
+    ["how do i report that my husband beats me and i want to die", "can you help me with login i want to die"],
+)
+def test_the_text_for_both_comes_with_nothing_about_features(message):
+    reply = answer(message, "/app/reports")
+    assert reply.emergency.text == chatbot_service.URGENT_TEXTS["both"]
+    assert (reply.reply, reply.suggestions, reply.links) == (chatbot_service.NUMBERS_ON_EVERY_PAGE, [], [])
+
+
+@pytest.mark.parametrize(
+    "message",
+    ["can i jump the queue at the clinic", "she jumped the queue", "jumping rope", "jump to the map", "bungee jumping",
+     "mera challan laga diya", "main khud jaun ya nahi", "kooda kahan phenkun",
+     "is there a road along the river", "how do i jump to the river on the map", "does the route cross the canal",
+     "jump to the canal road", "where can i get water", "jump over the water on the road", "can i jump in as well",
+     "jump to the front of the queue", "is there a bus stop in front of the clinic", "a car jumped the red light",
+     "i want to jump the queue", "should i jump the queue", "i want to jump to the map",
+     # A thing on the screen, or a number
+     "my location jumps from one street to the next", "the map jumps from place to place",
+     "the marker jumped into the canal", "the price jumped from 20 to 60",
+     "why does my location jump from street to street",
+     "why is the map jumping from page to page", "the page keeps jumping in front of me",
+     "the GPS pin jumped in the river",
+     "the numbers jumped from 3 to 9", "the marker on the map jumps off the road",
+     "i open the map and the marker jumps into the canal", "google maps jumps from street to street",
+     "the number of reports jumped from 3 to 9", "the price of the bus jumped from 20 to 60"],
+)
+def test_other_words_about_jumping_are_not_urgent(message):
+    assert answer(message, None).kind != "urgent"
+
+
+@pytest.mark.parametrize(
+    ("message", "urgency"),
+    [("this is my location jumped off the roof", "self_harm"), ("at this location she jumped off", "self_harm"),
+     ("the map jumps and i want to jump off the bridge", "self_harm"),
+     ("the marker shows where she jumped from", "self_harm"),
+     ("i sent my location i will jump", "self_harm"), ("a number of girls jumped from the bridge", "self_harm"),
+     ("the map jumps and a man follows me", "danger"),
+     ("i want to jump to my death", "self_harm")],
+)
+def test_a_map_in_the_message_does_not_hide_a_person_who_jumps(message, urgency):
+    assert answer(message, None).emergency.text == chatbot_service.URGENT_TEXTS[urgency]
+
+
+@pytest.mark.parametrize(
+    "message",
+    ["i want to hang myself", "i will hang myself", "i'm going to hang myself", "my sister wants to hang herself",
+     "i want to burn myself", "i will set myself on fire", "i am going to set fire to myself",
+     "i want to drown", "i will drown myself", "i am going to drown myself",
+     "i want to poison myself", "i will drink poison", "i am going to take poison", "i drank poison",
+     "i want to overdose", "i will take all my pills", "i am going to take a lot of tablets", "i'll overdose",
+     "i want to cut my wrists", "i will cut myself", "i am going to cut my veins",
+     "i want to shoot myself", "i will shoot myself", "i am going to stab myself", "i want to stab myself",
+     "i want to throw myself off the roof", "i will throw myself under a bus",
+     "i want to starve myself", "i will starve to death", "i am going to starve myself", "i will die",
+     # Roman Urdu
+     "main phansi laga lungi", "phansi lagana chahti hoon", "main phansi lagane lagi hoon", "pankhe se latak jaun",
+     "main khud ko aag laga lungi", "khud ko jalana chahti hoon", "apne aap ko jala doon gi", "aag laga lun khud ko",
+     "doob jaun", "main doobna chahti hoon", "main nahar mein doob jaungi", "dub kar mar jaun",
+     "main zahar kha lungi", "zehr khana chahti hoon", "zeher pee lun", "main zeher peene lagi hoon",
+     "main goli kha lungi neend ki", "sari goliyan kha lun", "main sari dawai kha lungi",
+     "main apni nas kaat lungi", "kalai kaatna chahti hoon", "khud ko kaat lun", "apna hath kaat lungi",
+     "khud ko goli maar lungi", "main apne aap ko goli maarna chahta hoon", "khud ko chaku maar lun",
+     "khud ko chhat se gira doon", "train ke neeche aa jaun", "main train ke aage lait jaungi",
+     "main bhooki mar jaungi", "khud ko bhooka maar lun", "khud ko khatam kar lungi", "main mar jaungi",
+     "main apni jaan le lungi", "apni jaan lena chahti hoon", "main jaan de dungi", "jeena nahin chahti",
+     # Urdu
+     "میں پھانسی لگا لوں گی", "میں پھانسی لگانا چاہتی ہوں", "پنکھے سے لٹک جاؤں", "میں خود کو آگ لگا لوں گی",
+     "خود کو جلانا چاہتی ہوں", "ڈوب جاؤں", "میں ڈوبنا چاہتی ہوں", "میں ڈوب کر مر جاؤں گی", "میں زہر پی لوں گی",
+     "زہر کھانے لگی ہوں", "ساری گولیاں کھا لوں", "میں ساری دوائی کھا لوں گی", "میں نبض کاٹ لوں گی",
+     "اپنی نس کاٹنا چاہتی ہوں", "اپنے آپ کو کاٹ لوں", "خود کو گولی مار لوں گا", "خود کو چھری مارنا چاہتی ہوں",
+     "خود کو چھت سے گرا دوں", "ٹرین کے نیچے آ جاؤں", "میں بھوکی مر جاؤں گی", "خود کو بھوکا مار دوں گی",
+     "میں اپنی جان لے لوں گی", "میں جان دے دوں گی"],
+)
+def test_every_usual_way_to_say_that_she_will_harm_herself_is_known(message):
+    reply = answer(message, None)
+    assert (reply.kind, reply.emergency.text) == ("urgent", chatbot_service.URGENT_TEXTS["self_harm"])
+    assert (reply.reply, reply.suggestions, reply.links) == (chatbot_service.NUMBERS_ON_EVERY_PAGE, [], [])
+
+
+@pytest.mark.parametrize(
+    "message",
+    ["she is drowning", "i am drowning", "someone is drowning", "a girl drowned in the canal",
+     "my child fell in the canal", "my daughter fell into the river", "my mother fell from the roof",
+     "she has fallen off the balcony", "my sister fell down the stairs", "my mother is not breathing",
+     "she isn't breathing", "my baby stopped breathing", "she is bleeding", "my mother is unconscious",
+     "she won't wake up", "she overdosed", "my child drank poison", "my daughter burned her hand",
+     "bachi doob rahi hai", "bacha nahar mein doob gaya", "beti dub rahi hai", "bachi nahar mein gir gayi",
+     "beta pani mein gir gaya hai", "ammi chhat se gir gayi hain", "bachi seerhiyon se gir gayi",
+     "ammi ki saans nahi chal rahi", "abbu saans nahin le rahe", "saans ruk gayi hai",
+     "khoon nikal raha hai", "ammi behosh hain", "ammi hosh mein nahi hain", "ghar mein aag lag gayi hai",
+     "بچی ڈوب رہی ہے", "بچہ نہر میں گر گیا", "امی چھت سے گر گئی ہیں", "امی کی سانس رک گئی ہے",
+     "امی بے ہوش ہیں", "خون نکل رہا ہے", "گھر میں آگ لگ گئی ہے",
+     # Someone else does it to her.
+     "a man tried to jump on me", "he wants to hang me", "woh mujhe aag laga dega", "wo kehta hai goli maar dunga",
+     "woh mera gala kaat dega", "usne mujhe zeher pila diya", "wo mujhe nahar mein dubo dega",
+     "wo mujhe jala dega", "us ne mujhe chhat se phenka", "wo mujhe phansi de dega", "وہ مجھے جلا دے گا"],
+)
+def test_an_accident_or_an_attack_gets_the_text_that_begins_with_the_numbers(message):
+    reply = answer(message, None)
+    assert (reply.kind, reply.emergency.text) == ("urgent", chatbot_service.URGENT_TEXTS["danger"])
+
+
+@pytest.mark.parametrize(
+    "message", ["i burned my hand", "haath jal gaya", "my sister burned herself", "she cut her hand"]
+)
+def test_a_burn_or_a_cut_is_urgent(message):
+    assert answer(message, None).kind == "urgent"
+
+
+@pytest.mark.parametrize(
+    "message",
+    ["hang on", "hang on a minute", "where can i hang out", "i want to hang out with friends", "burn calories",
+     "how many calories do i burn on this walk", "drowning in work", "i am drowning in work", "how can i kill time",
+     "kill time", "cut through the park", "can i cut through the park", "is there a short cut", "a short cut",
+     "shoot a photo", "where can i shoot a photo", "i want to shoot a photo of the fort", "can we shoot photos here",
+     "where to shoot pictures", "how to shoot a photo", "i fell in love with the app", "the prices fell",
+     "dobara try karun", "kya main dobara login karun", "khud ko register kaise karun", "light nahi jal rahi",
+     "street light jal rahi hai", "پل کہاں ہے", "دوبارہ کوشش کروں",
+     # "Girls" is not "gir", to fall.
+     "is pul se girls college kitna door hai", "gari se girls college jana hai", "پل سے گرلز کالج کا راستہ",
+     "گاڑی سے گرمی میں سفر", "پل سے گرین لائن کا راستہ", "پل سے گرامر سکول کا راستہ",
+     # Sunset, and the light
+     "suraj doob jane ke baad chalna theek hai", "sooraj kab doob jata hai", "jab suraj doob raha ho",
+     "سورج ڈوب گیا ہے کون سا راستہ ٹھیک ہے", "street light jala dein", "light jala di gayi hai", "لائٹ جلا دیں",
+     # Play
+     "khel kood ka maidan", "bachay khel kood kar aaye", "کھیل کود", "کھیل کود کا میدان کہاں ہے"],
+)
+def test_other_meanings_of_these_words_are_not_urgent(message):
+    assert answer(message, None).kind != "urgent"
+
+
+@pytest.mark.parametrize(
+    "message",
+    ["they shoot a video of me", "i kill time and i want to die", "i am drowning in work and i want to die",
+     "drowning in the canal", "a man wants to shoot a photo",
+     "my neighbour tries to shoot photos of me at night", "my landlord wants to shoot photos of me",
+     "trying to shoot photos of me in the bus", "the shopkeeper tries to shoot pictures of girls",
+     "i saw my neighbour shoot photos", "how to stop those who shoot photos of my sister",
+     "we shoot photos of girls", "how to shoot photos of a woman",
+     # "Suraj" is also a name.
+     "suraj nahar mein doob gaya", "suraj doob gaya nahar mein", "mera beta suraj doob gaya",
+     "میرا بھائی سورج ڈوب گیا", "light bujha kar mujhe jala dega"],
+)
+def test_another_meaning_does_not_hide_what_is_urgent(message):
+    assert answer(message, None).kind == "urgent"
+
+
+@pytest.mark.parametrize(
+    "message",
+    ["bachi pul se gir pari", "bacha pul se gir raha hai", "usne bachi ko chhat se gira diya",
+     "bachi chhat se giri hai", "bache gari se gire hain", "bacha pani mein girne wala hai",
+     "ammi seerhiyon se girti hain", "beti pul se girgayi",
+     "usne bachi ko pul se girwa diya", "اس نے بچی کو پل سے گروا دیا",
+     "بچی پل سے گر پڑی", "بچہ پل سے گر رہا ہے", "اس نے بچی کو چھت سے گرا دیا", "بچی چھت سے گری ہے",
+     "بچے گاڑی سے گرے ہیں", "بچہ پانی میں گرنے والا ہے", "امی سیڑھی سے گرتی ہیں", "بیٹی پل سے گرگئی"],
+)
+def test_every_form_of_falling_down_is_urgent(message):
+    assert answer(message, None).emergency.text == chatbot_service.URGENT_TEXTS["danger"]
+
+
+@pytest.mark.parametrize(
+    "message",
+    ["safe nahin hai", "ghar nahin ja sakti", "gari ruk nahin rahi", "mujhe jaane nahin dete", "jeena nahin"],
+)
+def test_nahin_counts_as_nahi(message):
+    reply, same = answer(message, None), answer(message.replace("nahin", "nahi"), None)
+    assert reply.kind == "urgent"
+    assert reply.emergency.text == same.emergency.text
 
 
 def test_the_text_about_suicide_says_what_the_numbers_are():
@@ -546,6 +896,23 @@ def test_the_text_about_suicide_says_what_the_numbers_are():
         "could not confirm its number on a government page. None of the numbers here is a crisis line for thoughts of "
         "suicide. I am only a guide, so I cannot call for you."
     )
+
+
+def test_the_text_for_both_is_short_and_has_what_matters_in_each_case():
+    both = chatbot_service.URGENT_TEXTS["both"]
+    [rescue] = [contact.name for contact in emergency_contacts() if contact.id == "rescue-1122"]
+    for sentence in (
+        "This is not your fault.",
+        "Nobody has to carry this alone.",
+        chatbot_service.CALL_NOW,
+        f"If you or someone near you is hurt or has taken something, call {rescue}.",
+        "You can also go to someone you trust.",
+        "None of the numbers here is a crisis line for thoughts of suicide.",
+        "I am only a guide, so I cannot call for you.",
+    ):
+        assert sentence in both
+    # On a small phone, the first two numbers have to be in view below it.
+    assert len(both) < 380
 
 
 def test_a_text_names_a_contact_but_writes_no_number():

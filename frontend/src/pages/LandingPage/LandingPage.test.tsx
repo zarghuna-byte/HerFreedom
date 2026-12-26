@@ -115,6 +115,13 @@ test("the route in the first section follows the drawn streets to Rumi, and says
   expect(spots.at(-1)).toEqual([655, 325]); // under Rumi
 });
 
+test("the streets behind the white text of the last section stay pale", async () => {
+  const { main } = await openLandingPage();
+  const last = main.getByRole("heading", { name: /^Your city/ }).closest("section")!.parentElement!;
+  // White has 6.2:1 on berry at 45% over plum. On the full berry it has only 3.93:1.
+  expect(last.querySelector("[aria-hidden=true]")!.className).toMatch(/(^| )opacity-45( |$)/);
+});
+
 test("the seven modules and Rumi have the names and addresses of the app's navigation", async () => {
   const { main, user, router } = await openLandingPage();
   const section = within(main.getByRole("heading", { name: /^Tools for before/ }).closest("section")!);
@@ -244,6 +251,12 @@ test("the privacy section names what others can see and claims nothing that is n
     /by itself 12 hours after your arrival time/,
     // directions_url
     /directions link opens openstreetmap\.org, so that site also sees your destination/,
+    // The map link of SharedTrip
+    /The page of a trip link can have a link to openstreetmap\.org too, with your last place/,
+    // ShareTrip
+    /WhatsApp button.*WhatsApp sees the link, your IP address and, if your contact has one, the phone number, also when you do not send/,
+    /Your browser finds your position, and may ask a service of its maker for it, for example Google or Apple/,
+    /The browser keeps a history, and can keep map pictures of the area that you looked at/,
   ]) {
     expect(text).toMatch(fact);
   }
