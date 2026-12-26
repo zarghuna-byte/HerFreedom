@@ -40,6 +40,10 @@ const NOT_CHANGED = notDone(
   "Your arrival time was not changed.",
   "We do not know whether your arrival time was changed. Look at the arrival above before you press again.",
 );
+const NOT_STOPPED = notDone(
+  "We could not stop sharing, so the link may still work.",
+  "We do not know whether sharing has stopped, so the link may still work.",
+);
 const NOT_ENDED = notDone(
   "Your trip did not end.",
   "We do not know whether your trip ended. If it is still here in a moment, press “I've arrived” again.",
@@ -181,7 +185,7 @@ export function ActiveTrip({
   function stopSharing() {
     keepPress(trip.id, "stop");
     setPosition("not wanted"); // a position that is found from now on is not sent
-    run("stop", "We could not stop sharing, so the link may still work.", async () => {
+    run("stop", NOT_STOPPED, async () => {
       keepPress(trip.id, "stop"); // it also counts for a link that was made while this waited for its turn
       const unshared = await unlessEnded(post<Trip>("/api/trips/stop-sharing"));
       await show(unshared);
@@ -210,7 +214,7 @@ export function ActiveTrip({
         isAsked
           ? "We do not know whether there is a new link. If there is one, nobody has seen its address. " +
               (trip.share_enabled ? "The old link no longer works. " : "") +
-              "Press again for a link that you can send, or stop sharing."
+              "Press again for a link that you can send."
           : "We do not know whether the old link still works, so we did not make a new one. " +
               "Look below before you press again.",
       )(error);

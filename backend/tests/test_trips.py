@@ -114,7 +114,8 @@ def assert_nothing_shared(db):
     assert trip.share_token_hash is None
     assert trip.share_location is False
     assert trip.shared_since is None
-    assert (trip.last_checkin_at, trip.last_point_at, trip.last_point_lat, trip.last_point_lon) == (None,) * 4
+    assert (trip.last_point_at, trip.last_point_lat, trip.last_point_lon) == (None,) * 3
+    assert trip.last_checkin_at is None or trip.ended_at is None
 
 
 # Start
@@ -537,13 +538,15 @@ def test_deleting_the_trip_ends_the_link(her, start, guest):
 def test_stop_sharing_keeps_the_trip_going(her, start, clock):
     start(share_enabled=True, share_location=True)
     check_in(her, location=ON_THE_WAY)
+    clock.now += 10 * MINUTE
     response = her.post("/api/trips/stop-sharing")
     assert response.status_code == 200
     trip = response.json()
     assert trip == current(her)
     assert trip["status"] == "active"
     assert (trip["share_enabled"], trip["share_location"]) == (False, False)
-    assert (trip["last_checkin_at"], trip["last_location"]) == (None, None)
+    # Only the place was for others. She still sees when she checked in.
+    assert (trip["last_checkin_at"], trip["last_location"]) == ("2026-01-15T07:00:00Z", None)
     assert_error(check_in(her, location=ON_THE_WAY), 422, "location_sharing_off")
     assert her.post("/api/trips/stop-sharing").status_code == 200
 

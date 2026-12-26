@@ -62,7 +62,7 @@ export function ShareTrip({
               <p>
                 SheRoute cannot show the address of this link again, because it shows an address only once. On a weak
                 network it can get lost before you see it. Whoever has the link can still open it. If you did not make
-                it, stop sharing.
+                it, {signedOut && "sign in to "}stop sharing.
               </p>
             )}
             <WhatTheLinkShows trip={trip} now={now} addsPosition={addsPosition} />

@@ -85,15 +85,17 @@ export function forgetTrip(client: QueryClient) {
   void client.resetQueries({ queryKey: ["trips"] });
 }
 
-/** For another page that has seen that the link is gone. A guest must not read that it still works. */
-export function keepLinkGone(client: QueryClient, accountId: string, trip: Trip | null) {
+/** For another page that has asked for the trip. A guest must not read, for example, that a link still works. */
+export function keepTrip(client: QueryClient, accountId: string, known: NonNullable<Kept["known"]>) {
   const before = read(client);
-  if (before.accountId === accountId && before.known) write(client, { ...before, known: { trip, at: Date.now() } });
+  if (before.accountId === accountId && before.known) write(client, { ...before, known });
 }
 
 onPersonChange((client, accountId) => {
-  const { accountId: owner, known } = read(client);
-  if (owner === null) return;
+  const before = read(client);
+  const { accountId: owner, known } = before;
+  // Check-in can be open already, and then it does not claim the memory again.
+  if (owner === null) return write(client, { ...before, accountId });
   if (owner !== accountId) return write(client, NOTHING);
   // The same person, for example with a new password. The queries have forgotten everything, and the line about a late
   // trip on the other pages reads the trip there.
