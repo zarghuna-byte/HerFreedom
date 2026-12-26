@@ -7,7 +7,7 @@ import { useOpenEmergencyPanel } from "../../components/common/EmergencyPanel";
 import { Icon } from "../../components/common/Icon";
 import { LocationMessage } from "../../components/maps/LocationMessage";
 import { useLocation } from "../../hooks/useLocation";
-import type { ApiError } from "../../services/api";
+import { api, type ApiError, timeLimit } from "../../services/api";
 import type { Point } from "../../services/area";
 import { serverNow } from "../../services/clock";
 import { dayOf, duration, timeOf, whenOf } from "../../services/karachi-time";
@@ -16,7 +16,7 @@ import { forgetPress, keepPress, readPress, usePress } from "./press";
 import { ShareTrip } from "./ShareTrip";
 import { Reminders } from "./StartForm";
 import type { Contact, Trip, TripWithLink } from "./trip";
-import { isUnclear, notDone, post, type Result, useActions } from "./useActions";
+import { isUnclear, notDone, type Result, useActions } from "./useActions";
 
 const MINUTE = 60_000;
 const ALERT_AFTER = 15 * MINUTE; // as in backend/services/trip_service.py
@@ -123,7 +123,7 @@ export function ActiveTrip({
       isUnclear(error)
         ? `Your check-in is saved, but we do not know whether your position is on the link. ${error.message}`
         : NOT_ADDED;
-    run("position", failed, async () => {
+    run("position", failed, async (post) => {
       if (hasStopped()) return NOT_ADDED; // while this waited for its turn
       await show(await post<Trip>("/api/trips/checkin", { location: { lat: point.lat, lon: point.lon } }));
       return ADDED;
@@ -137,7 +137,7 @@ export function ActiveTrip({
   }, [found]);
 
   function checkIn() {
-    run("ok", NOT_SAVED, async () => {
+    run("ok", NOT_SAVED, async (post) => {
       clear("position"); // that was about the check-in before
       try {
         await show(await post<Trip>("/api/trips/checkin", {}));
@@ -163,7 +163,7 @@ export function ActiveTrip({
   }
 
   function addTime() {
-    run("later", NOT_CHANGED, async () => {
+    run("later", NOT_CHANGED, async (post) => {
       // Up to a whole minute, because that is what the page shows.
       const later = Math.ceil((Math.max(arrival, serverNow()) + 15 * MINUTE) / MINUTE) * MINUTE;
       await show(await post<Trip>("/api/trips/checkin", { expected_arrival: new Date(later).toISOString() }));
@@ -174,7 +174,7 @@ export function ActiveTrip({
   function arrive() {
     setPosition("not wanted");
     onEnd();
-    run("arrived", NOT_ENDED, async () => {
+    run("arrived", NOT_ENDED, async (post) => {
       const ended = await unlessEnded(post<{ id: string }>("/api/trips/complete"));
       if (ended) forgetPress(ended.id);
       await show(null);
@@ -185,7 +185,10 @@ export function ActiveTrip({
   function stopSharing() {
     keepPress(trip.id, "stop");
     setPosition("not wanted"); // a position that is found from now on is not sent
-    run("stop", NOT_STOPPED, async () => {
+    // The link and her last place go now, and not when an earlier action has its answer. What this one answers does not
+    // count: the stop below comes last. It also ends a link that is made in between, and gives the page the newest state.
+    if (isBusy()) api.post("/api/trips/stop-sharing", undefined, { signal: timeLimit() }).catch(() => {});
+    run("stop", NOT_STOPPED, async (post) => {
       keepPress(trip.id, "stop"); // it also counts for a link that was made while this waited for its turn
       const unshared = await unlessEnded(post<Trip>("/api/trips/stop-sharing"));
       await show(unshared);
@@ -218,7 +221,7 @@ export function ActiveTrip({
           : "We do not know whether the old link still works, so we did not make a new one. " +
               "Look below before you press again.",
       )(error);
-    run("link", failed, async () => {
+    run("link", failed, async (post) => {
       // The server makes no second link while there is one.
       if (replaces) {
         const unshared = await post<Trip>("/api/trips/stop-sharing");

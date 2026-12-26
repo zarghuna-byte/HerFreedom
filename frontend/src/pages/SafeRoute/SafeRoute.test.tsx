@@ -117,6 +117,9 @@ const A = option("A", {
 const B = option("B", { matched_preferences: ["shortest"], distance_m: 6400, duration_s: 5120 });
 const C = option("C", { distance_m: 7900, duration_s: 6320, why: [] });
 
+const ANOTHER_ACCOUNT =
+  "Another account is signed in on this device now. To go on with your own, please sign in again.";
+
 const answerOf = (options: Option[], values: Partial<Answer> = {}): Answer => ({
   options,
   recommended_id: "A",
@@ -132,7 +135,8 @@ type Reply = Answer | Response | Promise<Answer | Response>;
 function stubApi({
   compare = () => answerOf([A, B, C]),
   me = "guest",
-}: { compare?: (question: Question) => Reply; me?: "guest" | "signed-in" } = {}) {
+  account = ACCOUNT,
+}: { compare?: (question: Question) => Reply; me?: "guest" | "signed-in"; account?: typeof ACCOUNT } = {}) {
   let who: typeof me | "offline" = me;
   const asked: { question: Question; signal: AbortSignal }[] = [];
   stubMe("guest"); // removes the stub after the test
@@ -140,7 +144,7 @@ function stubApi({
     const url = new URL(String(input), "http://test");
     if (url.pathname === "/api/auth/me") {
       if (who === "offline") throw new TypeError("Failed to fetch");
-      if (who === "signed-in") return Response.json(ACCOUNT);
+      if (who === "signed-in") return Response.json(account);
     }
     if (url.pathname === "/api/places/search") {
       return Response.json(url.searchParams.get("q")!.startsWith("sad") ? [SADDAR] : [HAYATABAD]);
@@ -1003,12 +1007,57 @@ test.each([
   await waitFor(() => expect(handedOver.at(-1)).toEqual({ search: "", state: null }));
 });
 
+// Whose list of recent routes the comparison gets into
+
+const comparison = ({ fetchMock }: ReturnType<typeof stubApi>) => {
+  const init = fetchMock.mock.calls.find(([url]) => url === "/api/routes/compare")![1]!;
+  return { credentials: init.credentials, account: new Headers(init.headers).get("X-SheRoute-Account") };
+};
+
+test("a comparison that the server keeps for her says that it is hers", async () => {
+  const page = await openPage({ me: "signed-in", account: { ...ACCOUNT, route_history: true } });
+  await screen.findAllByRole("link", { name: `Signed in as ${ACCOUNT.display_name}` });
+  page.chooseBoth();
+  await page.compare();
+  await page.cards();
+  expect(comparison(page)).toEqual({ credentials: "same-origin", account: ACCOUNT.id });
+});
+
+test.each([
+  ["a guest", "guest"],
+  ["someone whose routes are not kept", "signed-in"],
+] as const)("a comparison of %s goes without a sign of who is signed in, so it gets into nobody's list", async (_, me) => {
+  const page = await openPage({ me });
+  await screen.findAllByRole("link", { name: me === "guest" ? "Sign in" : `Signed in as ${ACCOUNT.display_name}` });
+  page.chooseBoth();
+  await page.compare();
+  await page.cards();
+  expect(comparison(page)).toEqual({ credentials: "omit", account: null });
+});
+
+test("a comparison on the page of another account says so in plain words and is not sent again by itself", async () => {
+  const page = await openPage({
+    me: "signed-in",
+    account: { ...ACCOUNT, route_history: true },
+    compare: () => refuse(409, "account_changed", ANOTHER_ACCOUNT),
+  });
+  await screen.findAllByRole("link", { name: `Signed in as ${ACCOUNT.display_name}` });
+  const checks = () => page.fetchMock.mock.calls.filter(([url]) => url === "/api/auth/me").length;
+  const before = checks();
+  page.chooseBoth();
+  await page.compare();
+  expect((await page.main.findByRole("alert")).textContent).toContain(ANOTHER_ACCOUNT);
+  await waitFor(() => expect(checks()).toBeGreaterThan(before));
+  expect(page.main.queryByRole("button", { name: "Try again" })).toBeNull();
+  expect(page.asked).toHaveLength(1);
+});
+
 test("the end of the session leaves the form and the routes as they were", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   onTestFinished(() => void vi.useRealTimers());
   const { fetchMock, field, main, map, setMe } = await openWithAnswer({ me: "signed-in" });
   // Another request finds that the session is over. Later, the check who is signed in fails.
-  await act(() => api.get("/api/trips").catch(() => {}));
+  await act(() => api.get("/api/trips", { account: ACCOUNT.id }).catch(() => {}));
   setMe("offline");
   const checks = () => fetchMock.mock.calls.filter(([url]) => url === "/api/auth/me").length;
   const before = checks();

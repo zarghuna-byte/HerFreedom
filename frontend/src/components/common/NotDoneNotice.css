@@ -1,0 +1,36 @@
+/*
+ * The message stays at the top of the screen, and a control that gets the focus must not be under it. So the most
+ * height that the message can have is also the space that such a control keeps clear, with its ring.
+ */
+:root:has(.not-done) {
+  --not-done: min(40dvh, 15rem);
+  scroll-padding-top: calc(var(--not-done) + 0.5rem);
+}
+
+.not-done {
+  max-height: var(--not-done);
+}
+
+/* `Tooltip` keeps room for its text under the button. Between the message and `Dock.css` there is less of it. Where
+ * it is not enough, the text is over the message until it closes. */
+:root:has(.not-done) :has(> [role="tooltip"]) {
+  --free-height: max(2.75rem, 100svh - var(--not-done) - var(--dock-height) - 3rem);
+}
+
+:root:has(.not-done) [role="tooltip"] {
+  z-index: 1201;
+}
+
+/* The open chat is over the page and does not scroll with it. It begins below the message. */
+:root:has(.not-done) :has(> .dock-open) {
+  top: 0;
+  padding-top: var(--not-done);
+}
+
+/* The menu and the maps beside a list also stick to the top, and scrolling cannot move them. They wait until then. */
+@media (width >= 64rem) {
+  :root:has(.not-done) :is(.sticky.lg\:flex, .lg\:sticky) {
+    position: relative;
+    top: auto;
+  }
+}

@@ -281,7 +281,11 @@ test("a change of route history without a network does not clear a password that
   server.offline = true;
   await user.click(screen.getByRole("checkbox", { name: "Keep my recent routes" }));
   await screen.findByText(/The change may already be saved/);
-  await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+  const aMoment = () => act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+  await aMoment();
+  expect(password.value).toBe("made-up password");
+  await user.click(screen.getByRole("button", { name: "Delete my account" })); // this also looks who she is
+  await aMoment();
   expect(password.value).toBe("made-up password");
 });
 
@@ -410,7 +414,9 @@ test("after a lost reply the password is gone, and the dialog says how she can f
   server.answers["DELETE /api/account"] = signInRequired;
   await user.type(dialog.getByLabelText("Password"), "made-up password{Enter}");
   await screen.findByText("You are signed out on this device");
-  expect(main().getByText(/deleting the account signs out all of them/)).toBeDefined();
+  expect(main().getByText(/deleting the account signs out all of them/).textContent).toMatch(
+    /signed out in another tab or window of this browser/,
+  );
 });
 
 test("after deleting she is a guest on a page that confirms it", async () => {

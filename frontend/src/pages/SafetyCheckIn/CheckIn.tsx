@@ -6,15 +6,15 @@ import { Button, buttonClass } from "../../components/common/Button";
 import { Card } from "../../components/common/Card";
 import { ErrorState, TryAgain } from "../../components/common/ErrorState";
 import { Skeleton } from "../../components/common/Skeleton";
+import { contactsQuery } from "../../hooks/useContacts";
 import type { Me } from "../../hooks/useMe";
 import { useNow } from "../../hooks/useNow";
-import { api, type ApiError } from "../../services/api";
 import { toServerTime } from "../../services/clock";
 import { whenOf } from "../../services/karachi-time";
 import { ActiveTrip } from "./ActiveTrip";
 import { type Destination, EMPTY_DRAFT, type Link as TripLink, useKept } from "./kept";
 import { Intro, StartForm } from "./StartForm";
-import { type Contact, FROM_HERE, type Trip, tripKey, tripQuery, type TripWithLink } from "./trip";
+import { FROM_HERE, type Trip, tripKey, tripQuery, type TripWithLink } from "./trip";
 import { useFocusAfter } from "./useFocusAfter";
 
 const REFRESH_MS = 30_000;
@@ -41,11 +41,7 @@ export function CheckIn({ accountId, me, brought, onForget }: CheckInProps) {
     refetchInterval: REFRESH_MS,
     gcTime: Infinity, // still there when she comes back to this page without a network
   });
-  const contactList = useQuery<Contact[], ApiError>({
-    queryKey: ["contacts", accountId],
-    queryFn: ({ signal }) => api.get("/api/contacts", { signal }),
-    enabled: me.status === "signed-in",
-  });
+  const contactList = useQuery({ ...contactsQuery(accountId), enabled: me.status === "signed-in" });
 
   // The queries forget their answers when the session ends. This page does not.
   const { data, dataUpdatedAt } = current;
@@ -96,21 +92,22 @@ export function CheckIn({ accountId, me, brought, onForget }: CheckInProps) {
     void current.refetch();
     void contactList.refetch();
   }
+  const problem = me.status === "unavailable" ? me.error : current.error;
+  const tryAgain = () => (me.status === "unavailable" ? me.retry() : refresh());
 
   if (!known) {
     if (signedOut) return <SignedOut />; // nothing of hers is on the screen
-    if (!current.error) return <Skeleton label="Loading your trip" lines={6} />;
+    if (!problem) return <Skeleton label="Loading your trip" lines={6} />;
     return (
       <ErrorState
         title="We could not look for an open trip"
-        message={`A trip that you started goes on. ${current.error.message}`}
-        onRetry={refresh}
+        message={`A trip that you started goes on. ${problem.message}`}
+        onRetry={tryAgain}
       />
     );
   }
 
   const asOf = whenOf(toServerTime(known.at), now);
-  const problem = me.status === "unavailable" ? me.error : current.error;
   return (
     <>
       {signedOut ? (
@@ -132,7 +129,7 @@ export function CheckIn({ accountId, me, brought, onForget }: CheckInProps) {
           <OutOfDate
             title={me.status === "unavailable" ? "We could not check your account" : "This page could not be refreshed"}
             message={problem.message}
-            onRetry={() => (me.status === "unavailable" ? me.retry() : refresh())}
+            onRetry={tryAgain}
           >
             {trip && `Your trip is shown as it was at ${asOf}, so it may be out of date.`}
           </OutOfDate>

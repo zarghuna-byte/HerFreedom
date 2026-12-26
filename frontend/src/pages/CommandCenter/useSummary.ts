@@ -30,7 +30,8 @@ type Answer = {
 
 /** Asks for the person whom this tab knows. Of an answer for someone else, only what everyone sees stays in memory. */
 async function askFor(accountId: string | null | undefined, signal: AbortSignal): Promise<Answer> {
-  const summary = await api.get<Summary | HerSummary>("/api/dashboard/summary", { signal });
+  const account = accountId ?? null;
+  const summary = await api.get<Summary | HerSummary>("/api/dashboard/summary", { signal, account });
   if (!("account_id" in summary)) return { whose: null, shared: summary };
   const { account_id: whose, indicators, recent_reports, trend } = summary;
   if (whose === accountId) return { whose, shared: summary, hers: summary };
@@ -62,7 +63,7 @@ export function useSummary() {
   const doesNotFit = data !== undefined && accountId !== undefined && data.whose !== accountId;
   const checkFailed = me.status === "unavailable";
   const hadFailed = useRef(false);
-  const runningCheck = useRef<Promise<void>>(null);
+  const runningCheck = useRef<Promise<unknown>>(null);
   useEffect(() => {
     // When "Try again" finds that the account is still hers, the answer for someone else is old too. But that press
     // has just asked who is there, so only the answer has to come again.

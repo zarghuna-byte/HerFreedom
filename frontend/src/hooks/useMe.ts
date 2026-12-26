@@ -1,8 +1,8 @@
 import { hashKey, type QueryClient, queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect } from "react";
 import { useLocation } from "react-router";
 
-import { api, ApiError, onSignInRequired, timeLimit } from "../services/api";
+import { api, ApiError, onSessionChange, setShownAccount, timeLimit } from "../services/api";
 import type { components } from "../services/api-types";
 
 export type Account = components["schemas"]["Account"];
@@ -31,6 +31,8 @@ const meQuery = queryOptions<Account | null, ApiError>({
     return account;
   },
   staleTime: 60_000,
+  // Every page asks once (`useAccountChecks`). A dialog that opens does not, because a failed check clears a password.
+  refetchOnMount: false,
   // Someone else can have signed in in another tab, and what she types here would go to that account.
   refetchOnWindowFocus: "always",
 });
@@ -78,7 +80,8 @@ export function onPersonChange(listener: PersonChange) {
  * `null` means guest. Nothing that was loaded before stays in memory, except a query with
  * `meta: { public: true }`. Use that only for data that is the same for everyone.
  *
- * The key of a query with personal data must carry the account id: `["trips", account.id]`.
+ * The key of a query with personal data must carry the account id: `["trips", account.id]`. Its request must carry the
+ * same one, and `api.get` refuses to go without it.
  */
 export function changeAccount(client: QueryClient, account: Account | null) {
   switchAccount(client, account);
@@ -102,17 +105,16 @@ export function updateAccount(client: QueryClient, account: Account) {
 /**
  * Call this when the account can be another one than this tab knows: the server may have done something although the
  * request failed, for example because the reply was lost, or an answer is for someone else. Without a network nothing
- * changes: a failed check would clear a password that she has typed. `showFailure` is for a page without a form that
- * tells her about a failed check.
+ * changes until she opens another page, which asks again: a failed check would clear a password that she has typed.
+ * `showFailure` is for a page without a form that tells her about a failed check. Returns who is signed in, and
+ * undefined when the server did not say.
  */
 export async function checkAccount(client: QueryClient, { showFailure = false } = {}) {
-  const isReachable = () =>
-    askWhoIsSignedIn(timeLimit()).then(
-      () => true,
-      () => false,
-    );
+  const answer = showFailure ? undefined : await askWhoIsSignedIn(timeLimit()).catch(() => undefined);
   // Asks again, because she can have signed out since. The query knows what to do then.
-  if (showFailure || (await isReachable())) await client.refetchQueries({ queryKey: ME });
+  if (showFailure || answer !== undefined) await client.refetchQueries({ queryKey: ME });
+  else await client.invalidateQueries({ queryKey: ME, refetchType: "none" });
+  return answer && lastAnswer(client);
 }
 
 /**
@@ -137,10 +139,18 @@ function forgetLoadedData(client: QueryClient, next: Account | null) {
   });
 }
 
-/** Notices when the session has ended. `RootLayout` uses this once for the whole app. */
+/**
+ * Notices when the session has ended or belongs to someone else, and tells the requests whose page this is.
+ * `RootLayout` uses this once for the whole app.
+ */
 export function useAccountChecks() {
   const client = useQueryClient();
   const { key } = useLocation();
+  const { data: account = null } = useQuery(meQuery);
+
+  // Together with what is on the screen, and not when the answer comes. So a press is always for the person that she
+  // sees, and what the page of the next person loads is for that person.
+  useLayoutEffect(() => setShownAccount(account), [account]);
 
   useEffect(() => {
     void client.refetchQueries({ queryKey: ME, stale: true }, { cancelRefetch: false });
@@ -148,7 +158,8 @@ export function useAccountChecks() {
 
   useEffect(
     () =>
-      onSignInRequired((sentAt) => {
+      onSessionChange((code, sentAt) => {
+        if (code === "account_changed") return void checkAccount(client);
         const me = client.getQueryState<Account | null>(ME);
         if (me?.status === "success" && (me.data === null || sentAt < me.dataUpdatedAt)) return; // nothing new
         switchAccount(client, null); // she did not do this herself, so `onPersonChange` does not hear of it

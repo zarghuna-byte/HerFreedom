@@ -152,7 +152,7 @@ test("without an answer about the account, the page says so and can ask again", 
 });
 
 test.each<[string, () => Promise<unknown>, Who]>([
-  ["the session ends", () => api.get("/api/trips").catch(() => {}), "guest"],
+  ["the session ends", () => api.get("/api/trips", { account: ACCOUNT.id }).catch(() => {}), "guest"],
   ["another account signs in", async () => fireEvent(window, new Event("visibilitychange")), { ...ACCOUNT, id: "account-2" }],
 ])("when %s, the reports leave the screen and the memory", async (_, happen, next) => {
   const build = vi.spyOn(QueryCache.prototype, "build");
@@ -199,7 +199,7 @@ test("after the end of the session, a failed account check does not open the que
   onTestFinished(() => void vi.useRealTimers());
   const { asked, card, setMe } = openPage({ queue: () => ({ total: 1, reports: [report("a")] }) });
   await card("Poor lighting");
-  await act(() => api.get("/api/trips").catch(() => {})); // finds that the session is over
+  await act(() => api.get("/api/trips", { account: ACCOUNT.id }).catch(() => {})); // finds that the session is over
   expect(await screen.findByText("Sign in to moderate")).toBeDefined();
   setMe("offline");
   vi.setSystemTime(Date.now() + 120_000);

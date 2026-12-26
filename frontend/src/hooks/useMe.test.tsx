@@ -7,7 +7,7 @@ import { expect, onTestFinished, test, vi } from "vitest";
 import { api } from "../services/api";
 import { createQueryClient } from "../services/query-client";
 import { ACCOUNT, stubMe } from "../test-utils";
-import { type Account, changeAccount, useAccountChecks, useMe } from "./useMe";
+import { type Account, changeAccount, checkAccount, useAccountChecks, useMe } from "./useMe";
 
 const OTHER: Account = { ...ACCOUNT, id: "account-2", display_name: "Zara" };
 
@@ -120,6 +120,19 @@ test("opening a page asks again once the answer is a minute old", async () => {
   expect(ended).toHaveBeenCalledTimes(1);
 });
 
+test("a check that gets no answer changes nothing, and the next page asks at once", async () => {
+  stubMe("guest");
+  const { client, go, me, statusIs } = renderMe();
+  await statusIs("guest");
+  stubMe("offline"); // she has just signed in, and the reply got lost
+  await act(() => checkAccount(client));
+  await settle();
+  expect(me().status).toBe("guest");
+  stubMe({});
+  await act(() => go("/app/map"));
+  await statusIs("signed-in");
+});
+
 test("opening a page asks again after a failed check", async () => {
   stubMe({});
   const { client, go, statusIs } = renderMe();
@@ -157,7 +170,7 @@ test("a late answer from before she signed in does not sign her out", async () =
   stubOthers("guest", () => reply);
   const { client, me, statusIs } = renderMe();
   await statusIs("guest");
-  const late = api.get("/api/trips");
+  const late = api.get("/api/trips", { account: ACCOUNT.id });
   await new Promise((resolve) => setTimeout(resolve, 5));
   act(() => changeAccount(client, ACCOUNT));
   await statusIs("signed-in");
@@ -169,7 +182,8 @@ test("a late answer from before she signed in does not sign her out", async () =
 
 test("a guest on a page that needs an account does not start an endless row of requests", async () => {
   const others = stubOthers("guest", signInRequired);
-  const { statusIs } = renderMe(() => useQuery({ queryKey: ["trips"], queryFn: () => api.get("/api/trips") }));
+  const queryFn = () => api.get("/api/trips", { account: ACCOUNT.id });
+  const { statusIs } = renderMe(() => useQuery({ queryKey: ["trips"], queryFn }));
   await statusIs("guest");
   await settle();
   expect(others.mock.calls.length).toBeLessThanOrEqual(2);

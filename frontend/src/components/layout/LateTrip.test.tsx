@@ -195,7 +195,7 @@ test("a guest sees no line", async () => {
   await later(26);
   expect(line()).toBeDefined();
   server.me = "guest";
-  await act(() => api.get("/api/trips").catch(() => {}));
+  await act(() => api.get("/api/trips", { account: ACCOUNT.id }).catch(() => {}));
   await waitFor(() => expect(line()).toBeUndefined());
 });
 

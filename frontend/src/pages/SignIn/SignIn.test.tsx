@@ -133,6 +133,22 @@ test.each([
   expect(await screen.findByRole("link", { name: "Signed in as Amina" })).toBeDefined();
 });
 
+test("when she is signed in but no answer arrives, what she typed stays, and the next page shows her name", async () => {
+  const server = stubServer(null);
+  const { user, router } = await openSignIn();
+  await user.type(await email(), "amina@example.com");
+  await user.type(password(), "made-up password");
+  server.offline = true;
+  await user.type(password(), "{Enter}");
+  await screen.findByText(/We could not reach SheRoute/);
+  await act(() => new Promise((resolve) => setTimeout(resolve, 30))); // the check gets no answer either
+  expect(password().value).toBe("made-up password");
+  server.account = ACCOUNT;
+  server.offline = false;
+  await act(() => router.navigate("/app/help"));
+  expect(await screen.findByRole("link", { name: "Signed in as Amina" })).toBeDefined();
+});
+
 test("without a reply, signing in ends after a time", async () => {
   const limits = stubTimeLimits();
   stubServer(null, { "POST /api/auth/login": () => new Promise(() => {}) });

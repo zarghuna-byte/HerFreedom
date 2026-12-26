@@ -10,6 +10,12 @@ export function failure(status: number, code: string, message: string): Response
 }
 
 export const signInRequired = () => failure(401, "sign_in_required", "Please sign in first.");
+const accountChanged = () =>
+  failure(
+    409,
+    "account_changed",
+    "Another account is signed in on this device now. To go on with your own, please sign in again.",
+  );
 
 /**
  * Stands in for the backend in the test of a page. `account` is who has a session: a test changes it when a
@@ -34,6 +40,8 @@ export function stubServer(account: Account | null, answers: Record<string, Answ
     }
     const body = init?.body === undefined ? undefined : JSON.parse(init.body as string);
     server.sent.push({ request, body });
+    const isFor = new Headers(init?.headers).get("X-SheRoute-Account");
+    if (isFor !== null && server.account && isFor !== server.account.id) return accountChanged();
     const answer = server.answers[request];
     if (!answer) throw new TypeError("Failed to fetch");
     const cancelled = () =>

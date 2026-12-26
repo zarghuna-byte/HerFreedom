@@ -5,9 +5,9 @@ import { FormError } from "../../components/common/FormError";
 import { api, type ApiError, timeLimit } from "../../services/api";
 import { Section } from "./Section";
 
-export function DataExport() {
+export function DataExport({ accountId }: { accountId: string }) {
   const load = useMutation<unknown, ApiError>({
-    mutationFn: () => api.get("/api/account/export", { signal: timeLimit() }),
+    mutationFn: () => api.get("/api/account/export", { signal: timeLimit(), account: accountId }),
     gcTime: 0, // her data does not wait in memory after she has left the page
   });
 

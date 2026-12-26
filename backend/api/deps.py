@@ -13,15 +13,28 @@ from backend.db import get_db, get_now
 from backend.services import auth_service
 
 SESSION_COOKIE = "sheroute_session"
+# With each personal request, a page says whose page it is: the id of the account.
+ACCOUNT_HEADER = "X-SheRoute-Account"
 
 Database = Annotated[Session, Depends(get_db)]
 Now = Annotated[datetime, Depends(get_now)]
 
 
 def optional_user(request: Request, db: Database, now: Now) -> User | None:
-    """The signed-in user, or None for a guest."""
+    """The signed-in user, or None for a guest.
+
+    All tabs of a browser share one session. When someone else signs in in another tab, the page of the person before
+    is still open. It must not show what belongs to the new person, and a press on it must not count for them.
+    """
     token = request.cookies.get(SESSION_COOKIE)
-    return auth_service.find_session_user(db, token, now) if token else None
+    user = auth_service.find_session_user(db, token, now) if token else None
+    if user and request.headers.get(ACCOUNT_HEADER, user.id) != user.id:
+        raise ApiError(
+            409,
+            "account_changed",
+            "Another account is signed in on this device now. To go on with your own, please sign in again.",
+        )
+    return user
 
 
 OptionalUser = Annotated[User | None, Depends(optional_user)]

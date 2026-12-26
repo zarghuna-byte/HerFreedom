@@ -1,4 +1,4 @@
-import { type QueryClient, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 
@@ -6,12 +6,12 @@ import { buttonClass } from "../../components/common/Button";
 import { Card } from "../../components/common/Card";
 import { ErrorState } from "../../components/common/ErrorState";
 import { Skeleton } from "../../components/common/Skeleton";
-import { useMe } from "../../hooks/useMe";
+import { useAccountId, useMe } from "../../hooks/useMe";
 import { isInside, PESHAWAR } from "../../services/area";
 import { CheckIn } from "./CheckIn";
 import { type Destination, forgetTrip, keepWhileSigningIn, ownerOfKeptTrip } from "./kept";
 import { Intro } from "./StartForm";
-import { FROM_HERE } from "./trip";
+import { FROM_HERE, tripKey } from "./trip";
 
 /**
  * Other pages can hand over a destination:
@@ -23,8 +23,12 @@ export default function SafetyCheckIn() {
   const [brought, setBrought] = useBroughtDestination();
 
   // Whose page this is. A failed check and the end of the session do not change that, so her trip and her text stay
-  // on the screen. The `key` below takes everything away when someone else has signed in.
-  const [owner, setOwner] = useState(() => ownerOfLoadedTrip(client) ?? ownerOfKeptTrip(client));
+  // on the screen. The `key` below takes everything away when someone else has signed in. When the check fails as this
+  // page opens, it is the page of the last known account, if what was loaded for that account is still in memory.
+  const lastId = useAccountId();
+  const [owner, setOwner] = useState(() =>
+    lastId && client.getQueryData(tripKey(lastId)) !== undefined ? lastId : ownerOfKeptTrip(client),
+  );
   if (me.account && me.account.id !== owner) {
     if (owner) setBrought(null);
     setOwner(me.account.id);
@@ -101,11 +105,4 @@ function readDestination(state: unknown): Destination | null {
   if (typeof name !== "string" || typeof lat !== "number" || typeof lon !== "number") return null;
   const trimmed = name.trim().slice(0, 120); // the longest name that a trip can have
   return trimmed && isInside({ lat, lon }, PESHAWAR) ? { name: trimmed, lat, lon } : null;
-}
-
-/** The answer about a trip that is still in memory is about the person of the last check: `useMe` sees to that. */
-function ownerOfLoadedTrip(client: QueryClient): string | null {
-  const loaded = client.getQueriesData({ queryKey: ["trips"] });
-  const answer = loaded.find(([[, , part], trip]) => part === "current" && trip !== undefined);
-  return answer ? (answer[0][1] as string) : null;
 }

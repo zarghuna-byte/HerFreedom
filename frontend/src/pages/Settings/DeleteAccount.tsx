@@ -4,18 +4,17 @@ import { useState } from "react";
 import { Button } from "../../components/common/Button";
 import { FormError } from "../../components/common/FormError";
 import { PasswordField } from "../../components/common/PasswordField";
-import { changeAccount } from "../../hooks/useMe";
+import { tellEveryTab } from "../../hooks/useOtherTabs";
 import { useTextFields, useTexts } from "../../hooks/useTextFields";
 import { typedPasswordError } from "../../services/account-rules";
 import { api, type ApiError, isUnclear, timeLimit } from "../../services/api";
-import { forgetTrip } from "../SafetyCheckIn/kept";
 import { mayBeSignedOut } from "./open-trip";
 import { RequestDialog } from "./RequestDialog";
 import { Section } from "./Section";
 import { useForgetPassword } from "./useForgetPassword";
 
 /** `onDeleted` runs while the page still knows the account. */
-type DeleteAccountProps = { onDeleted: () => void };
+type DeleteAccountProps = { accountId: string; onDeleted: () => void };
 
 export function DeleteAccount(props: DeleteAccountProps) {
   const [asking, setAsking] = useState(false);
@@ -29,7 +28,7 @@ export function DeleteAccount(props: DeleteAccountProps) {
   );
 }
 
-function DeleteAccountDialog({ onDeleted, onClose }: DeleteAccountProps & { onClose: () => void }) {
+function DeleteAccountDialog({ accountId, onDeleted, onClose }: DeleteAccountProps & { onClose: () => void }) {
   const client = useQueryClient();
   const [texts, change] = useTexts({ password: "" });
   const { field, showErrors } = useTextFields(texts, change);
@@ -37,12 +36,14 @@ function DeleteAccountDialog({ onDeleted, onClose }: DeleteAccountProps & { onCl
 
   const remove = useMutation<void, ApiError>({
     mutationFn: () => api.del("/api/account", texts, { signal: timeLimit() }),
+    onMutate: () => tellEveryTab(client, { accountId, news: "asked to delete" }),
     onSuccess: () => {
       onDeleted();
-      changeAccount(client, null);
+      tellEveryTab(client, { accountId, news: "signed out" });
     },
     onError: (error) => {
-      if (mayBeSignedOut(error)) forgetTrip(client);
+      if (mayBeSignedOut(error)) tellEveryTab(client, { accountId, news: "asked to sign out" });
+      tellEveryTab(client, { accountId, news: "ask again" });
     },
   });
 

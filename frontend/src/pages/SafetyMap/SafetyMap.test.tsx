@@ -961,7 +961,7 @@ test("the end of the session leaves her filters, her text and her place as they 
   await main.findByText("The API found 2 medical places.");
 
   // Another request finds that the session is over. Later, the check who is signed in fails.
-  await act(() => api.get("/api/trips").catch(() => {}));
+  await act(() => api.get("/api/trips", { account: ACCOUNT.id }).catch(() => {}));
   setMe("offline");
   const checks = () => fetchMock.mock.calls.filter(([url]) => url === "/api/auth/me").length;
   const before = checks();

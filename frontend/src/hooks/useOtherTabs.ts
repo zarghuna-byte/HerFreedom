@@ -1,0 +1,65 @@
+import { type QueryClient, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useLayoutEffect, useState } from "react";
+
+import { forgetTrip } from "../pages/SafetyCheckIn/kept";
+import { changeAccount, checkAccount, useAccountId } from "./useMe";
+
+/** The password for "asked to delete" can be wrong, so nothing goes from the screen yet. "ask again": it failed. */
+type News = "asked to sign out" | "asked to delete" | "signed out" | "ask again";
+/** All that another tab hears. */
+type Message = { accountId: string; news: News };
+
+const channels = new WeakMap<QueryClient, BroadcastChannel>(); // one client for each app
+/**
+ * She has asked to be signed out, here or in another tab, and it can still happen. The tab where she did that can be
+ * closed before the answer, so every tab keeps this in mind itself. It ends when the server says that she is still
+ * signed in, and with the next change of the account.
+ */
+const leaving = new WeakMap<QueryClient, symbol>();
+
+function hear(client: QueryClient, news: News) {
+  if (news === "signed out") return changeAccount(client, null);
+  if (news === "ask again") {
+    const asked = leaving.get(client);
+    const isLast = () => leaving.get(client) === asked; // she can have pressed again in the meantime
+    return void checkAccount(client).then((account) => account && isLast() && leaving.delete(client));
+  }
+  leaving.set(client, Symbol());
+  if (news === "asked to sign out") forgetTrip(client);
+}
+
+/**
+ * For a sign-out that she asked for, and for the end of her account: what is hers goes from the screen in every tab of
+ * this browser. A session that ends by itself is not told to the others, because then her trip has to stay.
+ */
+export function tellEveryTab(client: QueryClient, message: Message) {
+  hear(client, message.news);
+  channels.get(client)?.postMessage(message);
+}
+
+/** Listens to the other tabs. `RootLayout` uses this once for the whole app. */
+export function useOtherTabs() {
+  const client = useQueryClient();
+  const accountId = useAccountId();
+  const [whose, setWhose] = useState(accountId); // also after the session has ended, while her trip is still there
+  if (accountId && accountId !== whose) setWhose(accountId);
+
+  useLayoutEffect(() => {
+    if (leaving.delete(client) && accountId === null) forgetTrip(client); // this session did not end by itself
+  }, [client, accountId]);
+
+  useEffect(() => {
+    let channel: BroadcastChannel;
+    try {
+      channel = new BroadcastChannel("sheroute.sign-out");
+    } catch {
+      return; // the browser has none or refuses it: the app goes on as if this were the only tab
+    }
+    channel.onmessage = ({ data }: MessageEvent<Message>) => data.accountId === whose && hear(client, data.news);
+    channels.set(client, channel);
+    return () => {
+      channels.delete(client);
+      channel.close();
+    };
+  }, [client, whose]);
+}

@@ -61,7 +61,10 @@ export function Queue({ accountId, onRefused }: QueueProps) {
   const { data, error, refetch } = useQuery<Reports, ApiError>({
     queryKey: [...allLists, status, page],
     queryFn: ({ signal }) =>
-      api.get(`/api/moderation/reports?status=${status}&limit=${PAGE_SIZE}&offset=${page * PAGE_SIZE}`, { signal }),
+      api.get(`/api/moderation/reports?status=${status}&limit=${PAGE_SIZE}&offset=${page * PAGE_SIZE}`, {
+        signal,
+        account: accountId,
+      }),
     gcTime: 0,
   });
 

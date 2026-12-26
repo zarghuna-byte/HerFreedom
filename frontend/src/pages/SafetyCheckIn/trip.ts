@@ -18,13 +18,13 @@ export const tripKey = (accountId: string) => ["trips", accountId, "current"];
 export const tripQuery = (accountId: string) =>
   queryOptions<Trip | null, ApiError>({
     queryKey: tripKey(accountId),
-    queryFn: ({ signal }) => loadTrip(signal),
+    queryFn: ({ signal }) => loadTrip(accountId, signal),
   });
 
 /** Null when there is no open trip. A press on "Stop sharing" is over when its trip comes without a link. */
-export async function loadTrip(signal: AbortSignal): Promise<Trip | null> {
+export async function loadTrip(accountId: string, signal: AbortSignal): Promise<Trip | null> {
   const pressed = pressedTrips(); // a press that comes later can be about a link that this answer does not know
-  const trip = await api.get<Trip | null>("/api/trips/current", { signal });
+  const trip = await api.get<Trip | null>("/api/trips/current", { signal, account: accountId });
   if (trip && !trip.share_enabled && pressed.includes(trip.id)) forgetPress(trip.id);
   return trip;
 }

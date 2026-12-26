@@ -10,7 +10,7 @@ import { serverNow } from "../../services/clock";
 import { dayOf, duration, nextTime, timeOf } from "../../services/karachi-time";
 import type { Draft } from "./kept";
 import type { Contact, TripWithLink } from "./trip";
-import { notDone, post, useActions } from "./useActions";
+import { notDone, useActions } from "./useActions";
 
 type StartFormProps = {
   draft: Draft;
@@ -61,7 +61,7 @@ export function StartForm({
         (draft.share ? "It can then have a link that you cannot see: make a new one or stop sharing. " : "") +
         "If it does not, press “Start trip” again.",
     );
-    run("start", failed, async () => {
+    run("start", failed, async (post) => {
       const { name, lat, lon } = destination;
       await onStarted(
         await post<TripWithLink>("/api/trips/start", {
