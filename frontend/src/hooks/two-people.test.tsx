@@ -83,9 +83,9 @@ const aMoment = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)
 
 type Tab = ReturnType<typeof within>;
 
-async function search(tab: Tab, name: string) {
+async function search(tab: Tab, name: string, letters = "saddar") {
   const field = await tab.findByRole("combobox", { name });
-  await userEvent.type(field, "saddar");
+  await userEvent.type(field, letters);
   await userEvent.click(await tab.findByRole("option", { name: /^Saddar/ }));
 }
 const press = async (tab: Tab, name: string) => userEvent.click(await tab.findByRole("button", { name }));
@@ -97,7 +97,8 @@ const PAGES = [
     path: "/app/route",
     async fill(tab: Tab) {
       await search(tab, "Start");
-      await search(tab, "Destination");
+      // Other letters, because the answer for the first field goes at a moment when the second one could be showing it.
+      await search(tab, "Destination", "sadd");
       await press(tab, "Compare routes");
       await tab.findByRole("article", { name: "Option A" });
     },
@@ -161,6 +162,7 @@ async function openTabs(path: string, account: Account | null = ACCOUNT) {
   const server = stubServer(account);
   server.answers = {
     "GET /api/places/search?q=saddar": () => [SADDAR],
+    "GET /api/places/search?q=sadd": () => [SADDAR],
     "POST /api/routes/compare": () => COMPARISON,
     "POST /api/facilities/nearby": () => [CLINIC],
     "POST /api/chatbot/message": () => ({
