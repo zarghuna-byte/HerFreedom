@@ -612,10 +612,11 @@ def reviewed_list(tmp_path, monkeypatch):
 def test_the_reviewed_list_has_each_id_once(reviewed_list):
     reviewed_list({}, {"osm_id": "way/1"})
     assert list(read_reviewed_entries()) == ["node-1", "way-1"]
-    # The second one would silently win, also when it is written in the other way.
-    reviewed_list({}, {"osm_id": "way/1"}, {"osm_id": "node-1", "keep_as_place": True})
-    with pytest.raises(ValueError, match=r"exclusions\.json has more than one entry for node-1\."):
-        read_reviewed_entries()
+    # The second one would silently win, also when it is written in the other way. The message has what the file has.
+    for second, written in (("node/1", "node/1"), ("node-1", "node-1, node/1")):
+        reviewed_list({}, {"osm_id": "way/1"}, {"osm_id": second, "keep_as_place": True})
+        with pytest.raises(ValueError, match=rf"exclusions\.json has more than one entry for {written}\."):
+            read_reviewed_entries()
 
 
 @pytest.mark.parametrize("key", ["name", "reason"])

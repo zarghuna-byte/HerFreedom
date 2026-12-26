@@ -86,15 +86,16 @@ function ValueOnColumn({ items, format, y = 0, index = 0 }: ValueOnColumnProps) 
   if (!plot || value === null) return null;
   const values = items.flatMap((item) => item.value ?? []);
   const widest = Math.max(...values.map((value) => format(value).length)) * CHARACTER * textSize();
+  const room = widest + CHARACTER * textSize(); // with a space, or three columns of 24 read as 242424
   const place = plot.width / items.length;
-  const allFit = items.length <= 6 && widest <= place;
+  const allFit = items.length <= 6 && room <= place;
   const middleOf = (i: number) =>
     Math.min(Math.max(plot.x + (i + 0.5) * place, plot.x + widest / 2), plot.x + plot.width - widest / 2);
   if (!allFit) {
     const highest = Math.max(...values);
     let last = -Infinity;
     const hasRoom = items.map((item, i) => {
-      if (item.value !== highest || middleOf(i) - last < widest) return false;
+      if (item.value !== highest || middleOf(i) - last < room) return false;
       last = middleOf(i);
       return true;
     });

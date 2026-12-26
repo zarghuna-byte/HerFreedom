@@ -473,16 +473,23 @@ test("sending again and again does not put the numbers off", async () => {
 
 test("a double press on Send is one question: it opens no numbers and does not put them off", async () => {
   let arrive!: (value: unknown) => void;
-  stubChat(() => new Promise((resolve) => (arrive = resolve)));
+  const signals: AbortSignal[] = [];
+  stubChat((_, signal) => new Promise((resolve) => (signals.push(signal), (arrive = resolve))));
   await openChat();
   const wait = sendAndCount("How does SafeRoute work?");
   await wait(300);
   send("How does SafeRoute work?");
+  expect(signals.map(({ aborted }) => aborted)).toEqual([false]); // the first request goes on, without a second one
   expect(numbers()).toHaveLength(0);
   expect(inChat().getAllByText("How does SafeRoute work?")).toHaveLength(1);
   await act(async () => arrive(reply()));
   expect(inChat().getByText("It compares routes.")).toBeDefined();
   expect(numbers()).toHaveLength(0);
+
+  send("How does SafeRoute work?"); // with an answer there, the same words are a new question
+  await act(async () => arrive(reply()));
+  expect(signals).toHaveLength(2);
+  expect(inChat().getAllByText("It compares routes.")).toHaveLength(2);
 
   send("What is a hotspot?");
   await wait(300);

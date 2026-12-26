@@ -208,6 +208,14 @@ test.each<[string, number[], string[]]>([
   expect(new Set(texts.map((text) => text.getAttribute("x"))).size).toBe(numbers.length);
 });
 
+test.each([3, 4, 5, 7, 10, 12, 16])("%i equal columns of 24 never read as 242424", async (columns) => {
+  const { container } = render(<ColumnChart items={months(...Array<number>(columns).fill(24))} format={count} />);
+  await waitFor(() => expect(columnHeights(container)).toHaveLength(columns), { timeout: 5000 });
+  const places = [...container.querySelectorAll("[data-column-value]")].map((text) => Number(text.getAttribute("x")));
+  const character = 0.75 * 0.6 * 16; // about, in pixels
+  for (const [i, place] of places.slice(1).entries()) expect(place - places[i]!).toBeGreaterThanOrEqual(3 * character);
+});
+
 // Up to 24, because the chart has only 100 pixels here. In a browser it grows with the text.
 test.each([16, 24])("with text of %i pixels, the names of the months stand under the 0 of the other axis", async (size) => {
   document.documentElement.style.fontSize = `${size}px`;

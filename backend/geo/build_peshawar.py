@@ -414,7 +414,7 @@ def read_osm_timestamp() -> str:
 def read_reviewed_entries() -> dict[str, ReviewedEntry]:
     entries = TypeAdapter(list[ReviewedEntry]).validate_json(EXCLUSIONS_FILE.read_bytes())
     ids = [entry.osm_id.replace("/", "-") for entry in entries]
-    if repeated := sorted({osm_id for osm_id in ids if ids.count(osm_id) > 1}):
+    if repeated := sorted({entry.osm_id for osm_id, entry in zip(ids, entries) if ids.count(osm_id) > 1}):
         raise ValueError(f"{EXCLUSIONS_FILE.name} has more than one entry for {', '.join(repeated)}.")
     return dict(zip(ids, entries))
 

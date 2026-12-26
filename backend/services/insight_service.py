@@ -264,8 +264,8 @@ def route_options_indicator(signed_in: bool, routes: list[RecentRouteOut] | None
             coverage=None,
             level=evidence_level(None),
             note=(
-                f"Route history keeps your last {KEPT_RECENT_ROUTES} comparisons, and only you can see them. More "
-                "options do not mean lower risk."
+                f"Route history keeps your last {KEPT_RECENT_ROUTES} comparisons, and no other visitor can see them. "
+                "More options do not mean lower risk."
             ),
         ),
     )

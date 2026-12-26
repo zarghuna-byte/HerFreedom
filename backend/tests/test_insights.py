@@ -582,6 +582,8 @@ def test_her_saved_routes_and_the_options_in_them(ask, indicator, member, save_r
     routes = indicator("route_options", her)
     assert (routes["available"], routes["value"], routes["unit"]) == (True, 4, "options")
     assert routes["plain"] == "Your 2 saved comparisons gave 4 route options."
+    # Whoever runs the server can read them too, so "only you" would promise too much.
+    assert "no other visitor can see them" in routes["evidence"]["note"]
 
 
 def test_with_route_history_off_there_are_no_routes(ask, indicator, member, save_route):
