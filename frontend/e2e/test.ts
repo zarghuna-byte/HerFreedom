@@ -245,11 +245,14 @@ export async function openPage(page: Page, name: string) {
   await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
 }
 
-/** Text of 200%, as somebody sets it in the browser. Use it before the page opens. */
-export const useLargeText = (page: Page) =>
-  page.addInitScript(() =>
-    document.addEventListener("DOMContentLoaded", () => (document.documentElement.style.fontSize = "200%")),
-  );
+/**
+ * Text of 200%, as somebody sets it in the browser. Use it before the page opens. The media queries in rem follow only
+ * this setting, and not a size that a script gives to the page.
+ */
+export async function useLargeText(page: Page) {
+  const browser = await page.context().newCDPSession(page);
+  await browser.send("Page.setFontSizes", { fontSizes: { standard: 32, fixed: 26 } });
+}
 
 /** For the arrival of a trip. The page reads a time of day in Peshawar, which is five hours ahead of UTC. */
 export const inTwoHours = () => new Date(Date.now() + (5 + 2) * 60 * 60 * 1000).toISOString().slice(11, 16);

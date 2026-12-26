@@ -75,7 +75,8 @@ async function openTrip(page: Page) {
 
 /**
  * Gives the focus to each control of the page with the Tab key, and returns those that are partly covered then. What is
- * higher than the free part of the screen, such as a map, may be covered, but not completely.
+ * higher than the free part of the screen, such as a map, may be covered, but not completely. The text of a tooltip may
+ * lie over its own button, when Escape closes it and she is still at the button then (WCAG 2.4.11).
  */
 async function tabThrough(page: Page) {
   await ready(page);
@@ -87,13 +88,20 @@ async function tabThrough(page: Page) {
     // `:focus` finds nothing while the button for the calendar in a field for a date has the focus.
     const focused = await page.evaluateHandle(() => document.activeElement ?? document.body);
     if (await focused.evaluate((one) => one === document.body)) break; // after the last one
-    stops.push(await focused.evaluate(lookAt));
+    let stop = await focused.evaluate(lookAt);
+    if (stop.isOnlyUnderItsTooltip) {
+      await page.keyboard.press("Escape");
+      stop = await focused.evaluate(lookAt);
+    }
+    stops.push(stop);
   }
   // The list of what is covered may not be empty only because she did not get far. After the end comes the start again.
   expect(stops.length, "Stops of the Tab key").toBeGreaterThan(5);
   await page.keyboard.press("Tab");
   await expect(page.getByRole("link", { name: "Skip to main content" })).toBeFocused();
-  return stops.filter(({ height, covered, seen }) => (height > free ? seen === 0 : covered > 0));
+  return stops.filter(
+    ({ height, covered, seen, hasFocus }) => !hasFocus || (height > free ? seen === 0 : covered > 0),
+  );
 }
 
 /** How much of `one` is under something with a fixed place on the screen, and how much is to be seen: from 0 to 1. */
@@ -101,19 +109,24 @@ function lookAt(one: Element) {
   const { left, top, width, height } = one.getBoundingClientRect();
   const steps = [0.1, 0.3, 0.5, 0.7, 0.9];
   const points = steps.flatMap((x) => steps.map((y) => [left + x * width, top + y * height] as const));
-  const isCovered = ([x, y]: readonly [number, number]) => {
+  const findCover = ([x, y]: readonly [number, number]) => {
     let above = document.elementFromPoint(x, y);
     while (above && !above.contains(one) && !one.contains(above)) {
-      if (getComputedStyle(above).position === "fixed") return true;
+      if (getComputedStyle(above).position === "fixed") return above;
       above = above.parentElement;
     }
-    return false;
+    return null;
   };
   const isOnScreen = ([x, y]: readonly [number, number]) => document.elementFromPoint(x, y) !== null;
+  const covers = points.map(findCover).filter((cover) => cover !== null);
+  const descriptions = one.getAttribute("aria-describedby")?.split(" ") ?? [];
   return {
     control: one.outerHTML.slice(0, 150) + one.textContent.slice(0, 40),
     height,
-    covered: points.filter(isCovered).length / points.length,
-    seen: points.filter((point) => isOnScreen(point) && !isCovered(point)).length / points.length,
+    covered: covers.length / points.length,
+    seen: points.filter((point) => isOnScreen(point) && !findCover(point)).length / points.length,
+    hasFocus: one === document.activeElement,
+    isOnlyUnderItsTooltip:
+      covers.length > 0 && covers.every(({ id, role }) => role === "tooltip" && descriptions.includes(id)),
   };
 }
