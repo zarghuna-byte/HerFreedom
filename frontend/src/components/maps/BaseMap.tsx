@@ -90,7 +90,7 @@ export function BaseMap({
     <div>
       {/* `isolate`: the layers of Leaflet have high numbers, and none may cover a dialog or the bottom bar. */}
       <div
-        className={`relative isolate [&_.leaflet-container]:[touch-action:pan-x_pan-y]! ${className}`}
+        className={`relative isolate max-h-(--free-height) [&_.leaflet-container]:[touch-action:pan-x_pan-y]! ${className}`}
         onPointerDownCapture={(event) => {
           if (event.pointerType === "mouse") map?.dragging.enable();
           else map?.dragging.disable();

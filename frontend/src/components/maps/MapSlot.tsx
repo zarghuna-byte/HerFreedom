@@ -76,7 +76,7 @@ export class MapSlot extends Component<MapSlotProps, { failed: boolean; attempt:
       <div ref={this.box} tabIndex={-1}>
         {failed ? (
           <InPlaceOfMap>
-            <div className={`overflow-y-auto rounded-card bg-amber-soft p-5 text-amber ${className}`}>
+            <div className={`max-h-(--free-height) overflow-y-auto rounded-card bg-amber-soft p-5 text-amber ${className}`}>
               <p role="status">The map could not be loaded. The rest of this page works without it.</p>
               <Button variant="quiet" className="mt-2 -ml-4 text-amber!" onClick={this.loadAgain}>
                 Load the map again
@@ -90,7 +90,7 @@ export class MapSlot extends Component<MapSlotProps, { failed: boolean; attempt:
                 <InPlaceOfMap>
                   <Skeleton
                     label="Loading the map"
-                    className={`rounded-card border border-rose bg-white p-5 ${className}`}
+                    className={`max-h-(--free-height) rounded-card border border-rose bg-white p-5 ${className}`}
                   />
                 </InPlaceOfMap>
               }

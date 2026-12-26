@@ -18,7 +18,7 @@ export function WhereNext() {
       <ul className="mt-4 grid gap-3 *:min-w-0 @2xl:grid-cols-3">
         {WAYS.map(({ to, name, what, icon }) => (
           <li key={to} className="rounded-card border border-rose bg-white shadow-card hover:bg-blush">
-            <Link to={to} className="flex h-full flex-wrap items-start gap-3 rounded-card p-4">
+            <Link to={to} className="flex h-full flex-wrap items-start gap-3 rounded-card p-4 max-sm:py-3">
               <Icon name={icon} className="mt-0.5" />
               {/* With large text there is no room beside the sign, and this goes under it. */}
               <span className="min-w-0 grow basis-32">

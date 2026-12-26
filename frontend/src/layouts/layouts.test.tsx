@@ -248,3 +248,50 @@ test("with no network, nobody is told that they are signed out, and they can try
   await user.click(retry);
   expect(await screen.findByRole("link", { name: "Signed in as Amina" })).toBeDefined();
 });
+
+test("“Try again” of the account keeps the focus while it asks, and gives it to the link that takes its place", async () => {
+  stubMe("offline");
+  const { user } = renderApp("/app/route");
+  await pageLoads();
+  const retry = await screen.findByRole("button", { name: "Account not loaded. Try again" });
+
+  /** The account check waits until the test answers it. */
+  function holdAnswer() {
+    let answer!: (response: Response | Error) => void;
+    vi.stubGlobal("fetch", (url: string) => {
+      if (url !== "/api/auth/me") throw new TypeError("Failed to fetch");
+      return new Promise<Response>((resolve, reject) => {
+        answer = (response) => (response instanceof Error ? reject(response) : resolve(response));
+      });
+    });
+    return (response: Response | Error) => act(async () => answer(response));
+  }
+
+  let answer = holdAnswer();
+  await user.click(retry);
+  await waitFor(() => expect(retry.getAttribute("aria-busy")).toBe("true"));
+  expect(document.activeElement).toBe(retry);
+  await answer(new TypeError("Failed to fetch"));
+  await waitFor(() => expect(retry.getAttribute("aria-busy")).not.toBe("true"));
+  expect(document.activeElement).toBe(retry);
+
+  answer = holdAnswer();
+  await user.click(retry);
+  await answer(Response.json({ detail: { code: "sign_in_required", message: "Please sign in first." } }, { status: 401 }));
+  const link = await screen.findByRole("link", { name: "Sign in" });
+  await waitFor(() => expect(document.activeElement).toBe(link));
+});
+
+test("the link of the account does not take the focus from another place", async () => {
+  stubMe("offline");
+  const { user } = renderApp("/app/route");
+  await pageLoads();
+  const retry = await screen.findByRole("button", { name: "Account not loaded. Try again" });
+  stubMe({});
+  await user.click(retry);
+  const other = screen.getByRole("button", { name: "Something to do" });
+  other.focus();
+  await screen.findByRole("link", { name: "Signed in as Amina" });
+  await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+  expect(document.activeElement).toBe(other);
+});

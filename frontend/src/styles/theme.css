@@ -75,6 +75,11 @@
   box-shadow: 0 0 0 2px var(--color-white);
 }
 
+/* Also not the ring of the browser itself. */
+[tabindex="-1"]:focus-visible {
+  outline: none;
+}
+
 /* The page behind an open dialog does not scroll, and neither does the page that the chat covers on a phone. */
 body:has([aria-modal="true"], [data-covers-page]) {
   overflow: hidden;

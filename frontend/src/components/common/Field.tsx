@@ -44,7 +44,7 @@ export function Field({ as = "input", label, hint, error, className = "", ...res
       {isTick ? (
         <label htmlFor={id} className="flex min-h-11 cursor-pointer items-center gap-3 font-semibold">
           {control}
-          {label}
+          <span className="min-w-0">{label}</span>
         </label>
       ) : (
         <label htmlFor={id} className="mb-1.5 block font-semibold">

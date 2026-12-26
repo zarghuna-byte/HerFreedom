@@ -21,7 +21,7 @@ export function LateTrip() {
   const isLate = !!trip && (trip.status === "overdue" || Date.parse(trip.expected_arrival) <= now);
   return (
     // There before its text, and the same element on every page, so that a screen reader says it once.
-    <div role="status" className="bg-amber-soft px-4 text-amber sm:px-6 lg:px-10">
+    <div role="status" className="beside-app-header bg-amber-soft px-4 text-amber sm:px-6 lg:px-10">
       {isLate && (
         <p className="py-1">
           The arrival time of your trip has passed.{" "}
