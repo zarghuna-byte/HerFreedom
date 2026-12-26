@@ -63,7 +63,7 @@ export function useSummary() {
   const doesNotFit = data !== undefined && accountId !== undefined && data.whose !== accountId;
   const checkFailed = me.status === "unavailable";
   const hadFailed = useRef(false);
-  const runningCheck = useRef<Promise<void>>(null);
+  const runningCheck = useRef<Promise<unknown>>(null);
   useEffect(() => {
     // When "Try again" finds that the account is still hers, the answer for someone else is old too. But that press
     // has just asked who is there, so only the answer has to come again.
