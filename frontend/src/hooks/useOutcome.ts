@@ -6,7 +6,14 @@ import type { ApiError } from "../services/api";
 export type Press = "stop" | "arrived" | "link" | "delete" | "sign out" | "start" | "ok" | "later" | "position";
 
 /** How a press went. Without an `error` it has worked. */
-export type Outcome = { press: Press; accountId: string | undefined; pressedAt: number; error?: ApiError };
+export type Outcome = {
+  press: Press;
+  accountId: string | undefined;
+  /** The trip that the press was for. */
+  tripId?: string;
+  pressedAt: number;
+  error?: ApiError;
+};
 
 const listeners = new Set<(outcome: Outcome) => void>();
 
@@ -16,10 +23,10 @@ export function onOutcome(listener: (outcome: Outcome) => void): () => void {
   return () => void listeners.delete(listener);
 }
 
-const tell = (outcome: Outcome) => listeners.forEach((listener) => listener(outcome));
+export const tell = (outcome: Outcome) => listeners.forEach((listener) => listener(outcome));
 
 /** Time to notice a failure on the page and to read it. */
-const READ_MS = 5_000;
+export const READ_MS = 5_000;
 
 /**
  * For the page of a press. While the page is open, it says itself what failed, so that goes no further. But a failure

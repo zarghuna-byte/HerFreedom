@@ -1,10 +1,10 @@
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, configure, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
 import type { Account } from "../../hooks/useMe";
 import { failure, never, signInRequired, stubServer, stubTimeLimits } from "../../test-server";
-import { ACCOUNT, comeBackToTheTab, renderApp } from "../../test-utils";
+import { ACCOUNT, comeBackToTheTab, renderApp, stubGeolocation } from "../../test-utils";
 
 // She presses a button and opens another page before the answer is there.
 
@@ -21,7 +21,7 @@ const TRIP = {
   contact_id: null,
   demo_notification: null,
   shared_since: new Date(Date.now() - 5 * 60_000).toISOString(),
-  last_checkin_at: null,
+  last_checkin_at: null as string | null,
   last_location: null,
 };
 const UNSHARED = { ...TRIP, share_enabled: false };
@@ -243,6 +243,82 @@ test.each([
   else expect(words()).toBe("Your trip did not start."); // this can be another trip
 });
 
+const WITH_POSITION = { ...TRIP, share_location: true };
+const NO_POSITION = "Your position was not added to the link.";
+
+async function openAppWithPosition() {
+  const phone = stubGeolocation();
+  const app = await openApp("/app/check-in", WITH_POSITION);
+  app.server.answers["POST /api/trips/checkin"] = () => WITH_POSITION;
+  const sent = () => app.server.sent.filter(({ request }) => request === "POST /api/trips/checkin").length;
+  return { ...app, phone, sent };
+}
+
+test.each([
+  ["while the phone looks for her position", async () => void (await main().findByText(/Adding your position to the link/))],
+  ["before her check-in is saved", async () => {}],
+])("she leaves %s: every page says that it is not on the link", async (when, wait) => {
+  const { hold, phone, press, sent } = await openAppWithPosition();
+  const answer = when.startsWith("before") ? hold("POST /api/trips/checkin") : async () => {};
+  await press("I'm OK");
+  await wait();
+  await goTo("Nearby Help");
+  await waitFor(() => expect(words()).toBe(`${NO_POSITION} Open Check-in to try again.`));
+  await answer(() => WITH_POSITION);
+  await act(async () => phone.answer({ lat: 34, lon: 71.5 }));
+  await aMoment();
+  expect(sent()).toBe(1); // without the position
+  expect(words()).toContain(NO_POSITION);
+
+  await goTo("Safety Check-in");
+  await press("I'm OK");
+  await act(async () => phone.answer({ lat: 34, lon: 71.5 }));
+  await main().findByText(/your position is on the link/);
+  expect(notice()).toBeNull();
+});
+
+test.each(["Stop sharing", "Make a new link"])("she leaves after “%s”: nothing about a position", async (button) => {
+  const { hold, press } = await openAppWithPosition();
+  await press("I'm OK");
+  await main().findByText(/Adding your position to the link/);
+  hold("POST /api/trips/stop-sharing");
+  await press(button);
+  await goTo("Nearby Help");
+  await aMoment();
+  expect(notice()).toBeNull();
+});
+
+test.each([
+  ["just before she leaves: the next page says it too", 0, NO_POSITION],
+  ["and she has had time to read it: nothing more is said", 5_000, undefined],
+])("the phone does not give her position, %s", async (_, later, says) => {
+  const { phone, press } = await openAppWithPosition();
+  await press("I'm OK");
+  await act(async () => phone.fail(1));
+  await main().findByText(new RegExp(NO_POSITION));
+  onTestFinished(() => void vi.useRealTimers());
+  vi.setSystemTime(Date.now() + later);
+  await goTo("Nearby Help");
+  await aMoment();
+  if (says) expect(words()).toContain(says);
+  else expect(notice()).toBeNull();
+});
+
+test("in development, where effects run twice, only a position that she wanted is told", async () => {
+  configure({ reactStrictMode: true });
+  onTestFinished(() => configure({ reactStrictMode: false }));
+  const { press } = await openAppWithPosition();
+  await goTo("Nearby Help");
+  await aMoment();
+  expect(notice()).toBeNull();
+  await goTo("Safety Check-in");
+  await press("I'm OK");
+  await main().findByText(/Adding your position to the link/);
+  expect(notice()).toBeNull();
+  await goTo("Nearby Help");
+  await waitFor(() => expect(words()).toContain(NO_POSITION));
+});
+
 test("the notice goes when “Stop sharing” works", async () => {
   const { hold, press, server, state } = await openApp();
   const answer = hold("POST /api/trips/stop-sharing");
@@ -288,6 +364,85 @@ test.each([
   await answer(noNetwork); // the page that is gone asks for the trip once more
   await aMoment();
   expect(notice()).toBeNull();
+});
+
+const TRIP_2 = { ...TRIP, id: "trip-2", destination_name: "Hayatabad" };
+
+test.each(PRESSES)("“$button” fails, and another trip is open now: nothing is said about the trip before", async (one) => {
+  const { hold, press, state } = await openApp();
+  const answer = hold(one.request);
+  await press(one.button);
+  await goTo("Nearby Help");
+  await answer(noNetwork);
+  await waitFor(() => expect(notice()).not.toBeNull());
+  state.trip = TRIP_2; // from another tab, where she has ended the first one
+  await goTo("Safety Check-in");
+  await main().findByRole("heading", { name: "Your trip to Hayatabad" });
+  expect(notice()).toBeNull();
+});
+
+test("“Stop sharing” finds the session ended, and another trip is open when she is back: nothing is said", async () => {
+  const { hold, press, server, state } = await openApp();
+  const answer = hold("POST /api/trips/stop-sharing");
+  await press("Stop sharing");
+  server.account = null;
+  await answer(signInRequired);
+  await waitFor(() => expect(words()).toMatch(/A trip link may still work/));
+  server.account = ACCOUNT;
+  state.trip = TRIP_2;
+  await comeBackToTheTab();
+  await main().findByRole("heading", { name: "Your trip to Hayatabad" });
+  expect(notice()).toBeNull();
+});
+
+/** Every reply of the server has its time, which is ahead of this device by `ahead`. */
+function serverClock(ahead: number) {
+  const answer = window.fetch;
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    const reply = await answer(url, init);
+    reply.headers.set("Cache-Control", "no-store");
+    reply.headers.set("Date", new Date(Date.now() + ahead).toUTCString());
+    return reply;
+  });
+  return (since = 0) => new Date(Date.now() + ahead + since).toISOString();
+}
+
+const HOUR = 60 * 60_000;
+test.each([
+  ["the clock of the phone is right", 0],
+  ["the clock of the phone is an hour late", HOUR],
+  ["the clock of the phone is an hour early", -HOUR],
+])("“I'm OK” gets no answer, and Check-in shows whether it was saved: %s", async (_, ahead) => {
+  const { hold, press, state } = await openApp();
+  const serverTime = serverClock(ahead);
+  await goTo("Nearby Help"); // these replies have the time of the server
+  await goTo("Safety Check-in");
+  state.trip = { ...TRIP, last_checkin_at: serverTime(-10 * 60_000) };
+  await comeBackToTheTab();
+  const answer = hold("POST /api/trips/checkin");
+  await press("I'm OK");
+  await goTo("Nearby Help");
+  await answer(noNetwork);
+  await waitFor(() => expect(words()).toMatch(/whether your check-in was saved/));
+  await aMoment();
+  expect(notice()).not.toBeNull(); // the last one is from before the press
+
+  state.trip = { ...TRIP, last_checkin_at: serverTime(1_000) }; // it was saved after all
+  await goTo("Safety Check-in");
+  await main().findByText(/Last check-in at/);
+  await waitFor(() => expect(notice()).toBeNull());
+});
+
+test("“I'm OK” is refused, and there is a later check-in from another tab: this one was not saved", async () => {
+  const { hold, press, state } = await openApp();
+  const answer = hold("POST /api/trips/checkin");
+  await press("I'm OK");
+  await goTo("Nearby Help");
+  state.trip = { ...TRIP, last_checkin_at: new Date(Date.now() + 1_000).toISOString() };
+  await answer(refuses);
+  await waitFor(() => expect(words()).toMatch(/^Your check-in was not saved\./));
+  await aMoment();
+  expect(notice()).not.toBeNull();
 });
 
 test("“Stop sharing” comes before all other presses, and closing it leaves the next one", async () => {
@@ -383,6 +538,58 @@ test.each([
   await waitFor(() => expect(words()).toBe(says));
 });
 
+test.each([
+  ["is refused", refuses, "Your trip did not end. Open Check-in to try again."],
+  ["gets no answer", noNetwork, "We do not know whether your trip has ended. Open Check-in to look."],
+])("“I've arrived” %s for a trip that has no link: nothing about a link", async (_, reply, says) => {
+  const { hold, press } = await openApp("/app/check-in", UNSHARED);
+  const answer = hold("POST /api/trips/complete");
+  await press("I've arrived");
+  await goTo("Nearby Help");
+  await answer(reply);
+  await waitFor(() => expect(words()).toBe(says));
+});
+
+test("“I've arrived” is refused, then “Stop sharing” works: the words about the link go, the others stay", async () => {
+  const { hold, press, server, state } = await openApp();
+  const answer = hold("POST /api/trips/complete");
+  await press("I've arrived");
+  await goTo("Nearby Help");
+  await answer(refuses);
+  await waitFor(() => expect(words()).toMatch(/^Your trip did not end, so a link to it may still work\./));
+  await goTo("Safety Check-in");
+  server.answers["POST /api/trips/stop-sharing"] = () => (state.trip = UNSHARED);
+  await press("Stop sharing");
+  await main().findByText("The link no longer works.");
+  expect(words()).toBe("Your trip did not end.");
+});
+
+test("a new link fails for a trip that has none: nothing about an old one", async () => {
+  const { hold, press, server } = await openApp("/app/check-in", UNSHARED);
+  await main().findByRole("heading", { name: "Your trip to Saddar" });
+  server.answers["GET /api/trips/current"] = noNetwork; // or the newest trip would show that there is no link
+  const answer = hold("POST /api/trips/share");
+  await press("Make a link");
+  await goTo("Nearby Help");
+  await answer(noNetwork);
+  await waitFor(() => expect(words()).toBe("We do not know whether there is a new link. Open Check-in to look."));
+});
+
+test.each([
+  ["has a link", TRIP, SIGNED_OUT + ABOUT_A_LINK],
+  ["has no link", UNSHARED, SIGNED_OUT],
+  ["is not there", null, SIGNED_OUT],
+])("the session has ended when she deletes the account, and her trip %s", async (_, trip, says) => {
+  const { hold, server } = await openApp("/app/check-in", trip);
+  await main().findByRole("heading", { name: trip ? "Your trip to Saddar" : "Start a trip" });
+  await goToSettings();
+  const answer = hold("DELETE /api/account");
+  await deleteAccount();
+  server.account = null;
+  await answer(signInRequired);
+  await waitFor(() => expect(words()).toBe(says));
+});
+
 test("“I'm OK” finds the session ended while its page is open: no notice, the page says it", async () => {
   const { hold, press, server } = await openApp();
   const answer = hold("POST /api/trips/checkin");
@@ -391,6 +598,80 @@ test("“I'm OK” finds the session ended while its page is open: no notice, th
   await answer(signInRequired);
   await main().findByRole("heading", { name: "You are signed out on this device" });
   await aMoment();
+  expect(notice()).toBeNull();
+});
+
+async function goToSettings() {
+  await userEvent.click(screen.getByRole("link", { name: "Signed in as Amina" }));
+  await screen.findByRole("heading", { level: 1, name: /^Settings/ });
+}
+
+async function deleteAccount() {
+  await userEvent.click(await main().findByRole("button", { name: "Delete my account" }));
+  const dialog = within(screen.getByRole("dialog"));
+  await userEvent.type(dialog.getByLabelText("Password"), "made-up password");
+  await userEvent.click(dialog.getByRole("button", { name: "Delete account" }));
+}
+
+test("she deletes the account after “Stop sharing” has failed: no notice says that a link may work", async () => {
+  const { hold, press, server } = await openApp();
+  const answer = hold("POST /api/trips/stop-sharing");
+  await press("Stop sharing");
+  await goToSettings();
+  await answer(noNetwork);
+  await waitFor(() => expect(words()).toMatch(/whether sharing has stopped/));
+  server.answers["DELETE /api/account"] = () => void (server.account = null);
+  await deleteAccount();
+  await main().findByText(/Trip links do not work any more/);
+  expect(notice()).toBeNull();
+  await goTo("Nearby Help");
+  expect(notice()).toBeNull();
+});
+
+test.each([
+  ["nobody is signed in", signInRequired],
+  ["there is no network", noNetwork],
+  ["somebody else is signed in", () => failure(409, "account_changed", "Another account is signed in on this device now.")],
+])("“Stop sharing” fails after she has deleted the account, because %s: nothing is said", async (_, reply) => {
+  const { hold, press, server } = await openApp();
+  const answer = hold("POST /api/trips/stop-sharing");
+  await press("Stop sharing");
+  await goToSettings();
+  server.answers["DELETE /api/account"] = () => void (server.account = null);
+  await deleteAccount();
+  await main().findByText(/Trip links do not work any more/);
+  await answer(reply);
+  await aMoment();
+  expect(notice()).toBeNull();
+});
+
+test("a deletion that is refused takes no words away", async () => {
+  const { hold, press, server } = await openApp();
+  const answer = hold("POST /api/trips/stop-sharing");
+  await press("Stop sharing");
+  await goToSettings();
+  await answer(noNetwork);
+  await waitFor(() => expect(notice()).not.toBeNull());
+  server.answers["DELETE /api/account"] = () => failure(403, "not_allowed", "That password is not right.");
+  await deleteAccount();
+  await screen.findByText("That password is not right.");
+  expect(words()).toMatch(/whether sharing has stopped/);
+});
+
+test("she deletes the account after another one was signed in for a while: the words about her link go", async () => {
+  const { press, server } = await openApp();
+  await main().findByRole("heading", { name: "Your trip to Saddar" });
+  server.account = BUSHRA;
+  await press("Stop sharing"); // the server refuses it, because it is for Amina
+  await waitFor(() => expect(words()).toMatch(/A trip link of that account may still work/));
+  server.account = ACCOUNT;
+  await comeBackToTheTab();
+  await screen.findByRole("link", { name: "Signed in as Amina" });
+  await goToSettings();
+  expect(words()).toMatch(/A trip link of that account may still work/);
+  server.answers["DELETE /api/account"] = () => void (server.account = null);
+  await deleteAccount();
+  await main().findByText(/Trip links do not work any more/);
   expect(notice()).toBeNull();
 });
 
