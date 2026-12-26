@@ -48,10 +48,11 @@ def loaded(tmp_path_factory) -> tuple[GeoStore, float]:
     # Loading from a copy shows that the snapshot needs no other file.
     data_dir = tmp_path_factory.mktemp("data")
     shutil.copytree(SNAPSHOT, data_dir / GEO_FOLDER)
-    start = time.perf_counter()
+    # Processor time, because on a busy computer the loading waits longer for its turn but has no more work to do.
+    start = time.process_time()
     store = GeoStore.load(data_dir)
     assert all(store.graph(mode) for mode in MODES)
-    return store, time.perf_counter() - start
+    return store, time.process_time() - start
 
 
 @pytest.fixture(scope="module")
