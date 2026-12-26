@@ -1,6 +1,6 @@
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import type { Map as LeafletMap } from "leaflet";
-import { type ComponentProps, useMemo, useRef, useState } from "react";
+import { type ComponentProps, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { Button } from "../../components/common/Button";
@@ -31,6 +31,7 @@ const CityMap = lazyMap(() => import("../../components/maps/CityMap"));
 type Schemas = components["schemas"];
 
 const NO_PLACES: PublicPlace[] = []; // always the same one, so that nothing is drawn again because of it
+const WAIT_FOR_GROUPS_MS = 3_000;
 
 // On a laptop, a short answer to a press fits on the screen under the map.
 const MAP_HEIGHT = "h-[clamp(14rem,50dvh,24rem)] lg:h-[clamp(14rem,calc(100dvh-29.5rem),34rem)]";
@@ -97,9 +98,17 @@ function SafetyMap() {
   // They loaded before, and the last try to load them again failed.
   const old = layersOn.filter(({ query }) => query.data !== undefined && query.isError);
   const isLoadingAgain = old.some(({ query }) => query.isFetching);
-  // One lost connection fails both. She reads it once, at the top of the page, after both have an answer.
+  // One lost connection fails both. She reads it once, at the top of the page, after both have an answer. The groups
+  // can take much longer than the reports, and she does not wait for them that long.
   const counted = layersOn.filter(({ query }) => query === incidents || query === hotspots);
-  const isWaiting = counted.some(({ query }) => query.isFetching);
+  const failedAt = incidents.errorUpdatedAt;
+  const [toldAt, setToldAt] = useState(0);
+  useEffect(() => {
+    if (failedAt === 0) return;
+    const timer = setTimeout(() => setToldAt(failedAt), WAIT_FOR_GROUPS_MS);
+    return () => clearTimeout(timer);
+  }, [failedAt]);
+  const isWaiting = incidents.isFetching || (toldAt !== failedAt && counted.some(({ query }) => query.isFetching));
   const reportsAsOf =
     old.some(({ name }) => name === "reports") &&
     `The map and the list show what they had at ${timeOfCheck(incidents.dataUpdatedAt)}.`;

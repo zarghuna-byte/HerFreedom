@@ -300,6 +300,28 @@ test("while the groups still load, she reads above the map that the reports did 
   expect(await main.findByText("The reports did not load. The map does not show them.")).toBeDefined();
 });
 
+test("the groups can take 45 seconds, and she does not wait that long to try the reports again", async () => {
+  let finish!: (reply: object) => void;
+  let works = false;
+  const { main, onMap, user } = await openPage({
+    incidents: () => (works ? incidents() : failed()),
+    hotspots: () => new Promise((resolve) => (finish = resolve)),
+  });
+  await main.findByText("The reports did not load. The map does not show them.");
+  expect(main.queryByRole("alert")).toBeNull(); // the groups can fail in the same moment
+  const alert = await main.findByRole("alert", undefined, { timeout: 5_000 }); // after 3 seconds
+  expect(alert.textContent).toMatch(/^The reports did not load ?The server has a problem\.$/);
+  expect(main.queryByText("The reports did not load. The map does not show them.")).toBeNull();
+
+  await act(async () => finish(failed()));
+  await waitFor(() =>
+    expect(main.getByRole("alert").textContent).toMatch(/^The reports and groups of reports did not load/),
+  );
+  works = true;
+  await user.click(main.getByRole("button", { name: "Try again" }));
+  expect(await onMap.findByRole("button", { name: /^2 reports/ })).toBeDefined();
+});
+
 test("a layer that did not load is told by its own message only", async () => {
   let works = true;
   const { layer, mapSection, user } = await openPage({ layers: () => (works ? STREETS : failed()) });
