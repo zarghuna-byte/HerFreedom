@@ -5,8 +5,8 @@ from typing import Annotated
 from pydantic import BaseModel, ConfigDict, StringConstraints
 
 from backend.database.users import Role
+from backend.schemas.common import CONTROL
 
-CONTROL = r"\x00-\x1f\x7f-\x9f"  # line breaks, tabs and other characters that do not show
 WORD = rf"[^@\s{CONTROL}]+"
 
 # SheRoute sends no email, so this only catches typing mistakes.
