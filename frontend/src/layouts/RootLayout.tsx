@@ -5,6 +5,7 @@ import { RumiProvider } from "../components/chatbot/RumiProvider";
 import { EmergencyProvider } from "../components/common/EmergencyPanel";
 import { NotDoneNotice } from "../components/common/NotDoneNotice";
 import { useAccountChecks } from "../hooks/useMe";
+import { useOtherTabs } from "../hooks/useOtherTabs";
 
 /** What `routes.tsx` says about each page. */
 export type RouteHandle = {
@@ -19,6 +20,7 @@ export type RouteHandle = {
  */
 export function RootLayout() {
   useAccountChecks();
+  useOtherTabs();
   const { pathname, hash } = useLocation();
   const { title, secretAddress } = useMatches().at(-1)!.handle as RouteHandle;
   const loading = useNavigation().state === "loading";

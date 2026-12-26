@@ -92,21 +92,22 @@ export function CheckIn({ accountId, me, brought, onForget }: CheckInProps) {
     void current.refetch();
     void contactList.refetch();
   }
+  const problem = me.status === "unavailable" ? me.error : current.error;
+  const tryAgain = () => (me.status === "unavailable" ? me.retry() : refresh());
 
   if (!known) {
     if (signedOut) return <SignedOut />; // nothing of hers is on the screen
-    if (!current.error) return <Skeleton label="Loading your trip" lines={6} />;
+    if (!problem) return <Skeleton label="Loading your trip" lines={6} />;
     return (
       <ErrorState
         title="We could not look for an open trip"
-        message={`A trip that you started goes on. ${current.error.message}`}
-        onRetry={refresh}
+        message={`A trip that you started goes on. ${problem.message}`}
+        onRetry={tryAgain}
       />
     );
   }
 
   const asOf = whenOf(toServerTime(known.at), now);
-  const problem = me.status === "unavailable" ? me.error : current.error;
   return (
     <>
       {signedOut ? (
@@ -128,7 +129,7 @@ export function CheckIn({ accountId, me, brought, onForget }: CheckInProps) {
           <OutOfDate
             title={me.status === "unavailable" ? "We could not check your account" : "This page could not be refreshed"}
             message={problem.message}
-            onRetry={() => (me.status === "unavailable" ? me.retry() : refresh())}
+            onRetry={tryAgain}
           >
             {trip && `Your trip is shown as it was at ${asOf}, so it may be out of date.`}
           </OutOfDate>

@@ -2,20 +2,21 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { Button } from "../../components/common/Button";
 import { FormError } from "../../components/common/FormError";
-import { type Account, changeAccount } from "../../hooks/useMe";
+import type { Account } from "../../hooks/useMe";
+import { forgetInEveryTab } from "../../hooks/useOtherTabs";
 import { api, type ApiError, isUnclear, timeLimit } from "../../services/api";
-import { forgetTrip } from "../SafetyCheckIn/kept";
 import { mayBeSignedOut, openTrip } from "./open-trip";
 import { Section } from "./Section";
 
 export function AccountSection({ account }: { account: Account }) {
   const client = useQueryClient();
+  const forget = (isSure: boolean) => forgetInEveryTab(client, { accountId: account.id, isSure });
   const signOut = useMutation<void, ApiError>({
     mutationFn: () => api.post("/api/auth/logout", undefined, { signal: timeLimit() }),
-    onMutate: () => forgetTrip(client), // at once, because she may hand the phone over before the reply
-    onSuccess: () => changeAccount(client, null),
+    onMutate: () => forget(false), // at once, because she may hand the phone over before the reply
+    onSuccess: () => forget(true),
     onError: (error) => {
-      if (mayBeSignedOut(error)) forgetTrip(client); // Check-in can have loaded it again in the meantime
+      if (mayBeSignedOut(error)) forget(false); // Check-in can have loaded it again in the meantime
       else void client.prefetchQuery(openTrip(account.id)); // the other pages say when her arrival time has passed
     },
   });

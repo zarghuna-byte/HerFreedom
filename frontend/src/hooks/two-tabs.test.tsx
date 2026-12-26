@@ -1,0 +1,240 @@
+import { act, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
+
+import { failure, signInRequired, stubServer } from "../test-server";
+import { ACCOUNT, comeBackToTheTab, renderApp } from "../test-utils";
+import type { Account } from "./useMe";
+
+// Two tabs of one browser: Settings in the first one, and Check-in with an open trip in the second one.
+
+const BUSHRA: Account = { ...ACCOUNT, id: "account-2", email: "bushra@example.com", display_name: "Bushra" };
+
+const tripTo = (destination_name: string, id: string) => ({
+  id,
+  destination_name,
+  destination: { lat: 34.002, lon: 71.54 },
+  expected_arrival: new Date(Date.now() + 25 * 60_000).toISOString(),
+  status: "active",
+  share_enabled: true,
+  share_location: false,
+  notify_contact: false,
+  contact_id: "contact-1",
+  demo_notification: null,
+  shared_since: new Date(Date.now() - 5 * 60_000).toISOString(),
+  last_checkin_at: null,
+  last_location: null,
+});
+const TRIPS = { [ACCOUNT.id]: tripTo("Saddar", "trip-1"), [BUSHRA.id]: tripTo("Hayatabad", "trip-2") };
+
+beforeEach(() => localStorage.clear());
+
+const aMoment = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+const goesOffline = () => {
+  throw new TypeError("Failed to fetch");
+};
+/** What waits for `passed` goes on after `open`. */
+function gate() {
+  let open!: () => void;
+  const passed = new Promise<void>((resolve) => (open = resolve));
+  return { passed, open: () => act(async () => open()) };
+}
+
+/** `second` is who has signed in in the browser before the second tab opens. */
+async function openTwoTabs({ second = ACCOUNT, path = "/app/check-in" } = {}) {
+  const server = stubServer(ACCOUNT);
+  const whenSignedIn = (answer: (id: string) => unknown) => () =>
+    server.account ? answer(server.account.id) : signInRequired();
+  const endsSession = () => void (server.account = null);
+  server.answers = {
+    "GET /api/contacts": whenSignedIn(() => [{ id: "contact-1", name: "Sana", phone: "+923012345678" }]),
+    "GET /api/trips/current": whenSignedIn((id) => TRIPS[id]),
+    "POST /api/trips/checkin": whenSignedIn((id) => TRIPS[id]),
+    "POST /api/trips/stop-sharing": whenSignedIn((id) => ({ ...TRIPS[id]!, share_enabled: false })),
+    "POST /api/auth/logout": endsSession,
+    "DELETE /api/account": endsSession,
+  };
+  const first = within(renderApp("/app/settings").container);
+  await first.findByRole("button", { name: "Sign out" });
+  server.account = second;
+  const { container } = renderApp(path);
+  const checkIn = within(container);
+  const place = TRIPS[second.id]!.destination_name;
+  if (path === "/app/check-in") await checkIn.findByRole("heading", { name: `Your trip to ${place}` });
+  const text = () => container.textContent!;
+  return {
+    server,
+    first,
+    checkIn,
+    text,
+    signOut: () => userEvent.click(first.getByRole("button", { name: "Sign out" })),
+    pressInCheckIn: (name: string) => userEvent.click(checkIn.getByRole("button", { name })),
+    signedOutText: () => checkIn.findByRole("heading", { name: "You are signed out on this device" }),
+    tripIsThere: () => expect(text()).toContain(`Your trip to ${place}`),
+    nothingOfHersIsHere: () => expect(text()).not.toMatch(/Amina|amina@|Saddar|Sana|Arrival at|link still works/),
+    count: (request: string) => server.sent.filter((sent) => sent.request === request).length,
+  };
+}
+
+test("signing out in one tab takes her trip off the screen in the other one", async () => {
+  const { nothingOfHersIsHere, signedOutText, signOut } = await openTwoTabs();
+  await signOut();
+  await signedOutText();
+  nothingOfHersIsHere();
+  await comeBackToTheTab();
+  await aMoment();
+  nothingOfHersIsHere();
+});
+
+test("deleting the account in one tab takes her trip off the screen in the other one", async () => {
+  const { first, nothingOfHersIsHere, signedOutText } = await openTwoTabs();
+  await userEvent.click(first.getByRole("button", { name: "Delete my account" }));
+  const dialog = within(screen.getByRole("dialog"));
+  await userEvent.type(dialog.getByLabelText("Password"), "made-up password");
+  await userEvent.click(dialog.getByRole("button", { name: "Delete account" }));
+  await signedOutText();
+  nothingOfHersIsHere();
+});
+
+test("a session that ends without a sign-out leaves the trip on the screen", async () => {
+  const { checkIn, server, signedOutText, tripIsThere } = await openTwoTabs();
+  server.account = null;
+  await comeBackToTheTab();
+  await signedOutText();
+  tripIsThere();
+  expect(checkIn.getByText(/Your trip is still running/)).toBeDefined();
+});
+
+test("signing out in one tab takes her name, her address and her contacts out of Settings in the other one", async () => {
+  const { checkIn, count, nothingOfHersIsHere, server, signedOutText, signOut } = await openTwoTabs({
+    path: "/app/settings",
+  });
+  await checkIn.findAllByText("Sana");
+  server.answers["POST /api/auth/logout"] = () => {
+    server.answers = {}; // right after it the network is gone, and nobody can ask who is signed in
+    server.offline = true;
+  };
+  const asked = count("GET /api/contacts");
+  await signOut();
+  await signedOutText();
+  nothingOfHersIsHere();
+  expect(count("GET /api/contacts")).toBe(asked);
+});
+
+test.each([
+  ["comes", () => undefined],
+  ["is lost", goesOffline],
+])("the other tab sees the session end while the sign-out runs: when the reply %s, the trip goes", async (_, reply) => {
+  const { count, nothingOfHersIsHere, server, signedOutText, signOut, tripIsThere } = await openTwoTabs();
+  const arrives = gate();
+  const replies = gate();
+  server.answers["POST /api/auth/logout"] = async () => {
+    await arrives.passed;
+    server.account = null;
+    await replies.passed;
+    return reply();
+  };
+  await signOut();
+  await waitFor(() => expect(count("GET /api/trips/current")).toBe(2)); // she is still signed in
+  await waitFor(tripIsThere);
+  await arrives.open();
+  await comeBackToTheTab();
+  await signedOutText();
+  tripIsThere(); // as after any session that has ended
+  await replies.open();
+  await waitFor(nothingOfHersIsHere);
+});
+
+test("a sign-out that never arrived: the other tab asks again and goes on", async () => {
+  const { checkIn, count, server, signOut, text, tripIsThere } = await openTwoTabs();
+  server.answers["POST /api/auth/logout"] = goesOffline;
+  await signOut();
+  await waitFor(() => expect(count("GET /api/trips/current")).toBeGreaterThan(1));
+  await waitFor(tripIsThere);
+  await aMoment();
+  tripIsThere();
+  expect(checkIn.getByRole("button", { name: "I'm OK" })).toBeDefined();
+  expect(text()).not.toMatch(/signed out/);
+});
+
+test("a sign-out without a network, when the other tab could not check the account: it says so, and can try again", async () => {
+  const { checkIn, nothingOfHersIsHere, server, signOut, text, tripIsThere } = await openTwoTabs();
+  const { answers } = server;
+  server.offline = true;
+  server.answers = {};
+  await comeBackToTheTab();
+  await checkIn.findByText("We could not check your account");
+  await signOut();
+  await checkIn.findByText("We could not look for an open trip");
+  nothingOfHersIsHere();
+
+  server.offline = false;
+  server.answers = answers;
+  await userEvent.click(within(checkIn.getByRole("main")).getByRole("button", { name: "Try again" }));
+  await waitFor(tripIsThere);
+  expect(text()).not.toMatch(/could not|not loaded/);
+});
+
+test("a sign-out on the page of one person changes nothing on the page of another one", async () => {
+  const { count, signOut, text, tripIsThere } = await openTwoTabs({ second: BUSHRA });
+  const asked = count("GET /api/trips/current");
+  await signOut(); // on the page of Amina, who does not know of Bushra
+  await aMoment();
+  tripIsThere();
+  expect(text()).toContain("Signed in as Bushra");
+  expect(count("GET /api/trips/current")).toBe(asked);
+});
+
+test("a stop that waits in the other tab still goes out, and brings nothing back", async () => {
+  const { count, nothingOfHersIsHere, pressInCheckIn, server, signedOutText, signOut } = await openTwoTabs();
+  const answered = gate();
+  server.answers["POST /api/trips/checkin"] = () => answered.passed.then(() => TRIPS[ACCOUNT.id]);
+  await pressInCheckIn("I'm OK");
+  await pressInCheckIn("Stop sharing"); // one goes at once, and one waits behind the check-in
+  expect(count("POST /api/trips/stop-sharing")).toBe(1);
+  await signOut();
+  await signedOutText();
+  await answered.open();
+  await waitFor(() => expect(count("POST /api/trips/stop-sharing")).toBe(2));
+  await aMoment();
+  nothingOfHersIsHere();
+});
+
+test("the other tabs hear nothing about her but the id of the account", async () => {
+  const heard: unknown[] = [];
+  const channel = new BroadcastChannel("sheroute.sign-out");
+  channel.onmessage = ({ data }) => void heard.push(data);
+  onTestFinished(() => channel.close());
+  const { signedOutText, signOut } = await openTwoTabs();
+  await signOut();
+  await signedOutText();
+  expect(heard).toEqual([
+    { accountId: ACCOUNT.id, isSure: false },
+    { accountId: ACCOUNT.id, isSure: true },
+  ]);
+  expect(Object.keys(localStorage)).toEqual([]);
+});
+
+test("a sign-out that the server refuses leaves her signed in, in both tabs", async () => {
+  const { checkIn, first, server, signOut, tripIsThere } = await openTwoTabs();
+  server.answers["POST /api/auth/logout"] = () => failure(429, "rate_limited", "Please wait a little.");
+  await signOut();
+  await first.findByText(/Please wait a little/);
+  await waitFor(tripIsThere);
+  expect(checkIn.getByRole("button", { name: "I'm OK" })).toBeDefined();
+});
+
+test("a guest can use the app in a browser that stores nothing and refuses a channel", async () => {
+  vi.stubGlobal(
+    "BroadcastChannel",
+    class {
+      constructor() {
+        throw new DOMException("The operation is insecure.", "SecurityError");
+      }
+    },
+  );
+  stubServer(null);
+  renderApp("/app/check-in");
+  expect(await screen.findByRole("heading", { name: "Safety Check-in" })).toBeDefined();
+  expect(screen.getAllByRole("button", { name: /Emergency/ })[0]).toBeDefined();
+});
