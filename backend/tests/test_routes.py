@@ -544,6 +544,31 @@ def test_a_main_road_that_is_not_known_differs_from_one_without_a_walkway():
     ]
 
 
+SHARED_ROAD = street("Shared Road", (-500, 0), (0, 0), highway="trunk")
+
+
+def test_a_main_road_that_is_not_known_on_both_routes_is_told_with_0_m():
+    # Both routes have it, so no line of its own compares it. "0 m" alone would read as if the map knew all.
+    streets = [SHARED_ROAD, short(highway="trunk", walkway="no"), beside(60)]
+    options = ask(streets, start=(-500, 0), preference="shortest").options
+    assert [option.why for option in options] == [
+        [f"{MAIN_ROADS_WITHOUT}: 1.0 km of this route (not known for 500 m) and 0 m of option B (not known for 500 m)."],
+        [f"{MAIN_ROADS_WITHOUT}: 0 m of this route (not known for 500 m) and 1.0 km of option A (not known for 500 m)."],
+    ]
+
+
+def test_a_main_road_that_is_not_known_is_told_once():
+    streets = [SHARED_ROAD, short(highway="trunk", walkway="no"), beside(60),
+               street("Third Street", *bend(1230, side=-1), highway="trunk", near_facility=True)]
+    options = ask(streets, start=(-500, 0), preference="shortest").options
+    assert [names(option)[1:] for option in options] == [["Short Street"], ["Street Beside"], ["Third Street"]]
+    # The second line has this route and option C, so the first line tells it for option B only.
+    assert options[0].why[1:] == [
+        f"{MAIN_ROADS_WITHOUT}: 1.0 km of this route, 0 m of option B (not known for 500 m) and 0 m of option C.",
+        f"{MAIN_ROADS_NOT_KNOWN}: 500 m of this route and 1.7 km of option C.",
+    ]
+
+
 def test_a_reason_names_only_the_options_that_differ():
     streets = [short(walkway="no"), street("Second Street", *bend(1050), walkway="yes"),
                street("Third Street", *bend(1360, side=-1), walkway="yes", near_facility=True)]
@@ -906,6 +931,22 @@ def test_walking_along_main_roads_without_a_mapped_walkway_is_told():
     assert not warned(highway="trunk", walkway="yes")
     assert not warned(highway="residential")
     assert not warned(highway="trunk", mode="drive")
+
+
+@pytest.mark.parametrize("length, told", [(0.4, False), (9, False), (11, True)])
+def test_a_few_steps_of_a_main_road_are_not_told_as_10_metres(length, told):
+    streets = [
+        street("Main Road", (0, 0), (600, 0), highway="trunk", walkway="no"),
+        street("Corner", (600, 0), (600 + length, 0), highway="trunk"),
+        street("Lane", (600 + length, 0), (1000, 0)),
+        beside(60),
+    ]
+    option = ask(streets, preference="shortest").options[0]
+    assert names(option)[0] == "Main Road"
+    lines = [line for line in option.limitations if "main road" in line]
+    assert ["10 m" in line for line in lines] == ([False, True] if told else [False])
+    [reason] = [line for line in option.why if line.startswith(MAIN_ROADS_WITHOUT)]
+    assert ("(not known for 10 m)" in reason) == told
 
 
 def test_the_limits_of_the_map_are_told():

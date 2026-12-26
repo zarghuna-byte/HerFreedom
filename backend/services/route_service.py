@@ -71,6 +71,7 @@ MAX_FACILITIES_LISTED = 20
 
 MAIN_ROADS = {"motorway", "trunk", "primary", "secondary"}
 LARGE_SHARE = 0.25
+LEAST_MAIN_ROAD_METRES = 10  # a shorter piece is only a corner, and `in_words` would make 10 m of it
 # What the map says about the walkway of a main road. A road that is not known must never read like one without.
 MAIN_ROAD_WORDS = {
     "no": "marked as having no walkway",
@@ -701,13 +702,22 @@ def walkway_reasons(this: Route, others: dict[str, Route]) -> list[str]:
         lines.append(f"A mapped walkway covers {walkway_shares('yes', mapped)}")
     if none:
         lines.append(f"Marked as having no walkway: {walkway_shares('no', {'this route': this} | none, told=mapped)}")
-    for value, differing_there in (("no", main_roads_without), ("unknown", by_main_road("unknown"))):
-        if differing_there:
-            metres = [
-                f"{in_words(route.main_road_metres(value))} of {name}"
-                for name, route in ({"this route": this} | differing_there).items()
-            ]
-            lines.append(f"Main roads {MAIN_ROAD_WORDS[value]}: {joined(metres)}.")
+    main_roads_not_known = by_main_road("unknown")
+    told_below = {"this route", *main_roads_not_known} if main_roads_not_known else set()
+    if main_roads_without:
+        metres = []
+        for name, route in ({"this route": this} | main_roads_without).items():
+            metres.append(f"{in_words(route.main_road_metres('no'))} of {name}")
+            unknown = route.main_road_metres("unknown")
+            if unknown >= LEAST_MAIN_ROAD_METRES and name not in told_below:
+                metres[-1] += f" (not known for {in_words(unknown)})"  # else "0 m" would hide it
+        lines.append(f"Main roads {MAIN_ROAD_WORDS['no']}: {joined(metres)}.")
+    if main_roads_not_known:
+        metres = [
+            f"{in_words(route.main_road_metres('unknown'))} of {name}"
+            for name, route in ({"this route": this} | main_roads_not_known).items()
+        ]
+        lines.append(f"Main roads {MAIN_ROAD_WORDS['unknown']}: {joined(metres)}.")
     return lines
 
 
@@ -742,7 +752,7 @@ def make_limitations(route: Route, start: Stop, end: Stop, mode: Mode) -> list[s
     if mode == "walk":
         if route.main_road_share >= LARGE_SHARE:
             for value, words in MAIN_ROAD_WORDS.items():
-                if metres := route.main_road_metres(value):
+                if (metres := route.main_road_metres(value)) >= LEAST_MAIN_ROAD_METRES:
                     lines.append(f"{in_words(metres)} of this route goes along main roads {words}.")
         lines.append("The map does not show every place where you can cross a road. Please look for crossings.")
         lines.append(f"The time is for walking {WALKING_KPH} km in an hour without stops.")
