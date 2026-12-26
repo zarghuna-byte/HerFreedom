@@ -467,6 +467,24 @@ def test_facility_details_are_copied_and_never_guessed():
 
 
 @pytest.mark.parametrize(
+    ("tags", "phone"),
+    [
+        ({"phone": "091 123; 0300 456"}, "091 123"),
+        ({"phone": "091 123;0300 456;"}, "091 123"),
+        ({"phone": " ; 091 123"}, "091 123"),
+        ({"phone": ";", "contact:phone": "091 123;0300 456"}, "091 123"),
+        ({"mobile": "0300 456"}, "0300 456"),
+        ({"phone": ";"}, None),
+        ({}, None),
+    ],
+)
+def test_a_facility_has_one_phone_number(tags, phone):
+    # The map often has several in one tag. As one number, nobody can read or call them.
+    [facility] = find_facilities(features(("node/7", spot(0, 0), {**HOSPITAL, "name": "Mission", **tags})))
+    assert facility.phone == phone
+
+
+@pytest.mark.parametrize(
     ("tags", "expected"),
     [
         ({"amenity": "clinic"}, "clinic"),
