@@ -249,6 +249,16 @@ test("someone else signs in without a sign-out before, and the first person's ro
   tabs.isGone(hers);
 });
 
+test.each(PAGES)("$page: she deletes the account in another tab, and what was hers is gone here", async ({ path, fill, hers }) => {
+  const tabs = await openTabs(path);
+  await fill(tabs.second);
+  tabs.isThere(hers);
+  await tabs.deleteAccount();
+  await tabs.second.findAllByRole("link", { name: "Sign in" });
+  await waitFor(() => tabs.isGone(hers));
+  expect(tabs.second.queryByRole("button", { name: "Close this message" })).toBeNull();
+});
+
 test("deleting the account takes her route away in the other tab, and a wrong password does not", async () => {
   const { path, fill, hers } = PAGES[0]!;
   const tabs = await openTabs(path);
@@ -284,7 +294,10 @@ test("a sign-out without a reply: her route is gone, and what the next guest cho
   tabs.isThere(hers);
 });
 
-test("a guest signs in and out in the other tab, before this one has noticed: her route is gone here", async () => {
+test.each([
+  ["signs out", "signOut"],
+  ["deletes the account", "deleteAccount"],
+] as const)("a guest signs in and %s in the other tab, before this one has noticed: her route is gone here", async (_, leave) => {
   const { path, fill, hers } = PAGES[0]!;
   const tabs = await openTabs(path, null);
   await fill(tabs.second);
@@ -293,7 +306,7 @@ test("a guest signs in and out in the other tab, before this one has noticed: he
   await userEvent.type(await tabs.first.findByLabelText("Email address"), ACCOUNT.email);
   await userEvent.type(tabs.first.getByLabelText("Password"), "made-up password");
   await press(tabs.first, "Sign in");
-  await tabs.signOut();
+  await tabs[leave]();
   await waitFor(() => tabs.isGone(hers));
 });
 
