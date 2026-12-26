@@ -5,6 +5,7 @@ import re
 import urllib.error
 import urllib.request
 from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi import FastAPI, Request, Response
@@ -142,6 +143,80 @@ def test_guests_users_and_moderators(client, db, probes):
 @pytest.mark.parametrize("cookie", ["", "unknown", "%00", "x" * 5000])
 def test_a_made_up_session_is_a_guest(client, cookie):
     assert client.get("/api/auth/me", headers={"Cookie": f"sheroute_session={cookie}"}).status_code == 401
+
+
+# A page of one account, in a browser where another account is signed in
+
+# Public routes that also show or keep something for a signed-in user.
+PARTLY_PERSONAL = {("GET", "/api/dashboard/summary"), ("POST", "/api/routes/compare")}
+
+
+@pytest.fixture
+def two_accounts(client):
+    """Amina signs in, and then Zara does in another tab. Gives the header that the page of each of them sends."""
+    ids = [
+        client.post("/api/auth/register", json=ACCOUNT | {"email": f"{name}@example.org"}).json()["id"]
+        for name in ("amina", "zara")
+    ]
+    return [{"X-SheRoute-Account": account_id} for account_id in ids]
+
+
+def test_no_personal_route_answers_the_page_of_another_account(app, client, db, two_accounts):
+    amina, zara = two_accounts
+    routes = set(registered_routes(app)) - PUBLIC_ROUTES | PARTLY_PERSONAL
+    assert {("POST", "/api/trips/checkin"), ("DELETE", "/api/account"), ("GET", "/api/contacts")} <= routes
+
+    answers = {
+        (method, path): client.request(method, re.sub(r"{[^}]*}", "1", path), headers=amina) for method, path in routes
+    }
+    assert {route: answer.text for route, answer in answers.items() if answer.status_code != 409} == {}
+    message = "Another account is signed in on this device now. To go on with your own, please sign in again."
+    for answer in answers.values():
+        assert answer.json() == {"detail": {"code": "account_changed", "message": message}}
+
+    assert client.get("/api/auth/me").json()["id"] == zara["X-SheRoute-Account"]
+    assert db.query(User).count() == 2
+
+
+def test_the_page_of_another_account_changes_nothing(client, two_accounts):
+    amina, zara = two_accounts
+    here, there = {"lat": 34.002, "lon": 71.54}, {"lat": 34.01, "lon": 71.55}
+    arrival = (datetime.now(UTC) + timedelta(hours=1)).isoformat()
+    trip = {"destination_name": "Saddar", "destination": there, "expected_arrival": arrival}
+    assert client.patch("/api/account/preferences", json={"route_history": True}, headers=zara).status_code == 200
+    assert client.post("/api/trips/start", json=trip, headers=zara).status_code == 201
+
+    before = client.get("/api/account/export", headers=zara).json()
+    for method, path, body in [
+        ("POST", "/api/trips/checkin", {}),
+        ("POST", "/api/trips/complete", None),
+        ("POST", "/api/contacts", {"name": "Sana"}),
+        ("POST", "/api/routes/compare", {"origin": here, "destination": there}),
+        ("PATCH", "/api/account/preferences", {"route_history": False}),
+        ("DELETE", "/api/account", {"password": ACCOUNT["password"]}),
+    ]:
+        assert client.request(method, path, json=body, headers=amina).status_code == 409, path
+    assert client.get("/api/account/export", headers=zara).json() == before
+
+
+def test_the_right_account_a_request_without_one_and_a_guest_are_served_as_before(client, two_accounts, probes):
+    amina, zara = two_accounts
+
+    def statuses(headers):
+        paths = ("/anyone", "/members-only", "/moderators-only")
+        return [client.get(path, headers=headers).status_code for path in paths]
+
+    assert statuses(zara) == statuses({}) == [200, 200, 403]
+    assert statuses(amina) == [409, 409, 409]
+    client.post("/api/auth/logout")
+    assert statuses(amina) == [200, 401, 401]
+
+
+def test_signing_out_on_the_page_of_another_account_signs_out_the_device(client, two_accounts):
+    """She wants nobody to be signed in here when she goes. Her own session ended when the other one began."""
+    amina, _ = two_accounts
+    assert client.post("/api/auth/logout", headers=amina).status_code == 204
+    assert client.get("/api/auth/me").status_code == 401
 
 
 # Requests from other websites

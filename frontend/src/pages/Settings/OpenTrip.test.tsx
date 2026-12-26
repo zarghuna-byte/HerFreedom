@@ -666,7 +666,7 @@ test("a stop that failed still counts after someone else has used Check-in at th
 
 test("a stop that failed still counts after someone else has signed in in another tab", async () => {
   const app = await failToEndTheLink("Stop sharing");
-  // The answer about the trip comes before this tab knows who is signed in now.
+  // The trip is asked for before this tab knows who is signed in now, and the server does not answer for him.
   let release!: () => void;
   const released = new Promise<void>((resolve) => (release = resolve));
   const send = fetch;
@@ -676,10 +676,12 @@ test("a stop that failed still counts after someone else has signed in in anothe
   });
   app.server.account = BILAL;
   await comeBackToTheTab();
-  await main().findByRole("heading", { name: "Start a trip" });
+  await screen.findByText(/Another account is signed in on this device now/);
+  await tripHeading();
   expect(screen.getByRole("link", { name: `Signed in as ${ACCOUNT.display_name}` })).toBeDefined();
   await act(async () => release());
   await screen.findByRole("link", { name: "Signed in as Bilal" });
+  await main().findByRole("heading", { name: "Start a trip" });
 
   await signOut(app);
   await signIn(app);

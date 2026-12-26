@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
-import { api, ApiError, TOO_LATE } from "../../services/api";
+import { api, ApiError, shownAccount, TOO_LATE } from "../../services/api";
 import type { Answer, Question } from "./trip";
 
 type Comparison =
@@ -41,8 +41,12 @@ export function useComparison(question: Question | null): Comparison & { compare
     const mine = (request.current = new AbortController());
     const timer = setTimeout(() => mine.abort(), LIMIT_MS);
     setComparison({ status: "running", key });
+    // The server keeps the route only for someone with route history on. Every other comparison goes without a sign of
+    // who she is, and so it cannot get into the list of someone else who has signed in in another tab.
+    const account = shownAccount();
+    const whose = account?.route_history ? { account: account.id } : { credentials: "omit" as const };
     try {
-      const answer = await api.post<Answer>("/api/routes/compare", question, { signal: mine.signal });
+      const answer = await api.post<Answer>("/api/routes/compare", question, { signal: mine.signal, ...whose });
       if (request.current === mine) setComparison({ status: "done", key, answer });
     } catch (error) {
       // Only the limit stops `mine` while it is still the present request.

@@ -1,8 +1,8 @@
 import { hashKey, type QueryClient, queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect } from "react";
 import { useLocation } from "react-router";
 
-import { api, ApiError, onSignInRequired, timeLimit } from "../services/api";
+import { api, ApiError, onSessionChange, setShownAccount, timeLimit } from "../services/api";
 import type { components } from "../services/api-types";
 
 export type Account = components["schemas"]["Account"];
@@ -125,10 +125,18 @@ function forgetLoadedData(client: QueryClient, next: Account | null) {
   });
 }
 
-/** Notices when the session has ended. `RootLayout` uses this once for the whole app. */
+/**
+ * Notices when the session has ended or belongs to someone else, and tells the requests whose page this is.
+ * `RootLayout` uses this once for the whole app.
+ */
 export function useAccountChecks() {
   const client = useQueryClient();
   const { key } = useLocation();
+  const { data: account = null } = useQuery(meQuery);
+
+  // Together with what is on the screen, and not when the answer comes. So a press is always for the person that she
+  // sees, and what the page of the next person loads is for that person.
+  useLayoutEffect(() => setShownAccount(account), [account]);
 
   useEffect(() => {
     void client.refetchQueries({ queryKey: ME, stale: true }, { cancelRefetch: false });
@@ -136,7 +144,8 @@ export function useAccountChecks() {
 
   useEffect(
     () =>
-      onSignInRequired((sentAt) => {
+      onSessionChange((code, sentAt) => {
+        if (code === "account_changed") return void checkAccount(client);
         const me = client.getQueryState<Account | null>(ME);
         if (me?.status === "success" && (me.data === null || sentAt < me.dataUpdatedAt)) return; // nothing new
         switchAccount(client, null); // she did not do this herself, so `onPersonChange` does not hear of it

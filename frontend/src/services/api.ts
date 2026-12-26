@@ -1,5 +1,6 @@
 /** Every call to the backend goes through here, so every failure is an `ApiError`. */
 
+import type { components } from "./api-types";
 import { noteServerTime } from "./clock";
 
 const SERVER_CODES = [
@@ -15,6 +16,7 @@ const SERVER_CODES = [
   "no_route",
   "same_place",
   "trip_active",
+  "account_changed",
   "location_sharing_off",
   "results_missing",
   "server_error",
@@ -43,15 +45,36 @@ export const isUnclear = (error: ApiError | null) => error?.code === "offline" |
 /** For a request that somebody waits for: without a reply it ends after this time, as if there was no network. */
 export const timeLimit = () => AbortSignal.timeout(15_000);
 
-const signInRequiredListeners = new Set<(sentAt: number) => void>();
+/**
+ * What belongs to one person. Such a request says for which account it is, and the server refuses it when another one
+ * is signed in. No other request says who she is: a community report must not lead to a person.
+ */
+const PERSONAL = [
+  "/api/account",
+  "/api/contacts",
+  "/api/trips",
+  "/api/routes/recent",
+  "/api/dashboard/summary",
+  "/api/moderation",
+];
+
+type Account = components["schemas"]["Account"];
+let shown: Account | null = null;
+
+/** The account that the page shows, and null for a guest. `useAccountChecks` keeps this up to date. */
+export const shownAccount = () => shown;
+export const setShownAccount = (account: Account | null) => void (shown = account);
+
+type SessionListener = (code: "sign_in_required" | "account_changed", sentAt: number) => void;
+const sessionListeners = new Set<SessionListener>();
 
 /**
- * Runs `listener` when a request shows that nobody is signed in any more. `sentAt` is when that request
- * started. Returns the function that stops it.
+ * Runs `listener` when a request shows that nobody is signed in any more, or that another account is. `sentAt` is when
+ * that request started. Returns the function that stops it.
  */
-export function onSignInRequired(listener: (sentAt: number) => void): () => void {
-  signInRequiredListeners.add(listener);
-  return () => void signInRequiredListeners.delete(listener);
+export function onSessionChange(listener: SessionListener): () => void {
+  sessionListeners.add(listener);
+  return () => void sessionListeners.delete(listener);
 }
 
 /** Here the same code means a wrong password, or is the answer that `useMe` asked for. */
@@ -64,6 +87,11 @@ type Options = {
   signal?: AbortSignal;
   /** Sends the request without the session cookie, so nothing in it tells who is signed in. */
   credentials?: "omit";
+  /**
+   * The id of the account that the request is for. A personal request has it by itself: that of the page when it goes
+   * out. Needed for a press that waits for its turn, and for a path that is personal only sometimes.
+   */
+  account?: string;
 };
 
 type RequestOptions = Options & {
@@ -73,9 +101,13 @@ type RequestOptions = Options & {
 
 async function request<T>(method: string, path: string, body: unknown, options: RequestOptions = {}): Promise<T> {
   const { signal, credentials = "same-origin", fileType } = options;
-  const init: RequestInit = { method, signal, credentials };
+  const isPersonal = PERSONAL.some((start) => path.startsWith(start));
+  const account = options.account ?? (isPersonal ? shown?.id : undefined);
+  const headers = new Headers();
+  if (account !== undefined) headers.set("X-SheRoute-Account", account);
+  const init: RequestInit = { method, signal, credentials, headers };
   if (body !== undefined) {
-    init.headers = { "Content-Type": "application/json" };
+    headers.set("Content-Type", "application/json");
     init.body = JSON.stringify(body);
   }
 
@@ -105,8 +137,8 @@ async function request<T>(method: string, path: string, body: unknown, options: 
   if (typeof detail?.code === "string" && typeof detail.message === "string") {
     // A code that this version does not know can come from a newer backend.
     const code = SERVER_CODES.find((known) => known === detail.code) ?? "server_error";
-    if (code === "sign_in_required" && !EXPECT_SIGN_IN_REQUIRED.includes(path)) {
-      for (const listener of signInRequiredListeners) listener(sentAt);
+    if (code === "account_changed" || (code === "sign_in_required" && !EXPECT_SIGN_IN_REQUIRED.includes(path))) {
+      for (const listener of sessionListeners) listener(code, sentAt);
     }
     throw new ApiError(code, detail.message, response.status);
   }

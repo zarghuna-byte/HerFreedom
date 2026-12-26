@@ -168,13 +168,16 @@ test("a report without an account holds the centre of the cell, not the point sh
   expect(browser.asked).not.toHaveBeenCalled(); // her own position is not needed
 });
 
-test("the session cookie does not travel with a report, also when she is signed in", async () => {
+test("nothing in a report says who sends it, also when she is signed in", async () => {
   const { fetchMock, fill, press } = await openPage({ me: "signed-in" });
+  await screen.findAllByRole("link", { name: `Signed in as ${ACCOUNT.display_name}` });
   await fill();
   await press();
   await sentHeading();
   const report = fetchMock.mock.calls.find(([url, init]) => url === "/api/reports" && init?.method === "POST");
-  expect(report![1]!.credentials).toBe("omit");
+  expect(report![1]!.credentials).toBe("omit"); // no session cookie
+  expect([...new Headers(report![1]!.headers).keys()]).toEqual(["content-type"]);
+  expect(JSON.stringify(report)).not.toContain(ACCOUNT.id);
 });
 
 test("a place from the search is also sent as the centre of its cell, and empty texts as nothing", async () => {

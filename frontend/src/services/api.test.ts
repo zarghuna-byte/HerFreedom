@@ -1,6 +1,9 @@
+import { readFileSync } from "node:fs";
+
 import { afterEach, expect, test, vi } from "vitest";
 
-import { api, ApiError } from "./api";
+import { ACCOUNT } from "../test-utils";
+import { api, ApiError, setShownAccount } from "./api";
 
 function answerWith(response: Response) {
   const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(response);
@@ -19,6 +22,7 @@ async function errorFrom(request: Promise<unknown>): Promise<ApiError> {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  setShownAccount(null);
 });
 
 test("get returns the JSON body and sends cookies to the same origin only", async () => {
@@ -34,6 +38,61 @@ test("a request can go without cookies", async () => {
   const fetchMock = answerWith(Response.json({}));
   await api.post("/api/reports", {}, { credentials: "omit" });
   expect(fetchMock.mock.calls[0]![1]!.credentials).toBe("omit");
+});
+
+// Whose request it is
+
+/** What the request says about whose it is, or null when it says nothing. */
+async function sentFor(send: () => Promise<unknown>) {
+  const fetchMock = answerWith(Response.json({}));
+  await send();
+  return new Headers(fetchMock.mock.calls[0]![1]!.headers).get("X-SheRoute-Account");
+}
+
+const PERSONAL = [
+  "/api/account/preferences",
+  "/api/account/password",
+  "/api/account/export",
+  "/api/account",
+  "/api/moderation/reports",
+  "/api/moderation/reports/{report_id}",
+  "/api/contacts",
+  "/api/contacts/{contact_id}",
+  "/api/trips/start",
+  "/api/trips/checkin",
+  "/api/trips/complete",
+  "/api/trips/share",
+  "/api/trips/stop-sharing",
+  "/api/trips/current",
+  "/api/trips",
+  "/api/trips/{trip_id}",
+  "/api/routes/recent",
+  "/api/dashboard/summary",
+];
+const EVERY_PATH = [
+  ...readFileSync(`${import.meta.dirname}/api-types.ts`, "utf8").matchAll(/^ {4}"(\/api\/.*)": \{$/gm),
+].map(([, path]) => path!);
+
+test("the list of personal paths has only paths that exist", () => {
+  expect(EVERY_PATH.length).toBeGreaterThan(PERSONAL.length);
+  expect(PERSONAL.filter((path) => !EVERY_PATH.includes(path))).toEqual([]);
+});
+
+// A new path is in no list, so this fails until somebody has decided whether it belongs to one person.
+test.each(EVERY_PATH)("%s says whose request it is only when it is personal", async (path) => {
+  setShownAccount(ACCOUNT);
+  const expected = PERSONAL.includes(path) ? ACCOUNT.id : null;
+  expect(await sentFor(() => api.get(path))).toBe(expected);
+  expect(await sentFor(() => api.post(path, { a: 1 }))).toBe(expected);
+});
+
+test("a guest's page says nothing about whose it is", async () => {
+  expect(await sentFor(() => api.get("/api/trips/current"))).toBeNull();
+});
+
+test("a request that was meant for one account stays for that account", async () => {
+  setShownAccount({ ...ACCOUNT, id: "account-2" });
+  expect(await sentFor(() => api.post("/api/trips/checkin", {}, { account: ACCOUNT.id }))).toBe(ACCOUNT.id);
 });
 
 test.each([
