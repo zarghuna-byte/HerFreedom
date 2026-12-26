@@ -338,6 +338,34 @@ test("after a sign-out, the notice names nobody and still says that a link may w
   await waitFor(() => expect(words()).toMatch(/whether sharing has stopped/));
 });
 
+const SIGNED_OUT = "The account was signed out here, and a button press may not have counted.";
+const ABOUT_A_LINK = " A trip link may still work. To end it, sign in to that account and press “Stop sharing”.";
+
+test.each([
+  ["Stop sharing", "POST /api/trips/stop-sharing", SIGNED_OUT + ABOUT_A_LINK],
+  ["I've arrived", "POST /api/trips/complete", SIGNED_OUT + ABOUT_A_LINK],
+  ["I'm OK", "POST /api/trips/checkin", SIGNED_OUT],
+])("“%s” finds the session ended after she has left: only the end of a link gives words about a link", async (button, request, says) => {
+  const { hold, press, server } = await openApp();
+  const answer = hold(request);
+  await press(button);
+  await goTo("Nearby Help");
+  server.account = null;
+  await answer(signInRequired);
+  await waitFor(() => expect(words()).toBe(says));
+});
+
+test("“I'm OK” finds the session ended while its page is open: no notice, the page says it", async () => {
+  const { hold, press, server } = await openApp();
+  const answer = hold("POST /api/trips/checkin");
+  await press("I'm OK");
+  server.account = null;
+  await answer(signInRequired);
+  await main().findByRole("heading", { name: "You are signed out on this device" });
+  await aMoment();
+  expect(notice()).toBeNull();
+});
+
 test("on the page of the next person, nothing is said about a press of the person before", async () => {
   const { hold, press, server, state } = await openApp();
   const answer = hold("POST /api/trips/stop-sharing");

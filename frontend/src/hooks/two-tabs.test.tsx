@@ -258,6 +258,19 @@ test.each<[string, (tabs: Tabs) => Promise<void>]>([
   tabs.tripIsThere();
 });
 
+test("somebody else signs in before the other tab asks: the trip of that person stays when her session ends by itself", async () => {
+  const { checkIn, closeFirst, server, sessionEndsByItself, signOut, text, tripIsThere } = await openTwoTabs();
+  server.answers["POST /api/auth/logout"] = () => gate().passed;
+  await signOut();
+  await waitFor(tripIsThere);
+  closeFirst();
+  server.account = BUSHRA;
+  await comeBackToTheTab();
+  await checkIn.findByRole("heading", { name: "Your trip to Hayatabad" });
+  await sessionEndsByItself();
+  expect(text()).toContain("Your trip to Hayatabad");
+});
+
 test("she signs out again while the tabs still ask about the first try: the second one counts", async () => {
   const { closeFirst, first, nothingOfHersIsHere, server, signedOutText, signOut, tripIsThere } = await openTwoTabs();
   const answer = window.fetch;
