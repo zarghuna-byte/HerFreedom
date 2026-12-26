@@ -1,6 +1,6 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, onTestFinished, test } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
 
 import { BarList } from "./BarList";
 import { ChartFigure } from "./ChartFigure";
@@ -58,11 +58,55 @@ test("a figure has a name, says what it is about, and keeps its table behind a b
   expect(table.getByRole("rowheader", { name: "March" })).toBeDefined();
   // What the table holds is in sight above it. On a phone the title of the chart is no longer on the screen there.
   expect(figure.getByText("Month. Things counted in the test", { ignore: ".sr-only" })).toBeDefined();
-  // A wide table scrolls by itself, also with the keyboard.
-  expect(figure.getByRole("region", { name: "Month. Things counted in the test" }).tabIndex).toBe(0);
 
   await user.click(button);
   expect(figure.queryByRole("table")).toBeNull();
+});
+
+test("a table that is too wide scrolls by itself, also with the keyboard, and only then is it a stop of its own", async () => {
+  const user = userEvent.setup();
+  let width = 600;
+  let resize = () => {};
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(callback: () => void) {
+        resize = () => act(callback);
+      }
+      observe() {}
+      disconnect() {}
+    },
+  );
+  vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(600);
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(() => width);
+  onTestFinished(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+  render(<DataTable caption="Things by month" columns={["Month", "Things"]} rows={[["January", "1,200"]]} />);
+  const box = () => screen.queryByRole("region", { name: "Things by month" });
+  expect(box()).toBeNull();
+  expect(document.querySelector("[tabindex]")).toBeNull();
+  expect(screen.getByRole("table", { name: "Things by month" })).toBeDefined();
+
+  // As when she turns the phone.
+  width = 300;
+  resize();
+  expect(box()!.tabIndex).toBe(0);
+  width = 600;
+  resize();
+  expect(box()).toBeNull();
+
+  // While the box has the focus it stays a stop. Otherwise the focus would be lost.
+  width = 300;
+  resize();
+  await user.tab();
+  expect(document.activeElement).toBe(box());
+  width = 600;
+  resize();
+  expect(box()?.tabIndex).toBe(0);
+  await user.tab();
+  expect(box()).toBeNull();
 });
 
 const widths = () => screen.getAllByTestId("bar").map((bar) => bar.style.width);

@@ -8,8 +8,11 @@ import { type MlResults, period } from "./study";
 
 const LeedsMap = lazyMap(() => import("./LeedsMap"));
 
-/** With large text on a small phone, the map goes to the edges of the screen, or it would cut off some circles. */
-const MAP_SIZE = "h-96 @max-[19rem]:-mx-4 lg:h-[34rem] lg:max-h-[80vh]";
+/**
+ * With large text on a small phone, the map goes to the edges of the screen, or it would cut off some circles. For them
+ * it can also be higher than the free part of a small screen.
+ */
+const MAP_SIZE = "h-96 max-lg:max-h-none @max-[19rem]:-mx-4 lg:h-[34rem] lg:max-h-[80vh]";
 
 /** Our choice, because the file has no centre: a well-known building in the middle of the city. */
 const CITY_CENTRE = { name: "Leeds Town Hall", latitude: 53.8003, longitude: -1.5497 };

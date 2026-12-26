@@ -173,7 +173,7 @@ export default function SafeRoute() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-3xl">SafeRoute</h1>
+        <h1 className="text-3xl wrap-break-word">SafeRoute</h1>
         <p className="mt-2">
           Compare up to three routes and see how they differ. The comparison is about what the map shows, not about
           safety.
@@ -190,7 +190,7 @@ export default function SafeRoute() {
           <form
             noValidate
             autoComplete="off"
-            className="mt-3 space-y-5"
+            className="mt-3 space-y-5 max-sm:space-y-3"
             onSubmit={(event: FormEvent) => {
               event.preventDefault();
               compare();
@@ -239,7 +239,7 @@ export default function SafeRoute() {
               used for this comparison. They are saved only if you are signed in and have turned on route history.
             </p>
 
-            <fieldset>
+            <fieldset className="min-w-0">
               <legend className="font-semibold">How do you travel?</legend>
               <div className="flex flex-wrap gap-x-8">
                 <Field type="radio" name="mode" label="Walk" checked={mode === "walk"} onChange={() => setMode("walk")} />
@@ -253,7 +253,7 @@ export default function SafeRoute() {
               </div>
             </fieldset>
 
-            <fieldset>
+            <fieldset className="min-w-0">
               <legend className="font-semibold">What matters to you?</legend>
               {(Object.keys(PREFERENCES) as Preference[]).map((key) => (
                 <Field

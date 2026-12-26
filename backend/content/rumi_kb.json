@@ -779,7 +779,7 @@
         "Explain the dashboard",
         "What does the overview show?"
       ],
-      "answer": "The Command Center is the overview page. It shows a map of the city, recent public reports and the places near you that are on the map. When you are signed in, it can also show your current trip and your saved routes. A figure without data says that it is not available.",
+      "answer": "The Command Center is the overview page. It says what public data knows about Peshawar: a few numbers, a map of the public reports, the newest reports and how many there were in each month. It also leads to SafeRoute, Nearby Help and Safety Check-in. When you are signed in, it shows your open trip, and your recent routes if route history is on. A number without data says that it is not available.",
       "links": [{ "label": "Command Center", "path": "/app" }],
       "related": ["how-saferoute-works", "data-coverage", "insights"]
     },
@@ -1085,7 +1085,7 @@
         "How do I use Nearby Help?",
         "madad ka page kahan hai"
       ],
-      "answer": "Nearby Help lists hospitals, clinics, police, pharmacies, fire stations and transport stops near a place that you choose. You can choose a type, and see the distance and the way there. The list comes from OpenStreetMap and is not verified. A listed place is not a confirmed refuge.",
+      "answer": "Nearby Help lists hospitals, clinics, police, pharmacies, fire stations and transport stops near a place that you choose. You can choose a type, and see the distance. Directions opens openstreetmap.org and shows the way there. The list comes from OpenStreetMap and is not verified. A listed place is not a confirmed refuge.",
       "links": [{ "label": "Nearby Help", "path": "/app/help" }],
       "related": ["find-a-place", "places-not-verified", "location"]
     },
@@ -1148,7 +1148,7 @@
         "Does it remind me?",
         "trip kaise shuru karun"
       ],
-      "answer": "You need an account. Enter your destination and when you expect to arrive, and start the trip. You can check in on the way, change the arrival time, and say when you have arrived. Reminders work only while SheRoute is open. Nobody at SheRoute watches your trip.",
+      "answer": "You need an account. Enter your destination and when you expect to arrive, and start the trip. You can check in on the way, add fifteen minutes to the arrival time, and say when you have arrived. When your arrival time has passed, a text at the top of the page reminds you, without a sound. You see it only while you look at SheRoute in the same tab. Nobody at SheRoute watches your trip.",
       "links": [{ "label": "Safety Check-in", "path": "/app/check-in" }],
       "related": ["share-a-trip", "check-in-alerts", "trusted-contacts"]
     },
@@ -1293,7 +1293,7 @@
         "How many reports are there?",
         "Show me the charts"
       ],
-      "answer": "Reports & Insights shows the public community reports as numbers. It counts only reports that are already public, never the ones that are waiting. You can also download the public data as a file.",
+      "answer": "Reports & Insights shows the public community reports as numbers, and says where the data in SheRoute comes from. It counts only reports that are already public, never the ones that are waiting. As soon as there are public reports, you can download them as a file.",
       "links": [{ "label": "Reports & Insights", "path": "/app/insights" }],
       "related": ["report-review", "data-coverage", "hotspots"]
     },
@@ -1348,7 +1348,7 @@
         "How do I delete my saved routes?",
         "Where are my recent routes?"
       ],
-      "answer": "Only if you want it. Route history needs an account, and it is off until you turn it on in Settings & Privacy. When you turn it off again, your saved routes are deleted.",
+      "answer": "Only if you want it. Route history needs an account, and it is off until you turn it on in Settings & Privacy. Then your recent routes are in the Command Center. When you turn it off again, your saved routes are deleted.",
       "links": [{ "label": "Settings & Privacy", "path": "/app/settings" }],
       "related": ["privacy", "export-and-delete", "account-needed"]
     },
@@ -1416,7 +1416,7 @@
         "کیا آپ اردو بولتے ہیں",
         "How do I change the language?"
       ],
-      "answer": "In this version I answer in English only. I know some urgent words in Urdu, Roman Urdu and Pashto, and then I show the emergency numbers first. For other questions, short English sentences work best.",
+      "answer": "In this version I answer in English. I know some urgent words in Urdu, Roman Urdu and Pashto. Then I show the emergency numbers first, with one line in that language. For other questions, short English sentences work best.",
       "links": [],
       "related": ["about-rumi", "first-steps", "chat-privacy"]
     },

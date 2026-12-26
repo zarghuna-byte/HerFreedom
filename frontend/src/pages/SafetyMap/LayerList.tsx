@@ -239,7 +239,7 @@ export function PlacesInList({ query, ticked, onTick, onShow }: PlacesProps) {
                 type="checkbox"
                 checked={ticked.includes(type)}
                 onChange={() => onTick(type)}
-                className="size-5 shrink-0 cursor-pointer accent-berry-strong"
+                className="size-5 shrink-0 scroll-mb-12 cursor-pointer accent-berry-strong"
               />
               <FacilitySign type={type} />
               <span>

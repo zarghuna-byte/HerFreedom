@@ -36,6 +36,7 @@ def main(notebooks: Sequence[Path] = NOTEBOOKS, raw_dir: Path = RAW_DIR) -> None
 
 
 def use_project_settings() -> None:
+    SETTINGS.mkdir(parents=True, exist_ok=True)  # otherwise IPython warns and uses another folder
     os.environ |= {
         "JUPYTER_PATH": "",
         "JUPYTER_PREFER_ENV_PATH": "1",

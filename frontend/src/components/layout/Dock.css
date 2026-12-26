@@ -1,0 +1,163 @@
+/*
+ * The bottom of the screen: the Emergency button, Rumi's button and the navigation bar.
+ *
+ * Its height is known here, and only here. The end of a page, a control that gets the focus and the text of a tooltip
+ * keep clear of it with `--dock-height`. So everything but the words is in pixels, and each part has a fixed height.
+ */
+:root {
+  --dock-button: 56px;
+  --dock-space: 16px; /* under the buttons */
+  --dock-height: calc(var(--dock-button) + var(--dock-space));
+  /* The empty space at the end of a page. */
+  --page-end: calc(var(--dock-height) + 8px);
+  /* A control that gets the focus scrolls clear of all this, with its ring and the box around a tick. */
+  scroll-padding-bottom: calc(var(--dock-height) + 1.25rem);
+  /* A map is not higher, so all of it can be in view. The least is the height of its two zoom buttons. */
+  --free-height: max(200px, 100svh - var(--dock-height) - 2.5rem);
+}
+
+.dock {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 clamp(8px, 10vw - 20px, 16px) var(--dock-space);
+}
+
+/* Above the row there is the chat. */
+.dock-open {
+  padding-top: 12px;
+}
+
+/* A phone on its side. */
+@media (height < 480px) {
+  :root {
+    --dock-button: 48px;
+    --dock-space: 8px;
+  }
+}
+
+/* Below `lg`, where there is a bar. */
+@media (width < 64rem) {
+  .dock-open {
+    padding-block: 8px;
+  }
+
+  /* One white strip, so a control of the page is not half under a button. The two buttons are above the bar. */
+  :root:has(.dock-bar) {
+    --dock-button: 48px;
+    --bar-columns: 5;
+    --bar-rows: 1;
+    --bar-item: max(44px, 24px + 0.9375rem); /* the icon and the word */
+    /* 61px: the line 1, the space 6 + 4 + 2, the buttons 48. */
+    --dock-height: calc(61px + var(--bar-rows) * var(--bar-item));
+  }
+
+  .dock-with-bar {
+    /* So a wrong sum shows in the strip, and never hides a control of the page. */
+    height: var(--dock-height);
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 4px;
+    padding-top: 6px;
+    padding-bottom: 2px;
+    border-top: 1px solid var(--color-blush);
+    background: var(--color-white);
+    pointer-events: auto;
+  }
+
+  .dock-with-bar > button {
+    grid-row: 1;
+  }
+
+  .dock-with-bar > button:last-child {
+    grid-column: 3;
+  }
+
+  .dock-bar {
+    grid-area: 2 / 1 / auto / -1;
+    margin-inline: -8px;
+    container-type: inline-size;
+  }
+
+  .dock-bar ul {
+    display: grid;
+    grid-template-columns: repeat(var(--bar-columns), minmax(0, 1fr));
+    /* The longest word fits in its column. */
+    font-size: min(0.75rem, 20cqw / var(--bar-columns));
+    line-height: 1.25;
+  }
+}
+
+/* Large text on a phone. */
+@media (width < 19.25rem) {
+  :root:has(.dock-bar) {
+    --bar-columns: 3;
+    --bar-rows: 2;
+  }
+}
+
+/* All of it in one row, where it is wide enough. A low screen needs this first, so the words are a little smaller. */
+@media (34rem <= width < 64rem), (height < 480px) and (560px <= width < 64rem) {
+  :root:has(.dock-bar) {
+    --bar-columns: 5;
+    --bar-item: max(48px, 24px + 0.9375rem);
+    --dock-height: calc(9px + var(--bar-item)); /* 9px: the line 1, the space 4 + 4 */
+  }
+
+  .dock-with-bar {
+    column-gap: 12px;
+    padding-block: 4px;
+  }
+
+  .dock-bar {
+    grid-area: 1 / 2;
+    margin-inline: 0;
+  }
+}
+
+@media (height < 480px) and (width < 64rem) {
+  .dock-open {
+    padding-block: 4px;
+  }
+
+  .app-header {
+    padding-block: 0;
+  }
+}
+
+/* There the header has no line of its own, so more of the page is above the bar. The title of a page fits beside it. */
+@media (height < 480px) and (40rem <= width < 64rem) {
+  .app-header {
+    position: absolute;
+    right: 0;
+    flex-wrap: nowrap;
+    max-width: 18rem;
+    border: 0;
+    background: none;
+  }
+
+  .beside-app-header {
+    padding-right: 18rem;
+  }
+}
+
+@media (height < 480px) and (560px <= width < 64rem) {
+  :root:has(.dock-bar) {
+    --bar-item: 48px;
+  }
+
+  .dock-with-bar {
+    column-gap: 8px;
+    padding-inline: 8px;
+  }
+
+  .dock-with-bar > button {
+    font-size: min(1rem, 4.4vw);
+  }
+
+  .dock-bar ul {
+    font-size: min(0.75rem, 4cqw, 17px);
+  }
+}

@@ -31,7 +31,7 @@ export function NearMapSlot({ labelledBy, className, children }: NearMapSlotProp
         <MapSlot className={className}>{children}</MapSlot>
       ) : (
         <InPlaceOfMap>
-          <p id={waiting} className={`rounded-card border border-rose bg-white p-5 ${className}`}>
+          <p id={waiting} className={`max-h-(--free-height) rounded-card border border-rose bg-white p-5 ${className}`}>
             The map loads when this part of the page is on the screen.
           </p>
         </InPlaceOfMap>

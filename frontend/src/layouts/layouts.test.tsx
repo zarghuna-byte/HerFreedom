@@ -161,7 +161,7 @@ test("with the keyboard on a wide screen: skip link, pages, account, Emergency, 
   ]);
 });
 
-test("with the keyboard on a phone: skip link, account, bar, Emergency, Rumi, then the page", async () => {
+test("with the keyboard on a phone: skip link, account, Emergency, bar, Rumi, then the page", async () => {
   stubMe("guest");
   const { user } = renderApp("/app/route", { width: "phone" });
   await pageLoads();
@@ -170,12 +170,12 @@ test("with the keyboard on a phone: skip link, account, bar, Emergency, Rumi, th
     "Skip to main content",
     "SheRoute home page",
     "Sign in",
+    "Emergency",
     "SafeRoute",
     "Map",
     "Help",
     "Check-in",
     "More",
-    "Emergency",
     "Chat with Rumi",
     "Something to do",
   ]);
@@ -247,4 +247,70 @@ test("with no network, nobody is told that they are signed out, and they can try
   stubMe({});
   await user.click(retry);
   expect(await screen.findByRole("link", { name: "Signed in as Amina" })).toBeDefined();
+});
+
+/** The account check waits until the test answers it. */
+function holdAnswer() {
+  let answer!: (response: Response | Error) => void;
+  vi.stubGlobal("fetch", (url: string) => {
+    if (url !== "/api/auth/me") throw new TypeError("Failed to fetch");
+    return new Promise<Response>((resolve, reject) => {
+      answer = (response) => (response instanceof Error ? reject(response) : resolve(response));
+    });
+  });
+  return (response: Response | Error) => act(async () => answer(response));
+}
+
+test("each time “Try again” of the account fails too, this is said", async () => {
+  stubMe("offline");
+  const { user } = renderApp("/app/route");
+  await pageLoads();
+  const retry = await screen.findByRole("button", { name: "Account not loaded. Try again" });
+  const said = () => screen.queryAllByRole("status").map((status) => status.textContent);
+  expect(said()).not.toContain("Account still not loaded.");
+
+  for (let time = 1; time <= 2; time++) {
+    const answer = holdAnswer();
+    await user.click(retry);
+    // Empty while it asks. So the same words are new to a screen reader the next time.
+    await waitFor(() => expect(retry.getAttribute("aria-busy")).toBe("true"));
+    expect(said()).not.toContain("Account still not loaded.");
+    await answer(new TypeError("Failed to fetch"));
+    await waitFor(() => expect(said()).toContain("Account still not loaded."));
+  }
+});
+
+test("“Try again” of the account keeps the focus while it asks, and gives it to the link that takes its place", async () => {
+  stubMe("offline");
+  const { user } = renderApp("/app/route");
+  await pageLoads();
+  const retry = await screen.findByRole("button", { name: "Account not loaded. Try again" });
+
+  let answer = holdAnswer();
+  await user.click(retry);
+  await waitFor(() => expect(retry.getAttribute("aria-busy")).toBe("true"));
+  expect(document.activeElement).toBe(retry);
+  await answer(new TypeError("Failed to fetch"));
+  await waitFor(() => expect(retry.getAttribute("aria-busy")).not.toBe("true"));
+  expect(document.activeElement).toBe(retry);
+
+  answer = holdAnswer();
+  await user.click(retry);
+  await answer(Response.json({ detail: { code: "sign_in_required", message: "Please sign in first." } }, { status: 401 }));
+  const link = await screen.findByRole("link", { name: "Sign in" });
+  await waitFor(() => expect(document.activeElement).toBe(link));
+});
+
+test("the link of the account does not take the focus from another place", async () => {
+  stubMe("offline");
+  const { user } = renderApp("/app/route");
+  await pageLoads();
+  const retry = await screen.findByRole("button", { name: "Account not loaded. Try again" });
+  stubMe({});
+  await user.click(retry);
+  const other = screen.getByRole("button", { name: "Something to do" });
+  other.focus();
+  await screen.findByRole("link", { name: "Signed in as Amina" });
+  await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+  expect(document.activeElement).toBe(other);
 });

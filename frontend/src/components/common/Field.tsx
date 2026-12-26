@@ -34,7 +34,7 @@ export function Field({ as = "input", label, hint, error, className = "", ...res
       className={
         isTick
           ? "size-6 shrink-0 cursor-pointer accent-berry-strong"
-          : `min-h-11 w-full rounded-control border border-plum bg-white px-3 py-2 text-base text-plum aria-invalid:border-2 aria-invalid:border-red ${as === "select" ? "appearance-none pr-10" : ""}`
+          : `max-h-(--free-height) min-h-11 w-full rounded-control border border-plum bg-white px-3 py-2 text-base text-plum aria-invalid:border-2 aria-invalid:border-red ${as === "select" ? "appearance-none pr-10" : ""}`
       }
     />
   );
@@ -44,7 +44,7 @@ export function Field({ as = "input", label, hint, error, className = "", ...res
       {isTick ? (
         <label htmlFor={id} className="flex min-h-11 cursor-pointer items-center gap-3 font-semibold">
           {control}
-          {label}
+          <span className="min-w-0">{label}</span>
         </label>
       ) : (
         <label htmlFor={id} className="mb-1.5 block font-semibold">

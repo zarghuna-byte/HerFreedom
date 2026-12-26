@@ -2,6 +2,7 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter, matchRoutes, type RouteObject } from "react-router";
 import { expect, test, vi } from "vitest";
 
+import { PAGES as BROWSER_PAGES } from "../e2e/pages";
 import { App } from "./App";
 import { pageFileError, routes } from "./routes";
 import { renderApp, stubMe } from "./test-utils";
@@ -64,6 +65,14 @@ test.each(PAGES)("%s has its own page and title", (path) => {
 test("no two pages share a title", () => {
   const titles = PAGES.map((path) => matchRoutes(routes, path)!.at(-1)!.route.handle.title);
   expect(new Set(titles).size).toBe(PAGES.length);
+});
+
+test("the browser tests open every page", () => {
+  const pagesIn = (all: RouteObject[]): RouteObject[] => all.flatMap((one) => (one.children ? pagesIn(one.children) : one));
+  const opened = BROWSER_PAGES.map(({ path }) => matchRoutes(routes, path)!.at(-1)!.route);
+  const forgotten = pagesIn(routes).filter((page) => !opened.includes(page));
+  expect(forgotten.map(({ path }) => path), "Add them to PAGES in e2e/pages.ts").toEqual([]);
+  expect(BROWSER_PAGES.map(({ title }) => title)).toEqual(opened.map(({ handle }) => handle.title));
 });
 
 test("a new page changes the title and moves the focus to its heading", async () => {

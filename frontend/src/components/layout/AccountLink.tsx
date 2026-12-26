@@ -1,3 +1,4 @@
+import { type RefObject, useLayoutEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router";
 
 import { useMe } from "../../hooks/useMe";
@@ -11,10 +12,15 @@ export function AccountLink({ withIcon = false }: { withIcon?: boolean }) {
   const me = useMe();
   const { pathname, search, state } = useLocation();
   const icon = withIcon && <Icon name="account" />;
+  const linkRef = useRef<HTMLAnchorElement>(null);
+  // While it asks again, the button stays where it is. Otherwise it would lose the focus.
+  const [hasFailed, setHasFailed] = useState(false);
+  const failsNow = me.status === "unavailable";
+  if (me.status !== "loading" && hasFailed !== failsNow) setHasFailed(failsNow);
 
   if (me.status === "signed-in") {
     return (
-      <Link to="/app/settings" className={LINK}>
+      <Link ref={linkRef} to="/app/settings" className={LINK}>
         {icon}
         <span className="truncate">
           <span className="sr-only">Signed in as</span> {me.account.display_name}
@@ -26,19 +32,58 @@ export function AccountLink({ withIcon = false }: { withIcon?: boolean }) {
     // These two pages pass on where the user came from.
     const from = ["/sign-in", "/register"].includes(pathname) ? state?.from : pathname + search;
     return (
-      <Link to="/sign-in" state={{ from }} className={`${LINK} whitespace-nowrap`}>
+      <Link ref={linkRef} to="/sign-in" state={{ from }} className={`${LINK} whitespace-nowrap`}>
         {icon}
         Sign in
       </Link>
     );
   }
-  if (me.status === "loading") return null;
+  if (me.status === "loading" && !hasFailed) return null;
   // Without an answer from the server, it would be wrong to say that the user is signed out.
+  return <NotLoaded onRetry={failsNow ? me.retry : undefined} nextRef={linkRef} />;
+}
+
+type NotLoadedProps = {
+  /** Missing while it asks. */
+  onRetry?: () => void;
+  /** The link that takes the place of the button when there is an answer. It gets the focus if the button had it. */
+  nextRef: RefObject<HTMLAnchorElement | null>;
+};
+
+function NotLoaded({ onRetry, nextRef }: NotLoadedProps) {
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const [hasRetried, setHasRetried] = useState(false);
+  useLayoutEffect(() => {
+    const here = buttonRef.current!;
+    return () => {
+      if (document.activeElement !== here) return; // it is still on the page now
+      setTimeout(() => {
+        if (document.activeElement === document.body) nextRef.current?.focus();
+      });
+    };
+  }, [nextRef]);
   return (
-    <button type="button" onClick={me.retry} className={`${LINK} text-left text-sm`}>
-      <span>
-        Account not loaded. <span className="underline underline-offset-4 whitespace-nowrap">Try again</span>
+    <>
+      <button
+        ref={buttonRef}
+        type="button"
+        aria-busy={!onRetry}
+        aria-disabled={!onRetry}
+        onClick={() => {
+          setHasRetried(true);
+          onRetry?.();
+        }}
+        className={`${LINK} text-left text-sm aria-busy:cursor-progress`}
+      >
+        {!onRetry && <Icon name="spinner" className="animate-spin" />}
+        <span>
+          Account not loaded. <span className="underline underline-offset-4 whitespace-nowrap">Try again</span>
+        </span>
+      </button>
+      {/* The button looks the same after another failure. Empty while it asks, so each failure is news. */}
+      <span role="status" className="sr-only">
+        {hasRetried && onRetry && "Account still not loaded."}
       </span>
-    </button>
+    </>
   );
 }

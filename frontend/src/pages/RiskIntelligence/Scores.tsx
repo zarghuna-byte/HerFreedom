@@ -108,7 +108,7 @@ export function Scores({ classifier, dataset }: Pick<MlResults, "classifier" | "
 function Term({ name, children }: { name: string; children: ReactNode }) {
   return (
     <p className="flex items-center gap-2 py-1 font-semibold wrap-break-word">
-      {name}
+      <span className="min-w-0">{name}</span>
       <Tooltip term={name}>{children}</Tooltip>
     </p>
   );
