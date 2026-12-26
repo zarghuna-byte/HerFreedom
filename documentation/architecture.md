@@ -55,6 +55,7 @@ SheRoute sends no email and no messages, and it uses no language model.
 | `frontend/src/components/`, `layouts/`, `hooks/` | What several pages share |
 | `frontend/src/content/` | Texts and lists, such as the emergency numbers |
 | `frontend/src/services/` | How the pages call the API. `api-types.ts` is made from the API |
+| `frontend/e2e/` | The tests of the whole app in a browser (`make e2e`) |
 | `data/` | The map snapshot and the study results, with a README each for how they are made |
 | `notebooks/` | The study, step by step |
 

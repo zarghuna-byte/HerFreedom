@@ -36,6 +36,10 @@ export default function ColumnDrawing({ items, format, noValue }: DrawingProps) 
         interval="equidistantPreserveStart"
         tick={TEXT}
         tickLine={false}
+        // Both follow the size of the text, or the first name touches the 0 of the other axis when the text is large.
+        tickSize={0}
+        tickMargin={0.5 * textSize()}
+        height={1.875 * textSize()}
         axisLine={{ stroke: "var(--color-rose)" }}
       />
       <YAxis
@@ -73,21 +77,32 @@ export default function ColumnDrawing({ items, format, noValue }: DrawingProps) 
 }
 
 type ValueOnColumnProps = Pick<DrawingProps, "items" | "format"> &
-  Partial<Record<"x" | "y" | "width" | "index", number>>; // Recharts adds these
+  Partial<Record<"y" | "index", number>>; // Recharts adds these
 
-/** On every column when there are few and the texts fit. If not, on the highest one. */
-function ValueOnColumn({ items, format, x = 0, y = 0, width = 0, index = 0 }: ValueOnColumnProps) {
+/** On every column when there are few and the texts fit. If not, on the highest one, and on each equal one with room. */
+function ValueOnColumn({ items, format, y = 0, index = 0 }: ValueOnColumnProps) {
   const plot = usePlotArea();
   const value = items[index]!.value;
   if (!plot || value === null) return null;
   const values = items.flatMap((item) => item.value ?? []);
   const widest = Math.max(...values.map((value) => format(value).length)) * CHARACTER * textSize();
-  const allFit = items.length <= 6 && widest <= plot.width / items.length;
-  const highest = Math.max(...values);
-  if (!allFit && index !== items.findIndex((item) => item.value === highest)) return null;
-  const middle = Math.min(Math.max(x + width / 2, plot.x + widest / 2), plot.x + plot.width - widest / 2);
+  const room = widest + CHARACTER * textSize(); // with a space, or three columns of 24 read as 242424
+  const place = plot.width / items.length;
+  const allFit = items.length <= 6 && room <= place;
+  const middleOf = (i: number) =>
+    Math.min(Math.max(plot.x + (i + 0.5) * place, plot.x + widest / 2), plot.x + plot.width - widest / 2);
+  if (!allFit) {
+    const highest = Math.max(...values);
+    let last = -Infinity;
+    const hasRoom = items.map((item, i) => {
+      if (item.value !== highest || middleOf(i) - last < room) return false;
+      last = middleOf(i);
+      return true;
+    });
+    if (!hasRoom[index]) return null;
+  }
   return (
-    <text data-column-value x={middle} y={y - 6} textAnchor="middle" style={TEXT} className="font-semibold">
+    <text data-column-value x={middleOf(index)} y={y - 6} textAnchor="middle" style={TEXT} className="font-semibold">
       {format(value)}
     </text>
   );

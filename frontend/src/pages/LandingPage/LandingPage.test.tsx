@@ -115,6 +115,13 @@ test("the route in the first section follows the drawn streets to Rumi, and says
   expect(spots.at(-1)).toEqual([655, 325]); // under Rumi
 });
 
+test("the streets behind the white text of the last section stay pale", async () => {
+  const { main } = await openLandingPage();
+  const last = main.getByRole("heading", { name: /^Your city/ }).closest("section")!.parentElement!;
+  // White has 6.2:1 on berry at 45% over plum. On the full berry it has only 3.93:1.
+  expect(last.querySelector("[aria-hidden=true]")!.className).toMatch(/(^| )opacity-45( |$)/);
+});
+
 test("the seven modules and Rumi have the names and addresses of the app's navigation", async () => {
   const { main, user, router } = await openLandingPage();
   const section = within(main.getByRole("heading", { name: /^Tools for before/ }).closest("section")!);

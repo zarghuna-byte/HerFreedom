@@ -63,7 +63,8 @@ test("a figure has a name, says what it is about, and keeps its table behind a b
   expect(figure.queryByRole("table")).toBeNull();
 });
 
-test("a table that is too wide scrolls by itself, also with the keyboard, and only then is it a stop of its own", () => {
+test("a table that is too wide scrolls by itself, also with the keyboard, and only then is it a stop of its own", async () => {
+  const user = userEvent.setup();
   let width = 600;
   let resize = () => {};
   vi.stubGlobal(
@@ -94,6 +95,17 @@ test("a table that is too wide scrolls by itself, also with the keyboard, and on
   expect(box()!.tabIndex).toBe(0);
   width = 600;
   resize();
+  expect(box()).toBeNull();
+
+  // While the box has the focus it stays a stop. Otherwise the focus would be lost.
+  width = 300;
+  resize();
+  await user.tab();
+  expect(document.activeElement).toBe(box());
+  width = 600;
+  resize();
+  expect(box()?.tabIndex).toBe(0);
+  await user.tab();
   expect(box()).toBeNull();
 });
 
@@ -227,6 +239,38 @@ test("a chart with room for every value writes them all, and starts at zero with
 
 const months = (...values: (number | null)[]) =>
   values.map((value, i) => ({ label: `Month ${i + 1}`, short: String(i + 1), value }));
+
+test.each<[string, number[], string[]]>([
+  ["one highest column has", [2, 1, 1, 1, 1, 1, 3], ["3"]],
+  ["two equal highest columns have", [3, 1, 1, 1, 1, 1, 3], ["3", "3"]],
+  ["two equal highest columns without room for both have", [1200, 1200, 1, 1, 1, 1, 1], ["1,200"]],
+])("in a chart with many columns, %s the number", async (_, values, numbers) => {
+  const { container } = render(<ColumnChart items={months(...values)} format={count} />);
+  await waitFor(() => expect(columnHeights(container)).toHaveLength(7), { timeout: 5000 });
+  const texts = [...container.querySelectorAll("[data-column-value]")];
+  expect(texts.map((text) => text.textContent)).toEqual(numbers);
+  expect(new Set(texts.map((text) => text.getAttribute("x"))).size).toBe(numbers.length);
+});
+
+test.each([3, 4, 5, 7, 10, 12, 16])("%i equal columns of 24 never read as 242424", async (columns) => {
+  const { container } = render(<ColumnChart items={months(...Array<number>(columns).fill(24))} format={count} />);
+  await waitFor(() => expect(columnHeights(container)).toHaveLength(columns), { timeout: 5000 });
+  const places = [...container.querySelectorAll("[data-column-value]")].map((text) => Number(text.getAttribute("x")));
+  const character = 0.75 * 0.6 * 16; // about, in pixels
+  for (const [i, place] of places.slice(1).entries()) expect(place - places[i]!).toBeGreaterThanOrEqual(3 * character);
+});
+
+// Up to 24, because the chart has only 100 pixels here. In a browser it grows with the text.
+test.each([16, 24])("with text of %i pixels, the names of the months stand under the 0 of the other axis", async (size) => {
+  document.documentElement.style.fontSize = `${size}px`;
+  onTestFinished(() => void document.documentElement.style.removeProperty("font-size"));
+  const { container } = render(<ColumnChart items={months(3, 1)} format={count} />);
+  const heightOf = (axis: string) =>
+    Number(container.querySelector(`.recharts-${axis}-tick-labels text`)!.getAttribute("y"));
+  await waitFor(() => expect(columnHeights(container)).toHaveLength(2), { timeout: 5000 });
+  // The middle of the 0 is at its height, and the name starts at its own. The text has 0.75 of the normal size.
+  expect(heightOf("xAxis") - heightOf("yAxis")).toBeGreaterThan((0.75 * size) / 2);
+});
 
 test.each<[string, (number | null)[], string]>([
   ["one highest and one lowest", [3, 1, 2], "Highest: Month 1, 3. Lowest: Month 2, 1."],

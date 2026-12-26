@@ -25,6 +25,7 @@ export default function CellMap({ label, cell, onPick, picturesFailedHint, class
       label={label}
       center={cell ?? undefined}
       zoom={cell ? 15 : 13} // close enough to see the streets in the cell
+      onlyCloser={cell !== null}
       onPick={onPick}
       picturesFailedHint={picturesFailedHint}
       className={className}

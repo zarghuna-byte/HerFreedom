@@ -14,9 +14,14 @@ export function TableScroll({
   const boxRef = useRef<HTMLDivElement>(null);
   const [scrolls, setScrolls] = useState(false);
 
+  function check() {
+    const box = boxRef.current!;
+    // With the focus on it, the box stays a stop until the focus leaves. Otherwise the focus would be lost.
+    setScrolls(box.scrollWidth > box.clientWidth || document.activeElement === box);
+  }
+
   useLayoutEffect(() => {
     const box = boxRef.current!;
-    const check = () => setScrolls(box.scrollWidth > box.clientWidth);
     check();
     if (typeof ResizeObserver === "undefined") return; // jsdom
     const observer = new ResizeObserver(check);
@@ -30,6 +35,7 @@ export function TableScroll({
       {...props}
       {...(scrolls && { role: "region", tabIndex: 0, "aria-label": label, "aria-labelledby": labelledBy })}
       ref={boxRef}
+      onBlur={check}
       className="table-scroll relative overflow-x-auto rounded-badge"
     />
   );

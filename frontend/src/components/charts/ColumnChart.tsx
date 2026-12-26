@@ -1,6 +1,6 @@
 import "./ColumnChart.css";
 
-import { Component, type ComponentType, createRef, lazy, Suspense } from "react";
+import { Component, type ComponentType, lazy, Suspense, useRef } from "react";
 
 import { Button } from "../common/Button";
 import type { DrawingProps } from "./ColumnDrawing";
@@ -29,10 +29,20 @@ type ColumnChartProps = {
  * table there has every value. For names that are not in an order, use `BarList`.
  */
 export function ColumnChart({ items, format, noValue = NOT_KNOWN, empty = NOTHING }: ColumnChartProps) {
+  const box = useRef<HTMLDivElement>(null);
   if (items.length === 0) return <p>{empty}</p>;
   return (
     <>
-      <DrawingSlot label={inWords(items, format, noValue)} items={items} format={format} noValue={noValue} />
+      {/* It holds the focus outside the slot, because React makes everything in the slot anew at each failure. */}
+      <div ref={box} tabIndex={-1} className="outline-none">
+        <DrawingSlot
+          label={inWords(items, format, noValue)}
+          items={items}
+          format={format}
+          noValue={noValue}
+          onLoadAgain={() => box.current!.focus()} // the button goes away
+        />
+      </div>
       {items.some(({ value }) => value === null) && (
         <p className="mt-2 flex items-center gap-2 text-sm">
           <span aria-hidden className="no-value size-4 shrink-0" />
@@ -75,41 +85,36 @@ function newDrawing(): ComponentType<DrawingProps> {
   );
 }
 
-type DrawingSlotProps = DrawingProps & { label: string };
+type DrawingSlotProps = DrawingProps & { label: string; onLoadAgain: () => void };
 
 /** The file of the drawing can be missing, for example with no connection. The rest of the page goes on. */
 class DrawingSlot extends Component<DrawingSlotProps, { failed: boolean; Drawing: ComponentType<DrawingProps> }> {
   state = { failed: false, Drawing: drawing };
-  box = createRef<HTMLDivElement>();
 
   static getDerivedStateFromError() {
     return { failed: true };
   }
 
   loadAgain = () => {
-    this.box.current?.focus(); // the button goes away
+    this.props.onLoadAgain();
     this.setState({ failed: false, Drawing: drawing });
   };
 
   render() {
-    const { label, ...chart } = this.props;
+    const { label, items, format, noValue } = this.props;
     const { failed, Drawing } = this.state;
-    return (
-      <div ref={this.box} tabIndex={-1} className="outline-none">
-        {failed ? (
-          <div className="rounded-control bg-amber-soft px-4 py-3 text-amber">
-            <p role="status">This chart could not be loaded. The table has the same numbers.</p>
-            <Button variant="quiet" className="mt-1 -ml-4 text-amber!" onClick={this.loadAgain}>
-              Load the chart again
-            </Button>
-          </div>
-        ) : (
-          <div role="img" aria-label={label} className="h-56">
-            <Suspense fallback={<div className="size-full animate-pulse rounded-badge bg-blush" />}>
-              <Drawing {...chart} />
-            </Suspense>
-          </div>
-        )}
+    return failed ? (
+      <div className="rounded-control bg-amber-soft px-4 py-3 text-amber">
+        <p role="status">This chart could not be loaded. The table has the same numbers.</p>
+        <Button variant="quiet" className="mt-1 -ml-4 text-amber!" onClick={this.loadAgain}>
+          Load the chart again
+        </Button>
+      </div>
+    ) : (
+      <div role="img" aria-label={label} className="h-56">
+        <Suspense fallback={<div className="size-full animate-pulse rounded-badge bg-blush" />}>
+          <Drawing items={items} format={format} noValue={noValue} />
+        </Suspense>
       </div>
     );
   }
