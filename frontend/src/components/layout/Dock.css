@@ -49,10 +49,13 @@
     --bar-columns: 5;
     --bar-rows: 1;
     --bar-item: max(44px, 24px + 0.9375rem); /* the icon and the word */
+    /* 61px: the line 1, the space 6 + 4 + 2, the buttons 48. */
     --dock-height: calc(61px + var(--bar-rows) * var(--bar-item));
   }
 
   .dock-with-bar {
+    /* So a wrong sum shows in the strip, and never hides a control of the page. */
+    height: var(--dock-height);
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
@@ -100,7 +103,7 @@
   :root:has(.dock-bar) {
     --bar-columns: 5;
     --bar-item: max(48px, 24px + 0.9375rem);
-    --dock-height: calc(9px + var(--bar-item));
+    --dock-height: calc(9px + var(--bar-item)); /* 9px: the line 1, the space 4 + 4 */
   }
 
   .dock-with-bar {

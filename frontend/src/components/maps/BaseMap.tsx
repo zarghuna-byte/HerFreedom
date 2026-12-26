@@ -124,10 +124,14 @@ export function BaseMap({
           <ZoomButton icon="plus" label="Zoom in" onClick={() => map?.zoomIn()} />
           <ZoomButton icon="minus" label="Zoom out" onClick={() => map?.zoomOut()} />
         </div>
+      </div>
 
+      {/* On the map, at its lower edge. With large text on a phone, and on a low screen, there is no room for it beside
+          the zoom buttons, so it is under the map. */}
+      <div className="relative">
         <div
           role="status"
-          className="pointer-events-none absolute inset-x-2 bottom-2 z-1000 space-y-2 text-sm *:rounded-control *:bg-amber-soft *:px-3 *:py-2 *:text-amber *:shadow-raised"
+          className="pointer-events-none inset-x-2 bottom-2 mt-2 space-y-2 text-sm empty:mt-0 *:rounded-control *:bg-amber-soft *:px-3 *:py-2 *:text-amber *:shadow-raised [@media(width>=16rem)_and_(height>=22rem)]:absolute"
         >
           {picturesFailed && (
             // Kept low, because on a phone a taller note would cover the pin in the middle of the map.
