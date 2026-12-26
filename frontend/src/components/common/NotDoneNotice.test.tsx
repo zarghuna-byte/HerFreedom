@@ -431,6 +431,58 @@ test.each([
   await waitFor(() => expect(words()).toBe(says));
 });
 
+test.each([
+  ["is refused", refuses, "Your trip did not end. Open Check-in to try again."],
+  ["gets no answer", noNetwork, "We do not know whether your trip has ended. Open Check-in to look."],
+])("“I've arrived” %s for a trip that has no link: nothing about a link", async (_, reply, says) => {
+  const { hold, press } = await openApp("/app/check-in", UNSHARED);
+  const answer = hold("POST /api/trips/complete");
+  await press("I've arrived");
+  await goTo("Nearby Help");
+  await answer(reply);
+  await waitFor(() => expect(words()).toBe(says));
+});
+
+test("“I've arrived” is refused, then “Stop sharing” works: the words about the link go, the others stay", async () => {
+  const { hold, press, server, state } = await openApp();
+  const answer = hold("POST /api/trips/complete");
+  await press("I've arrived");
+  await goTo("Nearby Help");
+  await answer(refuses);
+  await waitFor(() => expect(words()).toMatch(/^Your trip did not end, so a link to it may still work\./));
+  await goTo("Safety Check-in");
+  server.answers["POST /api/trips/stop-sharing"] = () => (state.trip = UNSHARED);
+  await press("Stop sharing");
+  await main().findByText("The link no longer works.");
+  expect(words()).toBe("Your trip did not end.");
+});
+
+test("a new link fails for a trip that has none: nothing about an old one", async () => {
+  const { hold, press, server } = await openApp("/app/check-in", UNSHARED);
+  await main().findByRole("heading", { name: "Your trip to Saddar" });
+  server.answers["GET /api/trips/current"] = noNetwork; // or the newest trip would show that there is no link
+  const answer = hold("POST /api/trips/share");
+  await press("Make a link");
+  await goTo("Nearby Help");
+  await answer(noNetwork);
+  await waitFor(() => expect(words()).toBe("We do not know whether there is a new link. Open Check-in to look."));
+});
+
+test.each([
+  ["has a link", TRIP, SIGNED_OUT + ABOUT_A_LINK],
+  ["has no link", UNSHARED, SIGNED_OUT],
+  ["is not there", null, SIGNED_OUT],
+])("the session has ended when she deletes the account, and her trip %s", async (_, trip, says) => {
+  const { hold, server } = await openApp("/app/check-in", trip);
+  await main().findByRole("heading", { name: trip ? "Your trip to Saddar" : "Start a trip" });
+  await goToSettings();
+  const answer = hold("DELETE /api/account");
+  await deleteAccount();
+  server.account = null;
+  await answer(signInRequired);
+  await waitFor(() => expect(words()).toBe(says));
+});
+
 test("“I'm OK” finds the session ended while its page is open: no notice, the page says it", async () => {
   const { hold, press, server } = await openApp();
   const answer = hold("POST /api/trips/checkin");

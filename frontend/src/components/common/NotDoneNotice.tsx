@@ -14,6 +14,8 @@ type AboutPress = {
   refused: string;
   /** Nobody knows whether it was done. */
   unclear: string;
+  /** What follows when the trip can have a link. */
+  link?: string;
   /** It would also have ended the link of an open trip. */
   endsLink?: true;
   /** Whether this trip, which is newer than the press, leaves nothing to say. */
@@ -24,52 +26,55 @@ type AboutPress = {
 /** When several presses have failed, the notice is about the first one of these. */
 const PRESSES: Record<Press, AboutPress> = {
   stop: {
-    refused: "Sharing was not stopped, so the link may still work.",
-    unclear: "We do not know whether sharing has stopped, so the link may still work.",
+    refused: "Sharing was not stopped",
+    unclear: "We do not know whether sharing has stopped",
+    link: ", so the link may still work",
     endsLink: true,
     isOver: (trip) => !trip?.share_enabled,
   },
   arrived: {
-    refused: "Your trip did not end, so a link to it may still work.",
-    unclear: "We do not know whether your trip has ended, so a link to it may still work.",
+    refused: "Your trip did not end",
+    unclear: "We do not know whether your trip has ended",
+    link: ", so a link to it may still work",
     endsLink: true,
     isOver: (trip) => !trip,
   },
   link: {
-    refused: "There is no new link, and an old one may still work.",
-    unclear: "We do not know whether there is a new link, and an old one may still work.",
+    refused: "There is no new link",
+    unclear: "We do not know whether there is a new link",
+    link: ", and an old one may still work",
     endsLink: true,
     isOver: (trip) => !trip?.share_enabled,
   },
   delete: {
-    refused: "Your account was not deleted.",
-    unclear: "We do not know whether your account was deleted.",
+    refused: "Your account was not deleted",
+    unclear: "We do not know whether your account was deleted",
     endsLink: true,
     page: "Settings",
   },
   "sign out": {
-    refused: "You are still signed in here.",
-    unclear: "You may still be signed in here.",
+    refused: "You are still signed in here",
+    unclear: "You may still be signed in here",
     page: "Settings",
   },
   start: {
-    refused: "Your trip did not start.",
-    unclear: "We do not know whether your trip started.",
+    refused: "Your trip did not start",
+    unclear: "We do not know whether your trip started",
     isOver: (trip, unclear) => !!trip && unclear, // when it was refused, this is another trip
   },
   ok: {
-    refused: "Your check-in was not saved.",
-    unclear: "We do not know whether your check-in was saved.",
+    refused: "Your check-in was not saved",
+    unclear: "We do not know whether your check-in was saved",
     isOver: (trip) => !trip,
   },
   later: {
-    refused: "Your arrival time was not changed.",
-    unclear: "We do not know whether your arrival time was changed.",
+    refused: "Your arrival time was not changed",
+    unclear: "We do not know whether your arrival time was changed",
     isOver: (trip) => !trip,
   },
   position: {
-    refused: "Your position was not added to the link.",
-    unclear: "We do not know whether your position is on the link.",
+    refused: "Your position was not added to the link",
+    unclear: "We do not know whether your position is on the link",
     isOver: (trip) => !trip?.share_enabled,
   },
 };
@@ -79,6 +84,9 @@ const ENDS_LINK: Record<string, Press> = {
   "POST /api/trips/complete": "arrived",
   "DELETE /api/account": "delete",
 };
+
+/** The last trip that this tab knew of. It outlives the session, because the trip itself goes from the memory then. */
+type Known = { accountId: string; hasLink: boolean };
 
 type Failure = { press: Press; accountId: string | undefined; pressedAt: number; unclear: boolean };
 
@@ -97,6 +105,10 @@ export function NotDoneNotice() {
   const { data: trip, dataUpdatedAt } = useQuery({ ...tripQuery(accountId ?? ""), enabled: false });
   const [refused, setRefused] = useState<{ accountId: string | undefined; endsLink: boolean } | null>(null);
   const [failures, setFailures] = useState<Failure[]>([]);
+  const [known, setKnown] = useState<Known>();
+  const hasLink = !!trip?.share_enabled;
+  if (accountId && trip !== undefined && (known?.accountId !== accountId || known.hasLink !== hasLink))
+    setKnown({ accountId, hasLink });
 
   useEffect(() => {
     const deleted = new Set<string | undefined>();
@@ -138,10 +150,14 @@ export function NotDoneNotice() {
   };
   if (failures.some(isOver)) setFailures(failures.filter((failure) => !isOver(failure)));
 
+  /** After "Stop sharing" always, because she can have pressed it for a link that this tab does not know. */
+  const canHaveLink = ({ press, accountId }: Failure) =>
+    press === "stop" || !known || known.accountId !== accountId || known.hasLink;
+
   const inOrder = (Object.keys(PRESSES) as Press[]).map((name) => failures.find(({ press }) => press === name));
   const first = inOrder.find((failure) => failure !== undefined);
   if (first && accountId) {
-    const { page = "Check-in", refused, unclear } = PRESSES[first.press];
+    const { page = "Check-in", refused, unclear, link } = PRESSES[first.press];
     return (
       <Notice
         page={page}
@@ -149,6 +165,7 @@ export function NotDoneNotice() {
         onClose={() => setFailures(failures.filter((one) => one !== first))}
       >
         {first.unclear ? unclear : refused}
+        {canHaveLink(first) && link}.
       </Notice>
     );
   }
@@ -156,7 +173,7 @@ export function NotDoneNotice() {
     return (
       <Notice onClose={() => setFailures([])}>
         The account was signed out here, and a button press may not have counted.
-        {failures.some(({ press }) => PRESSES[press].endsLink) &&
+        {failures.some((one) => PRESSES[one.press].endsLink && canHaveLink(one)) &&
           " A trip link may still work. To end it, sign in to that account and press “Stop sharing”."}
       </Notice>
     );
