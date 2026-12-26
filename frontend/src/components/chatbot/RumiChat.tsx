@@ -22,6 +22,7 @@ import { RumiMascot } from "./RumiMascot";
 import { type Turn, useRumi } from "./RumiProvider";
 
 type ChatReply = components["schemas"]["ChatReply"];
+type Emergency = ChatReply["emergency"];
 
 const LONGEST_QUESTION = 500; // the limit of the API
 
@@ -126,10 +127,11 @@ export function RumiPanel() {
     answerRef.current!.focus({ preventScroll: true });
   }
 
-  const emergency = turns
-    .flatMap((turn) => (turn.state === "answered" && turn.reply.kind !== "answer" ? [turn.reply.emergency] : []))
+  // The words of this reply are with the numbers. An older urgent one has them at its own question.
+  const withNumbers = turns
+    .flatMap((turn) => (turn.state === "answered" && turn.reply.kind !== "answer" ? [turn.reply] : []))
     .at(-1);
-  const numbers = numbersAreOpen && <Numbers key="numbers" emergency={emergency} />;
+  const numbers = numbersAreOpen && <Numbers key="numbers" emergency={withNumbers?.emergency} />;
   const numbersComeFirst = !isInTime || last.reply.kind === "urgent";
 
   return (
@@ -195,6 +197,7 @@ export function RumiPanel() {
                     key={`answer ${index}`}
                     ref={isLast && isLate ? answerRef : undefined}
                     reply={turn.reply}
+                    hasOwnWords={turn.reply.kind === "urgent" && turn.reply !== withNumbers}
                     isLast={isLast}
                     hasNumbers={numbersAreOpen}
                     onAsk={send}
@@ -282,6 +285,8 @@ function Notice({ turn, onAsk, onRead }: NoticeProps) {
 type AnswerProps = {
   ref?: Ref<HTMLParagraphElement>;
   reply: ChatReply;
+  /** The words that were with the numbers are here now. */
+  hasOwnWords: boolean;
   /** Older ones lose their buttons, so that the conversation stays short. */
   isLast: boolean;
   hasNumbers: boolean;
@@ -289,11 +294,21 @@ type AnswerProps = {
   onLink: (event: MouseEvent, to: string) => void;
 };
 
-function Answer({ ref, reply: { reply, links, suggestions }, isLast, hasNumbers, onAsk, onLink }: AnswerProps) {
+function Answer({ ref, reply, hasOwnWords, isLast, hasNumbers, onAsk, onLink }: AnswerProps) {
   const openEmergencyPanel = useOpenEmergencyPanel();
+  const { emergency, links, suggestions } = reply;
   return (
     <>
-      <Bubble ref={ref}>{reply}</Bubble>
+      <Bubble ref={ref}>
+        {hasOwnWords && (
+          // Off, because a screen reader has already read them with the numbers.
+          <span aria-live="off" className="mb-2 block">
+            {emergency.local && <LocalLine {...emergency.local} />}
+            {emergency.text}
+          </span>
+        )}
+        {reply.reply}
+      </Bubble>
       {isLast && (
         <>
           {links.length > 0 && (
@@ -319,13 +334,12 @@ function Answer({ ref, reply: { reply, links, suggestions }, isLast, hasNumbers,
 }
 
 /** Without a reply, the text and the numbers come from the app itself, so they are there without a network. */
-function Numbers({ emergency }: { emergency?: ChatReply["emergency"] }) {
-  const local = emergency?.local;
+function Numbers({ emergency }: { emergency?: Emergency }) {
   return (
     <div className="rounded-card border border-red bg-white px-4 pt-3 pb-1">
-      {local && (
-        <p lang={local.lang} dir={local.lang === "ur-Latn" ? "ltr" : "rtl"} className="mb-2 text-lg font-semibold">
-          {local.text}
+      {emergency?.local && (
+        <p>
+          <LocalLine {...emergency.local} />
         </p>
       )}
       <p>
@@ -334,6 +348,15 @@ function Numbers({ emergency }: { emergency?: ChatReply["emergency"] }) {
       </p>
       <EmergencyContactList contacts={emergency?.contacts} />
     </div>
+  );
+}
+
+/** The first words of an emergency, in her language. For use in a paragraph. */
+function LocalLine({ lang, text }: NonNullable<Emergency["local"]>) {
+  return (
+    <span lang={lang} dir={lang === "ur-Latn" ? "ltr" : "rtl"} className="mb-2 block text-lg font-semibold">
+      {text}
+    </span>
   );
 }
 
@@ -500,23 +523,35 @@ function useScrolling({ turnCount, isWaiting, isUrgent, numbersAreOpen }: Scroll
       if (number) bringIntoView(number);
     },
 
-    /** Where the first number is on the screen. If it is further down, there is no place to keep. */
+    /**
+     * Where the first number is on the screen. If it is further down, where the first message is that she can read,
+     * except for the one with the numbers: its words change.
+     */
     findPlace(): Place | null {
-      const top = findNumbers()[0]?.getBoundingClientRect().top;
-      return top !== undefined && top < findView().bottom ? { top, inView: findNumberInView() } : null;
+      const view = findView();
+      const [number] = findNumbers();
+      const messages = [...(questionRef.current?.parentElement?.children ?? [])];
+      const message = messages.find((message) => message.getBoundingClientRect().bottom > view.top);
+      const isNear = number && (number.getBoundingClientRect().top < view.bottom || message?.contains(number));
+      const element = isNear ? number : message;
+      return element ? { element, top: element.getBoundingClientRect().top, inView: findNumberInView() } : null;
     },
-    returnTo(place: Place) {
-      const top = findNumbers()[0]?.getBoundingClientRect().top;
-      if (top !== undefined && top !== place.top) scrollBy(top - place.top, place.inView);
+    returnTo({ element, top, inView }: Place) {
+      if (!element.isConnected) return;
+      const moved = element.getBoundingClientRect().top - top;
+      if (moved !== 0) scrollBy(moved, inView);
     },
   };
 }
 
-type Place = { top: number; inView?: Element };
+type Place = { element: Element; top: number; inView?: Element };
 
 type HoldNumbersProps = { findPlace: () => Place | null; returnTo: (place: Place) => void; children: ReactNode };
 
-/** Keeps the numbers where they are on the screen. It is a class, because React tells only a class before a change. */
+/**
+ * Keeps the numbers, or what she reads, where they are on the screen. It is a class, because React tells only a class
+ * before a change.
+ */
 class HoldNumbers extends Component<HoldNumbersProps> {
   getSnapshotBeforeUpdate() {
     return this.props.findPlace();

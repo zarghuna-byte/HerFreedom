@@ -38,6 +38,8 @@ test.each([
   ["the area of a report", /about 250 m/],
   ["the text of a report", /30 days after the decision, or after 90 days without one/],
   ["who can read the text of a report", /Only moderators and whoever runs SheRoute can read the text\./],
+  ["who may reuse a public report", /Others may download and reuse what everyone can see of a report, if they name SheRoute as the source \(licence CC BY 4\.0\)\./],
+  ["copies of public reports", /Copies that others have downloaded cannot be taken back\./],
   ["reports and accounts", /not linked to an account.*So you cannot see it again or take it back\./],
   ["Rumi", /write to Rumi/],
   ["counters against abuse", /only in the server’s memory/],

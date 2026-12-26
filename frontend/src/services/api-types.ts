@@ -1065,8 +1065,6 @@ export interface components {
             credit: string | null;
             /** Licence */
             licence: string | null;
-            /** Licence Note */
-            licence_note: string | null;
             /** Coverage */
             coverage: components["schemas"]["SourceCoverage"][];
         };

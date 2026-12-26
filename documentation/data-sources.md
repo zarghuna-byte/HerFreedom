@@ -6,7 +6,7 @@ Where everything that SheRoute shows comes from, who made it, and under which li
 |---|---|---|---|
 | OpenStreetMap | Streets, facilities, place names and map pictures | ODbL 1.0 | `data/geographic/`, the drawing of the streets on the first page (`frontend/src/content/peshawar-streets.svg`), and the map server for the pictures |
 | STATS19 | The UK road-collision study only | Open Government Licence v3.0 | Results in `data/processed/ml_results.json` |
-| Community reports | Safety Map, Reports & Insights | See below | The database of each installation |
+| Community reports | Safety Map, Reports & Insights | CC BY 4.0 | The database of each installation |
 | Official and news websites | Emergency numbers | See the table below | `frontend/src/content/emergency-contacts.json` |
 
 ## Map of Peshawar
@@ -40,7 +40,7 @@ The raw files are not in the repository. `make ml` downloads them. [data/README.
 
 They come from people who use SheRoute and chose to send one. A moderator reads each report before it is public. Reports & Insights offers the public ones as a file for a spreadsheet.
 
-**Licence:** SheRoute has not chosen a licence for these reports yet. So nobody has permission to publish them again elsewhere. Whoever runs SheRoute has to decide this. The setting is `REPORTS_LICENCE` in `backend/services/insight_service.py`.
+**Licence:** [Creative Commons Attribution 4.0 (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/). Anyone may use and share this file, also changed and also to earn money. They must credit SheRoute, link to the licence and say if they changed something. This cannot be taken back for copies that somebody has already downloaded. It is only about what is in the file, never about the text of a report. The report form names this licence before somebody sends a report. The name of the licence stands in `REPORTS_LICENCE` in `backend/services/insight_service.py`. If you change it, change the form and the privacy texts too.
 
 A new installation has no reports. SheRoute never fills the gap with invented ones.
 
@@ -52,12 +52,12 @@ The app shows these six. "Confirmed" means that a page of the government gives t
 |---|---|---|---|---|
 | Rescue 1122 | 1122 | https://rescuekp.gov.pk/ | 2026-12-25 | Yes |
 | Police | 15 | https://www.kppolice.gov.pk/contact.php?pid=56 | 2026-12-25 | Yes |
-| Pakhtunkhwa Emergency Helpline | 911 | https://www.dawn.com/news/2012368 | 2026-12-25 | **No** |
+| Pakhtunkhwa Emergency Helpline | 911 | https://hd.kp.gov.pk/home | 2026-12-26 | Yes |
 | Human Rights helpline | 1099 | https://mohr.gov.pk/Detail/YWRiYjU0NzktMGE2Zi00NDYyLTljNzktMTA2N2M2MjBlZWZl | 2026-12-25 | Yes |
 | Bolo helpline for women | 0800-22227 | https://swkpk.gov.pk/bolohelpline.php | 2026-12-25 | Yes |
 | Rozan Counseling Helpline | 0800-22444 | https://rozan.org/rozan-counseling-helpline/ | 2026-12-25 | **No** |
 
-- **911** comes from news reports. We could not check it on a government page.
+- **911** is on the page of the Home Department of Khyber Pakhtunkhwa. What it is for and its hours come from news reports, for example [Dawn on 2 July 2026](https://www.dawn.com/news/2012368). We could not check the hours on a government page.
 - **Rozan** gives its number on its own website. We could not confirm it on a government page. It is a counselling line, open on weekdays during the day. It is not an emergency line and not a crisis line for thoughts of suicide.
 - **Opening hours** of the police, 1099 and Bolo come from a [directory](https://wdd.punjab.gov.pk/system/files/Referral%20Directory%20KPK_UNTF_0.pdf) with information collected up to April 2023, so they may be out of date. The app says so.
 

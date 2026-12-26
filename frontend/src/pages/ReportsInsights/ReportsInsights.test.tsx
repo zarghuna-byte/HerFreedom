@@ -11,7 +11,7 @@ type Evidence = components["schemas"]["Evidence"];
 const TITLE = "Reports & Insights";
 const NONE_YET = "No local reports yet. That does not mean lower risk.";
 const MINIMUM = "SheRoute shows the reports by month when there are at least 30.";
-const NO_LICENCE = "SheRoute has not chosen a licence for these reports yet.";
+const REPORTS_LICENCE = "Creative Commons Attribution 4.0 (CC BY 4.0)";
 const UK_LABEL = "UK road-collision study. Not about Peshawar and not about harassment.";
 const NO_REPORT = "No public report";
 const CSV_FILE = "\ufeffcategory,cell_lat,cell_lon,month,time_band,verification\r\n";
@@ -36,7 +36,6 @@ const OSM: Source = {
   dates: "Map of 25 December 2026.",
   credit: "© OpenStreetMap contributors",
   licence: "Open Database License (ODbL) 1.0",
-  licence_note: null,
   coverage: [
     {
       what: "Walkways",
@@ -55,7 +54,6 @@ const UK: Source = {
   dates: "Collisions from 2021 to 2025. We calculated the results in December 2026.",
   credit: "Contains public sector information licensed under the Open Government Licence v3.0.",
   licence: "Open Government Licence v3.0",
-  licence_note: null,
   coverage: [
     {
       what: "Details of each collision",
@@ -78,8 +76,7 @@ function insights(total: number, counts: Counts, months: Insights["by_month"]["m
     holds: plain,
     dates: available ? "Events from November 2025 to December 2026." : null,
     credit: null,
-    licence: null,
-    licence_note: NO_LICENCE,
+    licence: REPORTS_LICENCE,
     coverage: [{ what: "Events that people reported", evidence: evidence(REPORTS_NOTE) }],
   };
   return {
@@ -520,7 +517,7 @@ test("each source about Peshawar has its dates, its licence and how complete it 
     expect(sources.getByText(evidence.note!)).toBeDefined();
   }
   expect(sources.getByText("Events from November 2025 to December 2026.")).toBeDefined();
-  expect(sources.getByText(NO_LICENCE)).toBeDefined();
+  expect(sources.getByText(`Licence: ${REPORTS_LICENCE}`)).toBeDefined();
   expect(sources.getByText("Events that people reported")).toBeDefined();
 });
 
@@ -563,25 +560,13 @@ test("without the results of the study the page says so in the words of the serv
   expect(screen.getByRole("figure", { name: "Reports by month" })).toBeDefined();
 });
 
-test("when a licence is chosen, its name takes the place of the note everywhere", async () => {
-  const chosen = MANY.sources.map((source) =>
-    source.key === "reports" ? { ...source, licence: "Example Licence 1.0", licence_note: null } : source,
-  );
-  await openPage({ ...MANY, sources: chosen });
-  expect(screen.getAllByText("Licence: Example Licence 1.0")).toHaveLength(2);
-  expect(screen.queryByText(NO_LICENCE)).toBeNull();
-});
-
 // The file
 
 test("the download asks for the file, saves it and says so, and the focus stays", async () => {
   const files = stubSaving();
   const { asked, user } = await openPage(MANY);
   const part = region("Download the public reports");
-  expect(part.getByText(NO_LICENCE)).toBeDefined();
-  expect(textOf(screen.getByRole("region", { name: "Download the public reports" }))).not.toMatch(
-    /\b(free|allowed|permission|reuse|you (can|may) (use|share|copy|publish))\b/i,
-  );
+  expect(part.getByText(`Licence: ${REPORTS_LICENCE}`)).toBeDefined();
 
   await user.click(downloadButton());
   expect(await part.findByText("Your browser has the file: sheroute-public-reports.csv")).toBeDefined();

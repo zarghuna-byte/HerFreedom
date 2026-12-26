@@ -202,7 +202,7 @@ function SafetyMap() {
           </div>
           {/* Room for the longest words here too. Next to the words about groups, the first two lines are short. */}
           <div
-            className={`mb-2 flex min-h-34 flex-col justify-center rounded-control px-3 py-2 min-[22rem]:min-h-28 sm:min-h-22 lg:min-h-28 xl:min-h-22 ${
+            className={`mb-2 flex min-h-46 flex-col justify-center rounded-control px-3 py-2 min-[22.5rem]:min-h-40 sm:min-h-28 lg:min-h-34 xl:min-h-28 ${
               notOnMap.length + old.length > 0 ? "bg-amber-soft text-amber" : "bg-blush"
             }`}
           >
@@ -225,7 +225,14 @@ function SafetyMap() {
               ) : groups.length > 0 ? (
                 <p>
                   {groups.length === 1 ? "1 group of reports is" : `${groups.length} groups of reports are`}{" "}
-                  {map ? "on the map, marked with a letter." : "in the list."}{" "}
+                  {map ? (
+                    <>
+                      on the map, marked with a letter. {groups.length === 1 ? "It" : "They"} can be outside the part
+                      you see. “Show on the map” in the list takes you there.
+                    </>
+                  ) : (
+                    "in the list."
+                  )}{" "}
                   <strong>{PATTERN_NOTE}</strong>
                 </p>
               ) : hotspots.data ? (

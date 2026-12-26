@@ -36,3 +36,10 @@ test("a missing collection date is stated", () => {
   render(<EvidenceDetails evidence={{ ...evidence, collected_on: null }} />);
   expect(screen.getByText("Date not known")).toBeDefined();
 });
+
+test("without a collection date, the period is shown where the page knows it", () => {
+  const { rerender } = render(<EvidenceDetails evidence={{ ...evidence, collected_on: null }} period="2021 to 2025" />);
+  expect(screen.getByText("Collected").nextElementSibling!.textContent).toBe("2021 to 2025");
+  rerender(<EvidenceDetails evidence={evidence} period="2021 to 2025" />);
+  expect(screen.getByText("Collected").nextElementSibling!.textContent).toBe("1 December 2026");
+});

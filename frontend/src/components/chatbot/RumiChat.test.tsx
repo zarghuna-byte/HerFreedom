@@ -101,15 +101,15 @@ function send(question: string) {
   fireEvent.submit(box().form!);
 }
 
-type Layout = { firstNumberAt: () => number; replyAt?: number; height: () => number };
+type Layout = { firstNumberAt: () => number; replyAt?: (element: Element) => number; height: () => number };
 
 /** jsdom has no layout. This one has the numbers under each other, 100 px apart, and everything else at `replyAt`. */
-function stubLayout({ firstNumberAt, replyAt = 0, height }: Layout) {
+function stubLayout({ firstNumberAt, replyAt = () => 0, height }: Layout) {
   const scroller = inChat().getByRole("log").parentElement!;
   const measure = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
     if (this === scroller) return { top: 0, bottom: height() } as DOMRect;
     const place = [...scroller.querySelectorAll('a[href^="tel:"]')].indexOf(this);
-    const top = (place === -1 ? replyAt : firstNumberAt() + place * 100) - scroller.scrollTop;
+    const top = (place === -1 ? replyAt(this) : firstNumberAt() + place * 100) - scroller.scrollTop;
     return { top, bottom: top + 48 } as DOMRect;
   });
   onTestFinished(() => void measure.mockRestore());
@@ -242,7 +242,7 @@ test.each(["answer", "fallback", "urgent"] as const)("%s: the reply starts at th
   stubChat(() => new Promise((resolve) => (arrive = resolve)));
   const { user } = await openChat();
   // With numbers, the first one has room below the start of the reply.
-  const scroller = stubLayout({ firstNumberAt: () => 760, replyAt: 640, height: () => 500 });
+  const scroller = stubLayout({ firstNumberAt: () => 760, replyAt: () => 640, height: () => 500 });
   await ask(user, "How does SafeRoute work?");
   scroller.scrollTop = 100; // while she waits, there is nothing below the question to scroll to
   await act(async () => arrive(reply({ kind })));
@@ -356,7 +356,7 @@ test("an answer to the next question also leaves open numbers at their place", a
   // The next question and its answer are above the numbers.
   stubLayout({
     firstNumberAt: () => (shows("It compares") ? 1_000 : shows("still there") ? 700 : 400),
-    replyAt: 640,
+    replyAt: () => 640,
     height: () => 500,
   });
   await ask(user, "someone is behind my scooter");
@@ -371,6 +371,177 @@ test("an answer to the next question also leaves open numbers at their place", a
   await inChat().findByText("It compares routes.");
   expect(placeOfFirst().bottom).toBe(488);
 });
+
+// The words of an urgent reply, after the next question
+
+const SAME_NUMBERS = "You find the same numbers behind the Emergency button on every page.";
+const SAD = "I am sorry that things are so painful now. Nobody has to carry this alone.";
+const NOT_HER_FAULT = "I am sorry. This is not your fault. The list also has the Bolo helpline for women.";
+const DANGER = `${EMERGENCY} I am only a guide, so I cannot call for you.`;
+const ROMAN_URDU = { lang: "ur-Latn", text: "Agar aap khatre mein hain" } as const;
+
+const urgent = (text: string, local: ChatReply["emergency"]["local"] = null) =>
+  reply({ kind: "urgent", reply: SAME_NUMBERS, emergency: { text, local, contacts } });
+const REPLIES: Record<string, ChatReply> = {
+  "I want to end my life": urgent(SAD),
+  "my husband beats me": urgent(NOT_HER_FAULT),
+  "mera shohar mujhe marta hai": urgent(NOT_HER_FAULT, ROMAN_URDU),
+  "he is outside the door": urgent(DANGER),
+  "I like biryani": reply({ kind: "fallback", reply: "I do not know." }),
+};
+/** Any other question gets an ordinary answer. */
+const replyTo = ({ message }: Sent) => REPLIES[message] ?? reply();
+
+const howOften = (text: string) => chat().textContent.split(text).length - 1;
+const card = () => numbers()[0]!.closest("ul")!.parentElement!;
+/** Sends `question` and waits for what comes of it. */
+async function askAndRead(user: UserEvent, question: string) {
+  await ask(user, question);
+  await waitFor(() => expect(box().value).toBe(""));
+}
+
+test.each([
+  ["I want to end my life", SAD, "I like biryani", EMERGENCY],
+  ["I want to end my life", SAD, "he is outside the door", DANGER],
+  ["my husband beats me", NOT_HER_FAULT, "he is outside the door", DANGER],
+  ["my husband beats me", NOT_HER_FAULT, "I like biryani", EMERGENCY],
+])("“%s” keeps its words, %j, when “%s” brings others to the numbers", async (first, words, next, newWords) => {
+  stubChat(replyTo);
+  const { user } = await openChat();
+  await askAndRead(user, first);
+  expect(within(card()).getByText(words)).toBeDefined();
+  await askAndRead(user, next);
+  expect(card().textContent).toContain(newWords);
+  expect(card().textContent).not.toContain(words);
+  expect(numbers()).toHaveLength(contacts.length); // they are not repeated
+
+  // In the bubble at its own question, before the sentence about the Emergency button
+  const old = inChat().getByText(words);
+  expect(isBefore(inChat().getByText(first), old)).toBe(true);
+  expect(isBefore(old, inChat().getByText(next))).toBe(true);
+  expect(old.closest("p")!.textContent).toBe(`Rumi: ${words}${SAME_NUMBERS}`);
+});
+
+test("the words of every urgent reply stay in a longer conversation, until Clear chat", async () => {
+  let answer: (sent: Sent) => unknown = replyTo;
+  stubChat((sent) => answer(sent));
+  const { user } = await openChat();
+  await askAndRead(user, "I want to end my life");
+  await askAndRead(user, "mera shohar mujhe marta hai");
+  await askAndRead(user, "I like biryani");
+  function expectAll() {
+    const line = inChat().getByText(ROMAN_URDU.text);
+    expect([line.lang, line.dir]).toEqual(["ur-Latn", "ltr"]);
+    expect(line.closest("p")!.textContent).toBe(`Rumi: ${ROMAN_URDU.text}${NOT_HER_FAULT}${SAME_NUMBERS}`);
+    const inOrder = ["I want to end my life", SAD, "mera shohar mujhe marta hai", NOT_HER_FAULT, "I like biryani"];
+    const places = inOrder.map((text) => inChat().getByText(text));
+    for (const [i, place] of places.slice(1).entries()) expect(isBefore(places[i]!, place)).toBe(true);
+    for (const words of [SAD, NOT_HER_FAULT, ROMAN_URDU.text]) expect(card().textContent).not.toContain(words);
+    expect(numbers()).toHaveLength(contacts.length);
+  }
+  expectAll();
+
+  answer = noNetwork;
+  await ask(user, "are you there");
+  await inChat().findByText(/We could not reach SheRoute/);
+  expectAll();
+  await user.click(screen.getByRole("button", { name: "Minimise chat" }));
+  await user.click(await openButton());
+  expectAll();
+
+  await user.click(inChat().getByRole("button", { name: "Clear chat" }));
+  for (const words of [SAD, NOT_HER_FAULT, ROMAN_URDU.text, SAME_NUMBERS]) expect(howOften(words)).toBe(0);
+});
+
+test.each([
+  { reads: "a number", at: null, held: () => numbers()[0]! },
+  { reads: "a text above the numbers", at: 350, held: () => inChat().getByText("I like biryani") },
+  { reads: "the words with the numbers", at: 480, held: () => numbers()[0]! },
+])("$reads: it keeps its place when the words of an older reply come in above it", async ({ at, held }) => {
+  let arrive!: (value: unknown) => void;
+  let answer: (sent: Sent) => unknown = replyTo;
+  stubChat((sent) => answer(sent));
+  const { user } = await openChat();
+  // 300 px of words come in above everything else. With the numbers there are 100 px of words now, and not 200.
+  const haveMoved = () => numbers().length > 0 && !card().textContent.includes(SAD);
+  const scroller = stubLayout({
+    firstNumberAt: () => (haveMoved() ? 1_300 : 1_000),
+    replyAt: (element) => {
+      if (numbers().length > 0 && element.contains(numbers()[0]!)) return haveMoved() ? 1_200 : 800;
+      return haveMoved() ? 700 : 400;
+    },
+    height: () => 500,
+  });
+  await askAndRead(user, "I want to end my life");
+  answer = () => new Promise((resolve) => (arrive = resolve));
+  await ask(user, "I like biryani");
+  if (at !== null) scroller.scrollTop = at; // she has scrolled up to read
+  expect(numbersInView(500).length > 0).toBe(at === null);
+  const placeBefore = held().getBoundingClientRect().top;
+
+  await act(async () => arrive(REPLIES["I like biryani"]));
+  expect(haveMoved()).toBe(true);
+  expect(held().getBoundingClientRect().top).toBe(placeBefore);
+});
+
+test("while the words are with the numbers, they are not at the question as well", async () => {
+  let answer: (sent: Sent, signal: AbortSignal) => unknown = replyTo;
+  stubChat((...args) => answer(...args));
+  await openChat();
+  const wait = sendAndCount("I want to end my life");
+  await wait(0);
+  const expectOnlyInCard = () => {
+    expect(card().textContent).toContain(SAD);
+    expect(howOften(SAD)).toBe(1);
+  };
+  expectOnlyInCard();
+  send("How does SafeRoute work?");
+  await wait(0);
+  expect(inChat().getByText("It compares routes.")).toBeDefined();
+  expectOnlyInCard();
+
+  answer = silence;
+  send("he is outside the door");
+  await wait(500);
+  expectOnlyInCard(); // while it waits
+  await wait(2_000);
+  expect(inChat().getByText(/takes longer than usual/)).toBeDefined();
+  expectOnlyInCard();
+  await wait(8_000);
+  expect(inChat().getByText(/We could not reach SheRoute/)).toBeDefined();
+  expectOnlyInCard();
+});
+
+test.each(["I like biryani", "he is outside the door"])(
+  "a screen reader hears the reply to “%s” once, and not the older words again when they move",
+  async (next) => {
+    let arrive!: (value: unknown) => void;
+    let answer: (sent: Sent) => unknown = replyTo;
+    stubChat((sent) => answer(sent));
+    const { user } = await openChat();
+    await askAndRead(user, "mera shohar mujhe marta hai");
+    answer = () => new Promise((resolve) => (arrive = resolve));
+    await ask(user, next);
+
+    // What is new or changed in the log, except where `aria-live` is off
+    const said: string[] = [];
+    const observer = new MutationObserver((records) => {
+      for (const { type, target, addedNodes } of records) {
+        for (const node of type === "characterData" ? [target] : addedNodes) {
+          const element = node instanceof Element ? node : node.parentElement!;
+          if (element.closest("[aria-live]")!.getAttribute("aria-live") !== "off") said.push(node.textContent!);
+        }
+      }
+    });
+    observer.observe(inChat().getByRole("log"), { childList: true, characterData: true, subtree: true });
+    await act(async () => arrive(REPLIES[next]));
+    observer.disconnect();
+
+    expect(inChat().getByText(NOT_HER_FAULT)).toBeDefined();
+    expect(inChat().getByText(ROMAN_URDU.text)).toBeDefined();
+    expect(said.sort()).toEqual([REPLIES[next]!.emergency.text, `Rumi: ${REPLIES[next]!.reply}`].sort());
+  },
+);
 
 // When no answer comes
 

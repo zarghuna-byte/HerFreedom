@@ -80,8 +80,7 @@ function SourceCard({ source, noteAbove }: SourceCardProps) {
   );
 }
 
-/** With neither of the two, SheRoute does not know the licence right now, and the page says nothing about it. */
-export function Licence({ licence, licence_note }: Pick<Source, "licence" | "licence_note">) {
-  if (licence) return <p>Licence: {licence}</p>;
-  return licence_note && <p>{licence_note}</p>;
+/** Without one, SheRoute does not know the licence right now, and the page says nothing about it. */
+export function Licence({ licence }: Pick<Source, "licence">) {
+  return licence && <p>Licence: {licence}</p>;
 }

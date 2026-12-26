@@ -151,8 +151,9 @@ After each of these, run `make test`. It fails when a notebook, or a table of re
 
 - **Map data:** © OpenStreetMap contributors, under the [ODbL](https://opendatacommons.org/licenses/odbl/1-0/).
 - **UK road collisions:** Contains public sector information licensed under the [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/).
+- **Community reports:** the file with the public ones is under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - **Software and fonts from others:** [data-sources.md](documentation/data-sources.md) lists them. Each build writes their licence texts into `frontend/dist/licences.txt`. After `make start` you can read them at http://localhost:8010/licences.txt. One of them, react-leaflet, has a licence with conditions about how it may be used.
-- **SheRoute's own code** has no licence yet. Until its owner chooses one, you may read it here, but you have no permission to use it in your own work.
+- **SheRoute's own code** is under the [MIT licence](LICENSE). You may use, change and share it if you keep the text of the licence with it. This is only about the code: the map data, the UK data, the community reports and the parts from others keep their own licences.
 
 ## Read more
 

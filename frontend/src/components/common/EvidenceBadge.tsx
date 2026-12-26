@@ -27,8 +27,14 @@ export function EvidenceBadge({ evidence: { level, coverage } }: { evidence: Evi
   );
 }
 
+type EvidenceDetailsProps = {
+  evidence: Evidence;
+  /** When the data is from, for data without a collection date. */
+  period?: string;
+};
+
 /** The badge with the source, the collection date and the note. */
-export function EvidenceDetails({ evidence }: { evidence: Evidence }) {
+export function EvidenceDetails({ evidence, period = "Date not known" }: EvidenceDetailsProps) {
   return (
     <div className="space-y-3">
       <EvidenceBadge evidence={evidence} />
@@ -36,7 +42,7 @@ export function EvidenceDetails({ evidence }: { evidence: Evidence }) {
         <dt className="font-semibold">Source</dt>
         <dd>{evidence.source}</dd>
         <dt className="font-semibold">Collected</dt>
-        <dd>{evidence.collected_on ? formatDate(evidence.collected_on) : "Date not known"}</dd>
+        <dd>{evidence.collected_on ? formatDate(evidence.collected_on) : period}</dd>
       </dl>
       {evidence.note && <p>{evidence.note}</p>}
     </div>

@@ -436,6 +436,19 @@ test("beside the map she reads what still loads, and then how many groups came",
   expect(mapSection.getByText("You turned the groups of reports off, so the map does not show them.")).toBeDefined();
 });
 
+test.each([
+  ["1 group of reports is", "It", GROUPS.slice(0, 1)],
+  ["2 groups of reports are", "They", GROUPS],
+])("“%s on the map” also says how to find what is outside the view", async (start, they, groups) => {
+  const { layer, mapSection } = await openPage({ ...MANY_REPORTS, hotspots: () => hotspots(groups) });
+  const words = await mapSection.findByText(new RegExp(`^${start} on the map`));
+  expect(words.textContent).toBe(
+    `${start} on the map, marked with a letter. ${they} can be outside the part you see. ` +
+      `“Show on the map” in the list takes you there. ${PATTERN}`,
+  );
+  expect(layer(HOTSPOTS).getAllByRole("button", { name: /^Show on the map: Group/ })).toHaveLength(groups.length);
+});
+
 // The box has room for one line about the other layers above the words about groups. With more, the map would move.
 test("next to the words about groups, the words about a layer that is not there are short", async () => {
   let answer!: (reply: object) => void;
