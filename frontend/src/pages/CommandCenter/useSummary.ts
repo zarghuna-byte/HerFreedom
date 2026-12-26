@@ -60,6 +60,7 @@ export function useSummary() {
 
   // She signed in or out somewhere else, or someone else did, and this tab does not know it yet.
   const doesNotFit = data !== undefined && accountId !== undefined && data.whose !== accountId;
+  const checkFailed = me.status === "unavailable";
   useEffect(() => {
     if (!doesNotFit) return;
     void checkAccount(client, { showFailure: true }).then(() =>
@@ -70,7 +71,8 @@ export function useSummary() {
         predicate: ({ state }) => state.data !== undefined,
       }),
     );
-  }, [client, doesNotFit, accountId]);
+    // `checkFailed`: when "Try again" finds that the account is still hers, the answer for someone else is old too.
+  }, [client, doesNotFit, accountId, checkFailed]);
 
   const timesAsked = useRef(0);
   const isLooking = shared !== undefined && isLookingForHotspots(shared);

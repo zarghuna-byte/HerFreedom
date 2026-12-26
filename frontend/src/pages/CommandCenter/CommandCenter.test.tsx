@@ -629,12 +629,23 @@ test("a check that fails is also said when only the answer for someone else made
   const summary = () => bushras({ current_trip: HER_TRIP });
   const { answer, asked, user } = await comeFromCheckIn({ me: broken, summary }); // within the minute
   expect(await inMain().findByRole("heading", { name: "We could not check your account" })).toBeDefined();
-  expect(asked("me")).toBe(2);
+  await act(() => new Promise((resolve) => setTimeout(resolve, 200)));
+  expect(asked("me")).toBe(3); // one more time after the failure, and then it waits for her
   expect(words()).not.toMatch(/Hayatabad|Saddar|no open trip/);
 
   answer("me", bushra);
   await user.click(inMain().getByRole("button", { name: "Try again" }));
   expect(await inMain().findByRole("heading", { name: "Your trip to Hayatabad" })).toBeDefined();
+});
+
+test("when the account that could not be checked is still hers, her trip comes back", async () => {
+  const summary = () => bushras({ current_trip: HER_TRIP });
+  const { answer, user } = await comeFromCheckIn({ me: broken, summary });
+  const tryAgain = await inMain().findByRole("button", { name: "Try again" });
+  answer("me", amina);
+  answer("summary", () => herSummary({ current_trip: TRIP }));
+  await user.click(tryAgain);
+  expect(await inMain().findByRole("heading", { name: "Your trip to Saddar" })).toBeDefined();
 });
 
 test("answers that never fit do not make the page ask without end", async () => {
@@ -974,7 +985,8 @@ test("when the reports load again, the chosen square and the chosen group are th
   fireEvent.click(map.getAllByRole("button", { name: /^Group B/ })[0]!);
   answer("hotspots", () => hotspots([{ ...GROUPS[1]!, count: 30 }, GROUPS[0]!])); // now it has the first letter
   await comeBack();
-  const [group] = await map.findAllByRole("button", { name: /^Group A.*: 30 reports/ }); expect(group!.getAttribute("aria-pressed")).toBe("true");
+  const [group] = await map.findAllByRole("button", { name: /^Group A.*: 30 reports/ });
+  expect(group!.getAttribute("aria-pressed")).toBe("true");
   expect(chosen()).toMatch(/^Group A.*: 30 reports/);
 
   answer("hotspots", () => hotspots([GROUPS[0]!]));
