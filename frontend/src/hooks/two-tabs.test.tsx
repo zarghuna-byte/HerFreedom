@@ -57,6 +57,7 @@ async function openTwoTabs({ second = ACCOUNT, path = "/app/check-in" } = {}) {
   const firstApp = renderApp("/app/settings");
   const first = within(firstApp.container);
   await first.findByRole("button", { name: "Sign out" });
+  await aMoment(); // a request of this page that is still on its way would tell it who has signed in now
   server.account = second;
   const { container } = renderApp(path);
   const checkIn = within(container);
