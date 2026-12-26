@@ -63,7 +63,8 @@ test("a figure has a name, says what it is about, and keeps its table behind a b
   expect(figure.queryByRole("table")).toBeNull();
 });
 
-test("a table that is too wide scrolls by itself, also with the keyboard, and only then is it a stop of its own", () => {
+test("a table that is too wide scrolls by itself, also with the keyboard, and only then is it a stop of its own", async () => {
+  const user = userEvent.setup();
   let width = 600;
   let resize = () => {};
   vi.stubGlobal(
@@ -94,6 +95,17 @@ test("a table that is too wide scrolls by itself, also with the keyboard, and on
   expect(box()!.tabIndex).toBe(0);
   width = 600;
   resize();
+  expect(box()).toBeNull();
+
+  // While the box has the focus it stays a stop. Otherwise the focus would be lost.
+  width = 300;
+  resize();
+  await user.tab();
+  expect(document.activeElement).toBe(box());
+  width = 600;
+  resize();
+  expect(box()?.tabIndex).toBe(0);
+  await user.tab();
   expect(box()).toBeNull();
 });
 

@@ -8,7 +8,7 @@ import "./Dock.css";
 /**
  * What stays at the bottom of the screen: the Emergency button on the left and Rumi's chat button on the
  * right, on every page, and under them the navigation bar (`children`), if there is one. On a wider or a low screen
- * the bar is between the two buttons.
+ * the bar is between the two buttons. With the Tab key the Emergency button is always first, then the bar.
  * The open chat is above the row. On a phone it takes the rest of the screen and the place of the bar.
  */
 export function Dock({ children }: { children?: ReactNode }) {
@@ -20,8 +20,8 @@ export function Dock({ children }: { children?: ReactNode }) {
       className={`pointer-events-none fixed inset-x-0 bottom-0 z-[1100] flex flex-col-reverse ${isOpen ? "max-lg:top-0 max-lg:bg-pearl" : ""}`}
     >
       <div className={`dock ${look} @container *:pointer-events-auto`}>
-        <div className={isOpen ? "hidden" : "contents"}>{children}</div>
         <EmergencyButton />
+        <div className={isOpen ? "hidden" : "contents"}>{children}</div>
         <RumiButton />
       </div>
       {isOpen && <RumiPanel />}

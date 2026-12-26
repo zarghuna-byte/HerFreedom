@@ -52,6 +52,7 @@ type NotLoadedProps = {
 
 function NotLoaded({ onRetry, nextRef }: NotLoadedProps) {
   const buttonRef = useRef<HTMLButtonElement>(null);
+  const [hasRetried, setHasRetried] = useState(false);
   useLayoutEffect(() => {
     const here = buttonRef.current!;
     return () => {
@@ -62,18 +63,27 @@ function NotLoaded({ onRetry, nextRef }: NotLoadedProps) {
     };
   }, [nextRef]);
   return (
-    <button
-      ref={buttonRef}
-      type="button"
-      aria-busy={!onRetry}
-      aria-disabled={!onRetry}
-      onClick={onRetry}
-      className={`${LINK} text-left text-sm aria-busy:cursor-progress`}
-    >
-      {!onRetry && <Icon name="spinner" className="animate-spin" />}
-      <span>
-        Account not loaded. <span className="underline underline-offset-4 whitespace-nowrap">Try again</span>
+    <>
+      <button
+        ref={buttonRef}
+        type="button"
+        aria-busy={!onRetry}
+        aria-disabled={!onRetry}
+        onClick={() => {
+          setHasRetried(true);
+          onRetry?.();
+        }}
+        className={`${LINK} text-left text-sm aria-busy:cursor-progress`}
+      >
+        {!onRetry && <Icon name="spinner" className="animate-spin" />}
+        <span>
+          Account not loaded. <span className="underline underline-offset-4 whitespace-nowrap">Try again</span>
+        </span>
+      </button>
+      {/* The button looks the same after another failure. Empty while it asks, so each failure is news. */}
+      <span role="status" className="sr-only">
+        {hasRetried && onRetry && "Account still not loaded."}
       </span>
-    </button>
+    </>
   );
 }
