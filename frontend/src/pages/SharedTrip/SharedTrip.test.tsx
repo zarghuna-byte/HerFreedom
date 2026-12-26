@@ -2,6 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { beforeEach, expect, test, vi } from "vitest";
 
 import type { components } from "../../services/api-types";
+import { noteServerTime } from "../../services/clock";
 import { renderApp, stubMe, WAYS_TO_LOAD_AGAIN } from "../../test-utils";
 
 type SharedTrip = components["schemas"]["SharedTripOut"];
@@ -27,8 +28,11 @@ const OFFLINE = () => {
   throw new TypeError("Failed to fetch");
 };
 
+const dateOf = (time: number) => ({ Date: new Date(time).toUTCString(), "Cache-Control": "no-store" });
+
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+  noteServerTime(new Headers(dateOf(NOW)));
   // jsdom has no layout, and Leaflet needs the size of the map.
   vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(400);
   vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(300);
@@ -89,6 +93,24 @@ test("the place of the last check-in has its time and is not called the position
   expect(text()).not.toMatch(/(she|they) (is|are) (here|now)|current (position|location)|live location/i);
   const link = main.getByRole("link", { name: /Open the place of the last check-in/ });
   expect(link.getAttribute("href")).toBe("https://www.openstreetmap.org/?mlat=34.0123&mlon=71.5432#map=17/34.0123/71.5432");
+});
+
+test.each([
+  ["18:05", NOW],
+  ["00:00", Date.parse("2026-12-25T19:00:00Z")], // a new day in Peshawar
+])("a check-in of this moment, at %s, is not later than the last check", async (time, minute) => {
+  vi.setSystemTime(minute);
+  const trip = { ...TRIP, last_location: { ...PLACE, at: new Date(minute + 200).toISOString() } };
+  // The reply has its own time only in whole seconds, and the server can be a second late with it.
+  const { main, server, text } = await openPage(() => Response.json(trip, { headers: dateOf(minute - 1000) }));
+  await main.findByText("Saddar");
+  expect(text()).toContain(`Recorded at ${time}, less than a minute ago`);
+  expect(text()).toContain(`Last checked at ${time}.`);
+
+  server.answer = OFFLINE;
+  await later(31);
+  await main.findByText("This page could not be refreshed");
+  expect(text()).toContain(`The trip is shown as it was at ${time}.`);
 });
 
 test("late is said without a guess about the reason", async () => {

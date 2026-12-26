@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 
 import { checkAccount, useAccountId, useMe } from "../../hooks/useMe";
-import { api, type ApiError } from "../../services/api";
+import { api, type ApiError, TIME_LIMIT_MS, timeLimit } from "../../services/api";
 import type { components } from "../../services/api-types";
 import { tripQuery } from "../SafetyCheckIn/trip";
 
@@ -28,10 +28,19 @@ type Answer = {
   hers?: HerSummary;
 };
 
+/** The summary waits for the check of who is signed in. When that gets no answer, the two end after this time. */
+const BOTH_MS = 20_000;
+
+/** What the check has left for the summary, at least 5 seconds. A press on "Try again" later gives the usual time. */
+function limitAfterCheck(openedAt: number) {
+  const left = openedAt + BOTH_MS - Date.now();
+  return timeLimit(left > 0 ? Math.min(Math.max(left, 5_000), TIME_LIMIT_MS) : TIME_LIMIT_MS);
+}
+
 /** Asks for the person whom this tab knows. Of an answer for someone else, only what everyone sees stays in memory. */
-async function askFor(accountId: string | null | undefined, signal: AbortSignal): Promise<Answer> {
+async function askFor(accountId: string | null | undefined, signal: AbortSignal, limit?: AbortSignal): Promise<Answer> {
   const account = accountId ?? null;
-  const summary = await api.get<Summary | HerSummary>("/api/dashboard/summary", { signal, account });
+  const summary = await api.get<Summary | HerSummary>("/api/dashboard/summary", { signal, limit, account });
   if (!("account_id" in summary)) return { whose: null, shared: summary };
   const { account_id: whose, indicators, recent_reports, trend } = summary;
   if (whose === accountId) return { whose, shared: summary, hers: summary };
@@ -50,11 +59,14 @@ export function useSummary() {
   const me = useMe();
   const accountId = useAccountId();
   const [openedAt] = useState(Date.now);
+  // Only the first check comes before the summary. "Try again" asks for both at once, and must not ask a third time.
+  const [hasChecked, setHasChecked] = useState(false);
+  if (!hasChecked && me.status !== "loading") setHasChecked(true);
   const summary = useQuery<Answer, ApiError>({
     // Not marked as public, because the answer depends on who asks. An account id is never one of the two words.
     queryKey: ["dashboard", accountId === undefined ? "not known" : (accountId ?? "guest")],
-    queryFn: ({ signal }) => askFor(accountId, signal),
-    enabled: me.status !== "loading",
+    queryFn: ({ signal }) => askFor(accountId, signal, accountId === undefined ? limitAfterCheck(openedAt) : undefined),
+    enabled: hasChecked,
   });
   const { data, dataUpdatedAt, errorUpdateCount, refetch } = summary;
   const { shared, hers } = data ?? {};

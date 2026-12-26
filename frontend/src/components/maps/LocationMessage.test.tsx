@@ -1,14 +1,14 @@
 import { render, screen } from "@testing-library/react";
-import { expect, test } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
 
 import type { LocationStatus } from "../../hooks/useLocation";
 import { LocationMessage } from "./LocationMessage";
 
 const NEXT = "Search for a place instead.";
 
-function textFor(status: LocationStatus, accuracy: number | null = null) {
-  const point = status === "ok" ? { lat: 34, lon: 71.5 } : null;
-  render(<LocationMessage location={{ status, accuracy, point }}>{NEXT}</LocationMessage>);
+function textFor(status: LocationStatus, accuracy: number | null = null, foundAt = Date.now()) {
+  const found = status === "ok" ? { point: { lat: 34, lon: 71.5 }, foundAt } : { point: null, foundAt: null };
+  render(<LocationMessage location={{ status, accuracy, ...found }}>{NEXT}</LocationMessage>);
   return screen.getByRole("status").textContent!;
 }
 
@@ -28,6 +28,19 @@ test("a rough position says how rough it is, with the next step of the page", ()
 
 test("a good position needs no next step", () => {
   expect(textFor("ok", 40)).toBe("Your position was found.");
+});
+
+test.each([
+  [40, "Your position was found at 09:21, and you may be somewhere else now. Press “Use my location” to look again."],
+  [
+    3400,
+    "Your position was found at 09:21, but only to about 3.4 km, and you may be somewhere else now. " +
+      `Press “Use my location” to look again. ${NEXT}`,
+  ],
+])("an old position (%i m) says when it was found, how rough it is and how to look again", (accuracy, words) => {
+  vi.useFakeTimers({ now: Date.parse("2026-12-14T12:21:00Z"), toFake: ["Date"] });
+  onTestFinished(() => void vi.useRealTimers());
+  expect(textFor("ok", accuracy, Date.parse("2026-12-14T04:21:00Z"))).toBe(words);
 });
 
 test("while the browser asks, she knows where to look", () => {

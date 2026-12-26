@@ -15,6 +15,7 @@ import { facilitiesQuery, hotspotsQuery, incidentsQuery } from "../../components
 import { asOfNow, PATTERN_NOTE, squaresOf } from "../../components/maps/map-words";
 import { lazyMap } from "../../components/maps/MapSlot";
 import { NearMapSlot } from "../../components/maps/NearMapSlot";
+import { forOnePerson } from "../../hooks/forOnePerson";
 import type { Point } from "../../services/area";
 
 const CityMap = lazyMap(() => import("../../components/maps/CityMap"));
@@ -28,7 +29,9 @@ type Place = { point: Point; label: string; name: string };
  * All public reports on a map, with a summary for one place. The filters, the lists and the search are elsewhere.
  * `showNote` is for as long as the page has no numbers, which have the note about the groups under them.
  */
-export function CityMapSection({ showNote }: { showNote: boolean }) {
+export const CityMapSection = forOnePerson(MapSection);
+
+function MapSection({ showNote }: { showNote: boolean }) {
   const [selected, setSelected] = useState<Selected | null>(null);
   const [place, setPlace] = useState<Place | null>(null);
   const [map, setMap] = useState<LeafletMap | null>(null); // null until the file of the map is here

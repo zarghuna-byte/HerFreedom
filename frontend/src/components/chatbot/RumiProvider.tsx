@@ -13,8 +13,8 @@ import {
 import { flushSync } from "react-dom";
 import { useLocation, useMatches } from "react-router";
 
+import { usePersonNumber } from "../../hooks/forOnePerson";
 import { useBackToClose } from "../../hooks/useBackToClose";
-import { useMe } from "../../hooks/useMe";
 import { api, type ApiError } from "../../services/api";
 import type { components } from "../../services/api-types";
 
@@ -137,15 +137,12 @@ export function RumiProvider({ children }: { children: ReactNode }) {
   }
   const clearChat = useEffectEvent(clear);
 
-  const me = useMe();
-  // `undefined` while nobody knows. A guest who signs in is still the same person.
-  const personId = me.status === "signed-in" ? me.account.id : me.status === "guest" ? null : undefined;
-  const lastPersonId = useRef(personId);
+  const person = usePersonNumber();
+  const lastPerson = useRef(person);
   useLayoutEffect(() => {
-    if (personId === undefined) return;
-    if (lastPersonId.current && lastPersonId.current !== personId) clearChat();
-    lastPersonId.current = personId;
-  }, [personId]);
+    if (lastPerson.current !== person) clearChat();
+    lastPerson.current = person;
+  }, [person]);
 
   useEffect(() => {
     // Browsers keep a page that was left, and show it again as it was when someone presses Back.

@@ -4,6 +4,7 @@ import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import type { Account } from "../../hooks/useMe";
 import { api } from "../../services/api";
 import type { components } from "../../services/api-types";
+import { noteServerTime } from "../../services/clock";
 import { ACCOUNT, renderApp, stubGeolocation, stubMe, WAYS_TO_LOAD_AGAIN } from "../../test-utils";
 
 // Stands in for the real page. Signing out and deleting the account both end with this call.
@@ -697,6 +698,20 @@ test("a rough position is not sent, because the link would show it as an exact p
   expect(await main().findByText(/Your position was not added to the link/)).toBeDefined();
   expect(text()).toMatch(/knows your position only to about 3 km/);
   expect(server.sent).toEqual([["/api/trips/checkin", {}]]);
+});
+
+test("11 minutes after a rough position, the page still says why it was not added, and names a button of its own", async () => {
+  const browser = stubGeolocation();
+  const { press, text } = await openPage({ trip: trip({ ...SHARED, share_location: true }) });
+  await activeTrip();
+  await press("I'm OK");
+  await waitFor(() => expect(browser.asked).toHaveBeenCalled());
+  await act(async () => browser.answer({ lat: 34.01, lon: 71.55 }, 3400));
+  const why = "Your device knows your position only to about 3.4 km. To try again, press “I'm OK” once more.";
+  await waitFor(() => expect(text()).toContain(why));
+  await later(11);
+  expect(text()).toContain(why);
+  expect(text()).not.toMatch(/Use my location/);
 });
 
 test.each(LOST)("after %s, the page does not know whether the position is on the link", async (_, answer) => {
@@ -1970,6 +1985,29 @@ test("while the account cannot be checked, the trip stays and says that it may b
   await waitFor(() => expect(main().queryByText(/may be out of date/)).toBeNull());
 });
 
+test("a trip that cannot be refreshed is never from before the check-in that it shows", async () => {
+  // The reply has its own time only in whole seconds, and the server can be a second late with it.
+  const isLate = (seconds: number) =>
+    noteServerTime(new Headers({ Date: utc(NOW - seconds * 1000), "Cache-Control": "no-store" }));
+  isLate(1);
+  onTestFinished(() => {
+    vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+    isLate(0); // for the next tests
+    vi.useRealTimers();
+  });
+  const { main, server, text } = await openPage({ trip: trip({ last_checkin_at: utc(NOW + 200) }) });
+  await activeTrip();
+  expect(text()).toContain("Last check-in at 18:05");
+  server.me = "offline";
+  await later(2);
+  await main().findByText(/may be out of date/);
+  expect(text()).toContain("Your trip is shown as it was at 18:05");
+
+  await endSession(server);
+  await main().findByRole("heading", { name: "You are signed out on this device" });
+  expect(text()).toContain("Below is what we knew at 18:05");
+});
+
 test("what she filled in survives a failed check, the end of the session and signing in again", async () => {
   const { chooseSaddar, go, main, server, tick, typeTime } = await openPage({ contacts: [SANA] });
   await chooseSaddar();
@@ -2157,15 +2195,26 @@ test("a destination from SafeRoute waits while a trip is open", async () => {
   expect(main().getByRole<HTMLInputElement>("combobox", { name: "Where are you going?" }).value).toBe("Qissa Khwani");
 });
 
-test("a guest keeps the destination while she signs in", async () => {
+test.each([
+  [["on the page"]],
+  [["in the header"]],
+  [["in the header", "on the page"]], // she goes back in between
+  [["on the page", "in the header"]],
+])("a guest keeps the destination while she signs in with the link %j", async (links) => {
   const server = stubServer({ me: "guest" });
   const app = renderApp("/app/settings");
   await screen.findByRole("heading", { level: 1 });
   const { go, main } = tools(app);
   await go("/app/check-in", FROM_ROUTE);
-  await main().findByRole("heading", { name: "Sign in to start a trip" });
-  expect(main().getByText(/Qissa Khwani/)).toBeDefined();
-  await app.user.click(main().getByRole("link", { name: "Sign in" }));
+  for (const [i, link] of links.entries()) {
+    if (i > 0) await act(() => app.router.navigate(-1));
+    await main().findByRole("heading", { name: "Sign in to start a trip" });
+    expect(main().getByText(/Your destination, .* is filled in after you sign in here/).textContent).toContain("Qissa Khwani");
+    const onThePage = main().getByRole("link", { name: "Sign in" });
+    const [inTheHeader] = screen.getAllByRole("link", { name: "Sign in" }).filter((one) => one !== onThePage);
+    await app.user.click(link === "on the page" ? onThePage : inTheHeader!);
+    await waitFor(() => expect(app.router.state.location.pathname).toBe("/sign-in"));
+  }
   server.me = ACCOUNT;
   await later(2);
   await go("/app/check-in");

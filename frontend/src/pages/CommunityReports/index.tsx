@@ -4,12 +4,15 @@ import { flushSync } from "react-dom";
 import { Button } from "../../components/common/Button";
 import { Card } from "../../components/common/Card";
 import { Icon } from "../../components/common/Icon";
+import { forOnePerson } from "../../hooks/forOnePerson";
 import type { Category } from "../../services/reports";
 import { PublicReports } from "./PublicReports";
 import { ReportForm, SEND_HEADING } from "./ReportForm";
 import { ReportSent } from "./ReportSent";
 
-export default function CommunityReports() {
+export default forOnePerson(CommunityReports);
+
+function CommunityReports() {
   const [sent, setSent] = useState<{ message: string; category: Category } | null>(null);
   const [visit, setVisit] = useState(0);
   const listHeading = useRef<HTMLHeadingElement>(null);

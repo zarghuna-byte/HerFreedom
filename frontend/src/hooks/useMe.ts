@@ -18,16 +18,14 @@ const ME = ["me"];
 const lastAnswer = (client: QueryClient) => client.getQueryData<Account | null>(ME);
 
 /** `null` means guest. */
-const meQuery = queryOptions<Account | null, ApiError>({
+export const meQuery = queryOptions<Account | null, ApiError>({
   queryKey: ME,
   queryFn: async ({ signal, client }) => {
     const account = await askWhoIsSignedIn(signal);
     const before = lastAnswer(client);
     // The session ended, or someone else signed in in another tab.
-    if (before !== undefined && before?.id !== account?.id) {
-      forgetLoadedData(client, account);
-      if (account) tellPersonChange(client, account.id);
-    }
+    if (before !== undefined && before?.id !== account?.id) forgetLoadedData(client, account);
+    if (account && before?.id !== account.id) tellPersonChange(client, account.id); // also the first one in this tab
     return account;
   },
   staleTime: 60_000,
@@ -65,11 +63,13 @@ export function useAccountId(): string | null | undefined {
 
 type PersonChange = (client: QueryClient, accountId: string | null) => void;
 const personListeners = new Set<PersonChange>();
-const tellPersonChange: PersonChange = (...change) => personListeners.forEach((listener) => listener(...change));
+export const tellPersonChange: PersonChange = (...change) =>
+  personListeners.forEach((listener) => listener(...change));
 
 /**
  * For personal data that a page keeps in memory after a session has ended by itself. It must go when `listener` is
- * called: someone signed in and has this id, or the user has signed out or deleted the account (null).
+ * called with someone else: this account is signed in, or the user has signed out or deleted the account (null). What a
+ * page has in its own state goes with `forOnePerson`.
  */
 export function onPersonChange(listener: PersonChange) {
   personListeners.add(listener);

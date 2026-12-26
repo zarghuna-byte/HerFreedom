@@ -46,7 +46,7 @@ export function useComparison(question: Question | null): Comparison & { compare
     const account = shownAccount();
     const whose = account?.route_history ? { account: account.id } : { credentials: "omit" as const };
     try {
-      const answer = await api.post<Answer>("/api/routes/compare", question, { signal: mine.signal, ...whose });
+      const answer = await api.post<Answer>("/api/routes/compare", question, { limit: mine.signal, ...whose });
       if (request.current === mine) setComparison({ status: "done", key, answer });
     } catch (error) {
       // Only the limit stops `mine` while it is still the present request.

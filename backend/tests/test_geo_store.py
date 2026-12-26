@@ -48,10 +48,11 @@ def loaded(tmp_path_factory) -> tuple[GeoStore, float]:
     # Loading from a copy shows that the snapshot needs no other file.
     data_dir = tmp_path_factory.mktemp("data")
     shutil.copytree(SNAPSHOT, data_dir / GEO_FOLDER)
-    start = time.perf_counter()
+    # Processor time, because on a busy computer the loading waits longer for its turn but has no more work to do.
+    start = time.process_time()
     store = GeoStore.load(data_dir)
     assert all(store.graph(mode) for mode in MODES)
-    return store, time.perf_counter() - start
+    return store, time.process_time() - start
 
 
 @pytest.fixture(scope="module")
@@ -464,6 +465,24 @@ def test_facility_details_are_copied_and_never_guessed():
         id="node-7", type="hospital", name="لیڈی ریڈنگ ہسپتال", name_en=None, name_ur=None, lat=34.0, lon=71.5,
         phone="091 123", opening_hours=None, osm_url="https://www.openstreetmap.org/node/7",
     )
+
+
+@pytest.mark.parametrize(
+    ("tags", "phone"),
+    [
+        ({"phone": "091 123; 0300 456"}, "091 123"),
+        ({"phone": "091 123;0300 456;"}, "091 123"),
+        ({"phone": " ; 091 123"}, "091 123"),
+        ({"phone": ";", "contact:phone": "091 123;0300 456"}, "091 123"),
+        ({"mobile": "0300 456"}, "0300 456"),
+        ({"phone": ";"}, None),
+        ({}, None),
+    ],
+)
+def test_a_facility_has_one_phone_number(tags, phone):
+    # The map often has several in one tag. As one number, nobody can read or call them.
+    [facility] = find_facilities(features(("node/7", spot(0, 0), {**HOSPITAL, "name": "Mission", **tags})))
+    assert facility.phone == phone
 
 
 @pytest.mark.parametrize(

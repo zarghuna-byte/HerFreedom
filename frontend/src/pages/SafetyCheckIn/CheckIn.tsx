@@ -9,6 +9,7 @@ import { Skeleton } from "../../components/common/Skeleton";
 import { contactsQuery } from "../../hooks/useContacts";
 import type { Me } from "../../hooks/useMe";
 import { useNow } from "../../hooks/useNow";
+import { type Outcome, useTellOutcome } from "../../hooks/useOutcome";
 import { toServerTime } from "../../services/clock";
 import { whenOf } from "../../services/karachi-time";
 import { ActiveTrip } from "./ActiveTrip";
@@ -92,6 +93,11 @@ export function CheckIn({ accountId, me, brought, onForget }: CheckInProps) {
     void current.refetch();
     void contactList.refetch();
   }
+  const tellOutcome = useTellOutcome(!!known);
+  function onOutcome(outcome: Outcome) {
+    tellOutcome(outcome);
+    if (outcome.error) refresh();
+  }
   const problem = me.status === "unavailable" ? me.error : current.error;
   const tryAgain = () => (me.status === "unavailable" ? me.retry() : refresh());
 
@@ -107,7 +113,9 @@ export function CheckIn({ accountId, me, brought, onForget }: CheckInProps) {
     );
   }
 
-  const asOf = whenOf(toServerTime(known.at), now);
+  // A reply has its own time only in whole seconds, so it can seem to be from before a check-in of this moment.
+  const lastCheckIn = trip?.last_checkin_at ? Date.parse(trip.last_checkin_at) : 0;
+  const asOf = whenOf(Math.max(toServerTime(known.at), lastCheckIn), now);
   return (
     <>
       {signedOut ? (
@@ -145,6 +153,7 @@ export function CheckIn({ accountId, me, brought, onForget }: CheckInProps) {
           )}
           <ActiveTrip
             key={trip.id}
+            accountId={accountId}
             trip={trip}
             contact={contacts?.find(({ id }) => id === trip.contact_id)}
             kept={kept}
@@ -154,7 +163,7 @@ export function CheckIn({ accountId, me, brought, onForget }: CheckInProps) {
             headingRef={heading}
             show={show}
             showWithLink={showWithLink}
-            refresh={refresh}
+            onOutcome={(outcome) => onOutcome({ ...outcome, tripId: trip.id })}
             onEnd={() => setEndedHere(trip.id)}
           />
           {draft.destination && (
@@ -188,9 +197,9 @@ export function CheckIn({ accountId, me, brought, onForget }: CheckInProps) {
               setWasOpenAlready(false);
               await showWithLink(started);
             }}
-            onFailed={(error) => {
-              setWasOpenAlready(error.code === "trip_active");
-              refresh();
+            onOutcome={(outcome) => {
+              setWasOpenAlready(outcome.error?.code === "trip_active");
+              onOutcome(outcome);
             }}
           />
         </>

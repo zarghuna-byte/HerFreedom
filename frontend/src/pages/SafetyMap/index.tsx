@@ -1,6 +1,6 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import type { Map as LeafletMap } from "leaflet";
-import { type ComponentProps, useMemo, useRef, useState } from "react";
+import { type ComponentProps, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { Button } from "../../components/common/Button";
@@ -17,6 +17,8 @@ import { facilitiesQuery, hotspotsQuery, incidentsQuery } from "../../components
 import { asOfNow, PATTERN_NOTE, squaresOf } from "../../components/maps/map-words";
 import { lazyMap, MapSlot } from "../../components/maps/MapSlot";
 import { PlaceSearch } from "../../components/maps/PlaceSearch";
+import { roomForSign } from "../../components/maps/room";
+import { forOnePerson } from "../../hooks/forOnePerson";
 import { api, type ApiError } from "../../services/api";
 import type { components } from "../../services/api-types";
 import type { Point } from "../../services/area";
@@ -29,6 +31,7 @@ const CityMap = lazyMap(() => import("../../components/maps/CityMap"));
 type Schemas = components["schemas"];
 
 const NO_PLACES: PublicPlace[] = []; // always the same one, so that nothing is drawn again because of it
+const WAIT_FOR_GROUPS_MS = 3_000;
 
 // On a laptop, a short answer to a press fits on the screen under the map.
 const MAP_HEIGHT = "h-[clamp(14rem,50dvh,24rem)] lg:h-[clamp(14rem,calc(100dvh-29.5rem),34rem)]";
@@ -43,7 +46,9 @@ type Place = {
   searched?: string;
 };
 
-export default function SafetyMap() {
+export default forOnePerson(SafetyMap);
+
+function SafetyMap() {
   // What she typed, chose and moved to lives here and in the parts that stay on the screen. None of it comes from
   // a query, so it is still there after her session ends or the data loads again.
   const [filters, setFilters] = useState(NO_FILTERS);
@@ -64,7 +69,7 @@ export default function SafetyMap() {
   const places = useQuery(facilitiesQuery);
   const streets = useQuery<Schemas["MapLayers"], ApiError>({
     queryKey: ["map-layers"],
-    queryFn: ({ signal }) => api.get("/api/map/layers", { signal }),
+    queryFn: ({ signal }) => api.get("/api/map/layers", { signal, isLarge: true }),
     enabled: shown.walkways || shown.lighting,
     staleTime: Infinity,
     meta: { public: true },
@@ -93,6 +98,17 @@ export default function SafetyMap() {
   // They loaded before, and the last try to load them again failed.
   const old = layersOn.filter(({ query }) => query.data !== undefined && query.isError);
   const isLoadingAgain = old.some(({ query }) => query.isFetching);
+  // One lost connection fails both. She reads it once, at the top of the page, after both have an answer. The groups
+  // can take much longer than the reports, and she does not wait for them that long.
+  const counted = layersOn.filter(({ query }) => query === incidents || query === hotspots);
+  const failedAt = incidents.errorUpdatedAt;
+  const [toldAt, setToldAt] = useState(0);
+  useEffect(() => {
+    if (failedAt === 0) return;
+    const timer = setTimeout(() => setToldAt(failedAt), WAIT_FOR_GROUPS_MS);
+    return () => clearTimeout(timer);
+  }, [failedAt]);
+  const isWaiting = incidents.isFetching || (toldAt !== failedAt && counted.some(({ query }) => query.isFetching));
   const reportsAsOf =
     old.some(({ name }) => name === "reports") &&
     `The map and the list show what they had at ${timeOfCheck(incidents.dataUpdatedAt)}.`;
@@ -133,7 +149,7 @@ export default function SafetyMap() {
         flushSync(() => setSelected(next));
         const { lat, lon } = pointOf(next);
         if (next.kind === "street") map.setView([lat, lon], 17); // a short street cannot be seen from further away
-        else map.panInside([lat, lon], { padding: [60, 60] });
+        else map.panInside([lat, lon], roomForSign());
         map.getContainer().scrollIntoView({ block: "nearest" });
       }),
     [map],
@@ -158,18 +174,16 @@ export default function SafetyMap() {
           {loading.includes("reports") && (
             <p className="font-semibold">The reports are loading. The map does not show them yet.</p>
           )}
+          {missing.includes("reports") && isWaiting && (
+            <p className="font-semibold">The reports did not load. The map does not show them.</p>
+          )}
           {reportsAsOf && incidents.isFetching && (
             <p className="font-semibold">{`Loading the newest reports. ${reportsAsOf}`}</p>
           )}
           <p>An empty part of the map does not mean lower risk. Many events are never reported.</p>
         </div>
-        {shown.reports && incidents.error && !incidents.isFetching && (
-          <ErrorState
-            key={incidents.errorUpdateCount} // a new element, or a screen reader would not tell a second failure
-            title={reportsAsOf ? "The newest reports did not load" : "The reports did not load"}
-            message={reportsAsOf ? `${reportsAsOf} ${incidents.error.message}` : incidents.error.message}
-            onRetry={() => void incidents.refetch()}
-          />
+        {shown.reports && incidents.isError && !isWaiting && (
+          <DidNotLoad layers={counted.filter(({ query }) => query.isError)} />
         )}
       </div>
 
@@ -335,6 +349,7 @@ export default function SafetyMap() {
             />
             <GroupsInList
               query={hotspots}
+              toldAbove={shown.reports && (incidents.isFetching || incidents.isError)}
               facilities={allFacilities}
               shown={shown.groups}
               onChange={show("groups")}
@@ -361,6 +376,36 @@ export default function SafetyMap() {
         </div>
       </div>
     </div>
+  );
+}
+
+type DidNotLoadProps = { layers: { name: string; query: UseQueryResult<unknown, ApiError> }[] };
+
+/** One message for all layers that failed, with each reason once. One press asks for all of them. */
+function DidNotLoad({ layers }: DidNotLoadProps) {
+  const names = (some: typeof layers) => listed.format(some.map(({ name }) => name));
+  const old = layers.filter(({ query }) => query.data !== undefined);
+  const missing = layers.filter(({ query }) => query.data === undefined);
+  const time = () => timeOfCheck(Math.min(...old.map(({ query }) => query.dataUpdatedAt)));
+  const reasons = new Set(layers.map(({ query }) => query.error!.message));
+  let title = `The ${names(layers)} did not load`;
+  let asOf = "";
+  if (old.length > 0 && missing.length > 0) {
+    // Only one of them has something to show, so the time belongs to that one.
+    title = `The ${names(missing)} did not load, and neither did the newest ${names(old)}`;
+    asOf = `The map and the list show the ${names(old)} that they had at ${time()}.`;
+  } else if (old.length > 0) {
+    title = `The newest ${names(old)} did not load`;
+    asOf = `The map and the ${old.length === 1 ? "list" : "lists"} show what they had at ${time()}.`;
+  }
+  return (
+    <ErrorState
+      // A new element, or a screen reader would not tell a second failure.
+      key={layers.reduce((sum, { query }) => sum + query.errorUpdateCount, 0)}
+      title={title}
+      message={[asOf, ...reasons].filter(Boolean).join(" ")}
+      onRetry={() => layers.forEach(({ query }) => void query.refetch())}
+    />
   );
 }
 

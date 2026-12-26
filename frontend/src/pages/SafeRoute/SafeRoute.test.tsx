@@ -1,10 +1,12 @@
 import { MutationCache, QueryCache } from "@tanstack/react-query";
 import { act, fireEvent, isInaccessible, screen, waitFor, within } from "@testing-library/react";
+import { Map as LeafletMap } from "leaflet";
 import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
+import { roomForSign } from "../../components/maps/room";
 import { api } from "../../services/api";
 import type { components } from "../../services/api-types";
-import { ACCOUNT, renderApp, stubGeolocation, stubMe } from "../../test-utils";
+import { ACCOUNT, comeBackToTheTab, largeText, renderApp, stubGeolocation, stubMe } from "../../test-utils";
 
 type Schemas = components["schemas"];
 type Question = Schemas["RouteCompareRequest"];
@@ -375,6 +377,34 @@ test("asking for her position again keeps the earlier one, under that name, unti
   expect(field("Start").value).toBe("Your earlier position");
   act(() => browser.fail(2));
   expect(field("Start").value).toBe("Your earlier position");
+});
+
+test("after 10 minutes it is her earlier position with its time, at both ends, and nothing is asked or compared", async () => {
+  vi.useFakeTimers({ now: Date.parse("2026-12-14T04:21:30Z"), toFake: ["Date"] }); // 09:21 in Peshawar
+  onTestFinished(() => void vi.useRealTimers());
+  const { asked, browser, cards, compare, field, main, map, press } = await openPage();
+  await press("Use my location as the start");
+  act(() => browser.answer(HERE, 4000));
+  vi.setSystemTime(Date.parse("2026-12-14T04:29:30Z"));
+  await press("Use my location as the destination");
+  act(() => browser.answer({ lat: 34.02, lon: 71.55 }));
+  await compare();
+  await cards();
+  vi.setSystemTime(Date.parse("2026-12-14T04:32:00Z"));
+  await comeBackToTheTab();
+  expect(field("Start").value).toBe("Your earlier position from 09:21, known to about 4 km");
+  expect(field("Destination").value).toBe("Your position");
+
+  vi.setSystemTime(Date.parse("2026-12-15T04:00:00Z"));
+  await comeBackToTheTab();
+  expect(field("Start").value).toBe("Your earlier position from 09:21 yesterday, known to about 4 km");
+  expect(field("Destination").value).toBe("Your earlier position from 09:29 yesterday");
+  expect(within(map).getByRole("img", { name: /^Destination: Your earlier position from 09:29/ })).toBeDefined();
+  expect(main.getByText(/^Your position was found at 09:29 yesterday/).textContent).toContain("“Use my location”");
+  expect(browser.asked).toHaveBeenCalledTimes(2);
+  expect(asked).toHaveLength(1);
+  expect(await cards()).toHaveLength(3); // the routes are still those between the two places
+  expect(main.queryByText(/Your choices changed/)).toBeNull();
 });
 
 test("her position moves to the other end when that is what she asks for", async () => {
@@ -919,6 +949,15 @@ test("every street is in the list too, in one group for the Tab key, and choosin
   await user.click(card("B").getByRole("radio"));
   expect(streets[1]!.checked).toBe(false);
   expect(within(map).getByRole("button", { name: "Option B", pressed: true })).toBeDefined();
+});
+
+test("with large text, a street that she chooses in the list is beside the larger zoom buttons", async () => {
+  const move = vi.spyOn(LeafletMap.prototype, "panInside");
+  largeText();
+  const { user } = await openWithAnswer();
+  await user.click(card("A").getByText("Streets on this route (3)"));
+  await user.click(card("A").getAllByRole("radio")[1]!);
+  expect(move.mock.lastCall![1]).toEqual(roomForSign());
 });
 
 test("the places by the route are listed, and are on the map when she asks for them", async () => {

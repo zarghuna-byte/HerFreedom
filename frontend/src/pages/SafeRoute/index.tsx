@@ -11,8 +11,10 @@ import { Legend } from "../../components/maps/Legend";
 import { LocationMessage } from "../../components/maps/LocationMessage";
 import { lazyMap, MapSlot } from "../../components/maps/MapSlot";
 import { PlaceSearch } from "../../components/maps/PlaceSearch";
+import { roomForSign } from "../../components/maps/room";
 import { type RouteId, routeLegend } from "../../components/maps/route-lines";
-import { type Location, useLocation } from "../../hooks/useLocation";
+import { forOnePerson } from "../../hooks/forOnePerson";
+import { NOT_ASKED, useLocation } from "../../hooks/useLocation";
 import type { ApiError } from "../../services/api";
 import { distance } from "../../services/area";
 import { Results } from "./Results";
@@ -30,6 +32,7 @@ import {
   type Question,
   type Stop,
   streetName,
+  useNameWithTime,
   walkwayOf,
 } from "./trip";
 import { useComparison } from "./useComparison";
@@ -43,7 +46,6 @@ const MAP_HEIGHT =
 const WIDE = "(min-width: 64rem)"; // `lg` in Tailwind: the map is beside the cards
 
 const EMPTY: Stop = { text: "", point: null, name: null };
-const NOT_ASKED: Location = { point: null, accuracy: null, status: "idle" };
 const NO_OPTIONS: Option[] = [];
 
 const other = (end: End): End => (end === "origin" ? "destination" : "origin");
@@ -52,7 +54,9 @@ const other = (end: End): End => (end === "origin" ? "destination" : "origin");
  * Her start, her destination and what she asks for are kept in this page and nowhere else: not in the address, not in
  * storage and not in the memory of TanStack Query. They are gone when she leaves.
  */
-export default function SafeRoute() {
+export default forOnePerson(SafeRoute);
+
+function SafeRoute() {
   const navigate = useNavigate();
   const location = useLocation();
   const [stops, setStops] = useState({ origin: EMPTY, destination: EMPTY });
@@ -71,11 +75,13 @@ export default function SafeRoute() {
   const mapBox = useRef<HTMLDivElement>(null);
 
   // The last thing she did counts. So a late answer of the browser does not replace an end that she chose meanwhile.
-  const { point, accuracy } = location;
+  const { point, accuracy, foundAt } = location;
   const position = locationIsFor &&
-    point && { text: `Your position${knownTo(accuracy)}`, point, name: null, accuracy };
-  const trip = position ? { ...stops, [locationIsFor]: position } : stops;
-  const { origin, destination } = trip;
+    point && { text: `Your position${knownTo(accuracy)}`, point, name: null, accuracy, foundAt };
+  const ends = position ? { ...stops, [locationIsFor]: position } : stops;
+  const origin = useNameWithTime(ends.origin);
+  const destination = useNameWithTime(ends.destination);
+  const trip = { origin, destination };
 
   const question: Question | null =
     origin.point && destination.point
@@ -121,7 +127,7 @@ export default function SafeRoute() {
     // What is chosen stays until the browser answers, and also when it fails.
     if (position) {
       const earlier = { ...position, text: `Your earlier position${knownTo(accuracy)}` };
-      setStops({ ...trip, [locationIsFor]: earlier });
+      setStops({ ...stops, [locationIsFor]: earlier });
     }
     setLocationIsFor(end);
     location.request();
@@ -155,7 +161,7 @@ export default function SafeRoute() {
     setChosen({ id, street: index });
     const line = options.find((option) => option.id === id)!.segments[index]!.geometry;
     const { lat, lon } = line[Math.floor(line.length / 2)]!;
-    map?.panInside([lat, lon], { padding: [60, 60] });
+    map?.panInside([lat, lon], roomForSign());
   }
 
   function startCheckIn() {

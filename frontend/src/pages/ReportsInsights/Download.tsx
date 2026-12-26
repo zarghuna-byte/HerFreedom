@@ -60,7 +60,7 @@ export function Download({ source }: { source?: Insights["sources"][number] }) {
 async function getFile(): Promise<Blob> {
   const limit = AbortSignal.timeout(LIMIT_MS);
   try {
-    return await api.file("/api/insights/reports.csv", "text/csv", { signal: limit });
+    return await api.file("/api/insights/reports.csv", "text/csv", { limit });
   } catch (error) {
     throw limit.aborted ? new ApiError("offline", TOO_LATE, 0) : error;
   }

@@ -128,7 +128,7 @@ export function ReportForm({ onSent }: { onSent: (message: string, category: Cat
     setFailure(null);
     try {
       const { message } = await api.post<components["schemas"]["ReportReceived"]>("/api/reports", bodyOf(answers), {
-        signal: AbortSignal.timeout(20_000),
+        limit: AbortSignal.timeout(20_000),
         credentials: "omit",
       });
       // Not when the browser has brought the page back in the meantime. Somebody else may be looking at it.

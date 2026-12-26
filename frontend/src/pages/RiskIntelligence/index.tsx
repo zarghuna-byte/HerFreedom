@@ -20,7 +20,7 @@ import { Unusual } from "./Unusual";
 export default function RiskIntelligence() {
   const { data, error, refetch } = useQuery<MlResults, ApiError>({
     queryKey: ["study"],
-    queryFn: ({ signal }) => api.get("/api/models/metrics", { signal }),
+    queryFn: ({ signal }) => api.get("/api/models/metrics", { signal, isLarge: true }),
     staleTime: Infinity, // the file changes only when somebody runs the study again
     meta: { public: true },
   });

@@ -109,7 +109,7 @@ export function Queue({ accountId, onRefused }: QueueProps) {
         ...(category !== report.category && { category }),
       };
       const result = await api.post<ModeratorReport>(`/api/moderation/reports/${report.id}`, decision, {
-        signal: AbortSignal.timeout(20_000),
+        limit: AbortSignal.timeout(20_000),
       });
       leaveOut(report.id);
       flushSync(() => {

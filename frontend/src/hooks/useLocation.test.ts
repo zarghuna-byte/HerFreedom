@@ -13,13 +13,17 @@ test("nothing is asked until the user presses the button", () => {
   expect(browser.asked).not.toHaveBeenCalled();
 });
 
-test("the position arrives with how exact it is", () => {
+test("the position arrives with how exact it is, and with its time", () => {
+  vi.useFakeTimers({ now: 1_000_000, toFake: ["Date"] });
+  onTestFinished(() => void vi.useRealTimers());
   const browser = stubGeolocation();
   const { result } = renderHook(() => useLocation());
   act(result.current.request);
-  expect(result.current).toMatchObject({ point: null, status: "asking" });
+  expect(result.current).toMatchObject({ point: null, foundAt: null, status: "asking" });
   act(() => browser.answer(PESHAWAR, 40));
-  expect(result.current).toMatchObject({ point: PESHAWAR, accuracy: 40, status: "ok" });
+  expect(result.current).toMatchObject({ point: PESHAWAR, accuracy: 40, foundAt: 1_000_000, status: "ok" });
+  act(result.current.request);
+  expect(result.current).toMatchObject({ point: null, foundAt: null, status: "asking" });
 });
 
 test.each([

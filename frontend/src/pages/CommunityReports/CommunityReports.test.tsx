@@ -1,11 +1,12 @@
-import { QueryCache } from "@tanstack/react-query";
+import { focusManager, QueryCache } from "@tanstack/react-query";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
 import contacts from "../../content/emergency-contacts.json";
 import { api } from "../../services/api";
 import type { components } from "../../services/api-types";
-import { ACCOUNT, renderApp, stubGeolocation, stubMe } from "../../test-utils";
+import { stubTimeLimits } from "../../test-server";
+import { ACCOUNT, listenIn, renderApp, stubGeolocation, stubMe } from "../../test-utils";
 
 type PublicReport = components["schemas"]["PublicReport"];
 
@@ -42,17 +43,9 @@ const signInRequired = () => refuse(401, "sign_in_required", "Please sign in fir
 
 type Answer<T> = (init: RequestInit) => T | Response | Promise<T | Response>;
 
-/** A server that never answers. `runOut` ends the time that the page gives it. */
-function stubTimeLimit() {
-  const limit = new AbortController();
-  const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(limit.signal);
-  return {
-    timeout,
-    noAnswer: ({ signal }: RequestInit) =>
-      new Promise<Response>((_, reject) => signal?.addEventListener("abort", () => reject(signal.reason))),
-    runOut: () => act(async () => limit.abort(new DOMException("The time is over.", "TimeoutError"))),
-  };
-}
+/** From a server that never answers. */
+const noAnswer: Answer<never> = ({ signal }) =>
+  new Promise((_, reject) => signal?.addEventListener("abort", () => reject(signal.reason)));
 
 function stubApi({
   send = () => Response.json({ message: RECEIVED }, { status: 201 }),
@@ -747,15 +740,15 @@ test("a date that the server refuses is marked, and the focus goes there", async
 });
 
 test("a server that never answers gets 20 seconds, and then she can send it again", async () => {
-  const { noAnswer, runOut, timeout } = stubTimeLimit();
+  const limits = stubTimeLimits();
   const { description, fill, main, press, user } = await openPage({ send: noAnswer });
   await fill();
   await user.type(description(), "The lamp is off.");
   await press();
-  expect(timeout).toHaveBeenCalledExactlyOnceWith(20_000);
   const button = main.getByRole("button", { name: "Send report" });
+  await act(async () => limits.runOutAfter(19_999));
   expect(button.getAttribute("aria-busy")).toBe("true");
-  await runOut();
+  await act(async () => limits.runOutAfter(20_000));
   expect((await main.findByRole("alert")).textContent).toMatch(/could not reach SheRoute.*may not have arrived/s);
   expect(button.getAttribute("aria-busy")).not.toBe("true");
   expect(description().value).toBe("The lamp is off.");
@@ -856,6 +849,35 @@ test("a list that fails can be loaded again and leaves the form alone", async ()
   await user.click(main.getByRole("button", { name: "Try again" }));
   expect(await main.findByRole("article")).toBeDefined();
   expect(description().value).toBe("The lamp is off.");
+});
+
+test.each<[string, unknown[], string]>([
+  ["the old list stays", [publicReport("a")], "1 approved report, newest month first"],
+  ["an empty list is not the newest either", [], "No approved reports yet"],
+])("when the newest reports do not load, %s, and the page says from when it is", async (_, reports, words) => {
+  let answer: Answer<unknown[]> = () => reports;
+  const { main, user } = await openPage({ list: (init) => answer(init) });
+  await main.findByText(words);
+  const said = listenIn(screen.getByRole("main"));
+  const hears = async (message: RegExp) => {
+    await waitFor(() => expect(said).toHaveLength(1));
+    expect(said.splice(0)[0]).toMatch(message);
+  };
+
+  answer = () => Promise.reject(new TypeError("Failed to fetch"));
+  act(() => focusManager.onFocus()); // she comes back to the tab
+  await hears(/^The newest reports did not load ?This list shows what it had at \d\d:\d\d\. We could not reach SheRoute\./);
+  expect(main.getByText(words)).toBeDefined();
+
+  let finish!: (reply: unknown[]) => void;
+  answer = () => new Promise((resolve) => (finish = resolve));
+  await user.click(main.getByRole("button", { name: "Try again" }));
+  await hears(/^Loading the newest: reports\.$/);
+  expect(document.activeElement).toBe(main.getByRole("heading", { name: "Approved reports" }));
+  expect(main.queryByRole("alert")).toBeNull();
+  await act(async () => finish(reports)); // the same ones, so nothing else on the page changes
+  await hears(/^The newest have loaded: reports\.$/);
+  expect(main.getByText(words)).toBeDefined();
 });
 
 test("a long list comes in parts", async () => {

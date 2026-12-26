@@ -5,6 +5,7 @@ import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import type { Account } from "../../hooks/useMe";
 import { api } from "../../services/api";
 import type { components } from "../../services/api-types";
+import { stubTimeLimits } from "../../test-server";
 import { ACCOUNT, renderApp, stubMe } from "../../test-utils";
 
 type ModeratorReport = components["schemas"]["ModeratorReport"];
@@ -448,18 +449,19 @@ test("a decision that fails stays with its report, with the correction", async (
 });
 
 test("a server that never answers gets 20 seconds, and then the queue is loaded again", async () => {
-  const limit = new AbortController();
-  const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(limit.signal);
-  const { asked, card } = openPage({
+  const limits = stubTimeLimits();
+  const { asked, card, sent } = openPage({
     queue: () => ({ total: 1, reports: [report("a")] }),
     decide: (_, { signal }) =>
       new Promise((_, reject) => signal?.addEventListener("abort", () => reject(signal.reason))),
   });
   const one = await card("Poor lighting");
   fireEvent.click(one.getByRole("button", REJECT));
-  await waitFor(() => expect(timeout).toHaveBeenCalledExactlyOnceWith(20_000));
+  await waitFor(() => expect(sent).toHaveLength(1));
+  await act(async () => limits.runOutAfter(19_999));
+  expect(one.queryByRole("alert")).toBeNull();
   expect(asked).toHaveLength(1);
-  await act(async () => limit.abort(new DOMException("The time is over.", "TimeoutError")));
+  await act(async () => limits.runOutAfter(20_000));
   expect((await one.findByRole("alert")).textContent).toMatch(/could not reach SheRoute.*may not be saved. Try again/s);
   await waitFor(() => expect(asked).toHaveLength(2));
   expect(one.getByRole("alert")).toBeDefined(); // the report still waits, so she can try again

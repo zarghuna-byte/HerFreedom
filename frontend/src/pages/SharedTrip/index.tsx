@@ -41,6 +41,8 @@ export default function SharedTrip() {
   if (shared.error?.code === "not_found" && !hasEnded) setEnded(token!);
 
   const { data: trip, error } = shared;
+  // A reply gives the time of the server only in whole seconds, so a check-in of this moment can be ahead of our clock.
+  const recordedAt = trip?.last_location ? Date.parse(trip.last_location.at) : 0;
   return (
     <div className="mx-auto max-w-2xl space-y-6">
       <h1 className="text-3xl sm:text-4xl">Shared trip</h1>
@@ -49,8 +51,8 @@ export default function SharedTrip() {
       ) : trip ? (
         <Trip
           trip={trip}
-          now={now}
-          checkedAt={toServerTime(shared.dataUpdatedAt)}
+          now={Math.max(now, recordedAt)}
+          checkedAt={Math.max(toServerTime(shared.dataUpdatedAt), recordedAt)}
           error={error}
           isFresh={!error && Date.now() - shared.dataUpdatedAt < FRESH_MS}
         />

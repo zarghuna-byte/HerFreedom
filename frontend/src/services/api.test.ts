@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 
+import { stubTimeLimits } from "../test-server";
 import { ACCOUNT } from "../test-utils";
 import { api, ApiError, setShownAccount } from "./api";
 
@@ -225,6 +226,121 @@ test("a request that takes too long is an ApiError", async () => {
   );
   const error = await errorFrom(api.get("/api/places/search?q=ab", { signal: AbortSignal.timeout(5) }));
   expect(error).toMatchObject({ code: "offline", status: 0 });
+});
+
+/** The browser has the request and the server never answers. Gives the signal that ended up in the request. */
+function hang() {
+  const fetchMock = vi.fn<typeof fetch>(
+    (_url, init) =>
+      new Promise((_resolve, reject) => {
+        const { signal } = init!;
+        signal?.addEventListener("abort", () => reject(signal.reason as Error));
+      }),
+  );
+  vi.stubGlobal("fetch", fetchMock);
+  return () => fetchMock.mock.calls.at(-1)![1]!.signal!;
+}
+
+test.each([
+  ["a request without options", () => api.get("/api/places/search?q=ab")],
+  // As a query of a page does. It can only cancel the request, and does not know how long it takes.
+  ["one that the page can cancel", () => api.get("/api/insights", { signal: new AbortController().signal })],
+])("%s ends after 15 seconds, also in a browser without AbortSignal.any", async (_, send) => {
+  const { any } = AbortSignal;
+  Object.assign(AbortSignal, { any: undefined });
+  onTestFinished(() => void Object.assign(AbortSignal, { any }));
+  const limits = stubTimeLimits();
+  hang();
+  const error = errorFrom(send());
+  limits.runOutAfter(15_000);
+  expect(await error).toMatchObject({ code: "offline", status: 0 });
+});
+
+test("a request that goes on after the tab is closed has the same limit while the tab is open", async () => {
+  const limits = stubTimeLimits();
+  hang();
+  const error = errorFrom(api.post("/api/auth/logout", undefined, { keepalive: true }));
+  const init = vi.mocked(window.fetch).mock.calls[0]![1]!;
+  expect(init.keepalive).toBe(true);
+  expect(init.signal!.aborted).toBe(false);
+  limits.runOutAfter(15_000);
+  expect(init.signal!.aborted).toBe(true);
+  expect(await error).toMatchObject({ code: "offline", status: 0 });
+});
+
+/** The reply starts, and the rest comes with the function that this gives back, or not at all. */
+function startReply() {
+  let body!: ReadableStreamDefaultController<Uint8Array>;
+  vi.stubGlobal("fetch", (_url: string, { signal }: RequestInit) => {
+    signal?.addEventListener("abort", () => body.error(signal.reason));
+    return Promise.resolve(new Response(new ReadableStream<Uint8Array>({ start: (stream) => void (body = stream) })));
+  });
+  return (rest: string) => {
+    body.enqueue(new TextEncoder().encode(rest));
+    body.close();
+  };
+}
+
+test("the limit is also for a reply that starts and then stops", async () => {
+  const limits = stubTimeLimits();
+  startReply();
+  const error = errorFrom(api.get("/api/insights"));
+  await Promise.resolve();
+  limits.runOutAfter(15_000);
+  expect(await error).toMatchObject({ code: "offline", status: 0 });
+});
+
+test("a request with a longer limit of its own keeps it", async () => {
+  const limits = stubTimeLimits();
+  const sent = hang();
+  const { signal } = new AbortController();
+  const error = errorFrom(api.get("/api/map/hotspots", { signal, limit: AbortSignal.timeout(45_000) }));
+  limits.runOutAfter(44_000);
+  expect(sent().aborted).toBe(false);
+  limits.runOutAfter(45_000);
+  expect(await error).toMatchObject({ code: "offline", status: 0 });
+});
+
+test("a large reply that does not start ends after 15 seconds", async () => {
+  const limits = stubTimeLimits();
+  hang();
+  const error = errorFrom(api.get("/api/map/layers", { isLarge: true }));
+  limits.runOutAfter(15_000);
+  expect(await error).toMatchObject({ code: "offline", status: 0 });
+});
+
+test("a large reply that has started gets 45 seconds, because a slow network can take 27 for it", async () => {
+  const limits = stubTimeLimits();
+  const bringRest = startReply();
+  const reply = api.get("/api/map/layers", { isLarge: true });
+  await new Promise((resolve) => setTimeout(resolve)); // it has started
+  limits.runOutAfter(44_999);
+  bringRest('{"walkways": []}');
+  expect(await reply).toEqual({ walkways: [] });
+
+  startReply();
+  const error = errorFrom(api.get("/api/map/layers", { isLarge: true }));
+  await new Promise((resolve) => setTimeout(resolve));
+  limits.runOutAfter(45_000);
+  expect(await error).toMatchObject({ code: "offline", status: 0 });
+});
+
+test("a request that the page cancels stays cancelled, also when its time is over a moment later", async () => {
+  const limits = stubTimeLimits();
+  hang();
+  const page = new AbortController();
+  const request = api.get("/api/places/search?q=ab", { signal: page.signal });
+  page.abort();
+  limits.runOutAfter(15_000);
+  await expect(request).rejects.toMatchObject({ name: "AbortError" });
+});
+
+test("a limit that is over after the reply does nothing", async () => {
+  const limits = stubTimeLimits();
+  const fetchMock = answerWith(Response.json({ status: "ok" }));
+  expect(await api.get("/api/health")).toEqual({ status: "ok" });
+  limits.runOutAfter(15_000);
+  expect(fetchMock.mock.calls[0]![1]!.signal!.aborted).toBe(false);
 });
 
 const CSV = "\ufeffcategory,month\r\npoor_lighting,2026-11\r\n";

@@ -27,7 +27,7 @@ export function describedBy(control: HTMLElement): string {
 
 /** Coming back to the tab makes the app ask again who is signed in. */
 export async function comeBackToTheTab() {
-  await act(async () => void window.dispatchEvent(new Event("visibilitychange")));
+  await act(async () => void document.dispatchEvent(new Event("visibilitychange", { bubbles: true })));
 }
 
 /**
@@ -48,6 +48,12 @@ export function listenIn(place: HTMLElement): string[] {
   observer.observe(place, { subtree: true, childList: true, characterData: true });
   onTestFinished(() => observer.disconnect());
   return said;
+}
+
+/** Text of 200%. jsdom has no layout, so this is only for what reads the size of the text. */
+export function largeText() {
+  document.documentElement.style.fontSize = "32px";
+  onTestFinished(() => void (document.documentElement.style.fontSize = ""));
 }
 
 /** Answers "who is signed in". Every other request fails, as it does with no network. */

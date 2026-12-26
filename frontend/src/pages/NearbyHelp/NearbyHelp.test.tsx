@@ -1,9 +1,19 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { Map as LeafletMap } from "leaflet";
 import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
+import { roomForSign } from "../../components/maps/room";
 import { api } from "../../services/api";
 import type { components } from "../../services/api-types";
-import { ACCOUNT, renderApp, stubGeolocation, stubMe, WAYS_TO_LOAD_AGAIN } from "../../test-utils";
+import {
+  ACCOUNT,
+  comeBackToTheTab,
+  largeText,
+  renderApp,
+  stubGeolocation,
+  stubMe,
+  WAYS_TO_LOAD_AGAIN,
+} from "../../test-utils";
 
 type Facility = components["schemas"]["FacilityOut"];
 type Search = components["schemas"]["NearbySearch"];
@@ -255,6 +265,79 @@ test("asking again keeps the list, under the name of an earlier position, also w
   act(() => browser.answer({ lat: 34.02, lon: 71.55 }));
   expect(await findLine(/within 2 km of your position/)).toBeDefined();
   expect(asked).toHaveLength(2);
+});
+
+test("after 10 minutes it is her earlier position with its time, and only a press asks again", async () => {
+  vi.useFakeTimers({ now: Date.parse("2026-12-14T04:21:30Z"), toFake: ["Date"] }); // 09:21 in Peshawar
+  onTestFinished(() => void vi.useRealTimers());
+  const { asked, browser, entries, main, map, pressLocation, user } = await openPage();
+  await pressLocation();
+  act(() => browser.answer(HERE, 3400));
+  await entries();
+  vi.setSystemTime(Date.parse("2026-12-14T04:31:00Z"));
+  await comeBackToTheTab();
+  expect(line(/^2 places within 2 km of your position, closest first/)).toBeDefined();
+  const topButton = main.getByRole("button", { name: "Use my location" });
+
+  vi.setSystemTime(Date.parse("2026-12-14T12:21:30Z"));
+  await comeBackToTheTab();
+  expect(line(/^2 places within 2 km of your earlier position from 09:21, closest first/)).toBeDefined();
+  expect(within(map).getByRole("img", { name: "Your earlier position from 09:21" })).toBeDefined();
+  expect(main.getByText(/^Your position was found at 09:21/).textContent).toBe(
+    "Your position was found at 09:21, but only to about 3.4 km, and you may be somewhere else now. " +
+      "Press “Use my location” to look again. Search for a place or press on the map instead.",
+  );
+  expect(main.getByText(/can be wrong by about 3\.4 km/).textContent).toBe(
+    "Your earlier position from 09:21 is not exact, so these distances can be wrong by about 3.4 km. " +
+      "The circle on the map shows where you may have been.",
+  );
+  expect(screen.getByRole("main").textContent).not.toMatch(/of your position|where you can be/);
+  expect(browser.asked).toHaveBeenCalledTimes(1);
+  expect(asked).toHaveLength(1);
+
+  // Beside the list there is a second one. What comes of it is told under the first.
+  const besideList = main.getAllByRole("button", { name: "Use my location" }).find((button) => button !== topButton)!;
+  await user.click(besideList);
+  expect(document.activeElement).toBe(topButton);
+  expect(browser.asked).toHaveBeenCalledTimes(2);
+  act(() => browser.fail(2));
+  expect(line(/^2 places within 2 km of your earlier position from 09:21, closest first/)).toBeDefined();
+  await user.click(topButton);
+  act(() => browser.answer({ lat: 34.02, lon: 71.55 }));
+  expect(await findLine(/^2 places within 2 km of your position, closest first/)).toBeDefined();
+  expect(main.getAllByRole("button", { name: "Use my location" })).toEqual([topButton]);
+});
+
+test("a list without a place also says that the position is an old one", async () => {
+  vi.useFakeTimers({ now: Date.parse("2026-12-14T18:50:00Z"), toFake: ["Date"] }); // 23:50 in Peshawar
+  onTestFinished(() => void vi.useRealTimers());
+  const { browser, main, pressLocation } = await openPage({ nearby: () => [] });
+  await pressLocation();
+  act(() => browser.answer(HERE, 3400));
+  await main.findByText(/^Nothing is on the map within 2 km/);
+  vi.setSystemTime(Date.parse("2026-12-15T04:00:00Z"));
+  await comeBackToTheTab();
+  expect(main.getByText(/^Your earlier position from 23:50 yesterday is not exact/)).toBeDefined();
+  expect(main.getAllByRole("button", { name: "Use my location" })).toHaveLength(2);
+});
+
+test("a search that failed is sent again when she comes back, but not with an old position", async () => {
+  vi.useFakeTimers({ now: Date.parse("2026-12-14T04:21:30Z"), toFake: ["Date"] });
+  onTestFinished(() => void vi.useRealTimers());
+  const { asked, browser, main, pressLocation, user } = await openPage({ nearby: () => new Response("", { status: 500 }) });
+  await pressLocation();
+  act(() => browser.answer(HERE));
+  await main.findByRole("button", { name: "Try again" });
+  await comeBackToTheTab();
+  await waitFor(() => expect(asked).toHaveLength(2));
+  await main.findByRole("button", { name: "Try again" });
+
+  vi.setSystemTime(Date.parse("2026-12-14T12:21:30Z"));
+  await comeBackToTheTab();
+  await act(async () => void window.dispatchEvent(new Event("online")));
+  expect(asked).toHaveLength(2);
+  await user.click(main.getByRole("button", { name: "Try again" }));
+  await waitFor(() => expect(asked).toHaveLength(3));
 });
 
 test("after she chose another place, her old position does not come back", async () => {
@@ -725,6 +808,27 @@ test("a list entry shows on the map, and a marker shows in the list", async () =
   expect(police!.getAttribute("aria-current")).toBeNull();
   await user.click(main.getByRole("button", { name: "Go to it in the list" }));
   expect(document.activeElement).toBe(within(unnamed!).getByRole("heading"));
+});
+
+test("with large text, “Show on the map” leaves room for the larger zoom buttons", async () => {
+  const move = vi.spyOn(LeafletMap.prototype, "panInside");
+  largeText();
+  const { entries, main, pressMap, user } = await openPage();
+  pressMap();
+  await entries();
+  await user.click(main.getByRole("button", { name: "Show Tehkal Police Station on the map" }));
+  expect(move.mock.lastCall![1]).toEqual(roomForSign());
+});
+
+test("a phone number stays on one line: she may read it aloud", async () => {
+  const { entries, pressMap } = await openPage();
+  pressMap();
+  const [police] = await entries();
+  const link = within(police!).getByRole("link", { name: "Call Tehkal Police Station, 091 5278269" });
+  const number = within(link).getByText("091 5278269");
+  expect(number.className).toContain("whitespace-nowrap");
+  // Its size follows this element, which is as wide as the column of the card.
+  expect(link.parentElement!.className).toContain("@container");
 });
 
 test("the Tab key follows the screen: the map is before the list on a phone and beside it on a wide screen", async () => {

@@ -82,9 +82,17 @@ function subscribe(listener: () => void) {
  * the trip, and her routes.
  */
 export function forgetTrip(client: QueryClient) {
-  write(client, { ...NOTHING, accountId: read(client).accountId });
+  forgetKept(client);
   void client.resetQueries({ queryKey: ["trips"] });
   void client.resetQueries({ queryKey: ["dashboard"] });
+}
+
+/**
+ * For news about somebody else's session in this browser. What the server has sent for this account stays until this tab
+ * finds out that its session has ended, and then nothing is left. The account stays, so that an open form goes on.
+ */
+export function forgetKept(client: QueryClient) {
+  write(client, { ...NOTHING, accountId: read(client).accountId });
 }
 
 /** For another page that has asked for the trip. A guest must not read, for example, that a link still works. */
@@ -110,8 +118,23 @@ export function ownerOfKeptTrip(client: QueryClient): string | null {
   return known?.trip ? accountId : null;
 }
 
-export const keepWhileSigningIn = (client: QueryClient, brought: Destination) =>
-  write(client, { ...read(client), brought });
+/** What Check-in shows to a guest at the moment. */
+const offers = new WeakMap<QueryClient, Destination>();
+
+/** For the page that shows `brought` to a guest. Returns the function for when it does not any more. */
+export function offerToKeep(client: QueryClient, brought: Destination) {
+  offers.set(client, brought);
+  return () => void offers.delete(client);
+}
+
+/** For every link to the sign-in page. Only such a press keeps it: a guest who goes away leaves nothing behind. */
+export function keepWhileSigningIn(client: QueryClient) {
+  const brought = offers.get(client);
+  if (brought) write(client, { ...read(client), brought });
+}
+
+/** For a guest who comes back from the sign-in page. */
+export const keptWhileSigningIn = (client: QueryClient) => read(client).brought;
 
 type Changes = { draft?: Partial<Draft> } & Partial<Pick<Kept, "link" | "known" | "contacts">>;
 export type KeptOfHer = ReturnType<typeof useKept>;
