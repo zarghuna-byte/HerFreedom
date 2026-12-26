@@ -30,6 +30,26 @@ export async function comeBackToTheTab() {
   await act(async () => void window.dispatchEvent(new Event("visibilitychange")));
 }
 
+/**
+ * What a screen reader says by itself from now on: an alert that appears, and a box with `role="status"` whenever it
+ * gets new words. Such a box is read as a whole. It says nothing when words only go away, or when the box is new.
+ */
+export function listenIn(place: HTMLElement): string[] {
+  const boxes = () =>
+    new Map([...place.querySelectorAll("[role=status], [role=alert]")].map((box) => [box, box.textContent]));
+  const said: string[] = [];
+  let before = boxes();
+  const observer = new MutationObserver(() => {
+    const now = boxes();
+    for (const [box, words] of now)
+      if (before.has(box) ? !before.get(box)!.includes(words) : box.role === "alert") said.push(words);
+    before = now;
+  });
+  observer.observe(place, { subtree: true, childList: true, characterData: true });
+  onTestFinished(() => observer.disconnect());
+  return said;
+}
+
 /** Answers "who is signed in". Every other request fails, as it does with no network. */
 export function stubMe(me: Partial<Account> | "guest" | "offline") {
   const fetchMock = vi.fn<typeof fetch>(async (url) => {

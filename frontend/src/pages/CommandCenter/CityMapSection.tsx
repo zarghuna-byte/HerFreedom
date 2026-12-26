@@ -5,7 +5,7 @@ import { Link } from "react-router";
 
 import { Button, buttonClass } from "../../components/common/Button";
 import { TryAgain } from "../../components/common/ErrorState";
-import { LoadingTheNewest, NotTheNewest } from "../../components/common/NotTheNewest";
+import { LoadingTheNewest, NewestHaveLoaded, NotTheNewest } from "../../components/common/NotTheNewest";
 import { AreaSummary } from "../../components/maps/AreaSummary";
 import { ChosenOnMap } from "../../components/maps/ChosenOnMap";
 import type { PublicPlace, Selected } from "../../components/maps/details";
@@ -93,6 +93,7 @@ export function CityMapSection({ showNote }: { showNote: boolean }) {
             hotspots.data && <p>{hotspots.data.reason}</p>
           )}
         </div>
+        <NewestHaveLoaded parts={layers} />
         {/* Not among the words above, or a screen reader would say them again when the map arrives. */}
         {groups.length > 0 && (
           <p className="mt-1">

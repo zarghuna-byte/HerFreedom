@@ -3,7 +3,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 
 import { api } from "../../services/api";
-import { ACCOUNT, renderApp, stubMe, WAYS_TO_LOAD_AGAIN } from "../../test-utils";
+import { ACCOUNT, listenIn, renderApp, stubMe, WAYS_TO_LOAD_AGAIN } from "../../test-utils";
 import { FACILITIES, GROUPS, hotspots, incidents, REPORTS, SADDAR, STREETS, SUMMARY } from "./fixtures";
 
 type Reply = object | Promise<object>;
@@ -180,7 +180,66 @@ test("when the newest reports and groups do not load, the old ones stay and the 
   expect(loadingMessages()).toHaveLength(1);
   await act(async () => open());
   await waitFor(() => expect(main.queryByText(/newest .*did not load|loading the newest|not the newest/i)).toBeNull());
-  expect(box.textContent).toMatch(/^The newest have loaded: reports, groups of reports\.2 groups/);
+  expect(box.textContent).toMatch(/^2 groups/);
+  expect(mapSection.getByText("The newest have loaded: groups of reports.")).toBeDefined();
+});
+
+test("each thing that happens to old data is told once", async () => {
+  let works = true;
+  const answer = (reply: object) =>
+    new Promise<object>((resolve) => setTimeout(() => resolve(works ? reply : failed()), 20));
+  const { comeBack, layer, main, user } = await openPage({
+    incidents: () => answer(incidents()),
+    hotspots: () => answer(hotspots(GROUPS)),
+  });
+  await layer(HOTSPOTS).findAllByRole("article");
+  const said = listenIn(screen.getByRole("main"));
+  const hears = async (...words: unknown[]) => {
+    await waitFor(() => expect(said).toHaveLength(words.length));
+    expect(said.splice(0)).toEqual(words);
+  };
+  const reportsFailed = expect.stringMatching(/^The newest reports did not load/);
+  const tryReportsAgain = async () => {
+    const alert = main.getByText("The newest reports did not load").closest<HTMLElement>("[role=alert]")!;
+    await user.click(within(alert.parentElement!).getByRole("button", { name: "Try again" }));
+  };
+
+  works = false;
+  comeBack();
+  await hears(reportsFailed, expect.stringMatching(/^The newest groups of reports did not load/));
+  await tryReportsAgain();
+  await hears(expect.stringMatching(/^Loading the newest: reports\./), reportsFailed);
+  works = true;
+  await tryReportsAgain();
+  await hears(expect.stringMatching(/^Loading the newest: reports\./), "The API counts the reports.");
+  await user.click(layer(HOTSPOTS).getByRole("button", { name: "Try again" }));
+  await hears(
+    expect.stringMatching(/^Loading the newest: groups of reports\./),
+    "The newest have loaded: groups of reports.",
+  );
+  expect(main.queryByRole("alert")).toBeNull();
+
+  // The good news is old now. Nothing that changes later says it again.
+  await user.click(layer("Walkways").getByRole("checkbox"));
+  await layer("Walkways").findAllByText(/none is mapped|about \d+ km|less than 1 km/);
+  await user.click(layer(HOTSPOTS).getByRole("checkbox"));
+  await user.click(layer(HOTSPOTS).getByRole("checkbox"));
+  await layer(HOTSPOTS).findAllByRole("article");
+  expect(said.length).toBeGreaterThan(0);
+  expect(said.filter((words) => /newest/.test(words))).toEqual([]);
+});
+
+test("a layer that did not load is told by its own message only", async () => {
+  let works = true;
+  const { layer, mapSection, user } = await openPage({ layers: () => (works ? STREETS : failed()) });
+  const said = listenIn(screen.getByRole("main"));
+  works = false;
+  await user.click(layer("Walkways").getByRole("checkbox"));
+  await layer("Walkways").findByRole("alert");
+  expect(mapSection.getByText("Not on the map, because it did not load: walkways.")).toBeDefined();
+  expect(said.filter((words) => /did not load/.test(words))).toEqual([
+    expect.stringMatching(/^The walkways did not load/),
+  ]);
 });
 
 test("when “Try again” brings the newest groups only, a screen reader hears it at the map", async () => {
@@ -197,13 +256,14 @@ test("when “Try again” brings the newest groups only, a screen reader hears 
     groups = failed;
     comeBack();
     await layer(HOTSPOTS).findByRole("alert");
-    expect(box.textContent).toMatch(/^Not the newest: groups of reports\.2 groups/);
+    expect(mapSection.getByText("Not the newest: groups of reports.").closest("[role=status]")).toBeNull();
     let finish!: (reply: object) => void;
     groups = () => new Promise((resolve) => (finish = resolve));
     await user.click(layer(HOTSPOTS).getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(box.textContent).toMatch(/^Loading the newest: groups of reports\.2 groups/));
     await act(async () => finish(hotspots(GROUPS))); // the same ones, so no other words on the page change
-    await waitFor(() => expect(box.textContent).toMatch(/^The newest have loaded: groups of reports\.2 groups/));
+    const news = await mapSection.findByText("The newest have loaded: groups of reports.");
+    expect(news.closest("[role=status]")!.textContent).toBe("The newest have loaded: groups of reports.");
     expect(box.isConnected).toBe(true); // a new element would not be told
   }
 });
@@ -271,7 +331,7 @@ test("next to the words about groups, the words about a layer that is not there 
   expect(box.firstElementChild!.textContent).toBe("Still loading: walkways.");
   await act(async () => answer(failed()));
   await layer("Walkways").findByRole("alert");
-  expect(box.firstElementChild!.textContent).toBe("Did not load: walkways.");
+  expect(box.parentElement!.firstElementChild!.textContent).toBe("Did not load: walkways.");
   expect(box.textContent).toContain(PATTERN);
 });
 
