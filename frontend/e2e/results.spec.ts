@@ -3,7 +3,40 @@
 import { readFile } from "node:fs/promises";
 
 import { newAccount } from "./accounts";
-import { ask, checkPage, choosePlace, expect, ready, test } from "./test";
+import { ask, checkPage, choosePlace, expect, inTwoHours, openPage, ready, test } from "./test";
+
+test("the Command Center with its map and with what is around a place", async ({ page }) => {
+  await page.goto("/app");
+  await page.getByRole("heading", { name: "Map", exact: true }).scrollIntoViewIfNeeded();
+  await page.getByRole("button", { name: "Use the middle of the map" }).click();
+  await expect(page.getByRole("list", { name: "Summary of the area" })).toBeVisible();
+  await checkPage(page);
+});
+
+test("the Command Center of somebody who is signed in, with a trip and with saved routes", async ({ newPerson }) => {
+  const page = await newPerson(await newAccount());
+  await page.goto("/app");
+  await expect(page.getByRole("heading", { name: "You have no open trip" })).toBeVisible();
+  await checkPage(page);
+
+  await openPage(page, "Settings & Privacy");
+  await page.getByRole("checkbox", { name: "Keep my recent routes" }).click();
+  await expect(page.getByText("Route history is on.")).toBeVisible();
+  await openPage(page, "SafeRoute");
+  await choosePlace(page, "Start", "University Town");
+  await choosePlace(page, "Destination", "Saddar Bazar");
+  await page.getByRole("button", { name: "Compare routes" }).click();
+  await page.getByRole("button", { name: "Start a check-in for this trip" }).click();
+  await page.getByLabel("When do you expect to arrive?").fill(inTwoHours());
+  await page.getByRole("button", { name: "Start trip" }).click();
+  await expect(page.getByRole("heading", { name: "Your trip to Saddar Bazar" })).toBeVisible();
+
+  await openPage(page, "Command Center");
+  await expect(page.getByRole("heading", { name: "Your trip to Saddar Bazar" })).toBeVisible();
+  const routes = page.getByRole("region", { name: "Your recent routes" });
+  await expect(routes.getByRole("listitem")).toHaveText([/^From University Town to Saddar Bazar/]);
+  await checkPage(page);
+});
 
 test("SafeRoute with routes, with the reasons for one and with its streets", async ({ page }) => {
   await page.goto("/app/route");

@@ -65,6 +65,8 @@ test("after signing out, nothing of her is on the screen, not with Back and not 
   await ask(page, "My name is Zarmina");
   await expect(page.getByRole("log").getByText("I do not know the answer to that.")).toBeVisible();
   await page.getByRole("button", { name: "Minimise chat" }).click();
+  await openPage(page, "Command Center");
+  await expect(page.getByRole("heading", { name: "Your trip to Hayatabad" })).toBeVisible();
   await openPage(page, "Settings & Privacy");
   await page.getByRole("button", { name: "Add a contact" }).click();
   await page.getByRole("dialog").getByLabel("Name").fill("Hira");
@@ -79,6 +81,9 @@ test("after signing out, nothing of her is on the screen, not with Back and not 
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page.getByText("You are signed out on this device")).toBeVisible();
   const inThisTab = await lookFor(page, hers);
+  await inThisTab.expectNone();
+  await page.goBack();
+  await expect(page.getByRole("heading", { name: "Sign in to see your trip" })).toBeVisible();
   await inThisTab.expectNone();
   await page.goBack();
   await expect(page.getByRole("heading", { name: "Sign in to start a trip" })).toBeVisible();
@@ -102,6 +107,9 @@ test("after signing out, nothing of her is on the screen, not with Back and not 
   await page.getByRole("main").getByRole("link", { name: "Sign in" }).click();
   await signIn(page, nextEmail);
   await expect(page.getByRole("combobox", { name: "Where are you going?" })).toHaveValue("");
+  await inThisTab.expectNone();
+  await openPage(page, "Command Center");
+  await expect(page.getByRole("heading", { name: "You have no open trip" })).toBeVisible();
   await inThisTab.expectNone();
   await openPage(page, "Settings & Privacy");
   await expect(page.getByText(nextEmail)).toBeVisible();

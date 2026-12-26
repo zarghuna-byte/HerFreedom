@@ -34,6 +34,10 @@ test("the whole story of a visitor, in the ten steps of the blueprint", async ({
   await test.step("3. She enters the application", async () => {
     await page.getByRole("link", { name: "Explore SheRoute" }).first().click();
     await expect(page).toHaveURL("/app");
+    await expect(page.getByRole("heading", { level: 1, name: "Command Center" })).toBeVisible();
+    const numbers = page.getByRole("region", { name: "Peshawar in public data" });
+    await expect(numbers.getByRole("heading", { level: 3 }).first()).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Where to next?" }).getByRole("link")).toHaveCount(3);
   });
 
   const { place, bands } = REPORTS[info.project.name as keyof typeof REPORTS];
@@ -45,7 +49,7 @@ test("the whole story of a visitor, in the ten steps of the blueprint", async ({
   const onMap = page.getByRole("region", { name: "Reports", exact: true }).getByRole("article").filter({ hasText: line });
 
   await test.step("4. She explores the safety map of the city", async () => {
-    await openPage(page, "Safety Map");
+    await page.getByRole("link", { name: "Open the Safety Map" }).click();
     await expect(page.getByRole("region", { name: "Safety map of Peshawar" })).toBeVisible();
     await expect(page.getByText("An empty part of the map does not mean lower risk.").first()).toBeVisible();
     await choosePlace(page, "Search for a place in Peshawar", place);

@@ -13,8 +13,6 @@ type AppPage = {
   heading?: string;
   /** What the browser reports as an error here, although all is well. */
   error?: RegExp;
-  /** Not built yet. Its test is skipped, and fails as soon as the page is there and this mark is not needed. */
-  soon?: true;
 };
 
 export const PAGES: AppPage[] = [
@@ -28,7 +26,7 @@ export const PAGES: AppPage[] = [
     error: /status of 404 .*\/api\/shared-trips\/no-such-trip\)$/,
   },
   { path: "/no-such-page", title: "Page not found" },
-  { path: "/app", title: "Command Center", soon: true },
+  { path: "/app", title: "Command Center", heading: "Sign in to see your trip" },
   { path: "/app/route", title: "SafeRoute" },
   { path: "/app/map", title: "Safety Map" },
   { path: "/app/risk", title: "Risk Intelligence" },
