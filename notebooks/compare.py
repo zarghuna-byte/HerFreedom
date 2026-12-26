@@ -3,6 +3,7 @@
 UK road-collision study. Not about Peshawar and not about harassment.
 """
 
+import json
 from hashlib import sha256
 from numbers import Real
 from typing import Any
@@ -42,4 +43,6 @@ def numbers_in(result: Any, place: str = "") -> dict[str, Real]:
 
 def checksum(saved: MlResults) -> str:
     """Eight characters that change with everything in the saved results, except the date on which they were made."""
-    return sha256(saved.model_dump_json(exclude={"generated_on"}).encode()).hexdigest()[:8]
+    # Sorted, because the order in the file says nothing.
+    results = json.dumps(saved.model_dump(mode="json", exclude={"generated_on"}), sort_keys=True)
+    return sha256(results.encode()).hexdigest()[:8]
