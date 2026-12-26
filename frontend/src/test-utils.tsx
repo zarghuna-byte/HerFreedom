@@ -27,7 +27,7 @@ export function describedBy(control: HTMLElement): string {
 
 /** Coming back to the tab makes the app ask again who is signed in. */
 export async function comeBackToTheTab() {
-  await act(async () => void window.dispatchEvent(new Event("visibilitychange")));
+  await act(async () => void document.dispatchEvent(new Event("visibilitychange", { bubbles: true })));
 }
 
 /**

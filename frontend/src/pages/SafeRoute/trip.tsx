@@ -1,6 +1,7 @@
 import { Icon } from "../../components/common/Icon";
 import { isRough } from "../../components/maps/LocationMessage";
 import { SIGN } from "../../components/maps/sign";
+import { useEarlierTime } from "../../hooks/useEarlierTime";
 import type { components } from "../../services/api-types";
 import { distance, type Point } from "../../services/area";
 
@@ -27,11 +28,19 @@ export type Stop = {
   name: string | null;
   /** Only for a position that her device found: by how many metres it can be wrong. */
   accuracy?: number | null;
+  /** Only for such a position: when it was found. */
+  foundAt?: number | null;
 };
 
 /** What follows the name of a position. A rough one must not look like an exact one. */
 export const knownTo = (accuracy: number | null = null) =>
   isRough(accuracy) ? `, known to about ${distance(accuracy!)}` : "";
+
+/** An old position of hers gets another name, with its time. */
+export function useNameWithTime(stop: Stop): Stop {
+  const earlier = useEarlierTime(stop.foundAt ?? null);
+  return earlier ? { ...stop, text: `Your earlier position from ${earlier}${knownTo(stop.accuracy)}` } : stop;
+}
 
 /** The shape and the colours of an end, on the map and next to it: a ring at the start, a pin at the destination. */
 export const END_SIGNS = {

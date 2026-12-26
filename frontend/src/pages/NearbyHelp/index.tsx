@@ -13,7 +13,8 @@ import { isRough, LocationMessage } from "../../components/maps/LocationMessage"
 import { lazyMap, MapSlot } from "../../components/maps/MapSlot";
 import { PlaceSearch } from "../../components/maps/PlaceSearch";
 import { forOnePerson } from "../../hooks/forOnePerson";
-import { useLocation } from "../../hooks/useLocation";
+import { useEarlierTime } from "../../hooks/useEarlierTime";
+import { NOT_ASKED, useLocation } from "../../hooks/useLocation";
 import { api, type ApiError } from "../../services/api";
 import type { components } from "../../services/api-types";
 import { distance, type Point } from "../../services/area";
@@ -44,9 +45,14 @@ type Position = {
   name: string;
   /** In metres, when her device found it. */
   accuracy: number | null;
+  /** When her device found it. */
+  foundAt: number | null;
   /** New for each search and each found position. A point that she pressed takes over the one before. */
   view: number;
 };
+
+const HERS = { label: "Your position", name: "your position" };
+const EARLIER = { label: "Your earlier position", name: "your earlier position" };
 
 export default forOnePerson(NearbyHelp);
 
@@ -64,13 +70,18 @@ function NearbyHelp() {
   const [map, setMap] = useState<LeafletMap | null>(null); // null until the file of the map is here
   const mapSection = useRef<HTMLElement>(null);
   const listHeading = useRef<HTMLHeadingElement>(null);
+  const locationButton = useRef<HTMLButtonElement>(null);
   const isWide = useIsWide();
 
   // The last thing she did counts. So a late answer of the browser does not replace a place that she chose meanwhile.
-  const position: Position | null =
-    usesLocation && location.point
-      ? { point: location.point, accuracy: location.accuracy, label: "Your position", name: "your position", view: views }
-      : picked;
+  const { point: found, accuracy, foundAt } = location;
+  const chosen: Position | null =
+    usesLocation && found ? { ...HERS, point: found, accuracy, foundAt, view: views } : picked;
+  const earlier = useEarlierTime(chosen?.foundAt ?? null);
+  const position =
+    chosen && earlier
+      ? { ...chosen, label: `${EARLIER.label} from ${earlier}`, name: `${EARLIER.name} from ${earlier}` }
+      : chosen;
   const types = ticked.length ? ticked : TYPES_AT_FIRST;
   const radius = RADII[step]!;
   const wider = RADII[step + 1];
@@ -81,7 +92,9 @@ function NearbyHelp() {
   const circleZoom = map && position?.accuracy ? zoomOfCircle(map, position.point, position.accuracy) : Infinity;
   const zoomKey = [map !== null, position?.view ?? 0, step].join();
   const aboutCircle =
-    map && circleZoom >= map.getMinZoom() && " The circle on the map shows where you can be.";
+    map &&
+    circleZoom >= map.getMinZoom() &&
+    ` The circle on the map shows where you ${position?.label === HERS.label ? "can be" : "may have been"}.`;
 
   const nearby = useQuery<Facility[], ApiError>({
     queryKey: ["nearby", position?.point, types, radius.metres],
@@ -113,7 +126,7 @@ function NearbyHelp() {
   const marked = !facilities || facilities.some(({ id }) => id === selected?.id) ? selected : null;
 
   function choosePosition(point: Point, label: string, name: string, view: number) {
-    setPicked({ point, label, name, accuracy: null, view });
+    setPicked({ point, label, name, accuracy: null, foundAt: null, view });
     setViews(views + 1);
     setUsesLocation(false);
     setSelected(null);
@@ -128,12 +141,16 @@ function NearbyHelp() {
 
   function askForLocation() {
     // What is on the screen stays there while the browser is asked, and also when it fails.
-    if (usesLocation && location.point) {
-      setPicked({ ...position!, label: "Your earlier position", name: "your earlier position" });
-    }
+    if (usesLocation && found) setPicked({ ...chosen!, ...EARLIER });
     setViews(views + 1);
     setUsesLocation(true);
     location.request();
+  }
+
+  /** From the button at the list. What comes of the press is told under the first button. */
+  function askAtTheTop() {
+    locationButton.current!.focus();
+    askForLocation();
   }
 
   function tick(type: FacilityType) {
@@ -195,8 +212,8 @@ function NearbyHelp() {
             <p>The map is not complete, so there can still be places that it does not show.</p>
             {isRough(position.accuracy) && (
               <p className="mt-2">
-                Your position is not exact. It can be wrong by about {distance(position.accuracy!)}, so places close to
-                you can be missing here.{aboutCircle}
+                {position.label} is not exact. It can be wrong by about {distance(position.accuracy!)}, so places close
+                to it can be missing here.{aboutCircle}
               </p>
             )}
           </EmptyState>
@@ -206,6 +223,12 @@ function NearbyHelp() {
       </div>
       {/* Not announced, or each tick would be announced twice. */}
       {nearby.isPending && count}
+      {earlier && (
+        <Button variant="secondary" className="mt-3" onClick={askAtTheTop}>
+          <Icon name="locate" />
+          Use my location
+        </Button>
+      )}
       <div className="mt-3 space-y-4">
         {!position && <p>Choose a position first. Then the closest places are listed here.</p>}
         {nearby.error && (
@@ -223,7 +246,7 @@ function NearbyHelp() {
           <>
             {isRough(position.accuracy) && (
               <p className="rounded-control bg-amber-soft px-4 py-3 text-amber">
-                Your position is not exact, so these distances can be wrong by about {distance(position.accuracy!)}.
+                {position.label} is not exact, so these distances can be wrong by about {distance(position.accuracy!)}.
                 {aboutCircle}
               </p>
             )}
@@ -310,7 +333,7 @@ function NearbyHelp() {
             Choose a position
           </h2>
           <div className="mt-3 flex flex-wrap gap-2">
-            <Button aria-describedby="location-use" onClick={askForLocation}>
+            <Button ref={locationButton} aria-describedby="location-use" onClick={askForLocation}>
               <Icon name="locate" />
               Use my location
             </Button>
@@ -324,7 +347,7 @@ function NearbyHelp() {
             SheRoute asks for your position only when you press this button. It is used to list places and to move the
             map. Then the server of the map pictures can see which area you look at. SheRoute does not save your position.
           </p>
-          <LocationMessage location={usesLocation ? location : { point: null, accuracy: null, status: "idle" }}>
+          <LocationMessage location={usesLocation ? location : NOT_ASKED}>
             {map ? "Search for a place or press on the map instead." : "Search for a place instead."}
           </LocationMessage>
           <div className="mt-4">

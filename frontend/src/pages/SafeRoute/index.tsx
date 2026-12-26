@@ -13,7 +13,7 @@ import { lazyMap, MapSlot } from "../../components/maps/MapSlot";
 import { PlaceSearch } from "../../components/maps/PlaceSearch";
 import { type RouteId, routeLegend } from "../../components/maps/route-lines";
 import { forOnePerson } from "../../hooks/forOnePerson";
-import { type Location, useLocation } from "../../hooks/useLocation";
+import { NOT_ASKED, useLocation } from "../../hooks/useLocation";
 import type { ApiError } from "../../services/api";
 import { distance } from "../../services/area";
 import { Results } from "./Results";
@@ -31,6 +31,7 @@ import {
   type Question,
   type Stop,
   streetName,
+  useNameWithTime,
   walkwayOf,
 } from "./trip";
 import { useComparison } from "./useComparison";
@@ -44,7 +45,6 @@ const MAP_HEIGHT =
 const WIDE = "(min-width: 64rem)"; // `lg` in Tailwind: the map is beside the cards
 
 const EMPTY: Stop = { text: "", point: null, name: null };
-const NOT_ASKED: Location = { point: null, accuracy: null, status: "idle" };
 const NO_OPTIONS: Option[] = [];
 
 const other = (end: End): End => (end === "origin" ? "destination" : "origin");
@@ -74,11 +74,13 @@ function SafeRoute() {
   const mapBox = useRef<HTMLDivElement>(null);
 
   // The last thing she did counts. So a late answer of the browser does not replace an end that she chose meanwhile.
-  const { point, accuracy } = location;
+  const { point, accuracy, foundAt } = location;
   const position = locationIsFor &&
-    point && { text: `Your position${knownTo(accuracy)}`, point, name: null, accuracy };
-  const trip = position ? { ...stops, [locationIsFor]: position } : stops;
-  const { origin, destination } = trip;
+    point && { text: `Your position${knownTo(accuracy)}`, point, name: null, accuracy, foundAt };
+  const ends = position ? { ...stops, [locationIsFor]: position } : stops;
+  const origin = useNameWithTime(ends.origin);
+  const destination = useNameWithTime(ends.destination);
+  const trip = { origin, destination };
 
   const question: Question | null =
     origin.point && destination.point
@@ -124,7 +126,7 @@ function SafeRoute() {
     // What is chosen stays until the browser answers, and also when it fails.
     if (position) {
       const earlier = { ...position, text: `Your earlier position${knownTo(accuracy)}` };
-      setStops({ ...trip, [locationIsFor]: earlier });
+      setStops({ ...stops, [locationIsFor]: earlier });
     }
     setLocationIsFor(end);
     location.request();

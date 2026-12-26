@@ -3,7 +3,14 @@ import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
 import { api } from "../../services/api";
 import type { components } from "../../services/api-types";
-import { ACCOUNT, renderApp, stubGeolocation, stubMe, WAYS_TO_LOAD_AGAIN } from "../../test-utils";
+import {
+  ACCOUNT,
+  comeBackToTheTab,
+  renderApp,
+  stubGeolocation,
+  stubMe,
+  WAYS_TO_LOAD_AGAIN,
+} from "../../test-utils";
 
 type Facility = components["schemas"]["FacilityOut"];
 type Search = components["schemas"]["NearbySearch"];
@@ -255,6 +262,57 @@ test("asking again keeps the list, under the name of an earlier position, also w
   act(() => browser.answer({ lat: 34.02, lon: 71.55 }));
   expect(await findLine(/within 2 km of your position/)).toBeDefined();
   expect(asked).toHaveLength(2);
+});
+
+test("after 10 minutes it is her earlier position with its time, and only a press asks again", async () => {
+  vi.useFakeTimers({ now: Date.parse("2026-12-14T04:21:30Z"), toFake: ["Date"] }); // 09:21 in Peshawar
+  onTestFinished(() => void vi.useRealTimers());
+  const { asked, browser, entries, main, map, pressLocation, user } = await openPage();
+  await pressLocation();
+  act(() => browser.answer(HERE, 3400));
+  await entries();
+  vi.setSystemTime(Date.parse("2026-12-14T04:31:00Z"));
+  await comeBackToTheTab();
+  expect(line(/^2 places within 2 km of your position, closest first/)).toBeDefined();
+  const topButton = main.getByRole("button", { name: "Use my location" });
+
+  vi.setSystemTime(Date.parse("2026-12-14T12:21:30Z"));
+  await comeBackToTheTab();
+  expect(line(/^2 places within 2 km of your earlier position from 09:21, closest first/)).toBeDefined();
+  expect(within(map).getByRole("img", { name: "Your earlier position from 09:21" })).toBeDefined();
+  expect(main.getByText(/^Your position was found at 09:21, and you may be somewhere else now/)).toBeDefined();
+  expect(main.getByText(/can be wrong by about 3\.4 km/).textContent).toBe(
+    "Your earlier position from 09:21 is not exact, so these distances can be wrong by about 3.4 km. " +
+      "The circle on the map shows where you may have been.",
+  );
+  expect(screen.getByRole("main").textContent).not.toMatch(/of your position|where you can be/);
+  expect(browser.asked).toHaveBeenCalledTimes(1);
+  expect(asked).toHaveLength(1);
+
+  // Beside the list there is a second one. What comes of it is told under the first.
+  const besideList = main.getAllByRole("button", { name: "Use my location" }).find((button) => button !== topButton)!;
+  await user.click(besideList);
+  expect(document.activeElement).toBe(topButton);
+  expect(browser.asked).toHaveBeenCalledTimes(2);
+  act(() => browser.fail(2));
+  expect(line(/^2 places within 2 km of your earlier position from 09:21, closest first/)).toBeDefined();
+  await user.click(topButton);
+  act(() => browser.answer({ lat: 34.02, lon: 71.55 }));
+  expect(await findLine(/^2 places within 2 km of your position, closest first/)).toBeDefined();
+  expect(main.getAllByRole("button", { name: "Use my location" })).toEqual([topButton]);
+});
+
+test("a list without a place also says that the position is an old one", async () => {
+  vi.useFakeTimers({ now: Date.parse("2026-12-14T18:50:00Z"), toFake: ["Date"] }); // 23:50 in Peshawar
+  onTestFinished(() => void vi.useRealTimers());
+  const { browser, main, pressLocation } = await openPage({ nearby: () => [] });
+  await pressLocation();
+  act(() => browser.answer(HERE, 3400));
+  await main.findByText(/^Nothing is on the map within 2 km/);
+  vi.setSystemTime(Date.parse("2026-12-15T04:00:00Z"));
+  await comeBackToTheTab();
+  expect(main.getByText(/^Your earlier position from 23:50 yesterday is not exact/)).toBeDefined();
+  expect(main.getAllByRole("button", { name: "Use my location" })).toHaveLength(2);
 });
 
 test("after she chose another place, her old position does not come back", async () => {

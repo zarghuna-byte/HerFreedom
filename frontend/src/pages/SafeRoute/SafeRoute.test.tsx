@@ -4,7 +4,7 @@ import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
 import { api } from "../../services/api";
 import type { components } from "../../services/api-types";
-import { ACCOUNT, renderApp, stubGeolocation, stubMe } from "../../test-utils";
+import { ACCOUNT, comeBackToTheTab, renderApp, stubGeolocation, stubMe } from "../../test-utils";
 
 type Schemas = components["schemas"];
 type Question = Schemas["RouteCompareRequest"];
@@ -375,6 +375,34 @@ test("asking for her position again keeps the earlier one, under that name, unti
   expect(field("Start").value).toBe("Your earlier position");
   act(() => browser.fail(2));
   expect(field("Start").value).toBe("Your earlier position");
+});
+
+test("after 10 minutes it is her earlier position with its time, at both ends, and nothing is asked or compared", async () => {
+  vi.useFakeTimers({ now: Date.parse("2026-12-14T04:21:30Z"), toFake: ["Date"] }); // 09:21 in Peshawar
+  onTestFinished(() => void vi.useRealTimers());
+  const { asked, browser, cards, compare, field, main, map, press } = await openPage();
+  await press("Use my location as the start");
+  act(() => browser.answer(HERE, 4000));
+  vi.setSystemTime(Date.parse("2026-12-14T04:29:30Z"));
+  await press("Use my location as the destination");
+  act(() => browser.answer({ lat: 34.02, lon: 71.55 }));
+  await compare();
+  await cards();
+  vi.setSystemTime(Date.parse("2026-12-14T04:32:00Z"));
+  await comeBackToTheTab();
+  expect(field("Start").value).toBe("Your earlier position from 09:21, known to about 4 km");
+  expect(field("Destination").value).toBe("Your position");
+
+  vi.setSystemTime(Date.parse("2026-12-15T04:00:00Z"));
+  await comeBackToTheTab();
+  expect(field("Start").value).toBe("Your earlier position from 09:21 yesterday, known to about 4 km");
+  expect(field("Destination").value).toBe("Your earlier position from 09:29 yesterday");
+  expect(within(map).getByRole("img", { name: /^Destination: Your earlier position from 09:29/ })).toBeDefined();
+  expect(main.getByText(/^Your position was found at 09:29 yesterday/).textContent).toContain("“Use my location”");
+  expect(browser.asked).toHaveBeenCalledTimes(2);
+  expect(asked).toHaveLength(1);
+  expect(await cards()).toHaveLength(3); // the routes are still those between the two places
+  expect(main.queryByText(/Your choices changed/)).toBeNull();
 });
 
 test("her position moves to the other end when that is what she asks for", async () => {

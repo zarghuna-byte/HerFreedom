@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import { useEarlierTime } from "../../hooks/useEarlierTime";
 import type { Location, LocationStatus } from "../../hooks/useLocation";
 import { distance } from "../../services/area";
 
@@ -29,12 +30,17 @@ type LocationMessageProps = {
  * What became of a press on "Use my location". Keep it on the page from the start, so that screen readers notice
  * the change. What the position is used for, and whether it is saved, is for the page to say, before the press.
  */
-export function LocationMessage({ location: { status, accuracy }, children }: LocationMessageProps) {
+export function LocationMessage({ location: { status, accuracy, foundAt }, children }: LocationMessageProps) {
+  const earlier = useEarlierTime(foundAt);
   const rough = isRough(accuracy);
   const isWarning = rough || status === "denied" || status === "unavailable" || status === "outside_area";
   return (
     <div role="status" className="mt-2 text-sm empty:mt-0">
-      {isWarning ? (
+      {earlier ? (
+        <p className="rounded-control bg-amber-soft px-4 py-3 text-amber">
+          {`Your position was found at ${earlier}, and you may be somewhere else now. Press “Use my location” to look again.`}
+        </p>
+      ) : isWarning ? (
         <p className="rounded-control bg-amber-soft px-4 py-3 text-amber">
           {rough ? `Your device knows your position only to about ${distance(accuracy!)}.` : TEXT[status]} {children}
         </p>
