@@ -42,8 +42,8 @@ How much the map knows:
 
 | Number | Value | Place in `data/geographic/manifest.json` |
 |---|---|---|
-| Pieces of street in the walking network | 79,282 | `counts.walk_edges` |
-| Pieces of street in the driving network | 60,777 | `counts.drive_edges` |
+| Pieces of street in the walking network, each direction counted | 79,282 | `counts.walk_edges` |
+| Pieces of street in the driving network, each direction counted | 60,777 | `counts.drive_edges` |
 | Share of the walking network where the map says if there is a walkway | 14.95% | `coverage.walkway` |
 | Share of the walking network where the map says if there is street lighting | 0.023% | `coverage.lit` |
 | Hospitals | 40 | `counts.hospital` |
@@ -72,6 +72,8 @@ K-Means always finds groups, also where there are none. So a group is shown only
 - The groups are clearly separate from each other.
 - The group has enough reports.
 - It fits into a small circle, and nearly all reports around it are inside that circle.
+
+There is one exception. K-Means makes at least two groups, so it cannot find that nearly all reports are in one place. When no group passes, SheRoute looks at all reports together as one group. Then the first rule does not apply, but the other two do.
 
 Otherwise the page says: "No clear concentration in the reports. That does not mean lower risk." A group is a pattern in the reports, not proof about a place. Busy places get more reports because more people pass there.
 

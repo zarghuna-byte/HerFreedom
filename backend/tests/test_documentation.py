@@ -5,11 +5,22 @@ A table that quotes numbers names its file in the header, "Place in `file`", and
 
 import json
 import re
+from datetime import timedelta
 from decimal import ROUND_DOWN, Decimal
 
 import pytest
 
+from backend.api import map, routes
 from backend.config import REPO_ROOT
+from backend.geo import area, build_peshawar
+from backend.services import (
+    auth_service,
+    chatbot_service,
+    report_service,
+    route_service,
+    safety_service,
+    trip_service,
+)
 from backend.services.facility_service import emergency_contacts
 from backend.services.insight_service import REPORTS_LICENCE
 from backend.tests.test_copy import BANNED_PHRASES, find
@@ -67,6 +78,67 @@ def test_the_scores_on_the_training_years_are_in_the_notebook():
     limitations, notebook = read("documentation/limitations.md"), read("notebooks/03_supervised_learning.ipynb")
     scores = re.search(r"scored (0\.\d+) .* and logistic regression (0\.\d+)", limitations).groups()
     assert [score for score in scores if score not in notebook] == []
+
+
+def settings_table(heading: str) -> dict[str, str]:
+    """What a table of architecture.md says, by the first name from the code in each row.
+
+    The last cell of a row lists names and their file. "Same file" is the file of the row above.
+    """
+    section = read("documentation/architecture.md").partition(f"\n## {heading}\n")[2].partition("\n## ")[0]
+    values, file = {}, ""
+    for row in re.findall(r"^\|(.*`.*)\|$", section, re.MULTILINE):
+        _, value, *_, where = re.split(r"\s*\|\s*", row.strip())
+        *names, last = re.findall(r"`([^`]+)`", where)
+        if last.endswith(".py"):
+            file = last
+        else:
+            names.append(last)
+        assert [name for name in names if not re.search(rf"\b{name}\b", read(file))] == []
+        values[names[0]] = value
+    return values
+
+
+def test_the_limits_are_the_ones_in_the_code(app):
+    limits = app.state
+    assert settings_table("Limits against abuse") == {
+        "login_limiter": f"{limits.login_limiter.limit} in {limits.login_limiter.window_s / 60:g} minutes",
+        "HASHES_FOR_ONE_ADDRESS": f"{auth_service.HASHES_FOR_ONE_ADDRESS} from one internet address, "
+        f"{auth_service.HASHES_AT_ONCE + auth_service.HASHES_WAITING} in all",
+        "route_limiter": f"{limits.route_limiter.limit} in {limits.route_limiter.window_s / 60:g} minute",
+        "COMPARING_AT_ONCE": f"{routes.COMPARING_AT_ONCE + routes.WAITING} in all",
+        "CALCULATIONS_AT_MOST": f"{map.CALCULATIONS_AT_MOST} in all",
+        "shared_trip_limiter": f"{limits.shared_trip_limiter.limit} in {limits.shared_trip_limiter.window_s / 60:g} minute",
+        "REPORTS_PER_HOUR": f"{report_service.REPORTS_PER_HOUR} in an hour",
+    }
+
+
+def test_the_settings_of_the_methods_are_the_ones_in_the_code():
+    cost = {preference: f"{extra:.0%}" for preference, extra in route_service.EXTRA_COST.items()}
+    only_a_walkway = route_service.cost_factor({"walkway": "yes", "near_facility": False}, "infrastructure", "walk")
+    share_nearby = (only_a_walkway - 1) / route_service.EXTRA_COST["infrastructure"]
+    assert settings_table("Settings of the methods") == {
+        "MAX_METRES_TO_ROAD": f"{route_service.MAX_METRES_TO_ROAD} m",
+        "WALKING_KPH": f"{route_service.WALKING_KPH} km/h",
+        "EXTRA_COST": f"Infrastructure {cost['infrastructure']}, Balanced {cost['balanced']}, Shortest {cost['shortest']}",
+        "cost_factor": f"{1 - share_nearby:.0%} the walkway, {share_nearby:.0%} a place nearby",
+        # test_geo_store.py holds on to the half.
+        "NEAR_FACILITY_METRES": f"Half of the street within {build_peshawar.NEAR_FACILITY_METRES} m",
+        "MAX_TIMES_LONGER": f"{route_service.MAX_TIMES_LONGER} times the shortest one",
+        "CELL_DEGREES": f"{area.CELL_DEGREES} degrees, about 250 m",
+        "MIN_SENSITIVE_IN_CELL": f"{report_service.MIN_SENSITIVE_IN_CELL}",
+        "KEEP_MODERATED_TEXT": f"{report_service.KEEP_MODERATED_TEXT.days} days after the decision, "
+        f"{report_service.KEEP_PENDING_TEXT.days} days without one",
+        "MIN_LOCAL_REPORTS": f"{area.MIN_LOCAL_REPORTS}",
+        "MIN_CLUSTER_REPORTS": f"{safety_service.MIN_CLUSTER_REPORTS}",
+        "MIN_SILHOUETTE": f"{safety_service.MIN_SILHOUETTE:.2f}",
+        "MIN_RADIUS_M": f"{safety_service.MIN_RADIUS_M} m to {safety_service.MAX_RADIUS_M} m",
+        "MIN_SHARE_INSIDE": f"{safety_service.MIN_SHARE_INSIDE:.0%}",
+        "MAX_SHOWN": f"{safety_service.MAX_SHOWN}",
+        "ALERT_AFTER": f"{trip_service.ALERT_AFTER / timedelta(minutes=1):g} minutes",
+        "CLOSES_AFTER": f"{trip_service.CLOSES_AFTER / timedelta(hours=1):g} hours after its arrival time",
+        "CLEARLY_MEANT": f"{chatbot_service.CLEARLY_MEANT}, and {chatbot_service.CLOSE_ENOUGH} to suggest a question",
+    }
 
 
 def test_the_emergency_numbers_are_the_ones_in_the_app():

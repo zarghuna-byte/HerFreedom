@@ -69,8 +69,9 @@ sequenceDiagram
   participant R as Route service
   participant D as Database
   B->>A: POST /api/routes/compare
-  A->>A: Did it come from our own page? Is the input valid?
+  A->>A: Did it come from our own page?
   A->>A: Too many from this internet address?
+  A->>A: Is the input valid?
   A->>D: Public reports
   A->>R: Start, destination, choice
   R-->>A: Up to three options with facts
@@ -80,7 +81,7 @@ sequenceDiagram
   A-->>B: The options, or an error in plain words
 ```
 
-In words: the API refuses a request that another website sent, checks the input and counts the request. Then the route service searches the streets, which are already in memory. The route is saved only for a person who is signed in and has turned route history on.
+In words: the API refuses a request that another website sent, counts the request, and checks the input. So a request with a mistake in it counts too. Then the route service searches the streets, which are already in memory. The route is saved only for a person who is signed in and has turned route history on.
 
 Every error has the same shape, `{"detail": {"code": "...", "message": "..."}}`. The page shows the message, so it is written for people.
 
@@ -126,6 +127,7 @@ When it starts, it also loads the map in the background. Until that is ready, th
 - Pages of trip links ask search engines not to list them.
 - The access log is off, and the error log leaves out the messages of errors, because both could hold personal details.
 - SQLite overwrites what is deleted (`secure_delete`).
+- Other accounts on the same computer cannot read the database file. SheRoute sets its mode to 600 each time it opens the file. This is about SQLite only. Another kind of database needs its own protection.
 
 ## Settings
 
@@ -141,12 +143,17 @@ When it starts, it also loads the map in the background. Until that is ready, th
 
 ## Limits against abuse
 
-| What | Limit | Where in the code |
-|---|---|---|
-| Wrong passwords, for one email address from one internet address | 10 in 15 minutes | `login_limiter` in `backend/main.py` |
-| Route comparisons from one internet address | 30 a minute | `route_limiter` in `backend/main.py` |
-| Wrong trip links from one internet address | 60 a minute | `shared_trip_limiter` in `backend/main.py` |
-| Reports from one internet address | From the sixth in an hour, a report gets a mark and moderators see it last. It is not refused | `REPORTS_PER_HOUR` in `backend/services/report_service.py` |
+| What | Limit | What happens after it | Where in the code |
+|---|---|---|---|
+| Wrong passwords, for one email address from one internet address | 10 in 15 minutes | 429, also for the right password | `login_limiter` in `backend/main.py` |
+| Passwords that are being checked or wait for it, to sign in, to register, or to change or delete an account | 4 from one internet address, 20 in all | 429 | `HASHES_FOR_ONE_ADDRESS`, `HASHES_AT_ONCE`, `HASHES_WAITING` in `backend/services/auth_service.py` |
+| Route comparisons from one internet address | 30 in 1 minute | 429 | `route_limiter` in `backend/main.py` |
+| Route comparisons that run or wait | 18 in all | 503 | `COMPARING_AT_ONCE`, `WAITING` in `backend/api/routes.py` |
+| Searches for hotspots that run or wait. People with the same filters share one | 20 in all | 503 | `CALCULATIONS_AT_MOST` in `backend/api/map.py` |
+| Wrong trip links from one internet address | 60 in 1 minute | 429 for wrong links. A link that works still opens | `shared_trip_limiter` in `backend/main.py` |
+| Reports from one internet address | 5 in an hour | Nothing is refused. The report gets a mark, and moderators see it last | `REPORTS_PER_HOUR` in `backend/services/report_service.py` |
+
+A 429 has the code `rate_limited`, and a 503 has the code `too_busy`. Both come with a message in plain words.
 
 IPv6 addresses are counted in blocks of the size that one connection usually gets (/64).
 
@@ -158,9 +165,9 @@ IPv6 addresses are counted in blocks of the size that one connection usually get
 |---|---|---|
 | Farthest that a start or a destination may be from a street | 500 m | `MAX_METRES_TO_ROAD` in `backend/services/route_service.py` |
 | Walking speed | 4.5 km/h | `WALKING_KPH`, same file |
-| Extra cost of a metre without any infrastructure | Infrastructure 100%, Balanced 50%, Shortest none | `EXTRA_COST`, same file |
+| Extra cost of a metre without any infrastructure | Infrastructure 100%, Balanced 50%, Shortest 0% | `EXTRA_COST`, same file |
 | What counts as infrastructure when walking | 70% the walkway, 30% a place nearby | `cost_factor`, same file |
-| What counts as a place nearby | Half of the street within 150 m | `near_facility` in `backend/geo/build_peshawar.py` |
+| What counts as a place nearby | Half of the street within 150 m | `NEAR_FACILITY_METRES`, `near_facility` in `backend/geo/build_peshawar.py` |
 | Longest route that is still shown | 1.5 times the shortest one | `MAX_TIMES_LONGER` in `backend/services/route_service.py` |
 | Side of a map square | 0.0025 degrees, about 250 m | `CELL_DEGREES` in `backend/geo/area.py` |
 | Sensitive reports that must be in one square | 3 | `MIN_SENSITIVE_IN_CELL` in `backend/services/report_service.py` |
@@ -181,4 +188,4 @@ IPv6 addresses are counted in blocks of the size that one connection usually get
 - After a change to `requirements.in`, make `requirements.txt` again. The command is at the top of that file.
 - Emergency numbers have one place, `frontend/src/content/emergency-contacts.json`. The pages, Rumi and the API all read it.
 - When you change what is stored, change the page Settings & Privacy and [privacy.md](privacy.md) too.
-- `make test` checks the server, the pages, the types and the numbers in the documents.
+- `make test` checks the server, the pages and the types. It also compares some parts of the documents with the files and the code: the tables about limits and settings on this page, the tables with results in [methodology.md](methodology.md) and [limitations.md](limitations.md), and the emergency numbers in [data-sources.md](data-sources.md). Most numbers in sentences are not checked. Read those again yourself.
