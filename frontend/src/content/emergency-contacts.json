@@ -29,11 +29,11 @@
     "number": "911",
     "for": "One number for the police, Rescue 1122 and domestic violence support",
     "hours_label": null,
-    "hours_note": "News reports say 24 hours a day, for example Dawn on 2 July 2026. We could not check this on a government page.",
+    "hours_note": "News reports say 24 hours a day, for example Dawn on 2 July 2026. On a government page we could check only the number, not the hours.",
     "hours_source_url": "https://www.dawn.com/news/2012368",
-    "source_url": "https://www.dawn.com/news/2012368",
-    "checked_on": "2026-12-25",
-    "confirmed": false
+    "source_url": "https://hd.kp.gov.pk/home",
+    "checked_on": "2026-12-26",
+    "confirmed": true
   },
   {
     "id": "human-rights-1099",

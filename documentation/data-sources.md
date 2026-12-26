@@ -52,12 +52,12 @@ The app shows these six. "Confirmed" means that a page of the government gives t
 |---|---|---|---|---|
 | Rescue 1122 | 1122 | https://rescuekp.gov.pk/ | 2026-12-25 | Yes |
 | Police | 15 | https://www.kppolice.gov.pk/contact.php?pid=56 | 2026-12-25 | Yes |
-| Pakhtunkhwa Emergency Helpline | 911 | https://www.dawn.com/news/2012368 | 2026-12-25 | **No** |
+| Pakhtunkhwa Emergency Helpline | 911 | https://hd.kp.gov.pk/home | 2026-12-26 | Yes |
 | Human Rights helpline | 1099 | https://mohr.gov.pk/Detail/YWRiYjU0NzktMGE2Zi00NDYyLTljNzktMTA2N2M2MjBlZWZl | 2026-12-25 | Yes |
 | Bolo helpline for women | 0800-22227 | https://swkpk.gov.pk/bolohelpline.php | 2026-12-25 | Yes |
 | Rozan Counseling Helpline | 0800-22444 | https://rozan.org/rozan-counseling-helpline/ | 2026-12-25 | **No** |
 
-- **911** comes from news reports. We could not check it on a government page.
+- **911** is on the page of the Home Department of Khyber Pakhtunkhwa. What it is for and its hours come from news reports, for example [Dawn on 2 July 2026](https://www.dawn.com/news/2012368). We could not check the hours on a government page.
 - **Rozan** gives its number on its own website. We could not confirm it on a government page. It is a counselling line, open on weekdays during the day. It is not an emergency line and not a crisis line for thoughts of suicide.
 - **Opening hours** of the police, 1099 and Bolo come from a [directory](https://wdd.punjab.gov.pk/system/files/Referral%20Directory%20KPK_UNTF_0.pdf) with information collected up to April 2023, so they may be out of date. The app says so.
 

@@ -906,13 +906,15 @@ def test_notes_are_short_and_have_their_link_in_its_own_field(contacts_by_number
         assert "http" not in contact["hours_note"] and len(contact["hours_note"]) <= 260
         assert "no date" not in contact["hours_note"]
     assert contacts_by_number["1122"]["hours_source_url"] is None  # its note gives no hours
-    assert contacts_by_number["911"]["hours_source_url"] == contacts_by_number["911"]["source_url"]
 
 
-def test_911_is_not_confirmed_and_says_who_reports_the_hours(contacts_by_number):
+def test_911_is_confirmed_and_says_that_its_hours_are_not(contacts_by_number):
     contact = contacts_by_number["911"]
-    assert contact["confirmed"] is False
+    assert contact["confirmed"] is True
+    assert (contact["source_url"], contact["checked_on"]) == ("https://hd.kp.gov.pk/home", "2026-12-26")
     assert "News reports" in contact["hours_note"] and "Dawn" in contact["hours_note"]
+    assert "On a government page we could check only the number, not the hours." in contact["hours_note"]
+    assert contact["hours_source_url"] == "https://www.dawn.com/news/2012368"
     for service in ("police", "Rescue 1122", "domestic violence"):
         assert service in contact["for"]
 
