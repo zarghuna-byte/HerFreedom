@@ -279,6 +279,19 @@ def request_during(app, db):
     return send
 
 
+def test_a_position_that_waited_for_the_stop_is_refused(her, start, db, clock, request_during):
+    start(share_enabled=True, share_location=True)
+    user_id = saved_trip(db).user_id
+    db.rollback()
+
+    def stop_sharing(slow_request):
+        trip_service.stop_sharing(trip_service.find_trip_to_change(slow_request, user_id, clock.now))
+
+    response = request_during(stop_sharing, lambda: check_in(her, location=ON_THE_WAY))
+    assert_error(response, 422, "location_sharing_off")
+    assert_nothing_shared(db)
+
+
 CHANGES = {
     "start": lambda her, start: start(),
     "check in": lambda her, start: check_in(her),

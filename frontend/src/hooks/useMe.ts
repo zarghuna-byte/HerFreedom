@@ -54,6 +54,15 @@ export function useMe(): Me {
   return data ? { status: "signed-in", account: data } : { status: "guest", account: null };
 }
 
+/**
+ * The id of the account of the last check that worked, null for a guest and undefined when there was none. For pages
+ * with personal data: a check that fails does not mean that she is signed out.
+ */
+export function useAccountId(): string | null | undefined {
+  const { data } = useQuery(meQuery);
+  return data === undefined ? undefined : (data?.id ?? null);
+}
+
 type PersonChange = (client: QueryClient, accountId: string | null) => void;
 const personListeners = new Set<PersonChange>();
 const tellPersonChange: PersonChange = (...change) => personListeners.forEach((listener) => listener(...change));
@@ -71,7 +80,8 @@ export function onPersonChange(listener: PersonChange) {
  * `null` means guest. Nothing that was loaded before stays in memory, except a query with
  * `meta: { public: true }`. Use that only for data that is the same for everyone.
  *
- * The key of a query with personal data must carry the account id: `["trips", account.id]`.
+ * The key of a query with personal data must carry the account id: `["trips", account.id]`. Its request must carry the
+ * same one, and `api.get` refuses to go without it.
  */
 export function changeAccount(client: QueryClient, account: Account | null) {
   switchAccount(client, account);

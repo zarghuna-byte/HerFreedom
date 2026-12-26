@@ -1,4 +1,5 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
 import { signInRequired, stubServer } from "../test-server";
@@ -8,6 +9,7 @@ import type { Account } from "./useMe";
 // Amina's page is open. Bushra signs in in another tab or window of the same browser, and this page does not know it.
 
 const BUSHRA: Account = { ...ACCOUNT, id: "account-2", email: "bushra@example.com", display_name: "Bushra" };
+const NOT_DONE = /Another account has signed in here\. Something that was pressed .* was not done\./;
 const REASON = "Another account is signed in on this device now. To go on with your own, please sign in again.";
 
 const tripTo = (destination_name: string, id: string) => ({
@@ -35,6 +37,10 @@ const text = () => document.body.textContent!;
 const main = () => within(screen.getByRole("main"));
 const nameOnPage = (name: string) => screen.findAllByRole("link", { name: `Signed in as ${name}` });
 const tripOf = (place: string) => screen.findByRole("heading", { name: `Your trip to ${place}` });
+async function goTo(page: string) {
+  await userEvent.click(screen.getByRole("link", { name: page }));
+  await screen.findByRole("heading", { level: 1, name: page });
+}
 /** Long enough for anything that would still happen. */
 const aMoment = () => act(() => new Promise((resolve) => setTimeout(resolve, 30)));
 
@@ -62,8 +68,13 @@ async function openApp(path: string) {
 
   /** Requests that are still on their way to the server. */
   const slow = new Map<string, Promise<void>>();
+  const network = { isGone: false };
+  /** The last request of each kind, and for which account it said to be. */
+  const askedFor = new Map<string, string | null>();
   const arrive = window.fetch;
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    askedFor.set(`${init?.method ?? "GET"} ${url}`, new Headers(init?.headers).get("X-SheRoute-Account"));
+    if (network.isGone) throw new TypeError("Failed to fetch");
     await slow.get(`${init?.method ?? "GET"} ${url}`);
     return arrive(url, init);
   });
@@ -82,7 +93,9 @@ async function openApp(path: string) {
   return {
     server,
     trips,
+    askedFor,
     mixed,
+    network,
     user,
     press: async (name: string) => user.click(await main().findByRole("button", { name })),
     bushraSignsIn: () => void (server.account = BUSHRA),
@@ -127,6 +140,7 @@ test("the trip of the person who signed in elsewhere is never under the name of 
   await tripOf("Hayatabad");
   await nameOnPage("Bushra");
   expect(text()).not.toContain(REASON);
+  expect(text()).not.toMatch(NOT_DONE); // nobody has pressed anything
   expect(mixed).toEqual([]);
 });
 
@@ -172,6 +186,39 @@ test("a press that waits for its turn stays one of the person who pressed", asyn
   expect(text()).toMatch(/No check-in yet/);
 });
 
+test("the page of the person before does not load the trip of the next one under her name", async () => {
+  const { askedFor, bushraSignsIn, count, delay, holdAnswer, mixed, network, press, server } = await openCheckIn();
+  const answered = holdAnswer("POST /api/trips/checkin");
+  await press("Add 15 minutes");
+  await press("I'm OK"); // behind the other one
+  bushraSignsIn();
+  await comeBackToTheTab();
+  await tripOf("Hayatabad");
+  await answered();
+  await waitFor(() => expect(count("POST /api/trips/checkin")).toBe(2));
+  await aMoment(); // the second press has failed, and the page that is gone has asked for the trip again
+  expect(askedFor.get("GET /api/trips/current")).toBe(ACCOUNT.id);
+  expect(askedFor.get("GET /api/contacts")).toBe(ACCOUNT.id);
+
+  await goTo("Nearby Help");
+  network.isGone = true;
+  await comeBackToTheTab();
+  await goTo("Safety Check-in");
+  await screen.findByText("We could not check your account");
+  expect(text()).not.toMatch(/Saddar/);
+
+  server.account = ACCOUNT; // Amina signs in again in the other tab
+  network.isGone = false;
+  const loaded = delay("GET /api/trips/current");
+  await comeBackToTheTab();
+  await nameOnPage("Amina");
+  await aMoment();
+  expect(mixed).toEqual([]);
+  await loaded();
+  await tripOf("Saddar");
+  expect(mixed).toEqual([]);
+});
+
 test("the second step of “Make a new link” gives no link to the trip of the other person", async () => {
   const { bushraSignsIn, count, holdAnswer, press, trips } = await openCheckIn();
   trips[BUSHRA.id]!.share_enabled = false;
@@ -199,6 +246,53 @@ test("a stop that goes out at once does not end the link of the other person", a
   await waitFor(() => expect(count("POST /api/trips/stop-sharing")).toBe(2));
   await tripOf("Hayatabad");
   expect(trips[BUSHRA.id]!.share_enabled).toBe(true);
+});
+
+test("a stop that did not count is still said on the page of the next person, until it is closed", async () => {
+  const { bushraSignsIn, press, server, trips } = await openCheckIn();
+  trips[BUSHRA.id]!.share_enabled = false;
+  bushraSignsIn();
+  await press("Stop sharing");
+  await tripOf("Hayatabad");
+  expect(text()).toContain("Nobody can see this trip, because it has no link."); // that is about Bushra's
+  const notice = (await screen.findByText(NOT_DONE)).closest("[role=alert]")!;
+  expect(notice.textContent).toMatch(/A trip link of that account may still work\. Sign in to that account to do it again\.$/);
+  expect(notice.textContent).not.toMatch(/Amina|Bushra|Saddar|Hayatabad/);
+
+  await goTo("Nearby Help");
+  expect(screen.getByText(NOT_DONE)).toBeDefined();
+  server.account = ACCOUNT;
+  await comeBackToTheTab();
+  await nameOnPage("Amina");
+  expect(screen.getByText(NOT_DONE)).toBeDefined();
+
+  await userEvent.click(screen.getByRole("button", { name: "Close this message" }));
+  expect(screen.queryByText(NOT_DONE)).toBeNull();
+  expect(document.activeElement).toBe(screen.getByRole("main"));
+});
+
+test("a check-in that did not count is still said when the next person has no trip", async () => {
+  const { bushraSignsIn, press, server } = await openCheckIn();
+  server.answers["GET /api/trips/current"] = () => Response.json(null);
+  bushraSignsIn();
+  await press("I'm OK");
+  await nameOnPage("Bushra");
+  await main().findByRole("button", { name: "Start trip" });
+  expect(screen.getByText(NOT_DONE).textContent).not.toMatch(/link/);
+});
+
+test.each([
+  ["Stop sharing", "I'm OK"],
+  ["I'm OK", "I've arrived"],
+])("“%s” and “%s” did not count, and one would have ended the link: the message says so", async (first, second) => {
+  const { bushraSignsIn, delay, press } = await openCheckIn();
+  bushraSignsIn();
+  const checked = delay("GET /api/auth/me"); // it is still the page of Amina at the second press
+  await press(first);
+  await press(second);
+  await checked();
+  await nameOnPage("Bushra");
+  expect((await screen.findByText(NOT_DONE)).textContent).toMatch(/A trip link of that account may still work\./);
 });
 
 test("while the account cannot be checked, the page keeps her trip and says in plain words what is wrong", async () => {

@@ -3,6 +3,7 @@ import { Outlet, ScrollRestoration, useLocation, useMatches, useNavigation } fro
 
 import { RumiProvider } from "../components/chatbot/RumiProvider";
 import { EmergencyProvider } from "../components/common/EmergencyPanel";
+import { NotDoneNotice } from "../components/common/NotDoneNotice";
 import { useAccountChecks } from "../hooks/useMe";
 
 /** What `routes.tsx` says about each page. */
@@ -52,6 +53,7 @@ export function RootLayout() {
           <span className="sr-only">Loading the page</span>
         </div>
       )}
+      <NotDoneNotice />
       <RumiProvider>
         <Outlet />
       </RumiProvider>

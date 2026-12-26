@@ -234,7 +234,7 @@ async function later(minutes: number) {
 /** Any request of the page can be the one that finds out that the session is over. */
 const endSession = async (server: ReturnType<typeof stubServer>) => {
   server.me = "guest";
-  await act(() => api.get("/api/trips").catch(() => {}));
+  await act(() => api.get("/api/trips", { account: ACCOUNT.id }).catch(() => {}));
 };
 
 // Before the trip
@@ -415,7 +415,7 @@ test.each(LOST)("a start with a lost reply (%s): she sees the trip, and that it 
   await activeTrip();
   expect(main().queryByRole("heading", { name: "Start a trip" })).toBeNull();
   expect(text()).toMatch(/Link made at 18:05/);
-  expect(text()).toMatch(/On a weak network it can get lost before you see it/);
+  expect(text()).toMatch(/or when the address got lost on a weak network/);
   expect(text()).toMatch(/Make a new link if you want to send one, or stop sharing/);
   expect(main().getByRole("button", { name: "Stop sharing" })).toBeDefined();
   expect(text()).not.toMatch(/did not start|You can start a trip to Saddar/);
@@ -1731,9 +1731,10 @@ test("a new link whose first step has a lost reply: nothing is known about the o
 test("a guest who does not know the link is told to sign in, because there is no button to stop it", async () => {
   const { server, text } = await openPage({ trip: trip(SHARED) });
   await activeTrip();
-  expect(text()).toMatch(/If you did not make it, stop sharing\./);
+  expect(text()).toMatch(/You see this for your own link too, for example after you sign out/);
+  expect(text()).toMatch(/If you did not make a link at the time above, stop sharing\./);
   await endSession(server);
-  await waitFor(() => expect(text()).toMatch(/If you did not make it, sign in to stop sharing\./));
+  await waitFor(() => expect(text()).toMatch(/If you did not make a link at the time above, sign in to stop sharing\./));
 });
 
 test("a link that someone else made in the meantime is noticed", async () => {
@@ -1743,7 +1744,7 @@ test("a link that someone else made in the meantime is noticed", async () => {
   await waitFor(() => expect(text()).toContain("Link made at 18:08"));
   expect(main().queryByRole("textbox", { name: "Link to this trip" })).toBeNull();
   expect(text()).not.toContain("secret-1");
-  expect(text()).toMatch(/If you did not make it, stop sharing/);
+  expect(text()).toMatch(/If you did not make a link at the time above, stop sharing/);
 });
 
 test("sharing can be stopped and started on the way, and the location is off again", async () => {
@@ -1812,7 +1813,7 @@ test.each([
     // For the next tests, the two clocks are the same again. The header has whole seconds, and so has this time.
     vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
     server.headers = { Date: new Date(NOW).toUTCString(), "Cache-Control": "no-store" };
-    await api.get("/api/trips/current");
+    await api.get("/api/trips/current", { account: ACCOUNT.id });
     vi.useRealTimers();
   });
   server.trip = trip({ expected_arrival: at(10) });
@@ -1982,6 +1983,10 @@ test("what she filled in survives a failed check, the end of the session and sig
   server.me = "offline";
   await later(2);
   await main().findByText(/could not check your account/);
+  isFilledIn();
+  await go("/app/help"); // the form is also there when she comes back
+  await go("/app/check-in");
+  await form();
   isFilledIn();
   server.me = ACCOUNT;
   fireEvent.click(main().getByRole("button", { name: "Try again" }));

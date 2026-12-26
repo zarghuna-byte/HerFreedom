@@ -783,7 +783,7 @@ test("the end of the session and a failed check leave the form as it is", async 
   const { description, fetchMock, fill, main, map, setMe, user } = await openPage({ me: "signed-in" });
   await fill("Street harassment");
   await user.type(description(), "Two men followed me.");
-  await act(() => api.get("/api/trips").catch(() => {})); // finds that the session is over
+  await act(() => api.get("/api/trips", { account: ACCOUNT.id }).catch(() => {})); // finds that the session is over
   setMe("offline");
   const checks = () => fetchMock.mock.calls.filter(([url]) => url === "/api/auth/me").length;
   const before = checks();

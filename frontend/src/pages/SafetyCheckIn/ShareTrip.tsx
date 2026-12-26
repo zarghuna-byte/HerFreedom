@@ -60,9 +60,10 @@ export function ShareTrip({
             {/* She must notice when someone who had her phone has replaced the link. */}
             {!link && (
               <p>
-                SheRoute cannot show the address of this link again, because it shows an address only once. On a weak
-                network it can get lost before you see it. Whoever has the link can still open it. If you did not make
-                it, {signedOut && "sign in to "}stop sharing.
+                SheRoute cannot show the address of this link again, because it shows an address only once. You see this
+                for your own link too, for example after you sign out, load the page again or use another device, or when
+                the address got lost on a weak network. Whoever has the link can still open it. If you did not make a link
+                at the time above, {signedOut && "sign in to "}stop sharing.
               </p>
             )}
             <WhatTheLinkShows trip={trip} now={now} addsPosition={addsPosition} />

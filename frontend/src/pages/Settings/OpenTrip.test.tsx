@@ -127,7 +127,7 @@ function hold({ server }: App, request: string) {
 async function endSession({ server }: App) {
   server.account = null;
   server.answers["GET /api/trips"] = signInRequired;
-  await act(() => api.get("/api/trips").catch(() => {}));
+  await act(() => api.get("/api/trips", { account: ACCOUNT.id }).catch(() => {}));
   await screen.findByText("You are signed out on this device");
 }
 

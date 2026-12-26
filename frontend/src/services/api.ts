@@ -65,12 +65,13 @@ let shown: Account | null = null;
 export const shownAccount = () => shown;
 export const setShownAccount = (account: Account | null) => void (shown = account);
 
-type SessionListener = (code: "sign_in_required" | "account_changed", sentAt: number) => void;
+type SessionListener = (code: "sign_in_required" | "account_changed", sentAt: number, request: string) => void;
 const sessionListeners = new Set<SessionListener>();
 
 /**
  * Runs `listener` when a request shows that nobody is signed in any more, or that another account is. `sentAt` is when
- * that request started. Returns the function that stops it.
+ * that request started, and `request` is what it was, such as "POST /api/trips/share". Returns the function that stops
+ * it.
  */
 export function onSessionChange(listener: SessionListener): () => void {
   sessionListeners.add(listener);
@@ -88,8 +89,9 @@ type Options = {
   /** Sends the request without the session cookie, so nothing in it tells who is signed in. */
   credentials?: "omit";
   /**
-   * The id of the account that the request is for. A personal request has it by itself: that of the page when it goes
-   * out. Needed for a press that waits for its turn, and for a path that is personal only sometimes.
+   * The id of the account that the request is for. A query for personal data must give the one that is in its key: it
+   * can ask again after the page has changed. A press has it by itself: that of the page when it goes out. A press that
+   * waits for its turn gives it too, and so does a path that is personal only sometimes.
    */
   account?: string;
 };
@@ -102,6 +104,9 @@ type RequestOptions = Options & {
 async function request<T>(method: string, path: string, body: unknown, options: RequestOptions = {}): Promise<T> {
   const { signal, credentials = "same-origin", fileType } = options;
   const isPersonal = PERSONAL.some((start) => path.startsWith(start));
+  if (isPersonal && method === "GET" && options.account === undefined) {
+    throw new Error(`Say for which account this is: ${path}`);
+  }
   const account = options.account ?? (isPersonal ? shown?.id : undefined);
   const headers = new Headers();
   if (account !== undefined) headers.set("X-SheRoute-Account", account);
@@ -138,7 +143,7 @@ async function request<T>(method: string, path: string, body: unknown, options: 
     // A code that this version does not know can come from a newer backend.
     const code = SERVER_CODES.find((known) => known === detail.code) ?? "server_error";
     if (code === "account_changed" || (code === "sign_in_required" && !EXPECT_SIGN_IN_REQUIRED.includes(path))) {
-      for (const listener of sessionListeners) listener(code, sentAt);
+      for (const listener of sessionListeners) listener(code, sentAt, `${method} ${path}`);
     }
     throw new ApiError(code, detail.message, response.status);
   }

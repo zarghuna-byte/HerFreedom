@@ -1057,7 +1057,7 @@ test("the end of the session leaves the form and the routes as they were", async
   onTestFinished(() => void vi.useRealTimers());
   const { fetchMock, field, main, map, setMe } = await openWithAnswer({ me: "signed-in" });
   // Another request finds that the session is over. Later, the check who is signed in fails.
-  await act(() => api.get("/api/trips").catch(() => {}));
+  await act(() => api.get("/api/trips", { account: ACCOUNT.id }).catch(() => {}));
   setMe("offline");
   const checks = () => fetchMock.mock.calls.filter(([url]) => url === "/api/auth/me").length;
   const before = checks();

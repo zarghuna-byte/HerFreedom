@@ -7,7 +7,7 @@ const PHONE = Date.parse("2026-12-25T12:00:00Z");
 
 async function replyWith(headers: Record<string, string>) {
   vi.stubGlobal("fetch", async () => Response.json({}, { headers }));
-  await api.get("/api/trips/current");
+  await api.get("/api/health");
 }
 
 beforeEach(() => void vi.useFakeTimers({ now: PHONE, toFake: ["Date"] }));

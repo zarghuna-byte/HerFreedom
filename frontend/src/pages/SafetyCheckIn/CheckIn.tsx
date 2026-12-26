@@ -6,15 +6,16 @@ import { Button, buttonClass } from "../../components/common/Button";
 import { Card } from "../../components/common/Card";
 import { ErrorState, TryAgain } from "../../components/common/ErrorState";
 import { Skeleton } from "../../components/common/Skeleton";
+import { contactsQuery } from "../../hooks/useContacts";
 import type { Me } from "../../hooks/useMe";
 import { useNow } from "../../hooks/useNow";
-import { api, type ApiError } from "../../services/api";
+import type { ApiError } from "../../services/api";
 import { toServerTime } from "../../services/clock";
 import { whenOf } from "../../services/karachi-time";
 import { ActiveTrip } from "./ActiveTrip";
 import { type Destination, EMPTY_DRAFT, type Link as TripLink, useKept } from "./kept";
 import { Intro, StartForm } from "./StartForm";
-import { type Contact, FROM_HERE, loadTrip, type Trip, tripKey, type TripWithLink } from "./trip";
+import { FROM_HERE, loadTrip, type Trip, tripKey, type TripWithLink } from "./trip";
 import { useFocusAfter } from "./useFocusAfter";
 
 const REFRESH_MS = 30_000;
@@ -37,16 +38,12 @@ export function CheckIn({ accountId, me, brought, onForget }: CheckInProps) {
 
   const current = useQuery<Trip | null, ApiError>({
     queryKey: tripKey(accountId),
-    queryFn: ({ signal }) => loadTrip(signal),
+    queryFn: ({ signal }) => loadTrip(accountId, signal),
     enabled: me.status === "signed-in",
     refetchInterval: REFRESH_MS,
     gcTime: Infinity, // still there when she comes back to this page without a network
   });
-  const contactList = useQuery<Contact[], ApiError>({
-    queryKey: ["contacts", accountId],
-    queryFn: ({ signal }) => api.get("/api/contacts", { signal }),
-    enabled: me.status === "signed-in",
-  });
+  const contactList = useQuery({ ...contactsQuery(accountId), enabled: me.status === "signed-in" });
 
   // The queries forget their answers when the session ends. This page does not.
   const { data, dataUpdatedAt } = current;

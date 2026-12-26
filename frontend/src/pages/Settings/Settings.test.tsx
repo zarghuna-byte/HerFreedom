@@ -414,7 +414,9 @@ test("after a lost reply the password is gone, and the dialog says how she can f
   server.answers["DELETE /api/account"] = signInRequired;
   await user.type(dialog.getByLabelText("Password"), "made-up password{Enter}");
   await screen.findByText("You are signed out on this device");
-  expect(main().getByText(/deleting the account signs out all of them/)).toBeDefined();
+  expect(main().getByText(/deleting the account signs out all of them/).textContent).toMatch(
+    /signed out in another tab or window of this browser/,
+  );
 });
 
 test("after deleting she is a guest on a page that confirms it", async () => {

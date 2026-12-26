@@ -170,7 +170,7 @@ test("a late answer from before she signed in does not sign her out", async () =
   stubOthers("guest", () => reply);
   const { client, me, statusIs } = renderMe();
   await statusIs("guest");
-  const late = api.get("/api/trips");
+  const late = api.get("/api/trips", { account: ACCOUNT.id });
   await new Promise((resolve) => setTimeout(resolve, 5));
   act(() => changeAccount(client, ACCOUNT));
   await statusIs("signed-in");
@@ -182,7 +182,8 @@ test("a late answer from before she signed in does not sign her out", async () =
 
 test("a guest on a page that needs an account does not start an endless row of requests", async () => {
   const others = stubOthers("guest", signInRequired);
-  const { statusIs } = renderMe(() => useQuery({ queryKey: ["trips"], queryFn: () => api.get("/api/trips") }));
+  const queryFn = () => api.get("/api/trips", { account: ACCOUNT.id });
+  const { statusIs } = renderMe(() => useQuery({ queryKey: ["trips"], queryFn }));
   await statusIs("guest");
   await settle();
   expect(others.mock.calls.length).toBeLessThanOrEqual(2);

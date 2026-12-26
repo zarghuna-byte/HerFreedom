@@ -49,6 +49,7 @@ async function sentFor(send: () => Promise<unknown>) {
   return new Headers(fetchMock.mock.calls[0]![1]!.headers).get("X-SheRoute-Account");
 }
 
+/** What such a path answers or changes belongs to one person. `api.ts` has the start of each one in its own list. */
 const PERSONAL = [
   "/api/account/preferences",
   "/api/account/password",
@@ -69,25 +70,61 @@ const PERSONAL = [
   "/api/routes/recent",
   "/api/dashboard/summary",
 ];
+/** The same for everyone, or not about a person. Nothing in such a request says whose it is. */
+const FOR_EVERYONE = [
+  "/api/health",
+  "/api/auth/register",
+  "/api/auth/login",
+  "/api/auth/logout",
+  "/api/auth/me",
+  "/api/places/search",
+  "/api/facilities/nearby",
+  "/api/facilities/{facility_id}",
+  "/api/emergency-contacts",
+  "/api/reports",
+  "/api/map/incidents",
+  "/api/map/hotspots",
+  "/api/map/layers",
+  "/api/map/facilities",
+  "/api/map/area-summary",
+  "/api/shared-trips/{token}",
+  "/api/routes/compare", // SafeRoute adds the account itself when the answer is saved for her
+  "/api/models/metrics",
+  "/api/chatbot/message",
+  "/api/insights",
+  "/api/insights/reports.csv",
+];
 const EVERY_PATH = [
   ...readFileSync(`${import.meta.dirname}/api-types.ts`, "utf8").matchAll(/^ {4}"(\/api\/.*)": \{$/gm),
 ].map(([, path]) => path!);
 
-test("the list of personal paths has only paths that exist", () => {
-  expect(EVERY_PATH.length).toBeGreaterThan(PERSONAL.length);
-  expect(PERSONAL.filter((path) => !EVERY_PATH.includes(path))).toEqual([]);
+// A new path is in neither list, so this fails until somebody has decided whether it belongs to one person.
+test("every path of the API is in exactly one of the two lists", () => {
+  expect([...PERSONAL, ...FOR_EVERYONE].sort()).toEqual(EVERY_PATH.sort());
 });
 
-// A new path is in no list, so this fails until somebody has decided whether it belongs to one person.
-test.each(EVERY_PATH)("%s says whose request it is only when it is personal", async (path) => {
+test.each(FOR_EVERYONE)("%s never says whose request it is", async (path) => {
   setShownAccount(ACCOUNT);
-  const expected = PERSONAL.includes(path) ? ACCOUNT.id : null;
-  expect(await sentFor(() => api.get(path))).toBe(expected);
-  expect(await sentFor(() => api.post(path, { a: 1 }))).toBe(expected);
+  expect(await sentFor(() => api.get(path))).toBeNull();
+  expect(await sentFor(() => api.post(path, { a: 1 }))).toBeNull();
+});
+
+test.each(PERSONAL)("%s says whose request it is", async (path) => {
+  setShownAccount(ACCOUNT);
+  expect(await sentFor(() => api.post(path, { a: 1 }))).toBe(ACCOUNT.id);
+  expect(await sentFor(() => api.get(path, { account: "account-2" }))).toBe("account-2");
+});
+
+// It can ask again after the page has changed, and then the page is not the one that its answer is for.
+test.each(PERSONAL)("a query for %s cannot leave out whose it is", async (path) => {
+  setShownAccount(ACCOUNT);
+  const fetchMock = answerWith(Response.json({}));
+  await expect(api.get(path)).rejects.toThrow("account");
+  expect(fetchMock).not.toHaveBeenCalled();
 });
 
 test("a guest's page says nothing about whose it is", async () => {
-  expect(await sentFor(() => api.get("/api/trips/current"))).toBeNull();
+  expect(await sentFor(() => api.post("/api/trips/checkin", {}))).toBeNull();
 });
 
 test("a request that was meant for one account stays for that account", async () => {

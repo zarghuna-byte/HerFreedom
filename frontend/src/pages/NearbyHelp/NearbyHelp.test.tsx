@@ -683,7 +683,7 @@ test("the end of the session leaves her text, her place, her choice and the map 
   await user.click(within((await entries())[0]!).getByRole("button", { name: /on the map$/ }));
 
   // Another request finds that the session is over. Later, the check who is signed in fails.
-  await act(() => api.get("/api/trips").catch(() => {}));
+  await act(() => api.get("/api/trips", { account: ACCOUNT.id }).catch(() => {}));
   setMe("offline");
   const checks = () => fetchMock.mock.calls.filter(([url]) => url === "/api/auth/me").length;
   const before = checks();
