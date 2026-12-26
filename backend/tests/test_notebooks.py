@@ -161,6 +161,14 @@ def test_the_runner_saves_the_outputs_and_no_run_time(raw_dir, tmp_path, monkeyp
     assert first.metadata == second.metadata == {}
 
 
+def test_a_new_copy_of_the_project_runs_without_a_warning(raw_dir, tmp_path, monkeypatch, recwarn, capfd):
+    """There the folder for the settings does not exist yet, and IPython complains when nobody makes it."""
+    monkeypatch.setattr(run, "SETTINGS", tmp_path / "new" / "notebook-settings")
+    run.main([write_notebook(tmp_path / "a.ipynb", "1")], raw_dir)
+    assert [str(warning.message) for warning in recwarn] == []
+    assert capfd.readouterr().err == ""
+
+
 def test_a_notebook_with_an_error_is_not_saved(raw_dir, tmp_path):
     file = write_notebook(tmp_path / "a.ipynb", "1 / 0")
     before = file.read_bytes()
@@ -223,3 +231,12 @@ def test_the_checksum_changes_with_every_result_but_not_with_the_date():
     number.hotspots.groups[-1].collisions += 1
     text.data_quality.notes[-1] += "."
     assert len({checksum(saved), checksum(number), checksum(text)}) == 3
+
+
+def test_the_checksum_does_not_change_when_only_the_order_in_the_file_does():
+    saved = MlResults.model_validate_json((REPO_ROOT / "data" / RESULTS_FILE).read_bytes())
+    turned = saved.model_copy(deep=True)
+    shares = turned.data_quality.injury_based_share_per_year
+    turned.data_quality.injury_based_share_per_year = dict(reversed(shares.items()))
+    assert list(turned.data_quality.injury_based_share_per_year) != list(shares)
+    assert checksum(turned) == checksum(saved)
