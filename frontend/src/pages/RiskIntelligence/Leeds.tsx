@@ -1,9 +1,8 @@
-import { type RefObject, useEffect, useRef, useState } from "react";
-
 import { DataTable } from "../../components/charts/DataTable";
 import { count, percent } from "../../components/charts/format";
 import { Card } from "../../components/common/Card";
-import { InPlaceOfMap, lazyMap, MapSlot } from "../../components/maps/MapSlot";
+import { lazyMap } from "../../components/maps/MapSlot";
+import { NearMapSlot } from "../../components/maps/NearMapSlot";
 import { Limits, LongText, Method, Section } from "./Section";
 import { type MlResults, period } from "./study";
 
@@ -17,8 +16,6 @@ const CITY_CENTRE = { name: "Leeds Town Hall", latitude: 53.8003, longitude: -1.
 
 export function Leeds({ hotspots }: Pick<MlResults, "hotspots">) {
   const { area, years, collisions, choice, stability, groups, radius_note, severity_note } = hotspots;
-  const place = useRef<HTMLDivElement>(null);
-  const isNear = useNearScreen(place);
   return (
     <Section id="leeds" kind="Pattern">
       <LongText>{hotspots.plain_summary}</LongText>
@@ -29,29 +26,9 @@ export function Leeds({ hotspots }: Pick<MlResults, "hotspots">) {
         <p className="mt-1 mb-3 max-w-prose">
           Each circle has the number of its group. It reaches as far as the distance in the list below. {radius_note}
         </p>
-        {/*
-          Tab stops here until the map is there. It would go past it if there were nothing to stop at.
-          hyphens-manual: the lines under the map name a server, and a hyphen would look like a part of the name.
-        */}
-        <div
-          ref={place}
-          role="group"
-          aria-labelledby="map-of-groups"
-          tabIndex={isNear ? -1 : 0}
-          className="hyphens-manual"
-        >
-          {isNear ? (
-            <MapSlot className={MAP_SIZE}>
-              <LeedsMap groups={groups} className={MAP_SIZE} />
-            </MapSlot>
-          ) : (
-            <InPlaceOfMap>
-              <p className={`rounded-card border border-rose bg-white p-5 ${MAP_SIZE}`}>
-                The map loads when this part of the page is on the screen.
-              </p>
-            </InPlaceOfMap>
-          )}
-        </div>
+        <NearMapSlot labelledBy="map-of-groups" className={MAP_SIZE}>
+          <LeedsMap groups={groups} className={MAP_SIZE} />
+        </NearMapSlot>
       </div>
       <Card className="space-y-4">
         <DataTable
@@ -86,27 +63,6 @@ export function Leeds({ hotspots }: Pick<MlResults, "hotspots">) {
       </div>
     </Section>
   );
-}
-
-/**
- * True from the moment the element is close to the screen. Its pictures come from another server, which then sees the
- * address of the reader, so somebody who never comes to the map does not ask for them. A browser that cannot tell
- * where the element is gets the map at once.
- */
-function useNearScreen(element: RefObject<HTMLElement | null>): boolean {
-  const [isNear, setIsNear] = useState(() => !("IntersectionObserver" in window));
-  useEffect(() => {
-    if (isNear) return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some(({ isIntersecting }) => isIntersecting)) setIsNear(true);
-      },
-      { rootMargin: "200px" },
-    );
-    observer.observe(element.current!);
-    return () => observer.disconnect();
-  }, [element, isNear]);
-  return isNear;
 }
 
 const km = (metres: number) => `${(metres / 1000).toFixed(1)} km`;

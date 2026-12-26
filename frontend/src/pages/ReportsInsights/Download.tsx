@@ -42,7 +42,7 @@ export function Download({ source }: { source?: Insights["sources"][number] }) {
             Download the file
           </Button>
           <p role="status" className="mt-3 empty:mt-0">
-            {isPending && "Getting the file."}
+            {isPending && "Getting the file. On a slow connection this can take a few minutes."}
             {isSuccess && `Your browser has the file: ${FILE_NAME}`}
           </p>
         </div>
