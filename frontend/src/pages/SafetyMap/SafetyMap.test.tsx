@@ -139,6 +139,42 @@ test("reports that did not load are never an empty map, and she can try again", 
   expect(await onMap.findByRole("button", { name: /^2 reports/ })).toBeDefined();
 });
 
+test("when the newest reports and groups do not load, the old ones stay and the page says from when they are", async () => {
+  let answer = (reply: object): Reply => reply;
+  const { comeBack, layer, main, mapSection, onMap, user } = await openPage({
+    incidents: () => answer(incidents()),
+    hotspots: () => answer(hotspots(GROUPS)),
+  });
+  await onMap.findByRole("button", { name: /^2 reports/ });
+  await onMap.findAllByRole("button", { name: /^Group A/ });
+  expect(main.queryByText(/newest .*did not load/i)).toBeNull();
+
+  answer = failed;
+  comeBack();
+  const alert = (await main.findByText("The newest reports did not load")).closest<HTMLElement>("[role=alert]")!;
+  expect(alert.textContent).toMatch(/The map and the list show what they had at \d\d:\d\d\. The server has a problem\./);
+  const old = /^The newest reports did not load\. This list shows what it had at \d\d:\d\d\.$/;
+  expect(layer("Reports").getByText(old)).toBeDefined();
+  expect((await layer(HOTSPOTS).findByRole("alert")).textContent).toMatch(
+    /^The newest groups of reports did not load ?This list shows what it had at \d\d:\d\d\. The server has a problem\./,
+  );
+  expect(mapSection.getByText("Not the newest: reports, groups of reports.")).toBeDefined();
+  expect(onMap.getByRole("button", { name: /^2 reports/ })).toBeDefined();
+  expect(layer(HOTSPOTS).getAllByRole("article")).toHaveLength(2);
+
+  let open!: () => void;
+  const gate = new Promise<void>((resolve) => (open = resolve));
+  answer = (reply) => gate.then(() => reply);
+  await user.click(within(alert.parentElement!).getByRole("button", { name: "Try again" }));
+  const loading = main.getByText(/^Loading the newest reports\. The map and the list show what they had at \d\d:\d\d\.$/);
+  expect(loading.getAttribute("role")).toBe("status");
+  await user.click(layer(HOTSPOTS).getByRole("button", { name: "Try again" }));
+  expect(layer(HOTSPOTS).getByText("Loading the newest groups of reports.")).toBeDefined();
+  await act(async () => open());
+  await waitFor(() => expect(main.queryByText(/newest .*did not load|loading the newest|not the newest/i)).toBeNull());
+  expect(loading.textContent).toBe("The API counts the reports."); // so a screen reader says that it worked
+});
+
 test("beside the map she reads what still loads, and then how many groups came", async () => {
   let answer!: (reply: object) => void;
   const { layer, loadingMessages, mapSection, user } = await openPage({

@@ -18,6 +18,7 @@ from backend.api.deps import Database, Now
 from backend.api.errors import ApiError
 from backend.api.geo_deps import Facilities, Store
 from backend.database.reports import Category, TimeBand
+from backend.geo.area import MIN_LOCAL_REPORTS
 from backend.schemas.common import Indicator
 from backend.schemas.reports import PublicReport
 from backend.schemas.safety import AreaQuestion, HotspotResult, Incidents, MapFacilities, MapFacility, MapLayers
@@ -119,6 +120,8 @@ def forget_if_failed(facts: bytes, calculation: Future[HotspotResult], waiting: 
 
 @router.get("/hotspots")
 async def hotspots(chosen: ChosenReports, facts: Annotated[bytes, Depends(hash_of_facts)]) -> HotspotResult:
+    if len(chosen.reports) < MIN_LOCAL_REPORTS:  # no search follows, so it needs no place in the queue
+        return safety_service.hotspots(chosen.reports, chosen.total)
     # No lock is needed here: between two `await`s, no other request can change what is kept.
     calculation = _latest_hotspots.get(facts)
     if calculation is None:

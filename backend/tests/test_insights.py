@@ -29,7 +29,7 @@ from backend.schemas.routes import RouteCompareRequest
 from backend.services import auth_service, insight_service, recent_route_service
 from backend.services.safety_service import NO_REPORTS, hotspots
 from backend.tests.test_auth import register
-from backend.tests.test_safety import calculations, facility, kept, publish, small_map, use_map, wait_until
+from backend.tests.test_safety import calculations, facility, group, kept, publish, small_map, use_map, wait_until
 
 SUMMARY, INSIGHTS, CSV = PATHS = ("/api/dashboard/summary", "/api/insights", "/api/insights/reports.csv")
 PUBLIC_KEYS = {"indicators", "recent_reports", "trend"}
@@ -461,7 +461,7 @@ def test_a_visitor_who_leaves_ends_her_request(kept, monkeypatch):
     monkeypatch.setattr(map_api.safety_service, "hotspots", lambda *_: may_finish.wait(30))
 
     async def leave():
-        request = asyncio.create_task(dashboard.hotspots_indicator(map_api.Chosen([], 0), b"facts"))
+        request = asyncio.create_task(dashboard.hotspots_indicator(map_api.Chosen(group(30, 0, 0), 30), b"facts"))
         await asyncio.sleep(0.05)
         request.cancel()
         with pytest.raises(asyncio.CancelledError):

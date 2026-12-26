@@ -899,7 +899,7 @@ def test_a_calculation_that_fails_removes_only_itself(kept, monkeypatch):
         raise RuntimeError("made up")
 
     async def replaced_while_it_runs():
-        visitor = asyncio.create_task(map_api.hotspots(map_api.Chosen([], 0), b"facts"))
+        visitor = asyncio.create_task(map_api.hotspots(map_api.Chosen(group(30, 0, 0), 30), b"facts"))
         await asyncio.sleep(0.05)
         kept[b"facts"] = newer
         may_finish.set()
@@ -964,6 +964,20 @@ def test_too_many_different_calculations_at_once_are_refused(client, publish, ke
             may_finish.set()
         assert {visitor.result(timeout=30).status_code for visitor in waiting} == {200}
     assert client.get("/api/map/hotspots").json()["clusters"][0]["count"] == 31 + map_api.CALCULATIONS_AT_MOST
+
+
+def test_a_filter_that_leaves_too_few_reports_needs_no_place(client, publish, kept, monkeypatch):
+    publish(30)
+    monkeypatch.setattr(map_api, "_places", threading.BoundedSemaphore(1))
+    assert map_api._places.acquire()  # the only place is taken
+    try:
+        assert client.get("/api/map/hotspots").status_code == 503
+        few = client.get("/api/map/hotspots?time_band=night")
+    finally:
+        map_api._places.release()
+    assert (few.status_code, few.json()["available"]) == (200, False)
+    assert few.json()["reason"].startswith("None of the 30 public reports match these filters.")
+    assert not kept
 
 
 def test_a_visitor_who_leaves_does_not_stop_the_calculation_for_others(kept, monkeypatch):

@@ -1,11 +1,13 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Map as LeafletMap } from "leaflet";
-import { type ComponentProps, createRef } from "react";
+import { type ComponentProps, createRef, useState } from "react";
 import { MemoryRouter } from "react-router";
 import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
+import { type Point, snapToCell } from "../../services/area";
 import { BaseMap } from "./BaseMap";
+import CellMap from "./CellMap";
 import { FacilityMarkers } from "./FacilityMarkers";
 import { MapPin } from "./MapPin";
 
@@ -131,6 +133,27 @@ test("a page can say itself when its zoom counts", async () => {
   update({ center: { lat: 34.01, lon: 71.552 }, zoom: 11, zoomKey: "third" });
   await settle();
   expect(view(map)).toEqual(["34.010", "71.552", 11]);
+});
+
+test.each([
+  [13, 15],
+  [17, 17],
+])("the first press on the map of a report at zoom %i shows the square at zoom %i", async (before, after) => {
+  const ref = createRef<LeafletMap>();
+  function Page() {
+    const [cell, setCell] = useState<Point | null>(null);
+    return (
+      <MemoryRouter>
+        <CellMap ref={ref} label="Map of the test" cell={cell} onPick={(point) => setCell(snapToCell(point))} />
+      </MemoryRouter>
+    );
+  }
+  render(<Page />);
+  act(() => void ref.current!.setView([34.01, 71.55], before, { animate: false }));
+  fireEvent.click(screen.getByRole("region", { name: "Map of the test" }), { clientX: 200, clientY: 150 });
+  await settle();
+  expect(ref.current!.getZoom()).toBe(after);
+  expect(ref.current!.getCenter().lng).toBeCloseTo(71.55, 2);
 });
 
 test("the zoom buttons and the keyboard work", async () => {

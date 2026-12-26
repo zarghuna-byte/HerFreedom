@@ -39,6 +39,8 @@ PREFERENCES = ("shortest", "lower_exposure", "infrastructure", "balanced")
 DISCLAIMER = "This comparison uses mapped data that is incomplete. It is not a guarantee of safety."
 NO_EXPOSURE_DATA = "SheRoute does not have enough incident records for Peshawar to compare routes this way."
 TOO_LONG = "The route with more mapped walkways is more than 1.5 times longer."
+MAIN_ROADS_WITHOUT = "Main roads marked as having no walkway"
+MAIN_ROADS_NOT_KNOWN = "Main roads where the map does not say if there is a walkway"
 
 METRES_NORTH = 111_195  # in one degree
 METRES_EAST = METRES_NORTH * cos(radians(34))
@@ -330,8 +332,8 @@ def test_walking_beside_a_main_road_is_not_joined_to_walking_along_it():
     walk = ask(streets, preference="shortest").options
     assert [names(option) for option in walk] == [["Short Street"], ["Street Beside"]]
     assert [option.why for option in walk] == [
-        ["Main roads where the map shows no walkway: 1.0 km of this route and 0 m of option B.", CLOSE.format("B")],
-        ["Main roads where the map shows no walkway: 0 m of this route and 1.0 km of option A.", CLOSE.format("A")],
+        [f"{MAIN_ROADS_NOT_KNOWN}: 1.0 km of this route and 0 m of option B.", CLOSE.format("B")],
+        [f"{MAIN_ROADS_NOT_KNOWN}: 0 m of this route and 1.0 km of option A.", CLOSE.format("A")],
     ]
     [drive] = ask(streets, mode="drive", preference="shortest").options
     assert (names(drive), drive.why) == (["Short Street"], [])
@@ -515,15 +517,30 @@ def test_a_reason_tells_how_much_is_marked_as_having_no_walkway(known_until, rea
 
 @pytest.mark.parametrize("first, second, reasons", [
     # The same road is the reason for both, so it is told once.
-    ({"highway": "trunk", "walkway": "no"}, NOT_KNOWN, []),
+    ({"highway": "trunk", "walkway": "no"}, NOT_KNOWN, [
+        f"{MAIN_ROADS_WITHOUT}: 480 m of this route and 0 m of option B.",
+    ]),
     ({"highway": "trunk"}, {"walkway": "no"}, [
         "Marked as having no walkway: 52% of this route (not known for 48%). The map does not say for option B.",
+        f"{MAIN_ROADS_NOT_KNOWN}: 480 m of this route and 0 m of option B.",
+    ]),
+    # What is not known never counts as a road without a walkway.
+    ({"highway": "trunk", "walkway": "no"}, {"highway": "trunk"}, [
+        f"{MAIN_ROADS_WITHOUT}: 480 m of this route and 0 m of option B.",
+        f"{MAIN_ROADS_NOT_KNOWN}: 520 m of this route and 0 m of option B.",
     ]),
 ])
 def test_a_main_road_without_a_walkway_is_told_once(first, second, reasons):
     options = ask([*two_parts("Short Street", first, second), beside(60)], preference="shortest").options
-    assert options[0].why == [
-        *reasons, "Main roads where the map shows no walkway: 480 m of this route and 0 m of option B.",
+    assert options[0].why == reasons
+
+
+def test_a_main_road_that_is_not_known_differs_from_one_without_a_walkway():
+    streets = [short(highway="trunk", walkway="no"), beside(60, highway="trunk", near_facility=True)]
+    options = ask(streets, preference="shortest").options
+    assert options[0].why[:2] == [
+        f"{MAIN_ROADS_WITHOUT}: 1.0 km of this route and 0 m of option B.",
+        f"{MAIN_ROADS_NOT_KNOWN}: 0 m of this route and 1.0 km of option B.",
     ]
 
 
@@ -883,7 +900,9 @@ def test_walking_along_main_roads_without_a_mapped_walkway_is_told():
     for highway in ("trunk", "primary", "secondary", "primary_link"):
         [line] = warned(highway=highway)
         assert "600 m" in line
-    assert warned(highway="trunk", walkway="no")
+        assert "does not say" in line and "no walkway" not in line
+    [line] = warned(highway="trunk", walkway="no")
+    assert "marked as having no walkway" in line
     assert not warned(highway="trunk", walkway="yes")
     assert not warned(highway="residential")
     assert not warned(highway="trunk", mode="drive")

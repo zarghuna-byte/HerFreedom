@@ -6,6 +6,7 @@ import { Button } from "../../components/common/Button";
 import { ErrorState } from "../../components/common/ErrorState";
 import { EvidenceDetails } from "../../components/common/EvidenceBadge";
 import { Field } from "../../components/common/Field";
+import { timeOfCheck } from "../../components/common/LastCheck";
 import { GroupDetails, PlaceNames, type PublicPlace, type Selected, SquareDetails } from "../../components/maps/details";
 import type { MapFacility } from "../../components/maps/FacilityMarkers";
 import { FACILITY_TYPE_KEYS, FACILITY_TYPES, FacilitySign, type FacilityType } from "../../components/maps/facility-types";
@@ -57,17 +58,39 @@ function Layer({ name, toggle, children }: LayerProps) {
   );
 }
 
-type LoadedProps<Data> = { query: Query<Data>; what: string; children: (data: Data) => ReactNode };
+type LoadedProps<Data> = {
+  query: Query<Data>;
+  what: string;
+  /** The message with "Try again" is in another place of the page. */
+  toldAbove?: boolean;
+  children: (data: Data) => ReactNode;
+};
 
-/** Loading, failed or loaded. Neither of the first two may read as "there is nothing". */
-function Loaded<Data>({ query, what, children }: LoadedProps<Data>) {
-  if (query.data !== undefined) return children(query.data);
-  if (query.error) {
-    const { message } = query.error;
-    return <ErrorState title={`The ${what} did not load`} message={message} onRetry={() => void query.refetch()} />;
-  }
-  // No `role="status"`: the line above the map already tells a screen reader.
-  return <p>Loading the {what}.</p>;
+/** Loading, failed or loaded. Neither of the first two may read as "there is nothing", or old data as the newest. */
+function Loaded<Data>({ query, what, toldAbove, children }: LoadedProps<Data>) {
+  const { data, error, dataUpdatedAt, errorUpdateCount, isFetching, refetch } = query;
+  const isOld = data !== undefined && error !== null;
+  const all = isOld ? `newest ${what}` : what;
+  const title = `The ${all} did not load`;
+  const asOf = isOld && `This list shows what it had at ${timeOfCheck(dataUpdatedAt)}.`;
+  return (
+    <>
+      {isFetching || !error ? (
+        // No `role="status"`: the line above the map already tells a screen reader.
+        (isOld || data === undefined) && <p>Loading the {all}.</p>
+      ) : toldAbove ? (
+        <p>{asOf ? `${title}. ${asOf}` : `${title}, so this list does not show them.`}</p>
+      ) : (
+        <ErrorState
+          key={errorUpdateCount} // a new element, or a screen reader would not tell a second failure
+          title={title}
+          message={asOf ? `${asOf} ${error.message}` : error.message}
+          onRetry={() => void refetch()}
+        />
+      )}
+      {data !== undefined && children(data)}
+    </>
+  );
 }
 
 /** Long lists start closed, so that the next layer is not far away. */
@@ -102,33 +125,29 @@ type ReportsProps = {
 export function ReportsInList({ query, squares, facilities, shown, onChange, onShow }: ReportsProps) {
   return (
     <Layer name="Reports" toggle={{ label: "Show reports", shown, onChange }}>
-      {query.error && !query.data ? (
-        // The message with "Try again" is at the top of the page, next to what the map says about reports.
-        <p>The reports did not load, so this list does not show them.</p>
-      ) : (
-        <Loaded query={query} what="reports">
-          {({ plain, evidence }) => (
-            <>
-              <p>{plain}</p>
-              {squares.length === 0 ? (
-                <p>
-                  Did you see a problem?{" "}
-                  <Link to="/app/reports" className="font-semibold underline decoration-berry underline-offset-4">
-                    Report a problem
-                  </Link>
-                </p>
-              ) : (
-                <LongList title={`${squares.length === 1 ? "1 square" : `${squares.length} squares`} with reports, the newest first`}>
-                  {squares.map((square) => (
-                    <SquareInList key={square.reports[0]!.id} square={square} facilities={facilities} onShow={onShow} />
-                  ))}
-                </LongList>
-              )}
-              <EvidenceDetails evidence={evidence} />
-            </>
-          )}
-        </Loaded>
-      )}
+      {/* The message with "Try again" is at the top of the page, next to what the map says about reports. */}
+      <Loaded query={query} what="reports" toldAbove>
+        {({ plain, evidence }) => (
+          <>
+            <p>{plain}</p>
+            {squares.length === 0 ? (
+              <p>
+                Did you see a problem?{" "}
+                <Link to="/app/reports" className="font-semibold underline decoration-berry underline-offset-4">
+                  Report a problem
+                </Link>
+              </p>
+            ) : (
+              <LongList title={`${squares.length === 1 ? "1 square" : `${squares.length} squares`} with reports, the newest first`}>
+                {squares.map((square) => (
+                  <SquareInList key={square.reports[0]!.id} square={square} facilities={facilities} onShow={onShow} />
+                ))}
+              </LongList>
+            )}
+            <EvidenceDetails evidence={evidence} />
+          </>
+        )}
+      </Loaded>
     </Layer>
   );
 }
