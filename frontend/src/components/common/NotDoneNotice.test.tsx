@@ -253,11 +253,12 @@ test.each(["Stop sharing", "Make a new link"])("she leaves after “%s”: nothi
   const { hold, press } = await openAppWithPosition();
   await press("I'm OK");
   await main().findByText(/Adding your position to the link/);
-  hold("POST /api/trips/stop-sharing");
+  const answer = hold("POST /api/trips/stop-sharing");
   await press(button);
   await goTo("Nearby Help");
   await aMoment();
   expect(notice()).toBeNull();
+  await answer(refuses); // or it fails after its 15 seconds, in the app of a later test
 });
 
 test.each([
