@@ -133,6 +133,8 @@ make e2e    # the whole app in a browser, on a phone and on a desktop, with a ne
 
 It needs the Chromium that belongs to Playwright. If you do not have it: `cd frontend && npx playwright install chromium`. When a test fails, its pictures and its trace are in `frontend/test-results`.
 
+Each run starts a new server with its real limits, for example five reports an hour. So the tests that send reports are not made for `--repeat-each` with 3 or more.
+
 ## Build the data again
 
 You do not need this to run SheRoute. The results are in the repository.
