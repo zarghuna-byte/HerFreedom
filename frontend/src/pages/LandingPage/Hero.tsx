@@ -21,7 +21,7 @@ export function Hero() {
           >
             Every journey deserves to feel safer.
           </h1>
-          <p className="mt-5 max-w-[34rem] text-[clamp(1rem,5vw,1.125rem)] leading-relaxed max-[360px]:mt-4 sm:portrait:text-xl max-lg:landscape:mt-3 max-lg:landscape:max-w-none lg:text-xl">
+          <p className="mt-5 max-w-[34rem] text-[clamp(1rem,5vw,1.125rem)] leading-relaxed max-[360px]:mt-4 sm:portrait:text-xl max-lg:landscape:mt-3 max-lg:landscape:max-w-none max-lg:landscape:text-[clamp(1rem,5svh,1.125rem)] max-lg:landscape:leading-normal lg:text-xl">
             SheRoute helps women in Peshawar compare routes, find hospitals and police stations, and see what is known
             about a street and what is not.
           </p>

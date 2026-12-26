@@ -112,7 +112,7 @@ export function renderApp(
     // All of them together, so no page is told that it is narrow and wide at once.
     answers["(width < 64rem)"] = width === "phone";
     answers["(min-width: 64rem)"] = width === "wide";
-    answers["(min-width: 1024px) and (min-height: 680px)"] = width === "wide";
+    answers["(min-width: 64rem) and (min-height: 680px)"] = width === "wide";
     screenTurns.dispatchEvent(new Event("change"));
   }
   setWidth(width);

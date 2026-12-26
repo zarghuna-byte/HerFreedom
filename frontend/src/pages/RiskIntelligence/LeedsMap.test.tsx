@@ -62,7 +62,8 @@ test.each([
   ["a phone", false, "/10/507/329.png"],
   ["a wide screen", true, "/11/1015/659.png"],
 ])("the map opens on Leeds, on %s", (_, matches, middle) => {
-  vi.stubGlobal("matchMedia", (query: string) => ({ matches: matches && query === "(min-width: 1024px) and (min-height: 680px)" }));
+  // The width is in rem, as in the style sheet. So with large text, the map is a small one here too.
+  vi.stubGlobal("matchMedia", (query: string) => ({ matches: matches && query === "(min-width: 64rem) and (min-height: 680px)" }));
   const { container } = show();
   const pictures = [...container.querySelectorAll<HTMLImageElement>("img.leaflet-tile")].map(({ src }) => src);
   expect(pictures).toContainEqual(expect.stringContaining(middle));
