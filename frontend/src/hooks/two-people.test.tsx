@@ -312,14 +312,16 @@ test.each([
   await waitFor(() => tabs.isGone(hers));
 });
 
-test("the sign-out of the person before comes very late: the check-in form of the next one still takes what she types", async () => {
+test("the sign-out of the person before comes very late: the check-in form keeps what the next one types", async () => {
   const { second } = await openTabs("/app/check-in", BUSHRA);
   const time = async () => (await second.findByLabelText(/When do you expect to arrive/)) as HTMLInputElement;
   await userEvent.type(await time(), "18:30");
   const otherTab = new BroadcastChannel("sheroute.sign-out");
   onTestFinished(() => otherTab.close());
   otherTab.postMessage({ accountId: ACCOUNT.id, news: "signed out" });
-  await waitFor(async () => expect((await time()).value).toBe(""));
+  await aMoment();
+  expect((await time()).value).toBe("18:30");
+  await userEvent.clear(await time());
   await userEvent.type(await time(), "19:45");
   expect((await time()).value).toBe("19:45");
 });

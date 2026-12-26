@@ -365,14 +365,25 @@ test("a sign-out without a network, when the other tab could not check the accou
   expect(text()).not.toMatch(/could not|not loaded/);
 });
 
-test("a sign-out on the page of one person changes nothing on the page of another one", async () => {
-  const { count, signOut, text, tripIsThere } = await openTwoTabs({ second: BUSHRA });
+test("a sign-out on the page of one person changes nothing of the trip of another one who is still signed in", async () => {
+  const { count, server, signOut, text, tripIsThere } = await openTwoTabs({ second: BUSHRA });
+  server.answers["POST /api/auth/logout"] = () => undefined;
   const asked = count("GET /api/trips/current");
   await signOut(); // on the page of Amina, who does not know of Bushra
   await aMoment();
   tripIsThere();
   expect(text()).toContain("Signed in as Bushra");
   expect(count("GET /api/trips/current")).toBe(asked);
+});
+
+test("a sign-out on the page of one person also signs out another one: her trip goes at once, until she signs in", async () => {
+  const { server, signedOutText, signOut, text, tripIsThere } = await openTwoTabs({ second: BUSHRA });
+  await signOut();
+  await signedOutText();
+  expect(text()).not.toMatch(/Bushra|Hayatabad|Sana|Arrival at/);
+  server.account = BUSHRA;
+  await comeBackToTheTab();
+  await waitFor(tripIsThere);
 });
 
 test.each<[string, (tabs: Tabs) => Promise<void>]>([
@@ -386,10 +397,7 @@ test.each<[string, (tabs: Tabs) => Promise<void>]>([
   tabs.server.account = BUSHRA;
   const settings = within(renderApp("/app/settings").container);
   await userEvent.click(await settings.findByRole("button", { name: "Sign out" }));
-  await settings.findByRole("heading", { name: "You are signed out on this device" });
-  await aMoment();
-  await comeBackToTheTab(); // the first look at it
-  await tabs.signedOutText();
+  await tabs.signedOutText(); // before anybody looks at it
   await waitFor(tabs.nothingOfHersIsHere);
 });
 

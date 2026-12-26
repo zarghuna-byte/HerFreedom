@@ -1607,6 +1607,50 @@ test.each(PRESSES)("$button also counts in a browser that refuses to store anyth
   await newLinkFromAnotherDevice();
 });
 
+// The sign-out of the person before can come very late. She is still signed in, so every press goes on as before.
+
+async function lateSignOutOfBilal() {
+  const otherTab = new BroadcastChannel("sheroute.sign-out");
+  onTestFinished(() => otherTab.close());
+  otherTab.postMessage({ accountId: BILAL.id, news: "signed out" });
+  await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+}
+
+test("after the late sign-out of someone else, “Start trip” shows the trip and its link at once", async () => {
+  const { chooseSaddar, main, press, tick, typeTime } = await openPage();
+  await chooseSaddar();
+  typeTime("18:30");
+  await tick(SHARE);
+  await lateSignOutOfBilal();
+  await press("Start trip");
+  await activeTrip();
+  expect(main().getByRole<HTMLInputElement>("textbox", { name: "Link to this trip" }).value).toBe(linkNumber(1));
+});
+
+test("after the late sign-out of someone else, “I'm OK” puts her position on the link", async () => {
+  const browser = stubGeolocation();
+  const { press, server, text } = await openPage({ trip: trip(WITH_POSITION) });
+  await activeTrip();
+  await lateSignOutOfBilal();
+  await press("I'm OK");
+  await waitFor(() => expect(browser.asked).toHaveBeenCalled());
+  await act(async () => browser.answer(HERE));
+  await waitFor(() => expect(text()).toMatch(/Your check-in is saved, and your position is on the link/));
+  expect(server.sent).toEqual([
+    ["/api/trips/checkin", {}],
+    ["/api/trips/checkin", { location: HERE }],
+  ]);
+});
+
+test("after the late sign-out of someone else, “I've arrived” takes the trip off the screen", async () => {
+  const { press } = await openPage({ trip: trip(SHARED) });
+  await activeTrip();
+  await lateSignOutOfBilal();
+  await press("I've arrived");
+  await form();
+  expect(document.activeElement!.textContent).toBe("Your trip to Saddar has ended. Its link no longer works.");
+});
+
 // Sharing from her own phone
 
 async function startWithLink(contacts = [SANA], contact = "Sana", options?: Parameters<typeof renderApp>[1]) {
