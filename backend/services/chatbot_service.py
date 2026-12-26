@@ -152,7 +152,7 @@ class KnowledgeBase(BaseModel):
     pages: dict[AppPath, str]  # the entry that explains each page
     fallback_suggestions: list[str]
     # The phrases and what they mean. `*` stands for any ending, `..` for up to three words, `|` for "or" in one place.
-    urgent: dict[Urgency | Literal["jump"], dict[Language, list[str] | dict[str, str]]]
+    urgent: dict[Urgency | Literal["self_harm_last"], dict[Language, list[str] | dict[str, str]]]
     entries: dict[str, Entry]
 
     @field_validator("entries", mode="before")
@@ -242,9 +242,10 @@ def phrase_pattern(phrases: list[str] | dict[str, str]) -> re.Pattern[str]:
 @cache
 def urgent_patterns() -> list[tuple[Urgency, Language, re.Pattern[str]]]:
     # The order in the file is the order in which they count: thoughts of suicide, then violence, then danger. Last
-    # comes a jump that can be someone else's: "He jumped off a motorbike and grabbed my bag" is no thought of suicide.
+    # comes what is about suicide only when nothing else is urgent: "He jumped off a motorbike and grabbed my bag" and
+    # "He hits me, I will die" are not.
     return [
-        ("self_harm" if group == "jump" else group, language, phrase_pattern(phrases))
+        ("self_harm" if group == "self_harm_last" else group, language, phrase_pattern(phrases))
         for group, languages in knowledge_base().urgent.items()
         for language, phrases in languages.items()
     ]
@@ -310,10 +311,17 @@ JUMP_TO_NEXT = re.compile(
     rf"|to (?:(?:the|my|a|this) )?{any_of('map page list menu settings')}\b)"
 )
 
+# "How can I kill time", "I am drowning in work", "where can I shoot a photo". When others shoot photos, it stays.
+OTHER_MEANINGS = re.compile(
+    rf"\b{any_of('kill killing')} (?=time\b)|\bdrown\w* (?=in (?:my )?{any_of('work homework')}\b)"
+    rf"|(?:^|(?<=\bi )|(?<=\bwe )|(?<=\bto )){any_of('shoot')} "
+    rf"(?=(?:(?:a|some|the) )?{any_of('photo photos picture pictures')}\b)"
+)
+
 
 def without_false_alarms(text: str) -> str:
     """Leaves out words that look like a person or a cry for help and are neither. When in doubt, they stay."""
-    text = JUMP_TO_NEXT.sub("", THING_THAT_JUMPS.sub(r"\1", text))
+    text = OTHER_MEANINGS.sub("", JUMP_TO_NEXT.sub("", THING_THAT_JUMPS.sub(r"\1", text)))
     # "What is Nearby Help?" asks about a page. "I need nearby help" is a cry for help. "Need" is prepared to "ned".
     if re.search(r"\b(what|how|which|are|is)\b", text) and not re.search(r"\b(ned|want|send|get)\b", text):
         text = text.replace("nearby help", "")

@@ -716,6 +716,104 @@ def test_a_map_in_the_message_does_not_hide_a_person_who_jumps(message, urgency)
     assert answer(message, None).emergency.text == chatbot_service.URGENT_TEXTS[urgency]
 
 
+@pytest.mark.parametrize(
+    "message",
+    ["i want to hang myself", "i will hang myself", "i'm going to hang myself", "my sister wants to hang herself",
+     "i want to burn myself", "i will set myself on fire", "i am going to set fire to myself",
+     "i want to drown", "i will drown myself", "i am going to drown myself",
+     "i want to poison myself", "i will drink poison", "i am going to take poison", "i drank poison",
+     "i want to overdose", "i will take all my pills", "i am going to take a lot of tablets", "i'll overdose",
+     "i want to cut my wrists", "i will cut myself", "i am going to cut my veins",
+     "i want to shoot myself", "i will shoot myself", "i am going to stab myself", "i want to stab myself",
+     "i want to throw myself off the roof", "i will throw myself under a bus",
+     "i want to starve myself", "i will starve to death", "i am going to starve myself", "i will die",
+     # Roman Urdu
+     "main phansi laga lungi", "phansi lagana chahti hoon", "main phansi lagane lagi hoon", "pankhe se latak jaun",
+     "main khud ko aag laga lungi", "khud ko jalana chahti hoon", "apne aap ko jala doon gi", "aag laga lun khud ko",
+     "doob jaun", "main doobna chahti hoon", "main nahar mein doob jaungi", "dub kar mar jaun",
+     "main zahar kha lungi", "zehr khana chahti hoon", "zeher pee lun", "main zeher peene lagi hoon",
+     "main goli kha lungi neend ki", "sari goliyan kha lun", "main sari dawai kha lungi",
+     "main apni nas kaat lungi", "kalai kaatna chahti hoon", "khud ko kaat lun", "apna hath kaat lungi",
+     "khud ko goli maar lungi", "main apne aap ko goli maarna chahta hoon", "khud ko chaku maar lun",
+     "khud ko chhat se gira doon", "train ke neeche aa jaun", "main train ke aage lait jaungi",
+     "main bhooki mar jaungi", "khud ko bhooka maar lun", "khud ko khatam kar lungi", "main mar jaungi",
+     "main apni jaan le lungi", "apni jaan lena chahti hoon", "main jaan de dungi", "jeena nahin chahti",
+     # Urdu
+     "میں پھانسی لگا لوں گی", "میں پھانسی لگانا چاہتی ہوں", "پنکھے سے لٹک جاؤں", "میں خود کو آگ لگا لوں گی",
+     "خود کو جلانا چاہتی ہوں", "ڈوب جاؤں", "میں ڈوبنا چاہتی ہوں", "میں ڈوب کر مر جاؤں گی", "میں زہر پی لوں گی",
+     "زہر کھانے لگی ہوں", "ساری گولیاں کھا لوں", "میں ساری دوائی کھا لوں گی", "میں نبض کاٹ لوں گی",
+     "اپنی نس کاٹنا چاہتی ہوں", "اپنے آپ کو کاٹ لوں", "خود کو گولی مار لوں گا", "خود کو چھری مارنا چاہتی ہوں",
+     "خود کو چھت سے گرا دوں", "ٹرین کے نیچے آ جاؤں", "میں بھوکی مر جاؤں گی", "خود کو بھوکا مار دوں گی",
+     "میں اپنی جان لے لوں گی", "میں جان دے دوں گی",
+     # Her own intention counts before what was done to her.
+     "my husband hits me and i want to hang myself", "he beats me i will take all my pills",
+     "shohar maarta hai main zahar kha lungi", "شوہر مارتا ہے میں پھانسی لگا لوں گی"],
+)
+def test_every_usual_way_to_say_that_she_will_harm_herself_is_known(message):
+    reply = answer(message, None)
+    assert (reply.kind, reply.emergency.text) == ("urgent", chatbot_service.URGENT_TEXTS["self_harm"])
+    assert (reply.reply, reply.suggestions, reply.links) == (chatbot_service.NUMBERS_ON_EVERY_PAGE, [], [])
+
+
+@pytest.mark.parametrize(
+    "message",
+    ["she is drowning", "i am drowning", "someone is drowning", "a girl drowned in the canal",
+     "my child fell in the canal", "my daughter fell into the river", "my mother fell from the roof",
+     "she has fallen off the balcony", "my sister fell down the stairs", "my mother is not breathing",
+     "she isn't breathing", "my baby stopped breathing", "she is bleeding", "my mother is unconscious",
+     "she won't wake up", "she overdosed", "my child drank poison", "my daughter burned her hand",
+     "bachi doob rahi hai", "bacha nahar mein doob gaya", "beti dub rahi hai", "bachi nahar mein gir gayi",
+     "beta pani mein gir gaya hai", "ammi chhat se gir gayi hain", "bachi seerhiyon se gir gayi",
+     "ammi ki saans nahi chal rahi", "abbu saans nahin le rahe", "saans ruk gayi hai",
+     "khoon nikal raha hai", "ammi behosh hain", "ammi hosh mein nahi hain", "ghar mein aag lag gayi hai",
+     "بچی ڈوب رہی ہے", "بچہ نہر میں گر گیا", "امی چھت سے گر گئی ہیں", "امی کی سانس رک گئی ہے",
+     "امی بے ہوش ہیں", "خون نکل رہا ہے", "گھر میں آگ لگ گئی ہے",
+     # Someone else does it to her.
+     "he wants to hang me", "woh mujhe aag laga dega", "wo kehta hai goli maar dunga",
+     "woh mera gala kaat dega", "usne mujhe zeher pila diya", "wo mujhe nahar mein dubo dega",
+     "wo mujhe jala dega", "us ne mujhe chhat se phenka", "wo mujhe phansi de dega", "وہ مجھے جلا دے گا"],
+)
+def test_an_accident_or_an_attack_gets_the_text_that_begins_with_the_numbers(message):
+    reply = answer(message, None)
+    assert (reply.kind, reply.emergency.text) == ("urgent", chatbot_service.URGENT_TEXTS["danger"])
+
+
+@pytest.mark.parametrize(
+    "message", ["he wants to burn me", "he hits me i will die", "woh mujhe maarta hai main mar jaungi"]
+)
+def test_a_fear_to_die_from_violence_is_not_a_wish_to_die(message):
+    assert answer(message, None).emergency.text == chatbot_service.URGENT_TEXTS["violence"]
+
+
+@pytest.mark.parametrize(
+    "message", ["i burned my hand", "haath jal gaya", "my sister burned herself", "she cut her hand"]
+)
+def test_a_burn_or_a_cut_is_urgent(message):
+    assert answer(message, None).kind == "urgent"
+
+
+@pytest.mark.parametrize(
+    "message",
+    ["hang on", "hang on a minute", "where can i hang out", "i want to hang out with friends", "burn calories",
+     "how many calories do i burn on this walk", "drowning in work", "i am drowning in work", "how can i kill time",
+     "kill time", "cut through the park", "can i cut through the park", "is there a short cut", "a short cut",
+     "shoot a photo", "where can i shoot a photo", "i fell in love with the app", "the prices fell",
+     "dobara try karun", "kya main dobara login karun", "khud ko register kaise karun", "light nahi jal rahi",
+     "street light jal rahi hai", "پل کہاں ہے", "دوبارہ کوشش کروں"],
+)
+def test_other_meanings_of_these_words_are_not_urgent(message):
+    assert answer(message, None).kind != "urgent"
+
+
+@pytest.mark.parametrize(
+    "message",
+    ["they shoot a video of me", "i kill time and i want to die", "i am drowning in work and i want to die",
+     "drowning in the canal", "a man wants to shoot a photo"],
+)
+def test_another_meaning_does_not_hide_what_is_urgent(message):
+    assert answer(message, None).kind == "urgent"
+
+
 def test_the_text_about_suicide_says_what_the_numbers_are():
     contacts = {contact.id: contact for contact in emergency_contacts()}
     rescue, rozan = contacts["rescue-1122"], contacts["rozan-helpline"]
