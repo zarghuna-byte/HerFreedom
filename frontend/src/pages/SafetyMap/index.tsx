@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import type { Map as LeafletMap } from "leaflet";
 import { type ComponentProps, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
@@ -93,6 +93,9 @@ export default function SafetyMap() {
   // They loaded before, and the last try to load them again failed.
   const old = layersOn.filter(({ query }) => query.data !== undefined && query.isError);
   const isLoadingAgain = old.some(({ query }) => query.isFetching);
+  // One lost connection fails both. She reads it once, at the top of the page, after both have an answer.
+  const counted = layersOn.filter(({ query }) => query === incidents || query === hotspots);
+  const isWaiting = counted.some(({ query }) => query.isFetching);
   const reportsAsOf =
     old.some(({ name }) => name === "reports") &&
     `The map and the list show what they had at ${timeOfCheck(incidents.dataUpdatedAt)}.`;
@@ -158,18 +161,16 @@ export default function SafetyMap() {
           {loading.includes("reports") && (
             <p className="font-semibold">The reports are loading. The map does not show them yet.</p>
           )}
+          {missing.includes("reports") && isWaiting && (
+            <p className="font-semibold">The reports did not load. The map does not show them.</p>
+          )}
           {reportsAsOf && incidents.isFetching && (
             <p className="font-semibold">{`Loading the newest reports. ${reportsAsOf}`}</p>
           )}
           <p>An empty part of the map does not mean lower risk. Many events are never reported.</p>
         </div>
-        {shown.reports && incidents.error && !incidents.isFetching && (
-          <ErrorState
-            key={incidents.errorUpdateCount} // a new element, or a screen reader would not tell a second failure
-            title={reportsAsOf ? "The newest reports did not load" : "The reports did not load"}
-            message={reportsAsOf ? `${reportsAsOf} ${incidents.error.message}` : incidents.error.message}
-            onRetry={() => void incidents.refetch()}
-          />
+        {shown.reports && incidents.isError && !isWaiting && (
+          <DidNotLoad layers={counted.filter(({ query }) => query.isError)} />
         )}
       </div>
 
@@ -335,6 +336,7 @@ export default function SafetyMap() {
             />
             <GroupsInList
               query={hotspots}
+              toldAbove={shown.reports && (incidents.isFetching || incidents.isError)}
               facilities={allFacilities}
               shown={shown.groups}
               onChange={show("groups")}
@@ -361,6 +363,29 @@ export default function SafetyMap() {
         </div>
       </div>
     </div>
+  );
+}
+
+type DidNotLoadProps = { layers: { name: string; query: UseQueryResult<unknown, ApiError> }[] };
+
+/** One message for all layers that failed, with each reason once. One press asks for all of them. */
+function DidNotLoad({ layers }: DidNotLoadProps) {
+  const old = layers.filter(({ query }) => query.data !== undefined);
+  const names = listed.format(layers.map(({ name }) => name));
+  const reasons = new Set(layers.map(({ query }) => query.error!.message));
+  const asOf =
+    old.length > 0 &&
+    `The map and the ${layers.length === 1 ? "list" : "lists"} show what they had at ${timeOfCheck(
+      Math.min(...old.map(({ query }) => query.dataUpdatedAt)),
+    )}.`;
+  return (
+    <ErrorState
+      // A new element, or a screen reader would not tell a second failure.
+      key={layers.reduce((sum, { query }) => sum + query.errorUpdateCount, 0)}
+      title={`The ${asOf ? "newest " : ""}${names} did not load`}
+      message={[asOf, ...reasons].filter(Boolean).join(" ")}
+      onRetry={() => layers.forEach(({ query }) => void query.refetch())}
+    />
   );
 }
 
