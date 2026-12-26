@@ -47,7 +47,7 @@ cd sheroute
 make setup
 ```
 
-`make setup` installs everything inside the project folder and creates `.env` with a random secret key. It never replaces an existing `.env`.
+The address is behind the **Code** button on the page of this repository. `make setup` installs everything inside the project folder and creates `.env` with a random secret key. It never replaces an existing `.env`.
 
 ## Run
 
@@ -66,10 +66,10 @@ If another program already uses the port, take another one: `make start API_PORT
 You can do steps 1 to 4 without an account.
 
 1. Press **Explore SheRoute** on the first page.
-2. Open **SafeRoute**. Type `Lady Reading Hospital` as the start and choose it from the list. Do the same with `University of Peshawar` as the destination. Press **Compare routes**. Each option says what is known about it and what is not.
+2. Open **SafeRoute**. Type `Lady Reading Hospital` as the start and choose it from the list. Do the same with `University of Peshawar` as the destination. The list can hold several places with one name, and the map gives some names in Urdu first. Press **Compare routes**. Each option says what is known about it and what is not.
 3. Open **Safety Map**, and press on the map to read about the area around a point.
-4. Open **Community Reports** and send a report. It says that it is waiting for a moderator. The next section shows how to approve it.
-5. Create an account, and open **Safety Check-in**. Plan a trip, press **I'm OK**, and make a link that shows the trip. The alert to a contact is simulated. Nobody gets a message.
+4. Open **Community Reports**, fill in the form and press **Send report**. The report then waits for a moderator. The next section shows how to approve it.
+5. Create an account, and open **Safety Check-in**. Say where you are going and when you expect to arrive, choose **Share this trip with a link**, and press **Start trip**. Then press **I'm OK**, and open the link in another browser window to see what others see. The alert to a contact is simulated. Nobody gets a message.
 
 ### Create a moderator
 
@@ -148,3 +148,5 @@ After each of these, run `make test`. It says when a notebook or a document stil
 - [Privacy](documentation/privacy.md): what is stored, for how long, and who can see it
 - [Limitations](documentation/limitations.md): what SheRoute cannot do, and what was not tested
 - [Notebooks](notebooks): the study, step by step
+
+[SheRoute_Blueprint.md](documentation/SheRoute_Blueprint.md), [SheRoute_STATS19_Dataset.md](documentation/SheRoute_STATS19_Dataset.md) and the folder [docs](docs) hold plans from before the app was built. The app differs from them in places. Where they differ, the documents above are right.
