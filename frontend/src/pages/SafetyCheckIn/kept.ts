@@ -82,9 +82,17 @@ function subscribe(listener: () => void) {
  * the trip, and her routes.
  */
 export function forgetTrip(client: QueryClient) {
-  write(client, { ...NOTHING, accountId: read(client).accountId });
+  forgetKept(client);
   void client.resetQueries({ queryKey: ["trips"] });
   void client.resetQueries({ queryKey: ["dashboard"] });
+}
+
+/**
+ * For news about somebody else's session in this browser. What the server has sent for this account stays until this tab
+ * finds out that its session has ended, and then nothing is left. The account stays, so that an open form goes on.
+ */
+export function forgetKept(client: QueryClient) {
+  write(client, { ...NOTHING, accountId: read(client).accountId });
 }
 
 /** For another page that has asked for the trip. A guest must not read, for example, that a link still works. */

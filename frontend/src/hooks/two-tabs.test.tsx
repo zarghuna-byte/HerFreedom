@@ -375,6 +375,24 @@ test("a sign-out on the page of one person changes nothing on the page of anothe
   expect(count("GET /api/trips/current")).toBe(asked);
 });
 
+test.each<[string, (tabs: Tabs) => Promise<void>]>([
+  ["knows that her session has ended", ({ sessionEndsByItself }) => sessionEndsByItself()],
+  ["has noticed nothing", async () => undefined],
+])("someone else signs in and out while nobody looks at a tab that %s: her trip goes there", async (_, before) => {
+  const tabs = await openTwoTabs();
+  tabs.closeFirst();
+  await before(tabs);
+  tabs.tripIsThere();
+  tabs.server.account = BUSHRA;
+  const settings = within(renderApp("/app/settings").container);
+  await userEvent.click(await settings.findByRole("button", { name: "Sign out" }));
+  await settings.findByRole("heading", { name: "You are signed out on this device" });
+  await aMoment();
+  await comeBackToTheTab(); // the first look at it
+  await tabs.signedOutText();
+  await waitFor(tabs.nothingOfHersIsHere);
+});
+
 test("a stop that waits in the other tab still goes out, and brings nothing back", async () => {
   const { checkIn, count, nothingOfHersIsHere, pressInCheckIn, server, signedOutText, signOut } = await openTwoTabs();
   const answered = gate();

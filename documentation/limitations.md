@@ -17,7 +17,7 @@ Some numbers below come from trials with made-up data on one laptop during devel
 - **Registration shows whether an address is already used.** So somebody can find out that a certain person has an account.
 - **People who share an internet address share the limit for wrong passwords.** After ten wrong passwords for your email address from your network, nobody on that network can sign in with it for up to 15 minutes, also not with the right password.
 - **In some browsers, other tabs do not hear that you have signed out.** These browsers do not have `BroadcastChannel` or refuse it. Your name, email address, contacts and trip can still be on the screen of another tab then. So can your route, the places near you and a report that you have not sent. Close the other tabs yourself.
-- **A sign-out that takes very long can also sign out the next person.** When somebody else signs in to the same browser before the answer to your sign-out arrives, the answer can sign out that person too. They have to sign in again.
+- **A sign-out that takes very long can also sign out the next person.** When somebody else signs in to the same browser before the answer to your sign-out arrives, the answer can sign out that person too. They have to sign in again, and what they have typed can be lost.
 
 ## Map data
 

@@ -1,7 +1,7 @@
 import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useState } from "react";
 
-import { forgetTrip } from "../pages/SafetyCheckIn/kept";
+import { forgetKept, forgetTrip } from "../pages/SafetyCheckIn/kept";
 import { TIME_LIMIT_MS } from "../services/api";
 import { emptyPages } from "./forOnePerson";
 import { changeAccount, checkAccount, meQuery, tellPersonChange, useAccountId } from "./useMe";
@@ -74,7 +74,10 @@ export function useOtherTabs() {
     channel.onmessage = ({ data }: MessageEvent<Message>) => {
       if (!whose || data.accountId === whose) hear(client, data);
       // Someone else has been signed in here, and this tab has not noticed.
-      else if (data.news === "signed out" || data.news === "deleted") emptyPages(client);
+      else if (data.news === "signed out" || data.news === "deleted") {
+        forgetKept(client);
+        emptyPages(client);
+      }
     };
     channels.set(client, channel);
     return () => {

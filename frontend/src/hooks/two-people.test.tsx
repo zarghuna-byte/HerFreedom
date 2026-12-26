@@ -1,6 +1,6 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
 import { failure, never, signInRequired, stubServer, stubTimeLimits } from "../test-server";
 import { ACCOUNT, comeBackToTheTab, renderApp, stubGeolocation } from "../test-utils";
@@ -310,6 +310,18 @@ test.each([
   tabs.server.account = BUSHRA; // Amina's session has ended by itself, and nobody looks at her tab
   await LEAVE[leave](within(renderApp("/app/settings").container));
   await waitFor(() => tabs.isGone(hers));
+});
+
+test("the sign-out of the person before comes very late: the check-in form of the next one still takes what she types", async () => {
+  const { second } = await openTabs("/app/check-in", BUSHRA);
+  const time = async () => (await second.findByLabelText(/When do you expect to arrive/)) as HTMLInputElement;
+  await userEvent.type(await time(), "18:30");
+  const otherTab = new BroadcastChannel("sheroute.sign-out");
+  onTestFinished(() => otherTab.close());
+  otherTab.postMessage({ accountId: ACCOUNT.id, news: "signed out" });
+  await waitFor(async () => expect((await time()).value).toBe(""));
+  await userEvent.type(await time(), "19:45");
+  expect((await time()).value).toBe("19:45");
 });
 
 test("a sign-out gets no answer and she is still signed in: what she typed in the other tab after it stays", async () => {
