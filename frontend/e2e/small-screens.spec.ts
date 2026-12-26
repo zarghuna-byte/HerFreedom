@@ -1,7 +1,4 @@
-/**
- * A phone on its side, and a narrow phone with large text. `test.fail` marks what waits for its repair. Once it is
- * repaired, the test fails until somebody takes this mark away.
- */
+/** On a phone on its side, and on a narrow phone with large text, the buttons at the bottom cover no control. */
 
 import type { Page } from "@playwright/test";
 
@@ -28,7 +25,6 @@ for (const [width, height] of [
       const page = await newPerson(await newAccount());
       await openTrip(page);
       const { covered } = await page.getByRole("button", { name: "I'm OK" }).evaluate(lookAt);
-      test.fail(true, "The bar at the bottom of the screen covers it until she scrolls");
       expect(covered).toBe(0);
     });
   });
@@ -36,17 +32,6 @@ for (const [width, height] of [
 
 test.describe("320 x 640 with text of 200%", () => {
   test.use({ viewport: { width: 320, height: 640 }, ...PHONE });
-  const TOO_SMALL = "`scroll-padding-bottom` is less than the height of the buttons at the bottom with this text";
-  const WAITING: Record<string, string> = {
-    "/app": TOO_SMALL,
-    "/app/route": TOO_SMALL,
-    "/app/map": TOO_SMALL,
-    "/app/risk": TOO_SMALL,
-    "/app/check-in": TOO_SMALL,
-    "/app/reports": `${TOO_SMALL}. Also, in a text box the browser only brings the line of the cursor into view`,
-    "/app/settings": TOO_SMALL,
-    "/app/no-such-page": TOO_SMALL,
-  };
 
   for (const { path, as, error } of PAGES) {
     test(`nothing covers a control of ${path} that has the focus`, async ({ newPerson, watch }) => {
@@ -54,9 +39,7 @@ test.describe("320 x 640 with text of 200%", () => {
       const page = await newPerson(as && moderator);
       await useLargeText(page);
       await page.goto(path);
-      const covered = await tabThrough(page);
-      test.fail(path in WAITING, WAITING[path]);
-      expect(covered).toEqual([]);
+      expect(await tabThrough(page)).toEqual([]);
     });
   }
 
@@ -64,9 +47,7 @@ test.describe("320 x 640 with text of 200%", () => {
     const page = await newPerson(await newAccount());
     await useLargeText(page);
     await openTrip(page);
-    const covered = await tabThrough(page);
-    test.fail(true, TOO_SMALL);
-    expect(covered).toEqual([]);
+    expect(await tabThrough(page)).toEqual([]);
   });
 
   test("Nearby Help does not scroll sideways, also with a list of places", async ({ page }) => {
@@ -98,7 +79,8 @@ async function openTrip(page: Page) {
  */
 async function tabThrough(page: Page) {
   await ready(page);
-  const free = (await page.getByRole("button", { name: "Emergency", exact: true }).boundingBox())!.y;
+  const buttonsAtTheBottom = page.getByRole("button", { name: "Emergency", exact: true }).locator("..");
+  const free = (await buttonsAtTheBottom.boundingBox())!.y;
   const stops = [];
   for (;;) {
     await page.keyboard.press("Tab");

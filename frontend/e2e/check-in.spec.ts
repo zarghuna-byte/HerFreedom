@@ -86,7 +86,7 @@ for (const failure of ["no answer", "no connection"]) {
 
     const friend = await newPerson();
     await friend.goto(link);
-    await expect(friend.getByRole("heading", { name: "Saddar Bazar" })).toBeVisible(); // so the page was right to warn her
+    await expect(friend.getByRole("heading", { name: "Saddar Bazar" })).toBeVisible(); // so the warning was right
     await traveller.getByRole("button", { name: "Stop sharing" }).click();
     await expect(traveller.getByText("The link no longer works.")).toBeVisible();
     await expect(traveller.getByText(/may still work/)).toHaveCount(0);
