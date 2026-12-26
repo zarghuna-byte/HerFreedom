@@ -21,6 +21,12 @@
   z-index: 1201;
 }
 
+/* The open chat is over the page and does not scroll with it. It begins below the message. */
+:root:has(.not-done) :has(> .dock-open) {
+  top: 0;
+  padding-top: var(--not-done);
+}
+
 /* The menu and the maps beside a list also stick to the top, and scrolling cannot move them. They wait until then. */
 @media (width >= 64rem) {
   :root:has(.not-done) :is(.sticky.lg\:flex, .lg\:sticky) {
