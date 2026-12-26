@@ -1,14 +1,13 @@
 import { newAccount } from "./accounts";
-import { checkPage, choosePlace, expect, test } from "./test";
+import { checkPage, choosePlace, expect, inTwoHours, test } from "./test";
 
 test("a shared trip opens for somebody without an account, until the trip ends", async ({ newPerson, watch }) => {
   watch.expectError(/status of 404 .*\/api\/shared-trips\/[^/]+\)$/); // at the end, when the link is dead
   const traveller = await newPerson(await newAccount("Amina"));
   await traveller.goto("/app/check-in");
   await choosePlace(traveller, "Where are you going?", "Saddar Bazar");
-  // The page reads a time of day in Peshawar, which is five hours ahead of UTC.
-  const inTwoHours = new Date(Date.now() + (5 + 2) * 60 * 60 * 1000).toISOString().slice(11, 16);
-  await traveller.getByLabel("When do you expect to arrive?").fill(inTwoHours);
+  const arrival = inTwoHours();
+  await traveller.getByLabel("When do you expect to arrive?").fill(arrival);
   await traveller.getByRole("checkbox", { name: "Share this trip with a link" }).check();
   await checkPage(traveller);
   await traveller.getByRole("button", { name: "Start trip" }).click();
@@ -21,7 +20,7 @@ test("a shared trip opens for somebody without an account, until the trip ends",
   const friend = await newPerson();
   await friend.goto(link);
   await expect(friend.getByRole("heading", { name: "Saddar Bazar" })).toBeVisible();
-  await expect(friend.getByText(inTwoHours)).toBeVisible();
+  await expect(friend.getByText(arrival)).toBeVisible();
   await expect(friend.getByText("Amina")).toHaveCount(0); // the page never says whose trip it is
   await expect(friend.getByRole("region", { name: /map/i })).toBeVisible();
   await checkPage(friend);
@@ -34,4 +33,62 @@ test("a shared trip opens for somebody without an account, until the trip ends",
   await expect(friend.getByRole("heading", { name: "This link has ended" })).toBeVisible();
   await expect(friend.getByText("Saddar Bazar")).toHaveCount(0);
   await checkPage(friend);
+});
+
+test("while Stop sharing does not get through, the page says so, and no position goes on the link", async ({
+  newPerson,
+  watch,
+}) => {
+  watch.expectError(/ERR_FAILED .*\/api\/trips\/stop-sharing\)$/);
+  watch.expectError(/status of 404 .*\/api\/shared-trips\/[^/]+\)$/); // at the end, when the link is dead
+  const traveller = await newPerson(await newAccount("Amina"));
+  await traveller.context().grantPermissions(["geolocation"]);
+  await traveller.context().setGeolocation({ latitude: 34.0151, longitude: 71.5249 });
+  const checkIns: unknown[] = [];
+  traveller.on("request", (request) => {
+    if (request.url().endsWith("/api/trips/checkin")) checkIns.push(request.postDataJSON());
+  });
+
+  await traveller.goto("/app/check-in");
+  await choosePlace(traveller, "Where are you going?", "Saddar Bazar");
+  await traveller.getByLabel("When do you expect to arrive?").fill(inTwoHours());
+  await traveller.getByRole("checkbox", { name: "Share this trip with a link" }).check();
+  await traveller.getByRole("checkbox", { name: "Share my location when I check in" }).check();
+  await traveller.getByRole("button", { name: "Start trip" }).click();
+  const link = await traveller.getByLabel("Link to this trip").inputValue();
+  await traveller.getByRole("button", { name: "I'm OK" }).click();
+  await expect(traveller.getByText("Your check-in is saved, and your position is on the link.")).toBeVisible();
+  expect(checkIns).toEqual([{}, { location: { lat: 34.0151, lon: 71.5249 } }]);
+
+  const stop = "**/api/trips/stop-sharing";
+  for (const failure of ["no answer", "no connection"]) {
+    await test.step(failure, async () => {
+      await traveller.route(stop, (route) => (failure === "no answer" ? undefined : route.abort()));
+      await traveller.evaluate(() => {
+        const timeout = AbortSignal.timeout.bind(AbortSignal);
+        AbortSignal.timeout = (time) => timeout(time / 15); // the page waits for 15 seconds, and this test for one
+      });
+      await traveller.getByRole("button", { name: "Stop sharing" }).click();
+      await expect(traveller.getByText(/so the link may still work\./)).toBeVisible();
+
+      await traveller.reload();
+      await expect(traveller.getByText("but the link may still work. Press it again.")).toBeVisible();
+      await expect(traveller.getByText("so your position does not go on the link any more.")).toBeVisible();
+      await checkPage(traveller);
+      checkIns.length = 0;
+      await traveller.getByRole("button", { name: "I'm OK" }).click();
+      await expect(traveller.getByText("Your check-in is saved. Nobody else sees this check-in.")).toBeVisible();
+      expect(checkIns).toEqual([{}]);
+      await traveller.unroute(stop);
+    });
+  }
+
+  const friend = await newPerson();
+  await friend.goto(link);
+  await expect(friend.getByRole("heading", { name: "Saddar Bazar" })).toBeVisible(); // so the page was right to warn her
+  await traveller.getByRole("button", { name: "Stop sharing" }).click();
+  await expect(traveller.getByText("The link no longer works.")).toBeVisible();
+  await expect(traveller.getByText(/may still work/)).toHaveCount(0);
+  await friend.reload();
+  await expect(friend.getByRole("heading", { name: "This link has ended" })).toBeVisible();
 });

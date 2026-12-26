@@ -8,6 +8,9 @@ for (const signal of ["SIGTERM", "SIGHUP"] as const) {
   process.on(signal, () => process.emit("SIGINT") || process.exit(130));
 }
 
+/** These tests are about certain sizes of the screen, and each sets its own. */
+const OWN_SIZES = /(rumi|small-screens)\.spec\.ts$/;
+
 export default defineConfig({
   testDir: "e2e",
   outputDir: "test-results", // git ignores it
@@ -35,8 +38,13 @@ export default defineConfig({
     },
   },
   projects: [
-    { name: "phone", use: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } },
-    { name: "desktop", use: { viewport: { width: 1280, height: 800 } } },
+    {
+      name: "phone",
+      testIgnore: OWN_SIZES,
+      use: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true },
+    },
+    { name: "desktop", testIgnore: OWN_SIZES, use: { viewport: { width: 1280, height: 800 } } },
+    { name: "sizes", testMatch: OWN_SIZES },
   ],
   webServer: {
     command: "make --no-print-directory start",
