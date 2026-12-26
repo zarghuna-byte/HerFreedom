@@ -18,7 +18,6 @@ import { StudyBanner } from "./StudyBanner";
 import { Unusual } from "./Unusual";
 
 export default function RiskIntelligence() {
-  const heading = useRef<HTMLHeadingElement>(null);
   const { data, error, refetch } = useQuery<MlResults, ApiError>({
     queryKey: ["study"],
     queryFn: ({ signal }) => api.get("/api/models/metrics", { signal }),
@@ -26,23 +25,16 @@ export default function RiskIntelligence() {
     meta: { public: true },
   });
 
-  function tryAgain() {
-    heading.current!.focus(); // the button goes away
-    void refetch();
-  }
-
   return (
     // wrap-anywhere: with very large text on a small phone, a long word breaks instead of being cut off.
     <div className="@container space-y-6 wrap-anywhere">
-      <h1 ref={heading} tabIndex={-1} className="text-3xl outline-none">
-        Risk Intelligence
-      </h1>
+      <h1 className="text-3xl">Risk Intelligence</h1>
       <StudyBanner />
       {data ? (
         <Study study={data} />
       ) : error ? (
         <>
-          <ErrorState message={error.message} onRetry={tryAgain} />
+          <ErrorState message={error.message} onRetry={() => void refetch()} />
           {error.code === "results_missing" && <SetupHelp />}
         </>
       ) : (

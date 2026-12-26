@@ -51,6 +51,12 @@ geo:
 ml:
 	env OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 .venv/bin/python -m backend.ml.evaluate
 
+# Run the five notebooks from top to bottom and save what they show in the same files. They need the raw files, so run
+# `make ml` first. The settings are the same as there, so the numbers are too.
+.PHONY: notebooks
+notebooks:
+	env OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 .venv/bin/python -m notebooks.run
+
 # Browser tests. They run `make start` on a free port, with a new database in a folder that goes away at the end.
 # That builds the frontend again, so first stop a `make start` that runs from this folder. `make dev` can stay open.
 # For some of the tests: make e2e ARGS="reports --project=phone"

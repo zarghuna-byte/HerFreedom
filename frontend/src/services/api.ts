@@ -37,6 +37,12 @@ export class ApiError extends Error {
   }
 }
 
+/** There was no reply, or none that says what happened. What was asked for may be done all the same. */
+export const isUnclear = (error: ApiError | null) => error?.code === "offline" || error?.code === "server_error";
+
+/** For a request that somebody waits for: without a reply it ends after this time, as if there was no network. */
+export const timeLimit = () => AbortSignal.timeout(15_000);
+
 const signInRequiredListeners = new Set<(sentAt: number) => void>();
 
 /**
@@ -124,6 +130,7 @@ function parseJson(text: string): unknown {
 export const api = {
   get: <T = unknown>(path: string, options?: Options) => request<T>("GET", path, undefined, options),
   post: <T = unknown>(path: string, body?: unknown, options?: Options) => request<T>("POST", path, body, options),
+  put: <T = unknown>(path: string, body?: unknown, options?: Options) => request<T>("PUT", path, body, options),
   patch: <T = unknown>(path: string, body?: unknown, options?: Options) => request<T>("PATCH", path, body, options),
   del: <T = unknown>(path: string, body?: unknown, options?: Options) => request<T>("DELETE", path, body, options),
   /** A file such as "text/csv", with the bytes as the server sent them. */

@@ -1,9 +1,10 @@
+import { focusManager } from "@tanstack/react-query";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
+import { beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 
 import { api } from "../../services/api";
-import { ACCOUNT, renderApp, stubMe } from "../../test-utils";
-import { FACILITIES, GROUPS, hotspots, incidents, SADDAR, STREETS, SUMMARY } from "./fixtures";
+import { ACCOUNT, renderApp, stubMe, WAYS_TO_LOAD_AGAIN } from "../../test-utils";
+import { FACILITIES, GROUPS, hotspots, incidents, REPORTS, SADDAR, STREETS, SUMMARY } from "./fixtures";
 
 type Reply = object | Promise<object>;
 type Answers = Partial<Record<"incidents" | "hotspots" | "facilities" | "layers" | "area-summary", () => Reply>>;
@@ -79,6 +80,8 @@ async function openPage(answers: Answers = {}, me: "guest" | "signed-in" = "gues
     loadingMessages: () =>
       main.getAllByRole("status").map((status) => status.textContent).filter((text) => /loading/i.test(text)),
     pressMap: () => fireEvent.click(map, { clientX: 200, clientY: 150 }),
+    /** She returns to the tab, so the page asks for the reports and the groups again. */
+    comeBack: () => act(() => focusManager.onFocus()),
     /** Opens every closed list, as she would to read them all. */
     openLists: async () => {
       for (const summary of document.querySelectorAll("main summary")) await app.user.click(summary);
@@ -152,6 +155,22 @@ test("beside the map she reads what still loads, and then how many groups came",
   expect(mapSection.getByText("You turned the groups of reports off, so the map does not show them.")).toBeDefined();
 });
 
+// The box has room for one line about the other layers above the words about groups. With more, the map would move.
+test("next to the words about groups, the words about a layer that is not there are short", async () => {
+  let answer!: (reply: object) => void;
+  const { layer, mapSection, user } = await openPage({
+    ...MANY_REPORTS,
+    layers: () => new Promise((resolve) => (answer = resolve)),
+  });
+  const box = (await mapSection.findByText(/^2 groups of reports are on the map/)).closest("[role=status]")!;
+  await user.click(layer("Walkways").getByRole("checkbox", { name: "Show walkways" }));
+  expect(box.firstElementChild!.textContent).toBe("Still loading: walkways.");
+  await act(async () => answer(failed()));
+  await layer("Walkways").findByRole("alert");
+  expect(box.firstElementChild!.textContent).toBe("Did not load: walkways.");
+  expect(box.textContent).toContain(PATTERN);
+});
+
 test("a filter gives one message about loading, and then one about the groups", async () => {
   let gate = Promise.resolve();
   const { layer, loadingMessages, main, mapSection, user } = await openPage({
@@ -206,36 +225,31 @@ test("a server that is too busy to look for groups is not “no groups”", asyn
   expect(main.getByRole<HTMLSelectElement>("combobox", { name: "Time of day" }).value).toBe("night");
 });
 
-test("after “Try again” the focus stays where the button was", async () => {
-  let works = false;
-  let gate = Promise.resolve();
-  const answer = (reply: object) => () => gate.then(() => (works ? reply : failed()));
-  const { layer, main, pressMap, user } = await openPage({
-    incidents: answer(incidents()),
-    hotspots: answer(hotspots(GROUPS)),
-    "area-summary": answer(SUMMARY),
-  });
-  pressMap();
-  for (const [title, found] of [
-    ["The reports did not load", "The API counts the reports."],
-    ["The groups of reports did not load", "The API found something."],
-    ["The summary did not load", "The API found 2 medical places."],
-  ] as const) {
-    works = false;
+describe.each([
+  ["The reports did not load", "Safety Map", "The API counts the reports."],
+  ["The groups of reports did not load", HOTSPOTS, "The API found something."],
+  ["The summary did not load", "Within 1 km of the point you pressed", "The API found 2 medical places."],
+])("%s", (title, name, found) => {
+  test.each(WAYS_TO_LOAD_AGAIN)("the focus goes to the heading above it when %s", async (_, loadAgain) => {
+    let answer = (_: object): Reply => failed();
+    const { main, pressMap } = await openPage({
+      incidents: () => answer(incidents()),
+      hotspots: () => answer(hotspots(GROUPS)),
+      "area-summary": () => answer(SUMMARY),
+    });
+    pressMap();
     const alert = (await main.findByText(title)).closest<HTMLElement>("[role=alert]")!;
-    const place = alert.parentElement!.parentElement!;
     let open!: () => void;
-    gate = new Promise((resolve) => (open = resolve));
-    works = true;
-    await user.click(within(alert.parentElement!).getByRole("button", { name: "Try again" }));
+    const gate = new Promise<void>((resolve) => (open = resolve));
+    answer = (reply) => gate.then(() => reply);
+    await loadAgain(within(alert.parentElement!).getByRole("button", { name: "Try again" }));
+    const heading = main.getByRole("heading", { name });
+    await waitFor(() => expect(document.activeElement).toBe(heading));
     expect(alert.isConnected).toBe(false);
-    expect(place.contains(document.activeElement)).toBe(true);
     await act(async () => open());
     await main.findAllByText(found);
-    expect(place.contains(document.activeElement)).toBe(true);
-    expect(document.activeElement!.textContent).toContain(found);
-  }
-  expect(layer(HOTSPOTS).queryByRole("alert")).toBeNull();
+    expect(document.activeElement).toBe(heading);
+  });
 });
 
 // Filters
@@ -387,6 +401,67 @@ test("a change of the filters forgets what was chosen in the old reports", async
   expect(chosen().textContent).not.toBe("");
   await user.selectOptions(main.getByRole("combobox", { name: "Time of day" }), "night");
   expect(chosen().textContent).toBe("");
+});
+
+test("when the reports load again, the chosen square and the chosen group are those of now", async () => {
+  let reports = REPORTS.slice(0, 2);
+  let clusters = GROUPS;
+  const { chosen, comeBack, onMap } = await openPage({
+    incidents: () => incidents(reports),
+    hotspots: () => hotspots(clusters),
+  });
+  fireEvent.click((await onMap.findAllByRole("button", { name: /^1 report in a square about 400 m/ }))[0]!);
+  expect(chosen().textContent).toMatch(/^1 report in/);
+  reports = REPORTS;
+  comeBack();
+  const square = await onMap.findByRole("button", { name: /^2 reports in/ });
+  expect(square.getAttribute("aria-pressed")).toBe("true");
+  expect(chosen().textContent).toMatch(/^2 reports in.*Something broken/);
+
+  fireEvent.click(onMap.getAllByRole("button", { name: /^Group B/ })[0]!);
+  clusters = [{ ...GROUPS[1]!, count: 30 }, GROUPS[0]!]; // now it is the largest, so it has the first letter
+  comeBack();
+  const group = (await onMap.findAllByRole("button", { name: /^Group A.*: 30 reports/ }))[0]!;
+  expect(group.getAttribute("aria-pressed")).toBe("true");
+  expect(chosen().textContent).toMatch(/^Group A.*: 30 reports/);
+});
+
+test("a chosen square or group that is gone after the reports load again says so", async () => {
+  let reports = REPORTS;
+  let clusters = GROUPS;
+  const { chosen, comeBack, onMap } = await openPage({
+    incidents: () => incidents(reports),
+    hotspots: () => hotspots(clusters),
+  });
+  fireEvent.click(await onMap.findByRole("button", { name: /^2 reports in/ }));
+  reports = [REPORTS[1]!];
+  comeBack();
+  await waitFor(() => expect(onMap.queryByRole("button", { name: /^2 reports in/ })).toBeNull());
+  expect(chosen().textContent).toBe(
+    "The reports loaded again, and now none is in the square that you chose. That does not mean lower risk.",
+  );
+  fireEvent.click(onMap.getAllByRole("button", { name: /^Group A/ })[0]!);
+  expect(chosen().textContent).toMatch(/^Group A/);
+  clusters = [GROUPS[1]!];
+  comeBack();
+  await waitFor(() => expect(onMap.queryByRole("button", { name: /^Group B/ })).toBeNull());
+  expect(chosen().textContent).toBe(
+    "The reports loaded again, and the group that you chose has changed or is gone. That does not mean lower risk.",
+  );
+  expect(onMap.queryAllByRole("button", { pressed: true })).toEqual([]);
+});
+
+test("a square says where it is also when the places load after the reports", async () => {
+  let open!: () => void;
+  const gate = new Promise<void>((resolve) => (open = resolve));
+  const opening = openPage({ ...MANY_REPORTS, facilities: () => gate.then(() => FACILITIES) });
+  const early = await screen.findAllByText(/^2 reports in a square at latitude/, undefined, { timeout: 5000 });
+  expect(early.length).toBeGreaterThan(0);
+  await screen.findByRole("button", { name: /^2 reports in a square at latitude/ }, { timeout: 5000 });
+  await act(async () => open());
+  const { layer, onMap } = await opening;
+  expect(onMap.getByRole("button", { name: /^2 reports in a square about 400 m from City Hospital/ })).toBeDefined();
+  expect(layer("Reports").getByText(/^2 reports in a square about 400 m from City Hospital/)).toBeDefined();
 });
 
 test("“Show on the map” in the list marks the same thing on the map", async () => {

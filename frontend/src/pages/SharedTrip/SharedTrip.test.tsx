@@ -2,7 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { beforeEach, expect, test, vi } from "vitest";
 
 import type { components } from "../../services/api-types";
-import { renderApp, stubMe } from "../../test-utils";
+import { renderApp, stubMe, WAYS_TO_LOAD_AGAIN } from "../../test-utils";
 
 type SharedTrip = components["schemas"]["SharedTripOut"];
 
@@ -193,6 +193,20 @@ test("a first answer that fails can be asked for again", async () => {
   server.answer = TRIP;
   await user.click(main.getByRole("button", { name: "Try again" }));
   expect(await main.findByText("Saddar")).toBeDefined();
+});
+
+test.each(WAYS_TO_LOAD_AGAIN)("the focus goes to the heading of the page when %s", async (_, loadAgain) => {
+  const { main, server } = await openPage(OFFLINE);
+  const button = await main.findByRole("button", { name: "Try again" });
+  let arrive!: (response: Response) => void;
+  server.answer = () => new Promise<Response>((resolve) => (arrive = resolve)) as unknown as Response;
+  await loadAgain(button);
+  const heading = main.getByRole("heading", { level: 1, name: "Shared trip" });
+  await waitFor(() => expect(document.activeElement).toBe(heading));
+  expect(main.getByRole("status").textContent).toBe("Loading the trip");
+  await act(async () => arrive(Response.json(TRIP)));
+  await main.findByText("Saddar");
+  expect(document.activeElement).toBe(heading);
 });
 
 test("the address stays private: not for search engines, not in the title, not in a link to another site", async () => {

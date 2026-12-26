@@ -1,0 +1,58 @@
+import { onTestFinished, vi } from "vitest";
+
+import type { Account } from "./hooks/useMe";
+
+type Answer = (body: never) => unknown;
+
+/** An error in the shape that the backend uses. */
+export function failure(status: number, code: string, message: string): Response {
+  return Response.json({ detail: { code, message } }, { status });
+}
+
+export const signInRequired = () => failure(401, "sign_in_required", "Please sign in first.");
+
+/**
+ * Stands in for the backend in the test of a page. `account` is who has a session: a test changes it when a
+ * session starts or ends. `answers` holds the other replies, for example `{ "GET /api/contacts": () => [] }`.
+ * An answer without a value is a 204, and a request without an answer fails as it does with no network.
+ */
+export function stubServer(account: Account | null, answers: Record<string, Answer> = {}) {
+  const server = {
+    account,
+    /** The check of who is signed in fails. */
+    offline: false,
+    answers,
+    /** Every request except the check of who is signed in. */
+    sent: [] as { request: string; body: unknown }[],
+  };
+
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    const request = `${init?.method ?? "GET"} ${url}`;
+    if (request === "GET /api/auth/me") {
+      if (server.offline) throw new TypeError("Failed to fetch");
+      return server.account ? Response.json(server.account) : signInRequired();
+    }
+    const body = init?.body === undefined ? undefined : JSON.parse(init.body as string);
+    server.sent.push({ request, body });
+    const answer = server.answers[request];
+    if (!answer) throw new TypeError("Failed to fetch");
+    const cancelled = () =>
+      new Promise((_, reject) => init?.signal?.addEventListener("abort", () => reject(init.signal!.reason)));
+    const reply = await Promise.race([answer(body as never), cancelled()]);
+    if (reply instanceof Response) return reply;
+    return reply === undefined ? new Response(null, { status: 204 }) : Response.json(reply);
+  });
+  onTestFinished(() => void vi.unstubAllGlobals());
+  return server;
+}
+
+/** The time limit of a request ends when the test says so. */
+export function stubTimeLimits() {
+  const limits: AbortController[] = [];
+  const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation(() => {
+    limits.push(new AbortController());
+    return limits.at(-1)!.signal;
+  });
+  onTestFinished(() => timeout.mockRestore());
+  return { runOut: () => limits.at(-1)!.abort(new DOMException("Too late", "TimeoutError")) };
+}

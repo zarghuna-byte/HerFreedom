@@ -145,27 +145,28 @@ test("choosing the current page in More only closes it", async () => {
   expect(window.location.pathname).toBe("/");
 });
 
-test("with the keyboard on a wide screen: skip link, pages, account, Emergency, then the page", async () => {
+test("with the keyboard on a wide screen: skip link, pages, account, Emergency, Rumi, then the page", async () => {
   stubMe("guest");
   const { user } = renderApp("/app/route");
   await pageLoads();
   await screen.findByRole("link", { name: "Sign in" });
-  expect(await tabThrough(user, 14)).toEqual([
+  expect(await tabThrough(user, 15)).toEqual([
     "Skip to main content",
     "SheRoute home page",
     ...MAIN_PAGES,
     "Sign in",
     "Emergency",
+    "Chat with Rumi",
     "Something to do",
   ]);
 });
 
-test("with the keyboard on a phone: skip link, account, bar, Emergency, then the page", async () => {
+test("with the keyboard on a phone: skip link, account, bar, Emergency, Rumi, then the page", async () => {
   stubMe("guest");
   const { user } = renderApp("/app/route", { width: "phone" });
   await pageLoads();
   await screen.findByRole("link", { name: "Sign in" });
-  expect(await tabThrough(user, 10)).toEqual([
+  expect(await tabThrough(user, 11)).toEqual([
     "Skip to main content",
     "SheRoute home page",
     "Sign in",
@@ -175,6 +176,7 @@ test("with the keyboard on a phone: skip link, account, bar, Emergency, then the
     "Check-in",
     "More",
     "Emergency",
+    "Chat with Rumi",
     "Something to do",
   ]);
 });

@@ -3,7 +3,7 @@ import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
 import { api } from "../../services/api";
 import type { components } from "../../services/api-types";
-import { ACCOUNT, renderApp, stubGeolocation, stubMe } from "../../test-utils";
+import { ACCOUNT, renderApp, stubGeolocation, stubMe, WAYS_TO_LOAD_AGAIN } from "../../test-utils";
 
 type Facility = components["schemas"]["FacilityOut"];
 type Search = components["schemas"]["NearbySearch"];
@@ -104,10 +104,10 @@ const line = (words: RegExp) => screen.getByText(lineIs(words));
 const queryLine = (words: RegExp) => screen.queryByText(lineIs(words));
 const findLine = (words: RegExp) => screen.findByText(lineIs(words));
 
-async function openPage(answers: Parameters<typeof stubApi>[0] = {}) {
+async function openPage(answers: Parameters<typeof stubApi>[0] = {}, options?: Parameters<typeof renderApp>[1]) {
   const browser = stubGeolocation();
   const server = stubApi(answers);
-  const app = renderApp("/app/help");
+  const app = renderApp("/app/help", options);
   await screen.findByRole("heading", { level: 1, name: "Nearby Help" });
   const map = await screen.findByRole("region", { name: "Map of nearby help" }, { timeout: 5000 });
   const main = within(screen.getByRole("main"));
@@ -322,12 +322,7 @@ test("a position that is exact to 0 metres writes nothing into the map", async (
 
 /** The zoom in the address of the pictures that are on top. Without animations, so it is there at once. */
 async function openStillPage() {
-  vi.stubGlobal("matchMedia", (query: string) => ({
-    matches: query === "(prefers-reduced-motion: reduce)",
-    addEventListener: () => {},
-    removeEventListener: () => {},
-  }));
-  const page = await openPage();
+  const page = await openPage({}, { reducedMotion: true });
   const { browser, main, map, pressLocation, user } = page;
   return {
     ...page,
@@ -516,6 +511,25 @@ test("a failed request keeps the position and can be tried again", async () => {
   expect(await entries()).toHaveLength(1);
 });
 
+test.each(WAYS_TO_LOAD_AGAIN)("the focus goes to the heading of the list when %s", async (_, loadAgain) => {
+  let reply = (): Reply => {
+    throw new TypeError("Failed to fetch");
+  };
+  const { entries, main, pressMap } = await openPage({ nearby: () => reply() });
+  pressMap();
+  const button = await main.findByRole("button", { name: "Try again" });
+  let finish!: (places: unknown[]) => void;
+  reply = () => new Promise((resolve) => (finish = resolve));
+  await loadAgain(button);
+  const heading = main.getByRole("heading", { name: "Listed places" });
+  await waitFor(() => expect(document.activeElement).toBe(heading));
+  const told = () => main.getAllByRole("status").map((status) => status.textContent).filter(Boolean);
+  expect(told()).toEqual(["Loading nearby places"]);
+  await act(async () => finish([POLICE]));
+  expect(await entries()).toHaveLength(1);
+  expect(document.activeElement).toBe(heading);
+});
+
 test("without a network, the filter still works on the list that is there", async () => {
   let offline = false;
   const { asked, entries, main, pressMap, user } = await openPage({
@@ -635,16 +649,7 @@ test("a list entry shows on the map, and a marker shows in the list", async () =
 });
 
 test("the Tab key follows the screen: the map is before the list on a phone and beside it on a wide screen", async () => {
-  let isWide = false;
-  const listeners = new Set<() => void>();
-  vi.stubGlobal("matchMedia", (query: string) => ({
-    get matches() {
-      return query === "(min-width: 64rem)" && isWide;
-    },
-    addEventListener: (_: string, listener: () => void) => listeners.add(listener),
-    removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
-  }));
-  const { entries, main, map, pressMap, user } = await openPage();
+  const { entries, main, map, pressMap, setWidth, user } = await openPage({}, { width: "phone" });
   pressMap();
   const [first] = await entries();
   const listIsFirst = () => !!(first!.compareDocumentPosition(map) & Node.DOCUMENT_POSITION_FOLLOWING);
@@ -653,8 +658,7 @@ test("the Tab key follows the screen: the map is before the list on a phone and 
   await user.click(main.getByText("Go to the list"));
   expect(document.activeElement).toBe(main.getByRole("heading", { name: "Listed places" }));
 
-  isWide = true;
-  act(() => listeners.forEach((listener) => listener()));
+  act(() => setWidth("wide"));
   expect(listIsFirst()).toBe(true);
   expect(main.getByRole("region", { name: "Map of nearby help" })).toBe(map); // turning a tablet keeps the map
 });
