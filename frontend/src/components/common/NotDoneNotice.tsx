@@ -6,6 +6,7 @@ import { useAccountId } from "../../hooks/useMe";
 import { onOutcome, type Outcome, type Press } from "../../hooks/useOutcome";
 import { type Trip, tripQuery } from "../../pages/SafetyCheckIn/trip";
 import { isUnclear, onSessionChange } from "../../services/api";
+import { toServerTime } from "../../services/clock";
 import { Button, buttonClass } from "./Button";
 import { Icon } from "./Icon";
 import "./NotDoneNotice.css";
@@ -19,7 +20,7 @@ type AboutPress = {
   /** It would also have ended the link of an open trip. */
   endsLink?: true;
   /** Whether this trip, which is newer than the press, leaves nothing to say. Another trip always does. */
-  isOver?: (trip: Trip | null, unclear: boolean) => boolean;
+  isOver?: (trip: Trip | null, failure: Failure) => boolean;
   page?: "Settings";
 };
 
@@ -60,11 +61,13 @@ const PRESSES: Record<Press, AboutPress> = {
   start: {
     refused: "Your trip did not start",
     unclear: "We do not know whether your trip started",
-    isOver: (trip, unclear) => !!trip && unclear, // when it was refused, this is another trip
+    isOver: (trip, { unclear }) => !!trip && unclear, // when it was refused, this is another trip
   },
   ok: {
     refused: "Your check-in was not saved",
     unclear: "We do not know whether your check-in was saved",
+    isOver: (trip, { unclear, pressedAt }) =>
+      unclear && !!trip?.last_checkin_at && Date.parse(trip.last_checkin_at) >= toServerTime(pressedAt),
   },
   later: {
     refused: "Your arrival time was not changed",
@@ -148,7 +151,7 @@ export function NotDoneNotice() {
     if (failure.accountId !== accountId) return true; // the next person must not read about it
     if (trip === undefined || dataUpdatedAt < failure.pressedAt) return false;
     if (failure.tripId && failure.tripId !== trip?.id) return true; // she could stop the wrong link
-    return !!PRESSES[failure.press].isOver?.(trip, failure.unclear);
+    return !!PRESSES[failure.press].isOver?.(trip, failure);
   };
   if (failures.some(isOver)) setFailures(failures.filter((failure) => !isOver(failure)));
 

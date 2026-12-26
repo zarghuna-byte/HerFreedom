@@ -21,7 +21,7 @@ const TRIP = {
   contact_id: null,
   demo_notification: null,
   shared_since: new Date(Date.now() - 5 * 60_000).toISOString(),
-  last_checkin_at: null,
+  last_checkin_at: null as string | null,
   last_location: null,
 };
 const UNSHARED = { ...TRIP, share_enabled: false };
@@ -365,6 +365,56 @@ test("“Stop sharing” finds the session ended, and another trip is open when 
   await comeBackToTheTab();
   await main().findByRole("heading", { name: "Your trip to Hayatabad" });
   expect(notice()).toBeNull();
+});
+
+/** Every reply of the server has its time, which is ahead of this device by `ahead`. */
+function serverClock(ahead: number) {
+  const answer = window.fetch;
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    const reply = await answer(url, init);
+    reply.headers.set("Cache-Control", "no-store");
+    reply.headers.set("Date", new Date(Date.now() + ahead).toUTCString());
+    return reply;
+  });
+  return (since = 0) => new Date(Date.now() + ahead + since).toISOString();
+}
+
+const HOUR = 60 * 60_000;
+test.each([
+  ["the clock of the phone is right", 0],
+  ["the clock of the phone is an hour late", HOUR],
+  ["the clock of the phone is an hour early", -HOUR],
+])("“I'm OK” gets no answer, and Check-in shows whether it was saved: %s", async (_, ahead) => {
+  const { hold, press, state } = await openApp();
+  const serverTime = serverClock(ahead);
+  await goTo("Nearby Help"); // these replies have the time of the server
+  await goTo("Safety Check-in");
+  state.trip = { ...TRIP, last_checkin_at: serverTime(-10 * 60_000) };
+  await comeBackToTheTab();
+  const answer = hold("POST /api/trips/checkin");
+  await press("I'm OK");
+  await goTo("Nearby Help");
+  await answer(noNetwork);
+  await waitFor(() => expect(words()).toMatch(/whether your check-in was saved/));
+  await aMoment();
+  expect(notice()).not.toBeNull(); // the last one is from before the press
+
+  state.trip = { ...TRIP, last_checkin_at: serverTime(1_000) }; // it was saved after all
+  await goTo("Safety Check-in");
+  await main().findByText(/Last check-in at/);
+  await waitFor(() => expect(notice()).toBeNull());
+});
+
+test("“I'm OK” is refused, and there is a later check-in from another tab: this one was not saved", async () => {
+  const { hold, press, state } = await openApp();
+  const answer = hold("POST /api/trips/checkin");
+  await press("I'm OK");
+  await goTo("Nearby Help");
+  state.trip = { ...TRIP, last_checkin_at: new Date(Date.now() + 1_000).toISOString() };
+  await answer(refuses);
+  await waitFor(() => expect(words()).toMatch(/^Your check-in was not saved\./));
+  await aMoment();
+  expect(notice()).not.toBeNull();
 });
 
 test("“Stop sharing” comes before all other presses, and closing it leaves the next one", async () => {
