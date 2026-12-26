@@ -87,6 +87,15 @@ test("a phone number in the list stays on one line", async () => {
   expect(number.closest("li")!.className).toContain("@container"); // its size follows the width of the list
 });
 
+test("the form shows the longest phone number whole, also with large text on a small phone", async () => {
+  stubContacts([{ ...SANA, phone: "+123456789012345" }]);
+  const { user } = renderApp("/app/settings");
+  await user.click(await screen.findByRole("button", { name: "Change Sana" }));
+  // jsdom has no layout. With this size, 16 characters of 0.65em and the 1.75rem of the sides are as wide as the field.
+  expect(phone().style.fontSize).toBe("min(1rem, 9.6cqw - 0.17rem)");
+  expect(phone().closest(".\\@container")).not.toBeNull();
+});
+
 test("a missing name and a wrong phone number belong to their fields", async () => {
   const server = stubContacts([], { "POST /api/contacts": () => failure(422, "invalid_input", BAD_PHONE) });
   const { user } = await openForm();

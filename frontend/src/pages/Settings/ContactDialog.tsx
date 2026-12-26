@@ -78,6 +78,10 @@ export function ContactDialog({ draft, onChange, onClose }: ContactDialogProps) 
         hint="In Pakistan, like 0301 2345678, or 091 2345678 for a Peshawar landline. For another country, start with + and the country code."
         type="tel"
         autoComplete="off"
+        // With large text on a phone, the digits get smaller. A field cuts off the last ones without a word, and she
+        // may read them aloud. Now the longest number has room: 16 characters of at most 0.65em, and 1.75rem of sides.
+        className="@container"
+        style={{ fontSize: "min(1rem, 9.6cqw - 0.17rem)" }}
       />
       <p className="text-sm">SheRoute saves the number and does not call it or write to it.</p>
     </RequestDialog>
