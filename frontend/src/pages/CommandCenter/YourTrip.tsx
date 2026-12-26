@@ -153,7 +153,7 @@ function TripNews({ trip }: { trip: OpenTrip | null | undefined }) {
 
 function whatChanged(before: OpenTrip | null, after: OpenTrip | null, now: number): ReactNode {
   if (!after) return before && <>Your trip to {nameOf(before)} is no longer open.</>;
-  if (before?.destination_name !== after.destination_name) {
+  if (before?.id !== after.id) {
     return <>A trip to {nameOf(after)} was started in another tab or on another device.</>;
   }
   const arrival = Date.parse(after.expected_arrival);

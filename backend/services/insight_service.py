@@ -224,6 +224,7 @@ def known_percent(share: float) -> float:
 
 def open_trip(trip: Trip, status: TripStatus) -> OpenTrip:
     return OpenTrip(
+        id=trip.id,
         destination_name=trip.destination_name,
         expected_arrival=trip.expected_arrival,
         status=status,

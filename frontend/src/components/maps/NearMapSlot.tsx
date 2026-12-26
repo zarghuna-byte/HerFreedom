@@ -1,10 +1,10 @@
-import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useId, useRef, useState } from "react";
 
 import { InPlaceOfMap, MapSlot } from "./MapSlot";
 
 type NearMapSlotProps = {
-  /** The id of the heading of the map. */
-  labelledBy: string;
+  /** The id of the heading of the map. Leave it out when a section around the map has that name already. */
+  labelledBy?: string;
   /** The height of the map, the same as for `MapSlot`. */
   className: string;
   /** A map made with `lazyMap`. */
@@ -15,15 +15,23 @@ type NearMapSlotProps = {
 export function NearMapSlot({ labelledBy, className, children }: NearMapSlotProps) {
   const place = useRef<HTMLDivElement>(null);
   const isNear = useNearScreen(place);
+  const waiting = useId();
+  const name = labelledBy ?? (isNear ? undefined : waiting);
   return (
     // Tab stops here until the map is there. It would go past it if there were nothing to stop at.
     // hyphens-manual: the lines under the map name a server, and a hyphen would look like a part of the name.
-    <div ref={place} role="group" aria-labelledby={labelledBy} tabIndex={isNear ? -1 : 0} className="hyphens-manual">
+    <div
+      ref={place}
+      role={name && "group"}
+      aria-labelledby={name}
+      tabIndex={isNear ? -1 : 0}
+      className="hyphens-manual"
+    >
       {isNear ? (
         <MapSlot className={className}>{children}</MapSlot>
       ) : (
         <InPlaceOfMap>
-          <p className={`rounded-card border border-rose bg-white p-5 ${className}`}>
+          <p id={waiting} className={`rounded-card border border-rose bg-white p-5 ${className}`}>
             The map loads when this part of the page is on the screen.
           </p>
         </InPlaceOfMap>

@@ -23,8 +23,11 @@ const NOTHING: never[] = []; // always the same one, so that nothing is drawn ag
 
 type Place = { point: Point; label: string; name: string };
 
-/** All public reports on a map, with a summary for one place. The filters, the lists and the search are elsewhere. */
-export function CityMapSection() {
+/**
+ * All public reports on a map, with a summary for one place. The filters, the lists and the search are elsewhere.
+ * `showNote` is for a page without the numbers, which have the note about the groups under them.
+ */
+export function CityMapSection({ showNote }: { showNote: boolean }) {
   const [selected, setSelected] = useState<Selected | null>(null);
   const [place, setPlace] = useState<Place | null>(null);
   const [map, setMap] = useState<LeafletMap | null>(null); // null until the file of the map is here
@@ -93,8 +96,7 @@ export function CityMapSection() {
             {map ? "On the map, each group has a letter." : "They are in the lists of the Safety Map."}
           </p>
         )}
-        {/* Never the groups or the reason alone: only the note says that the search can miss a group. */}
-        {hotspots.data && <p className="mt-1">{hotspots.data.evidence.note}</p>}
+        {showNote && hotspots.data && <p className="mt-1">{hotspots.data.evidence.note}</p>}
         {failed.length > 0 && <TryAgain className="my-2" onClick={loadAgain} />}
         {/* Without any report, the words of the API say it. */}
         {incidents.data?.reports.length !== 0 && (
@@ -104,7 +106,7 @@ export function CityMapSection() {
 
       <div className="mt-4 grid gap-8 *:min-w-0 @4xl:grid-cols-5 @4xl:items-start">
         <div className="@4xl:col-span-3">
-          <NearMapSlot labelledBy="map-heading" className={MAP_HEIGHT}>
+          <NearMapSlot className={MAP_HEIGHT}>
             <CityMap
               ref={setMap}
               label="Map of the public reports in Peshawar"

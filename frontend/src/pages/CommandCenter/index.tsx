@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { ErrorState } from "../../components/common/ErrorState";
 import { IndicatorCard } from "../../components/common/IndicatorCard";
 import { LastCheck, timeOfCheck } from "../../components/common/LastCheck";
+import { PATTERN_NOTE } from "../../components/maps/map-words";
 import { CityMapSection } from "./CityMapSection";
 import { PLACEHOLDER } from "./placeholder";
 import { RecentRoutes } from "./RecentRoutes";
@@ -66,7 +67,7 @@ export default function CommandCenter() {
       </div>
       <WhereNext />
       {!hasNothing && <Numbers summary={shared} />}
-      <CityMapSection />
+      <CityMapSection showNote={hasNothing} />
       {!hasNothing && <Reported summary={shared} />}
       {hers && (
         <RecentRoutes
@@ -80,7 +81,8 @@ export default function CommandCenter() {
 
 /** `summary` is undefined while it loads. */
 function Numbers({ summary }: { summary: Summary | undefined }) {
-  const reports = summary?.indicators.find(({ key }) => key === "reports");
+  // In this order, so that the remark about the search stays whole.
+  const notes = ["hotspots", "reports"].map((key) => summary?.indicators.find((one) => one.key === key)?.evidence.note);
   return (
     <section aria-labelledby="numbers-heading">
       <h2 id="numbers-heading" className="text-2xl">
@@ -89,15 +91,23 @@ function Numbers({ summary }: { summary: Summary | undefined }) {
       <div className="mt-4 grid gap-5 *:min-w-0 @xl:grid-cols-2 @4xl:grid-cols-3">
         {summary
           ? summary.indicators.map((indicator) => (
-              // Never the hotspots alone: only the note says that the search can miss a group.
-              <IndicatorCard key={indicator.key} indicator={indicator} showNote={indicator.key === "hotspots"} />
+              <IndicatorCard
+                key={indicator.key}
+                indicator={indicator}
+                remark={indicator.key === "hotspots" && indicator.value !== null ? PATTERN_NOTE : undefined}
+              />
             ))
           : Array.from({ length: 6 }, (_, card) => <div key={card} aria-hidden className={`h-64 ${PLACEHOLDER}`} />)}
       </div>
-      {reports && <p className="mt-4 max-w-prose">{reports.evidence.note}</p>}
+      {/* Never the hotspots without it: only this says that the search can miss a group. */}
+      {summary && <p className="mt-4">{eachSentenceOnce(notes)}</p>}
     </section>
   );
 }
+
+/** The API ends the notes about the hotspots and about the reports with the same sentences. */
+const eachSentenceOnce = (notes: (string | undefined)[]) =>
+  [...new Set(notes.flatMap((note) => note?.match(/\S.*?(?:\.(?= )|$)/g) ?? []))].join(" ");
 
 /** Only what comes from the reports. Her own routes are no news about the city, and the map data does not change. */
 const countsOf = ({ indicators, recent_reports, trend }: Summary) =>

@@ -13,12 +13,12 @@ const numbers = new Intl.NumberFormat("en", {
 
 type IndicatorCardProps = {
   indicator: Indicator;
-  /** For a result that would mislead without the note about its data. The other cards have it behind the button. */
-  showNote?: boolean;
+  /** A few words for a result that would mislead without them. All about its data is behind the button. */
+  remark?: string;
 };
 
 /** One result with its evidence. When it is not available, it shows the reason and never a number. */
-export function IndicatorCard({ indicator, showNote = false }: IndicatorCardProps) {
+export function IndicatorCard({ indicator, remark }: IndicatorCardProps) {
   const { label, available, value, unit, plain, why, evidence } = indicator;
   return (
     <Card className={`flex flex-col items-start gap-3 ${available ? "" : "border-dashed border-berry! shadow-none!"}`}>
@@ -33,7 +33,7 @@ export function IndicatorCard({ indicator, showNote = false }: IndicatorCardProp
       )}
       <p>{plain}</p>
       {!available && why !== plain && <p>{why}</p>}
-      {showNote && <p>{evidence.note}</p>}
+      {remark && <p>{remark}</p>}
       {available && <EvidenceBadge evidence={evidence} />}
       <div className="mt-auto">
         <WhyDialog title={label} what={plain} why={why} reliability={<EvidenceDetails evidence={evidence} />} />

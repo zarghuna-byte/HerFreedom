@@ -530,7 +530,7 @@ def test_her_trip_without_its_link_and_her_position(ask, member, start_trip, clo
     her.post("/api/trips/checkin", json={"location": {"lat": 34.00111, "lon": 71.54022}})
     summary = ask(browser=her)
     assert summary["current_trip"] == {
-        "destination_name": HER_DESTINATION, "expected_arrival": "2026-01-15T08:00:00Z",
+        "id": started["id"], "destination_name": HER_DESTINATION, "expected_arrival": "2026-01-15T08:00:00Z",
         "status": "active", "late": False,
     }
     text = json.dumps(summary)

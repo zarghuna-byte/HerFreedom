@@ -42,6 +42,7 @@ class DashboardSummary(BaseModel):
 class OpenTrip(BaseModel):
     """Her trip in a few words. Never add its link, its contact or a check-in point: this page needs none."""
 
+    id: str  # two trips can go to the same place
     destination_name: str
     expected_arrival: datetime
     status: TripStatus

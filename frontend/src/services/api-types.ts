@@ -1701,6 +1701,8 @@ export interface components {
          * @description Her trip in a few words. Never add its link, its contact or a check-in point: this page needs none.
          */
         OpenTrip: {
+            /** Id */
+            id: string;
             /** Destination Name */
             destination_name: string;
             /**

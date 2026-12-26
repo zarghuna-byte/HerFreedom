@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { checkAccount, useAccountId, useMe } from "../../hooks/useMe";
 import { api, type ApiError } from "../../services/api";
@@ -9,12 +9,15 @@ import { tripQuery } from "../SafetyCheckIn/trip";
 type Schemas = components["schemas"];
 export type Summary = Schemas["DashboardSummary"];
 export type HerSummary = Schemas["MyDashboardSummary"];
-export type OpenTrip = Pick<Schemas["OpenTrip"], "destination_name" | "expected_arrival" | "status">;
+export type OpenTrip = Pick<Schemas["OpenTrip"], "id" | "destination_name" | "expected_arrival" | "status">;
 
 /** The API looks for hotspots beside its work, and only from this number of public reports on. */
 const ENOUGH_FOR_HOTSPOTS = 30;
 const ASK_AGAIN_MS = 5_000;
 const MOST_TIMES = 6;
+
+/** What Safety Check-in heard so shortly before she opened this page counts as of now. */
+const A_MOMENT_MS = 60_000;
 
 type Answer = {
   /** The id of the account that the server answered, and null for a guest. */
@@ -45,6 +48,7 @@ export function useSummary() {
   const client = useQueryClient();
   const me = useMe();
   const accountId = useAccountId();
+  const [openedAt] = useState(Date.now);
   const summary = useQuery<Answer, ApiError>({
     // Not marked as public, because the answer depends on who asks. An account id is never one of the two words.
     queryKey: ["dashboard", accountId === undefined ? "not known" : (accountId ?? "guest")],
@@ -91,7 +95,7 @@ export function useSummary() {
     const { current_trip: trip } = hers;
     if (!trip) {
       client.setQueryData(queryKey, null, { updatedAt: dataUpdatedAt });
-    } else if (trip.destination_name !== remembered.destination_name) {
+    } else if (trip.id !== remembered.id) {
       void client.resetQueries({ queryKey }); // another trip, and the summary does not say enough about it
     } else if (trip.expected_arrival !== remembered.expected_arrival || trip.status !== remembered.status) {
       const { expected_arrival, status } = trip;
@@ -100,8 +104,10 @@ export function useSummary() {
   }, [client, hers, remembered, dataUpdatedAt]);
 
   let trip: OpenTrip | null | undefined = isNewer ? checkIn.data : hers?.current_trip;
-  // That there was no trip some time ago is no answer when this page could not look.
-  if (trip === null && !hers && errorUpdateCount > 0) trip = undefined;
+  // That there was no trip some time ago is no answer while this page still looks, or when it could not look. But a
+  // trip that she has just ended does not come back.
+  const isOld = checkIn.dataUpdatedAt < openedAt - A_MOMENT_MS;
+  if (trip === null && !hers && (isOld || errorUpdateCount > 0)) trip = undefined;
 
   return {
     summary,
