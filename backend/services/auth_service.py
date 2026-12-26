@@ -96,9 +96,9 @@ class AccountChanged(Exception):
 
 
 def create_user(
-    db: Session, email: str, password: str, display_name: str, role: Role = "user", address: str = ""
+    db: Session, email: str, password: str, display_name: str, *, address: str, role: Role = "user"
 ) -> User:
-    """An endpoint must give the visitor's address. The command line has none."""
+    """An endpoint must give the visitor's address. The command line has none and gives an empty one."""
     password_hash = hash_password(password, address)
     user = User(email=email, display_name=display_name, password_hash=password_hash, role=role)
     db.add(user)

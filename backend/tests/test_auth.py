@@ -397,6 +397,12 @@ def test_a_place_is_free_again_after_an_error(monkeypatch):
     assert not auth_service._places  # and the address is forgotten
 
 
+def test_an_account_cannot_be_made_without_saying_the_address(db):
+    # Without it, everybody who registers would share the four places of one address.
+    with pytest.raises(TypeError, match="address"):
+        auth_service.create_user(db, EMAIL, PASSWORD, "Amina")
+
+
 def test_a_login_without_a_place_is_not_a_failed_login(client, monkeypatch):
     register(client)
     for _ in range(8):

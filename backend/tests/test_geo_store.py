@@ -1,5 +1,6 @@
 """The committed Peshawar snapshot, and the rules that build it. Nothing here uses the network."""
 
+import json
 import math
 import re
 import shutil
@@ -14,6 +15,7 @@ from pydantic import ValidationError
 from shapely.geometry import LineString, Point as Spot, box
 
 from backend.config import REPO_ROOT
+from backend.geo import build_peshawar
 from backend.geo.area import PESHAWAR_BBOX, in_peshawar
 from backend.geo.build_peshawar import (
     SVG_FILE,
@@ -197,10 +199,26 @@ def test_places_that_cannot_help_are_left_out(store):
     assert {place.kind for place in listed} == {"office"}
 
 
+def named_as_small_health_centres(facilities: list[Facility]) -> list[str]:
+    """The ids. A visitor sees all three names, and each one can be the only one that says it."""
+    small = r"clinic|dispensary|(health|medical|rehabilitation) cent(re|er)|maternity home|r\.h\.c|کلینک|ڈسپنسری"
+    return [
+        facility.id
+        for facility in facilities
+        if any(re.search(small, name or "", re.I) for name in (facility.name, facility.name_en, facility.name_ur))
+    ]
+
+
 def test_small_health_centres_are_not_listed_as_hospitals(store):
-    small = r"clinic|dispensary|(health|medical|rehabilitation) cent(re|er)|maternity home|r\.h\.c"
-    names = [facility.name or "" for facility in store.facilities if facility.type == "hospital"]
-    assert [name for name in names if re.search(small, name, re.IGNORECASE)] == []
+    assert named_as_small_health_centres([f for f in store.facilities if f.type == "hospital"]) == []
+
+
+@pytest.mark.parametrize(
+    ("key", "name"), [("name", "Skin Clinic"), ("name_en", "City Dispensary"), ("name_ur", "سکن کلینک")]
+)
+def test_each_name_of_a_small_health_centre_is_read(store, key, name):
+    hospital = next(f for f in store.facilities if f.name == "Lady Reading Hospital")
+    assert named_as_small_health_centres([hospital, hospital.model_copy(update={key: name})]) == [hospital.id]
 
 
 def test_entries_shown_as_another_type_have_it_in_both_files(store):
@@ -576,6 +594,36 @@ def test_an_entry_can_be_shown_as_another_type():
 def test_a_reviewed_entry_is_left_out_or_shown_as_another_type(decision):
     with pytest.raises(ValidationError):
         reviewed(node_1=decision)
+
+
+@pytest.fixture
+def reviewed_list(tmp_path, monkeypatch):
+    """Writes the list that the build reads. Each entry needs only what is special about it."""
+
+    def write(*entries: dict) -> None:
+        usual = {"osm_id": "node/1", "name": "Name", "reason": "Reason", "keep_as_place": False}
+        file = tmp_path / "exclusions.json"
+        file.write_text(json.dumps([usual | entry for entry in entries]), encoding="utf-8")
+        monkeypatch.setattr(build_peshawar, "EXCLUSIONS_FILE", file)
+
+    return write
+
+
+def test_the_reviewed_list_has_each_id_once(reviewed_list):
+    reviewed_list({}, {"osm_id": "way/1"})
+    assert list(read_reviewed_entries()) == ["node-1", "way-1"]
+    # The second one would silently win, also when it is written in the other way.
+    reviewed_list({}, {"osm_id": "way/1"}, {"osm_id": "node-1", "keep_as_place": True})
+    with pytest.raises(ValueError, match=r"exclusions\.json has more than one entry for node-1\."):
+        read_reviewed_entries()
+
+
+@pytest.mark.parametrize("key", ["name", "reason"])
+@pytest.mark.parametrize("text", ["", "  "])
+def test_each_reviewed_entry_has_a_name_and_a_reason(reviewed_list, key, text):
+    reviewed_list({}, {"osm_id": "way/2", key: text})
+    with pytest.raises(ValueError, match="way/2 needs a name and a reason"):
+        read_reviewed_entries()
 
 
 def test_the_build_lists_entries_for_a_person_to_review():
