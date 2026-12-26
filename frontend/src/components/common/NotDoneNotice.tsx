@@ -41,9 +41,8 @@ export function NotDoneNotice() {
         <p>
           {refused === "signed out" ? (
             <>
-              Something that was pressed reached SheRoute only after the account was signed out here, so it may not have
-              counted. A trip link of that account may still work. To end it, sign in to that account and press “Stop
-              sharing”.
+              A button press reached SheRoute after the account was signed out here, so it may not have counted. A trip
+              link may still work. To end it, sign in to that account and press “Stop sharing”.
             </>
           ) : (
             <>

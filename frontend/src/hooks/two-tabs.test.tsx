@@ -303,9 +303,9 @@ test("a stop that waits in the other tab still goes out, and brings nothing back
   await aMoment();
   nothingOfHersIsHere();
   // The server has refused the second one, and the page has no place any more to say so.
-  const notice = checkIn.getByText(/reached SheRoute only after the account was signed out here, so it may not have counted/);
+  const notice = checkIn.getByText(/reached SheRoute after the account was signed out here, so it may not have counted/);
   expect(notice.textContent).toMatch(
-    /A trip link of that account may still work\. To end it, sign in to that account and press “Stop sharing”\.$/,
+    /A trip link may still work\. To end it, sign in to that account and press “Stop sharing”\.$/,
   );
 });
 
