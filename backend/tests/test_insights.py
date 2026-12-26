@@ -631,9 +631,7 @@ def test_the_sources_are_read_from_the_files(ask, publish):
 
     assert (reports["key"], reports["available"]) == ("reports", True)
     assert (reports["holds"], reports["dates"]) == ("3 public reports.", "Events from November 2025 to January 2026.")
-    assert reports["licence"] is None
-    assert reports["licence_note"] == "SheRoute has not chosen a licence for these reports yet."
-    assert streets["licence_note"] is None and uk["licence_note"] is None
+    assert reports["licence"] == "Creative Commons Attribution 4.0 (CC BY 4.0)"
 
     assert (uk["key"], uk["label"], uk["available"]) == ("uk_study", STUDY_LABEL, True)
     assert f"{study.dataset.collisions:,}" in uk["holds"]
@@ -650,17 +648,11 @@ def test_the_source_of_reports_without_any(ask, publish):
     assert ask(INSIGHTS)["sources"][1]["dates"] == "Events from January 2026."
 
 
-def test_a_chosen_licence_for_the_reports_replaces_the_note(ask, monkeypatch):
-    monkeypatch.setattr(insight_service, "REPORTS_LICENCE", "Some Licence 1.0")
-    reports = ask(INSIGHTS)["sources"][1]
-    assert (reports["licence"], reports["licence_note"]) == ("Some Licence 1.0", None)
-
-
 def test_the_insights_work_without_the_results_of_the_study(app, ask, tmp_path):
     app.state.settings.data_dir = tmp_path
     uk = ask(INSIGHTS)["sources"][2]
     assert (uk["available"], uk["label"], uk["dates"], uk["coverage"]) == (False, STUDY_LABEL, None, [])
-    assert (uk["licence"], uk["licence_note"]) == (None, None)  # not known here, which is not the same as not chosen
+    assert uk["licence"] is None
     assert "right now" in uk["holds"]
 
 

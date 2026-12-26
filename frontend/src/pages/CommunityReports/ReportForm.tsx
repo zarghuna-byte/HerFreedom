@@ -325,6 +325,10 @@ export function ReportForm({ onSent }: { onSent: (message: string, category: Cat
             and whether it is verified{isLate && ", but not at once"}. Only moderators and whoever runs SheRoute can
             see the day.
           </p>
+          <p>
+            Others may download and reuse what everyone can see, if they name SheRoute as the source (licence CC BY
+            4.0). Your texts are never part of it.
+          </p>
           {isLate && (
             <p>
               Reports about harassment or worrying conditions appear in the next month at the earliest, and only when

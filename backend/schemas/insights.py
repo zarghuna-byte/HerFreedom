@@ -73,7 +73,6 @@ class DataSource(BaseModel):
     dates: str | None
     credit: str | None
     licence: str | None
-    licence_note: str | None  # what to show when nobody has chosen a licence
     coverage: list[SourceCoverage]
 
 

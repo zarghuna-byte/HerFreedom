@@ -161,8 +161,8 @@ def test_the_emergency_numbers_are_the_ones_in_the_app():
 
 
 def test_the_licence_of_the_reports_is_the_one_in_the_code():
-    text = read("documentation/data-sources.md")
-    assert (REPORTS_LICENCE or "SheRoute has not chosen a licence for these reports yet.") in text
+    link = f"[{REPORTS_LICENCE}](https://creativecommons.org/licenses/by/4.0/)"
+    assert link in read("documentation/data-sources.md")
 
 
 @pytest.mark.parametrize("document", DOCUMENTS)
