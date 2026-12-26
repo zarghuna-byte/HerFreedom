@@ -1,6 +1,7 @@
 import type { components } from "../../services/api-types";
 import { distance, type Point } from "../../services/area";
 import { monthInWords, type PublicReport } from "../../services/reports";
+import type { Selected } from "./details";
 import type { MapFacility } from "./FacilityMarkers";
 
 /** What the map and its list say about the same things. Nothing here needs Leaflet. */
@@ -77,4 +78,20 @@ export function metresBetween(a: Point, b: Point): number {
   const metresPerDegree = 111_320;
   const width = Math.cos((((a.lat + b.lat) / 2) * Math.PI) / 180);
   return metresPerDegree * Math.hypot(a.lat - b.lat, (a.lon - b.lon) * width);
+}
+
+/**
+ * What she chose, with the reports and the letter that it has now: both can change when the page loads the reports
+ * again. Null when it is gone.
+ */
+export function asOfNow(selected: Selected, squares: Square[], groups: Hotspot[]): Selected | null {
+  if (selected.kind === "square") {
+    const square = squares.find(({ cell }) => samePoint(cell, selected.square.cell));
+    return square ? { kind: "square", square } : null;
+  }
+  if (selected.kind === "group") {
+    const index = groups.findIndex(({ centre }) => samePoint(centre, selected.group.centre));
+    return index === -1 ? null : { kind: "group", group: groups[index]!, index };
+  }
+  return selected;
 }

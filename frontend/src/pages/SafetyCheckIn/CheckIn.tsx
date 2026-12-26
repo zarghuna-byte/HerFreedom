@@ -14,7 +14,7 @@ import { whenOf } from "../../services/karachi-time";
 import { ActiveTrip } from "./ActiveTrip";
 import { type Destination, EMPTY_DRAFT, type Link as TripLink, useKept } from "./kept";
 import { Intro, StartForm } from "./StartForm";
-import { type Contact, FROM_HERE, loadTrip, type Trip, tripKey, type TripWithLink } from "./trip";
+import { type Contact, FROM_HERE, type Trip, tripKey, tripQuery, type TripWithLink } from "./trip";
 import { useFocusAfter } from "./useFocusAfter";
 
 const REFRESH_MS = 30_000;
@@ -35,9 +35,8 @@ export function CheckIn({ accountId, me, brought, onForget }: CheckInProps) {
   const { draft, link, change } = kept;
   const signedOut = me.status === "guest";
 
-  const current = useQuery<Trip | null, ApiError>({
-    queryKey: tripKey(accountId),
-    queryFn: ({ signal }) => loadTrip(signal),
+  const current = useQuery({
+    ...tripQuery(accountId),
     enabled: me.status === "signed-in",
     refetchInterval: REFRESH_MS,
     gcTime: Infinity, // still there when she comes back to this page without a network

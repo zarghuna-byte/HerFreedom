@@ -6,21 +6,23 @@ import { flushSync } from "react-dom";
 import { Button } from "../../components/common/Button";
 import { ErrorState } from "../../components/common/ErrorState";
 import { AreaSummary } from "../../components/maps/AreaSummary";
+import { ChosenOnMap } from "../../components/maps/ChosenOnMap";
+import type { PublicPlace, Selected } from "../../components/maps/details";
 import { FACILITY_TYPE_KEYS, facilityLegend, type FacilityType } from "../../components/maps/facility-types";
 import { AREA_LEGEND, GROUP_LEGEND, SQUARE_LEGEND, streetLegend } from "../../components/maps/layer-signs";
 import { Legend } from "../../components/maps/Legend";
-import { type Hotspot, PATTERN_NOTE, samePoint, type Square, squaresOf } from "../../components/maps/map-words";
+import { facilitiesQuery, hotspotsQuery, incidentsQuery } from "../../components/maps/map-queries";
+import { asOfNow, PATTERN_NOTE, squaresOf } from "../../components/maps/map-words";
 import { lazyMap, MapSlot } from "../../components/maps/MapSlot";
 import { PlaceSearch } from "../../components/maps/PlaceSearch";
 import { api, type ApiError } from "../../services/api";
 import type { components } from "../../services/api-types";
 import type { Point } from "../../services/area";
-import { type PublicPlace, type Selected, SelectedDetails } from "./details";
 import { type Filters, NO_FILTERS, reportsQuery } from "./filters";
 import { GroupsInList, PlacesInList, ReportsInList, type ShowOnMap, StreetsInList } from "./LayerList";
 import { ReportFilters } from "./ReportFilters";
 
-const SafetyMapView = lazyMap(() => import("./SafetyMapView"));
+const CityMap = lazyMap(() => import("../../components/maps/CityMap"));
 
 type Schemas = components["schemas"];
 
@@ -55,23 +57,9 @@ export default function SafetyMap() {
   const listHeading = useRef<HTMLHeadingElement>(null);
 
   const filterQuery = reportsQuery(filters);
-  const incidents = useQuery<Schemas["Incidents"], ApiError>({
-    queryKey: ["map-incidents", filterQuery],
-    queryFn: ({ signal }) => api.get(`/api/map/incidents${filterQuery}`, { signal }),
-    meta: { public: true },
-  });
-  const hotspots = useQuery<Schemas["HotspotResult"], ApiError>({
-    queryKey: ["map-hotspots", filterQuery],
-    queryFn: ({ signal }) => api.get(`/api/map/hotspots${filterQuery}`, { signal }),
-    enabled: shown.groups,
-    meta: { public: true },
-  });
-  const places = useQuery<Schemas["MapFacilities"], ApiError>({
-    queryKey: ["map-facilities"],
-    queryFn: ({ signal }) => api.get("/api/map/facilities", { signal }),
-    staleTime: Infinity, // the map data does not change while the page is open
-    meta: { public: true },
-  });
+  const incidents = useQuery(incidentsQuery(filterQuery));
+  const hotspots = useQuery({ ...hotspotsQuery(filterQuery), enabled: shown.groups });
+  const places = useQuery(facilitiesQuery);
   const streets = useQuery<Schemas["MapLayers"], ApiError>({
     queryKey: ["map-layers"],
     queryFn: ({ signal }) => api.get("/api/map/layers", { signal }),
@@ -209,8 +197,10 @@ export default function SafetyMap() {
             ) : null}
           </div>
           <MapSlot className={MAP_HEIGHT}>
-            <SafetyMapView
+            <CityMap
               ref={setMap}
+              label="Safety map of Peshawar"
+              picturesFailedHint="The marks on the map and the lists still work."
               className={MAP_HEIGHT}
               squares={shown.reports ? squares : []}
               groups={groups}
@@ -226,32 +216,14 @@ export default function SafetyMap() {
                 choosePlace({ point, label: "The point you pressed", name: "the point you pressed" })
               }
               answer={
-                <div
-                  role="status"
-                  aria-label="Chosen on the map"
-                  className="mt-3 space-y-1 rounded-control border-2 border-plum bg-white p-3 empty:hidden"
-                >
-                  {chosen ? (
-                    <SelectedDetails selected={chosen} facilities={allFacilities} />
-                  ) : selected ? (
-                    <p>
-                      {`The reports loaded again, and ${
-                        selected.kind === "square"
-                          ? "now none is in the square that you chose"
-                          : "the group that you chose has changed or is gone"
-                      }. That does not mean lower risk.`}
-                    </p>
-                  ) : place ? (
-                    <div className="flex flex-wrap items-center gap-x-4">
-                      <span>
-                        Marked on the map: <strong dir="auto">{place.label}</strong>
-                      </span>
-                      <Button variant="quiet" className="-mx-4" onClick={() => summaryHeading.current!.focus()}>
-                        Go to the summary
-                      </Button>
-                    </div>
-                  ) : null}
-                </div>
+                <ChosenOnMap
+                  selected={selected}
+                  chosen={chosen}
+                  isFiltered={filterQuery !== ""}
+                  place={place}
+                  facilities={allFacilities}
+                  onGoToSummary={() => summaryHeading.current!.focus()}
+                />
               }
             />
           </MapSlot>
@@ -395,22 +367,6 @@ function leftOut(ticked: FacilityType[]): string {
   if (off.length === 0) return "";
   const names = ticked.length === 0 ? "public places" : listed.format(off);
   return `${names.charAt(0).toUpperCase()}${names.slice(1)} are not shown. Turn them on in the list.`;
-}
-
-/**
- * What she chose, with the reports and the letter that it has now: both can change when the page loads the reports
- * again. Null when it is gone.
- */
-function asOfNow(selected: Selected, squares: Square[], groups: Hotspot[]): Selected | null {
-  if (selected.kind === "square") {
-    const square = squares.find(({ cell }) => samePoint(cell, selected.square.cell));
-    return square ? { kind: "square", square } : null;
-  }
-  if (selected.kind === "group") {
-    const index = groups.findIndex(({ centre }) => samePoint(centre, selected.group.centre));
-    return index === -1 ? null : { kind: "group", group: groups[index]!, index };
-  }
-  return selected;
 }
 
 function pointOf(selected: Selected): Point {

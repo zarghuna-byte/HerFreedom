@@ -2,18 +2,22 @@ import type { Map as LeafletMap } from "leaflet";
 import { memo, type ReactNode, type Ref, useCallback } from "react";
 import { Circle, Pane } from "react-leaflet";
 
-import { AREA_RADIUS_M } from "../../components/maps/AreaSummary";
-import { BaseMap } from "../../components/maps/BaseMap";
-import { FacilityMarkers } from "../../components/maps/FacilityMarkers";
-import { HotspotLayer } from "../../components/maps/HotspotLayer";
-import { InfrastructureLayer, type StreetFeature } from "../../components/maps/InfrastructureLayer";
-import type { Hotspot, Square } from "../../components/maps/map-words";
-import { MapPin } from "../../components/maps/MapPin";
-import { ReportLayer } from "../../components/maps/ReportLayer";
 import type { Point } from "../../services/area";
+import { AREA_RADIUS_M } from "./AreaSummary";
+import { BaseMap } from "./BaseMap";
 import type { PublicPlace, Selected } from "./details";
+import { FacilityMarkers } from "./FacilityMarkers";
+import { HotspotLayer } from "./HotspotLayer";
+import { InfrastructureLayer, type StreetFeature } from "./InfrastructureLayer";
+import type { Hotspot, Square } from "./map-words";
+import { MapPin } from "./MapPin";
+import { ReportLayer } from "./ReportLayer";
 
-type SafetyMapViewProps = {
+type CityMapProps = {
+  /** What the map shows, for screen readers. */
+  label: string;
+  /** What still works without the pictures. */
+  picturesFailedHint: string;
   /** What is drawn. A layer that is turned off or did not load is empty. */
   squares: Square[];
   groups: Hotspot[];
@@ -44,8 +48,10 @@ const AREA_LINES = [
 /** There are up to 232, and a press on one thing does not change the others. */
 const PlaceMarkers = memo(FacilityMarkers<PublicPlace>);
 
-/** In its own file, so that the lists do not wait for Leaflet. */
-export default function SafetyMapView({
+/** The map of the Safety Map and of the Command Center. In its own file, so that nothing else waits for Leaflet. */
+export default function CityMap({
+  label,
+  picturesFailedHint,
   squares,
   groups,
   facilities,
@@ -60,17 +66,17 @@ export default function SafetyMapView({
   answer,
   className,
   ref,
-}: SafetyMapViewProps) {
+}: CityMapProps) {
   const onPlace = useCallback((facility: PublicPlace) => onSelect({ kind: "facility", facility }), [onSelect]);
   const onSquare = useCallback((square: Square) => onSelect({ kind: "square", square }), [onSelect]);
   return (
     <BaseMap
       ref={ref}
-      label="Safety map of Peshawar"
+      label={label}
       center={center}
       onPick={onPick}
       answer={answer}
-      picturesFailedHint="The marks on the map and the lists still work."
+      picturesFailedHint={picturesFailedHint}
       className={className}
     >
       <InfrastructureLayer

@@ -52,6 +52,15 @@ export function useMe(): Me {
   return data ? { status: "signed-in", account: data } : { status: "guest", account: null };
 }
 
+/**
+ * The id of the account of the last check that worked, null for a guest and undefined when there was none. For pages
+ * with personal data: a check that fails does not mean that she is signed out.
+ */
+export function useAccountId(): string | null | undefined {
+  const { data } = useQuery(meQuery);
+  return data === undefined ? undefined : (data?.id ?? null);
+}
+
 type PersonChange = (client: QueryClient, accountId: string | null) => void;
 const personListeners = new Set<PersonChange>();
 const tellPersonChange: PersonChange = (...change) => personListeners.forEach((listener) => listener(...change));
@@ -91,16 +100,19 @@ export function updateAccount(client: QueryClient, account: Account) {
 }
 
 /**
- * Call this when the server may have done something with the account although the request failed, for example because
- * the reply was lost. Without a network nothing changes: a failed check would clear a password that she has typed.
+ * Call this when the account can be another one than this tab knows: the server may have done something although the
+ * request failed, for example because the reply was lost, or an answer is for someone else. Without a network nothing
+ * changes: a failed check would clear a password that she has typed. `showFailure` is for a page without a form that
+ * tells her about a failed check.
  */
-export async function checkAccount(client: QueryClient) {
-  const isReachable = await askWhoIsSignedIn(timeLimit()).then(
-    () => true,
-    () => false,
-  );
+export async function checkAccount(client: QueryClient, { showFailure = false } = {}) {
+  const isReachable = () =>
+    askWhoIsSignedIn(timeLimit()).then(
+      () => true,
+      () => false,
+    );
   // Asks again, because she can have signed out since. The query knows what to do then.
-  if (isReachable) await client.refetchQueries({ queryKey: ME });
+  if (showFailure || (await isReachable())) await client.refetchQueries({ queryKey: ME });
 }
 
 /**
