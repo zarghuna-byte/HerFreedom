@@ -371,19 +371,26 @@ type DidNotLoadProps = { layers: { name: string; query: UseQueryResult<unknown, 
 
 /** One message for all layers that failed, with each reason once. One press asks for all of them. */
 function DidNotLoad({ layers }: DidNotLoadProps) {
+  const names = (some: typeof layers) => listed.format(some.map(({ name }) => name));
   const old = layers.filter(({ query }) => query.data !== undefined);
-  const names = listed.format(layers.map(({ name }) => name));
+  const missing = layers.filter(({ query }) => query.data === undefined);
+  const time = () => timeOfCheck(Math.min(...old.map(({ query }) => query.dataUpdatedAt)));
   const reasons = new Set(layers.map(({ query }) => query.error!.message));
-  const asOf =
-    old.length > 0 &&
-    `The map and the ${layers.length === 1 ? "list" : "lists"} show what they had at ${timeOfCheck(
-      Math.min(...old.map(({ query }) => query.dataUpdatedAt)),
-    )}.`;
+  let title = `The ${names(layers)} did not load`;
+  let asOf = "";
+  if (old.length > 0 && missing.length > 0) {
+    // Only one of them has something to show, so the time belongs to that one.
+    title = `The ${names(missing)} did not load, and neither did the newest ${names(old)}`;
+    asOf = `The map and the list show the ${names(old)} that they had at ${time()}.`;
+  } else if (old.length > 0) {
+    title = `The newest ${names(old)} did not load`;
+    asOf = `The map and the ${old.length === 1 ? "list" : "lists"} show what they had at ${time()}.`;
+  }
   return (
     <ErrorState
       // A new element, or a screen reader would not tell a second failure.
       key={layers.reduce((sum, { query }) => sum + query.errorUpdateCount, 0)}
-      title={`The ${asOf ? "newest " : ""}${names} did not load`}
+      title={title}
       message={[asOf, ...reasons].filter(Boolean).join(" ")}
       onRetry={() => layers.forEach(({ query }) => void query.refetch())}
     />
