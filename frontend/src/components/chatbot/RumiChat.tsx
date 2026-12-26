@@ -44,8 +44,8 @@ export function RumiButton() {
       }}
       className={
         isOpen
-          ? `${buttonClass("secondary")} min-w-[48px] gap-[8px]! px-[12px]!`
-          : "grid size-[56px] cursor-pointer place-items-center rounded-full border border-berry bg-white shadow-raised hover:bg-blush"
+          ? `${buttonClass("secondary")} min-h-[48px]! min-w-[48px] gap-[8px]! px-[12px]! py-0! leading-tight`
+          : "grid size-(--dock-button) cursor-pointer place-items-center rounded-full border border-berry bg-white shadow-raised hover:bg-blush"
       }
     >
       {isOpen ? <Icon name="chevron" className="size-[20px]!" /> : <RumiMascot mood="idle" size={44} />}

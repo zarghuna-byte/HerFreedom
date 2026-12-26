@@ -20,9 +20,9 @@ export function FacilityCard({ facility, selected, onShow }: FacilityCardProps) 
       aria-current={selected || undefined}
       className="rounded-card border border-rose bg-white p-4 aria-[current]:border-plum aria-[current]:ring-2 aria-[current]:ring-plum"
     >
-      <div className="flex gap-3">
+      <div className="flex flex-wrap gap-3">
         <FacilitySign type={type} />
-        <div className="min-w-0 wrap-anywhere">
+        <div className="min-w-0 flex-1 basis-24 wrap-anywhere">
           <h3 id={facilityHeadingId(id)} tabIndex={-1} className="scroll-mt-6 text-lg">
             <PlaceName name={name ?? label} nameEn={name_en} />
           </h3>

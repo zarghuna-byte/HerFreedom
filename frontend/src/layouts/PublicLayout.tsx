@@ -11,7 +11,7 @@ import { useMe } from "../hooks/useMe";
 export function PublicLayout() {
   const isGuest = useMe().status === "guest";
   return (
-    <Main className="pb-20">
+    <Main className="pb-(--page-end)">
       <header className="border-b border-blush bg-white">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-2 px-4 py-2.5 sm:px-6 lg:px-10">
           <HomeLink />

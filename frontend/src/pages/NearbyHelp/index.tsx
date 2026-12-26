@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import type { Map as LeafletMap } from "leaflet";
-import { useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { Button } from "../../components/common/Button";
 import { EmptyState } from "../../components/common/EmptyState";
@@ -73,9 +73,12 @@ export default function NearbyHelp() {
   const wider = RADII[step + 1];
   const within = `within ${distance(radius.metres)}`;
   // The map goes back to the zoom of the list after a search, a found position and a wider search. A press on the map
-  // keeps the zoom that she chose. The first zoom does not know the size of the map, so it counts again with the map.
+  // keeps the zoom that she chose, but not one that only the circle needed. The first zoom does not know the size of
+  // the map, so it counts again with the map.
   const circleZoom = map && position?.accuracy ? zoomOfCircle(map, position.point, position.accuracy) : Infinity;
   const zoomKey = [map !== null, position?.view ?? 0, step].join();
+  const aboutCircle =
+    map && circleZoom >= map.getMinZoom() && " The circle on the map shows where you can be.";
 
   const nearby = useQuery<Facility[], ApiError>({
     queryKey: ["nearby", position?.point, types, radius.metres],
@@ -111,6 +114,13 @@ export default function NearbyHelp() {
     setViews(views + 1);
     setUsesLocation(false);
     setSelected(null);
+  }
+
+  function pickOnMap(point: Point) {
+    const isZoomOfCircle =
+      circleZoom < radius.zoom && map!.getZoom() === Math.max(map!.getMinZoom(), circleZoom);
+    const view = isZoomOfCircle ? views + 1 : (position?.view ?? 0);
+    choosePosition(point, "The point you pressed", "the point you pressed", view);
   }
 
   function askForLocation() {
@@ -178,9 +188,16 @@ export default function NearbyHelp() {
       <div role="status" className="mt-5">
         {position && loaded?.length === 0 && (
           <EmptyState title={`Nothing is on the map ${within} for: ${labelsOf(types)}`} action={lookWider}>
-            The map is not complete, so there can still be places that it does not show.
+            <p>The map is not complete, so there can still be places that it does not show.</p>
+            {isRough(position.accuracy) && (
+              <p className="mt-2">
+                Your position is not exact. It can be wrong by about {distance(position.accuracy!)}, so places close to
+                you can be missing here.{aboutCircle}
+              </p>
+            )}
           </EmptyState>
         )}
+        {position && nearby.isPending && <LoadingWords atOnce={!isSamePosition || nearby.errorUpdateCount > 0} />}
         {!nearby.isPending && count}
       </div>
       {/* Not announced, or each tick would be announced twice. */}
@@ -194,8 +211,8 @@ export default function NearbyHelp() {
           />
         )}
         {position && nearby.isPending && (
-          <div aria-hidden={isSamePosition}>
-            <Skeleton label="Loading nearby places" lines={facilities ? 1 : 6} />
+          <div aria-hidden>
+            <Skeleton lines={facilities ? 1 : 6} />
           </div>
         )}
         {position && !!facilities?.length && (
@@ -203,7 +220,7 @@ export default function NearbyHelp() {
             {isRough(position.accuracy) && (
               <p className="rounded-control bg-amber-soft px-4 py-3 text-amber">
                 Your position is not exact, so these distances can be wrong by about {distance(position.accuracy!)}.
-                {map && circleZoom >= map.getMinZoom() && " The circle on the map shows where you can be."}
+                {aboutCircle}
               </p>
             )}
             <ul className="space-y-3">
@@ -246,9 +263,7 @@ export default function NearbyHelp() {
           zoomKey={zoomKey}
           facilities={facilities ?? (marked ? [marked] : [])}
           selectedId={marked?.id ?? null}
-          onPick={(point) =>
-            choosePosition(point, "The point you pressed", "the point you pressed", position?.view ?? 0)
-          }
+          onPick={pickOnMap}
           onSelect={setSelected}
         />
       </MapSlot>
@@ -277,9 +292,12 @@ export default function NearbyHelp() {
     <div className="space-y-6">
       <h1 className="text-3xl">Nearby Help</h1>
 
-      <p className="flex gap-3 rounded-card bg-red-soft p-4 font-semibold text-red">
+      {/* Here and below: with large text on a narrow phone, the words go under the sign. */}
+      <p className="flex flex-wrap gap-3 rounded-card bg-red-soft px-[min(1rem,5vw)] py-4 font-semibold text-red">
         <Icon name="phone" className="mt-0.5" />
-        In danger now? Press the red Emergency button at the bottom left of the screen. It shows numbers to call.
+        <span className="min-w-min flex-1 basis-0">
+          In danger now? Press the red Emergency button at the bottom left of the screen. It shows numbers to call.
+        </span>
       </p>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:grid-rows-[auto_1fr] lg:gap-8">
@@ -324,6 +342,16 @@ export default function NearbyHelp() {
   );
 }
 
+/** For screen readers. When a list for the same position is still there, only a slow answer is worth the words. */
+function LoadingWords({ atOnce }: { atOnce: boolean }) {
+  const [isSlow, setIsSlow] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setIsSlow(true), 1000);
+    return () => clearTimeout(timer);
+  }, []);
+  return (atOnce || isSlow) && <p className="sr-only">Loading nearby places</p>;
+}
+
 function TypeFilter({ ticked, onTick }: { ticked: FacilityType[]; onTick: (type: FacilityType) => void }) {
   return (
     <fieldset className="mt-5 min-w-0">
@@ -336,16 +364,16 @@ function TypeFilter({ ticked, onTick }: { ticked: FacilityType[]; onTick: (type:
         {FACILITY_TYPE_KEYS.map((type) => (
           <label
             key={type}
-            className="flex min-h-12 cursor-pointer items-center gap-2 rounded-control border border-rose bg-white p-1.5 text-sm font-semibold text-plum has-checked:border-plum has-checked:bg-blush"
+            className="flex min-h-12 cursor-pointer flex-wrap items-center gap-2 rounded-control border border-rose bg-white p-1.5 text-sm font-semibold text-plum has-checked:border-plum has-checked:bg-blush"
           >
             <input
               type="checkbox"
               checked={ticked.includes(type)}
               onChange={() => onTick(type)}
-              className="size-5 shrink-0 cursor-pointer accent-berry-strong"
+              className="size-5 shrink-0 scroll-mb-12 cursor-pointer accent-berry-strong"
             />
             <FacilitySign type={type} />
-            {FACILITY_TYPES[type].label}
+            <span className="min-w-min flex-1 basis-0">{FACILITY_TYPES[type].label}</span>
           </label>
         ))}
       </div>

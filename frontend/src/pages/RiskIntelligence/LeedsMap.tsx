@@ -11,7 +11,8 @@ type LeedsMapProps = { groups: MlResults["hotspots"]["groups"]; className: strin
 /** In its own file, so that the page does not wait for Leaflet. */
 export default function LeedsMap({ groups, className }: LeedsMapProps) {
   // Large enough for all circles one step closer. The map is not taller than a part of the screen, see `Leeds`.
-  const isLarge = window.matchMedia?.("(min-width: 1024px) and (min-height: 680px)").matches;
+  // The width is the one of `lg`, in rem as there: with large text the map has the shape of the one on a phone.
+  const isLarge = window.matchMedia?.("(min-width: 64rem) and (min-height: 680px)").matches;
   const center = {
     // From the edges of the circles, or the widest one would be cut off. On a small map they all sit a little lower,
     // because the zoom buttons would cover the one in the north-east.

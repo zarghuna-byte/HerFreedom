@@ -380,11 +380,84 @@ test("the map shows the whole circle of a rough position, and goes back to its z
   expect(zoom()).toBe(12); // the zoom of 5 km
 
   await findHer(15_000);
+  expect(zoom()).toBe(10);
   pressMap();
   await entries();
-  expect(zoom()).toBe(10);
+  expect(zoom()).toBe(12); // she did not choose 10, the circle needed it
   await user.click(await main.findByRole("button", { name: "Look within 10 km" }));
   expect(zoom()).toBe(11);
+});
+
+test("a press after a rough position keeps the zoom that she chose there", async () => {
+  const { entries, findHer, pressMap, zoom, zoomIn } = await openStillPage();
+  await findHer(15_000);
+  await zoomIn();
+  expect(zoom()).toBe(11);
+  pressMap();
+  await entries();
+  expect(zoom()).toBe(11);
+});
+
+/** What a screen reader has to say about the list. */
+const announcedIn = (main: ReturnType<typeof within>) =>
+  within(main.getByRole("region", { name: "Listed places" }))
+    .queryAllByRole("status")
+    .map(({ textContent }) => textContent)
+    .join();
+
+test("the first list is announced while it loads, in a part of the page that was there before", async () => {
+  let answer!: (reply: unknown[]) => void;
+  const { main, pressMap } = await openPage({ nearby: () => new Promise((resolve) => (answer = resolve)) });
+  const [status, ...others] = within(main.getByRole("region", { name: "Listed places" })).getAllByRole("status");
+  expect(others).toEqual([]);
+  expect(status!.textContent).toBe("");
+  pressMap();
+  await waitFor(() => expect(status!.textContent).toBe("Loading nearby places"));
+  expect(announcedIn(main)).toBe("Loading nearby places"); // once
+  await act(async () => answer([POLICE]));
+  await waitFor(() => expect(status!.textContent).toMatch(/^1 place within 2 km/));
+});
+
+test("a slow answer to a tick is announced after a moment", async () => {
+  let answer!: (reply: unknown[]) => void;
+  const { entries, main, pressMap, user } = await openPage({
+    nearby: ({ types }) => (types!.length === 1 ? new Promise((resolve) => (answer = resolve)) : [POLICE, UNNAMED]),
+  });
+  pressMap();
+  await entries();
+  await user.click(main.getByRole("checkbox", { name: "Police" }));
+  expect(announcedIn(main)).toBe("");
+  await waitFor(() => expect(announcedIn(main)).toBe("Loading nearby places"), { timeout: 2500 });
+  await act(async () => answer([POLICE]));
+  await waitFor(() => expect(announcedIn(main)).toMatch(/^1 place within 2 km/));
+});
+
+test("“Try again” is announced at once, also when the last list is still there", async () => {
+  let reply = (): Reply => {
+    throw new TypeError("Failed to fetch");
+  };
+  const { entries, main, pressMap, user } = await openPage({
+    nearby: ({ types }) => (types!.length === 1 ? reply() : [POLICE, UNNAMED]),
+  });
+  pressMap();
+  await entries();
+  await user.click(main.getByRole("checkbox", { name: "Police" }));
+  const button = await main.findByRole("button", { name: "Try again" });
+  expect(announcedIn(main)).toMatch(/^1 place from the last list/);
+  reply = () => new Promise(() => {});
+  await user.click(button);
+  await waitFor(() => expect(announcedIn(main)).toBe("Loading nearby places"), { timeout: 500 });
+});
+
+test("an empty list after a rough position says that the position was rough", async () => {
+  const { browser, main, pressLocation, pressMap } = await openPage({ nearby: () => [] });
+  await pressLocation();
+  act(() => browser.answer(HERE, 3400));
+  await main.findByText(/^Nothing is on the map within 2 km/);
+  expect(announcedIn(main)).toMatch(/Your position is not exact\. .* 3\.4 km/);
+  pressMap();
+  await waitFor(() => expect(announcedIn(main)).toMatch(/^Nothing is on the map/));
+  expect(announcedIn(main)).not.toMatch(/not exact/);
 });
 
 test("each tick is announced once, with the final count", async () => {

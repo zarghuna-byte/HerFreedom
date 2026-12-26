@@ -7,11 +7,12 @@ import { Icon } from "../common/Icon";
 import { useNavItems } from "./navigation";
 import { NavList } from "./NavList";
 
+// Its height and the size of the words are in `Dock.css`.
 const ITEM =
-  "group flex min-h-[56px] w-full cursor-pointer flex-col items-center justify-center gap-1 rounded-control text-xs font-medium text-plum aria-[current]:font-semibold";
+  "group flex h-(--bar-item) w-full cursor-pointer flex-col items-center justify-center rounded-control font-medium whitespace-nowrap text-plum aria-[current]:font-semibold";
 // In pixels: when the text is large, it needs the room more than the icon does.
 const ICON =
-  "flex h-[28px] w-full max-w-[56px] items-center justify-center rounded-full group-hover:bg-pearl group-aria-[current]:bg-blush";
+  "flex h-[24px] w-full max-w-[56px] items-center justify-center rounded-full group-hover:bg-pearl group-aria-[current]:bg-blush";
 const ICON_IMAGE = "size-[20px]! group-aria-[current]:stroke-berry-strong";
 
 /** The navigation below 1024 px: four pages, and "More" for the others. Large text gives it a second row. */
@@ -31,11 +32,8 @@ export function BottomBar() {
   }
 
   return (
-    <nav
-      aria-label="Main"
-      className="pointer-events-auto border-t border-blush bg-white px-1 py-1 lg:hidden"
-    >
-      <ul className="mx-auto grid max-w-xl grid-cols-[repeat(auto-fit,minmax(3.5rem,1fr))]">
+    <nav aria-label="Main" className="dock-bar lg:hidden">
+      <ul className="mx-auto max-w-xl">
         {items
           .filter((item) => item.barLabel)
           .map((item) => (
