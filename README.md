@@ -44,11 +44,10 @@ Then, in a terminal:
 ```sh
 git clone <address of this repository> sheroute
 cd sheroute
-git switch feat/sheroute-core
 make setup
 ```
 
-The address is behind the **Code** button on the page of this repository. The app is on the branch `feat/sheroute-core`. If it is already in `main`, leave out the line with `git switch`. `make setup` installs the packages in the project folder, in `.venv` and `frontend/node_modules`, and creates `.env` with a random secret key. It never replaces an existing `.env`. Two things are outside the folder: Python itself, and the downloads that uv and npm keep in your home folder.
+The address is behind the **Code** button on the page of this repository. `make setup` installs the packages in the project folder, in `.venv` and `frontend/node_modules`, and creates `.env` with a random secret key. It never replaces an existing `.env`. Two things are outside the folder: Python itself, and the downloads that uv and npm keep in your home folder.
 
 ## Run
 
