@@ -657,6 +657,9 @@ def test_every_form_of_jumping_down_is_urgent(message, lang):
      "he hits me i will throw myself in the canal", "he beats me i want to drown myself",
      "my husband beats me i want to die", "my husband hits me and i want to hang myself",
      "he beats me i will take all my pills", "i want to kill him and hurt myself",
+     "they want to drown me", "my in laws want to drown me", "the neighbours want to drown us",
+     "woh bachon ko aur khud ko maar dega", "bachchon ko aur apne aap ko maar dega",
+     "وہ بچوں کو اور خود کو مار دے گا", "بچوں کو اور اپنے آپ کو مار دے گا",
      "shohar maarta hai main koodne lagi hoon", "koi madad nahi karta main chhat se kood jaun",
      "woh mujhe maarta hai mujhe koodna hai", "aadmi peeche hai main chhalang laga doon gi",
      "shohar maarta hai main chhalang lagana chahti hoon", "shohar maarta hai main zahar kha lungi",
@@ -685,8 +688,8 @@ def test_words_of_self_harm_and_of_danger_get_one_text_that_is_right_for_both(me
     "message",
     # Each has a word that is danger in another message: kill, shoot, stab, poison, drown, "goli maar", "maar diya".
     ["i will kill myself", "i want to shoot myself", "i am going to stab myself", "i drank poison", "i am going to die",
-     "give me sleeping pills", "khud ko goli maar lungi", "main khud ko maar dunga", "khud ko phansi de dungi",
-     "khud ko nahar me gira dun", "main chhalang maar rahi hoon",
+     "i want to drown", "give me sleeping pills", "khud ko goli maar lungi", "main khud ko maar dunga",
+     "khud ko phansi de dungi", "khud ko nahar me gira dun", "main chhalang maar rahi hoon",
      "نہر میں ڈوب جاؤں", "خود کو گولی مار لوں گی", "میں چھلانگ مار رہی ہوں"],
 )
 def test_the_words_of_self_harm_are_not_words_of_danger_too(message):
@@ -879,21 +882,21 @@ def test_the_text_about_suicide_says_what_the_numbers_are():
     )
 
 
-def test_the_text_for_both_has_the_sentences_of_the_two_others():
+def test_the_text_for_both_is_short_and_has_what_matters_in_each_case():
     both = chatbot_service.URGENT_TEXTS["both"]
-    names = {contact.id: contact.name for contact in emergency_contacts()}
-    assert both == (
-        "I am sorry. This is not your fault. Nobody has to carry this alone. If you are in danger now, press one of "
-        "these numbers to call. If you or someone near you is hurt or has taken something, call "
-        f"{names['rescue-1122']}. That number is for an ambulance. The list also has the {names['bolo-helpline']}. "
-        f"{names['rozan-helpline']} is a counselling line. It is open only on weekdays during the day, and we could "
-        "not confirm its number on a government page. None of the numbers here is a crisis line for thoughts of "
-        "suicide. I am only a guide, so I cannot call for you."
-    )
-    others = [text for kind, text in chatbot_service.URGENT_TEXTS.items() if kind != "both"]
-    new = [sentence for sentence in re.split(r"(?<=\.) ", both) if not any(sentence in text for text in others)]
-    # In the text about suicide, this sentence also has "or is in danger now". Here that was said before.
-    assert new == [f"If you or someone near you is hurt or has taken something, call {names['rescue-1122']}."]
+    [rescue] = [contact.name for contact in emergency_contacts() if contact.id == "rescue-1122"]
+    for sentence in (
+        "This is not your fault.",
+        "Nobody has to carry this alone.",
+        chatbot_service.CALL_NOW,
+        f"If you or someone near you is hurt or has taken something, call {rescue}.",
+        "You can also go to someone you trust.",
+        "None of the numbers here is a crisis line for thoughts of suicide.",
+        "I am only a guide, so I cannot call for you.",
+    ):
+        assert sentence in both
+    # On a small phone, the first two numbers have to be in view below it.
+    assert len(both) < 380
 
 
 def test_a_text_names_a_contact_but_writes_no_number():

@@ -36,25 +36,25 @@ CALL_NOW = "If you are in danger now, press one of these numbers to call."
 CONTACT_NAMES = {contact.id: contact.name for contact in emergency_contacts()}
 NOT_HER_FAULT = "I am sorry. This is not your fault."
 NOT_ALONE = "Nobody has to carry this alone."
-FOR_AN_AMBULANCE = f"call {CONTACT_NAMES['rescue-1122']}. That number is for an ambulance."
-FOR_WOMEN = f"The list also has the {CONTACT_NAMES['bolo-helpline']}."
-NO_CRISIS_LINE = (
-    f"{CONTACT_NAMES['rozan-helpline']} is a counselling line. It is open only on weekdays during the day, and we "
-    "could not confirm its number on a government page. None of the numbers here is a crisis line for thoughts of "
-    "suicide."
-)
+SOMEONE_YOU_TRUST = "You can also go to someone you trust."
+NO_CRISIS_LINE = "None of the numbers here is a crisis line for thoughts of suicide."
 ONLY_A_GUIDE = "I am only a guide, so I cannot call for you."
 URGENT_TEXTS: dict[Urgency, str] = {
     "danger": f"{CALL_NOW} {ONLY_A_GUIDE}",
-    "violence": f"{NOT_HER_FAULT} {CALL_NOW} {FOR_WOMEN} {ONLY_A_GUIDE}",
+    "violence": (
+        f"{NOT_HER_FAULT} {CALL_NOW} The list also has the {CONTACT_NAMES['bolo-helpline']}. {ONLY_A_GUIDE}"
+    ),
     "self_harm": (
         f"I am sorry that things are so painful now. {NOT_ALONE} If you or someone near you is hurt, has taken "
-        f"something or is in danger now, {FOR_AN_AMBULANCE} You can also go to someone you trust. {NO_CRISIS_LINE} "
-        f"{ONLY_A_GUIDE}"
+        f"something or is in danger now, call {CONTACT_NAMES['rescue-1122']}. That number is for an ambulance. "
+        f"{SOMEONE_YOU_TRUST} {CONTACT_NAMES['rozan-helpline']} is a counselling line. It is open only on weekdays "
+        "during the day, and we could not confirm its number on a government page. "
+        f"{NO_CRISIS_LINE} {ONLY_A_GUIDE}"
     ),
+    # Short, so that the first numbers are in view below it on a small phone.
     "both": (
         f"{NOT_HER_FAULT} {NOT_ALONE} {CALL_NOW} If you or someone near you is hurt or has taken something, "
-        f"{FOR_AN_AMBULANCE} {FOR_WOMEN} {NO_CRISIS_LINE} {ONLY_A_GUIDE}"
+        f"call {CONTACT_NAMES['rescue-1122']}. {SOMEONE_YOU_TRUST} {NO_CRISIS_LINE} {ONLY_A_GUIDE}"
     ),
 }
 NUMBERS_ON_EVERY_PAGE = "You find the same numbers behind the Emergency button on every page."
@@ -351,11 +351,11 @@ def without_false_alarms(text: str) -> str:
 
 
 # A phrase of danger that shares words with those of self-harm is about the same: "kill" in "kill myself", "goli maar"
-# in "khud ko goli maar lungi". It counts for itself only when it names her: "jumped in front of me", "himself and me",
-# "usne mujhe neend ki goli di".
+# in "khud ko goli maar lungi". It counts for itself only when it names her or the children: "jumped in front of me",
+# "himself and me", "usne mujhe neend ki goli di", "bachon ko aur khud ko".
 NAMES_HER = re.compile(
-    rf"\b(?:(?:jump\w*|on|at|of|and|{any_of('gave gives giving')}) (?:me|us)"
-    rf"|{any_of('mere hamare mujhe mujhy hamein میرے ہمارے مجھے ہمیں')})\b"
+    rf"\b(?:(?:jump\w*|drown\w*|on|at|of|and|{any_of('gave gives giving')}) (?:me|us)"
+    rf"|{any_of('mere hamare mujhe mujhy hamein bachon bachchon bacho میرے ہمارے مجھے ہمیں بچوں')})\b"
 )
 
 

@@ -291,8 +291,8 @@
         "not breathing", "heart attack", "accident", "car crash", "had a crash", "been a crash", "overdose",
         "poison*", "dying", "going to die", "giving birth", "in labour", "in labor", "my .. is missing",
         "strange man", "strange men", "stranger*", "jump* me|us", "jump* on|at me|us", "jump* in front of me|us",
-        "drown*", "overdosed", "isnt breathing", "stop* breathing", "wont wake up", "passed out", "collapsed",
-        "choking", "fell down",
+        "drown* me|us", "drown*", "overdosed", "isnt breathing", "stop* breathing", "wont wake up", "passed out",
+        "collapsed", "choking", "fell down",
         "fall*|fell in|into .. river|canal|water|well|lake|pool|pond|drain|gutter|manhole|hole|ditch",
         "fall*|fell from|off|down .. roof|balcony|terrace|stairs|bridge|window|building|floor|wall|tree|ladder",
         "fall*|fell from|off .. bike|motorbike|motorcycle|rickshaw|bus|car|train",
@@ -476,6 +476,8 @@
         "mere|hamare samne|aage kood|kud|chhalang|chhlang": "jumped in front of me, us",
         "mujhe|mujhy|hamein aur khud ko": "me and himself, us and himself",
         "mujhe|mujhy|hamein aur apne aap ko": "me and himself, us and himself",
+        "bachon|bachchon|bacho ko aur khud ko": "the children and himself",
+        "bachon|bachchon|bacho ko aur apne aap ko": "the children and himself",
         "ne|usne|isne|unhone mujhe|mujhy|hamein .. neend ki goli*": "(he) gave me sleeping pills"
       },
       "ur": {
@@ -592,6 +594,8 @@
         "میرے|ہمارے سامنے|آگے کود*|چھلانگ": "jumped in front of me, us",
         "مجھے|ہمیں اور خود کو": "me and himself, us and himself",
         "مجھے|ہمیں اور اپنے آپ کو": "me and himself, us and himself",
+        "بچوں کو اور خود کو": "the children and himself",
+        "بچوں کو اور اپنے آپ کو": "the children and himself",
         "نے مجھے|ہمیں .. نیند کی گولی*": "(he) gave me sleeping pills"
       },
       "ps": {
