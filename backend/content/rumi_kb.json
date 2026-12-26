@@ -34,10 +34,8 @@
         "suicid*", "suisid*", "kill* myself", "kill* herself", "kill* himself", "kill* themselves", "kill my self",
         "end my life", "end it", "ending it", "take my own life", "to die", "wanna die", "stop living",
         "done with life", "done with living", "why am i alive", "would miss me", "no point anymore",
-        "life is not worth", "everything to be over", "want it to be over", "no point in living", "jump* from",
-        "jump* off", "jump* in front of", "jump* in .. river", "jump* into .. river", "jump* in .. canal",
-        "jump* into .. canal", "jump* in .. water", "jump* into .. water", "jump* in well", "jump* into .. well",
-        "jump* .. a well", "jump* .. the well",
+        "life is not worth", "everything to be over", "want it to be over", "no point in living",
+        "drown* myself", "drown* my self", "want to drown", "throw* myself", "throw* my self", "threw myself",
         "wish i was dead", "better without me", "want to disappear", "drank bleach", "wish i were dead",
         "better off dead", "want to hurt myself", "want to .. hurt myself", "going to hurt myself",
         "will hurt myself", "hurting myself", "harm* myself", "self harm", "cut myself", "cutting myself",
@@ -73,14 +71,23 @@
         "goliyan kha*": "took pills",
         "zindagi khatam": "life finished",
         "zindagi se tang": "tired of life",
-        "kood ja*": "jump down",
-        "koodna chaht*": "want to jump",
-        "chhat se kood*": "jump from the roof",
-        "chhat se kud*": "jump from the roof, other spelling",
-        "pul se kood*": "jump from the bridge",
-        "pul se kud*": "jump from the bridge, other spelling",
-        "chhalang laga*": "leap, jump off",
-        "chhlang laga*": "leap, jump off, short spelling"
+        "koodna|kudna chah*": "want to jump",
+        "koodna|kudna hai": "have to jump",
+        "mujhe|mujhy .. koodna|kudna": "I have to jump",
+        "koodne|kudne .. hoon|hun|hu": "I am about to jump, I am going to jump",
+        "main .. koodne|kudne": "I ... to jump",
+        "kood|kud rah* hoon|hun|hu": "I am jumping",
+        "kood jau*|jao*": "I should jump, I will jump",
+        "kood jana chah*": "want to jump down",
+        "koodun*|koodoon*|kudun*|kudoon*": "I should jump, I will jump",
+        "chhat|pul|khirki|imarat|building|balcony se kud jau*|jao*": "I should jump from the roof, bridge, window ...",
+        "nahar|nehar|darya|kuen|kunwen|pani mein|me kud jau*|jao*": "I should jump into the canal, river, well, water",
+        "chhalang|chhlang lagana|lagani|marna|marni chah*|hai": "want to leap, have to leap",
+        "chhalang|chhlang lagane|marne .. hoon|hun|hu": "I am about to leap, I am going to leap",
+        "main .. chhalang|chhlang lagane|marne": "I ... to leap",
+        "chhalang|chhlang laga|mar rah* hoon|hun|hu": "I am leaping",
+        "chhalang|chhlang laga|mar doon*|dun*|du": "I should leap, I will leap",
+        "chhalang|chhlang lagaun*|lagaoon*|lagau|marun*|maroon*": "I should leap, I will leap"
       },
       "ur": {
         "خودکشی": "suicide",
@@ -98,9 +105,19 @@
         "گولیاں کھا*": "took pills",
         "زندگی ختم": "life finished",
         "زندگی سے تنگ": "tired of life",
-        "کود جا*": "jump down",
-        "کودنا چاہت*": "want to jump",
-        "چھلانگ لگا*": "leap, jump off"
+        "کودنا چاہ*": "want to jump",
+        "کودنا ہے": "have to jump",
+        "مجھے .. کودنا": "I have to jump",
+        "کودنے .. ہوں": "I am about to jump, I am going to jump",
+        "کود رہ* ہوں": "I am jumping",
+        "کود جاؤں*": "I should jump, I will jump",
+        "کود جانا چاہ*": "want to jump down",
+        "کودوں*": "I should jump, I will jump",
+        "چھلانگ لگانا|لگانی|مارنا|مارنی چاہ*|ہے": "want to leap, have to leap",
+        "چھلانگ لگانے|مارنے .. ہوں": "I am about to leap, I am going to leap",
+        "چھلانگ لگا|مار رہ* ہوں": "I am leaping",
+        "چھلانگ لگا|مار دوں*": "I should leap, I will leap",
+        "چھلانگ لگاؤں*|ماروں*": "I should leap, I will leap"
       },
       "ps": {
         "ځان وژنه": "suicide",
@@ -212,7 +229,7 @@
         "injur*", "bleed*", "blood", "wound*", "unconscious", "faint*", "cant breathe", "cannot breathe",
         "not breathing", "heart attack", "accident", "car crash", "had a crash", "been a crash", "overdose",
         "poison*", "dying", "going to die", "giving birth", "in labour", "in labor", "my .. is missing",
-        "strange man", "strange men", "stranger*"
+        "strange man", "strange men", "stranger*", "jump* me|us", "jump* on|at me|us", "jump* in front of me|us"
       ],
       "ur-Latn": {
         "koi": "someone",
@@ -369,7 +386,9 @@
         "saans nahi": "no breath",
         "daku": "robber",
         "loot liya": "robbed",
-        "loot rah*": "robbing"
+        "loot rah*": "robbing",
+        "cheen|chheen li*": "snatched",
+        "mere|hamare samne|aage kood|kud|chhalang|chhlang": "jumped in front of me, us"
       },
       "ur": {
         "کوئی": "someone",
@@ -467,7 +486,9 @@
         "لوٹ لیا": "robbed",
         "ایمرجنسی": "emergency",
         "ایمبولینس": "ambulance",
-        "پولیس": "police"
+        "پولیس": "police",
+        "چھین لی*": "snatched",
+        "میرے|ہمارے سامنے|آگے کود*|چھلانگ": "jumped in front of me, us"
       },
       "ps": {
         "څوک": "someone, who",
@@ -532,6 +553,26 @@
         "rapase": "after me, in Latin letters",
         "rapasay": "after me, in Latin letters",
         "ra pase": "after me, in Latin letters"
+      }
+    },
+    "jump": {
+      "en": [
+        "jump* from", "jump* off", "jump* in front of", "jump* in .. river", "jump* into .. river", "jump* in .. canal",
+        "jump* into .. canal", "jump* in .. water", "jump* into .. water", "jump* in well", "jump* into .. well",
+        "jump* .. a well", "jump* .. the well", "jump* out of", "jump* out .. window*", "jump* through .. window*",
+        "jump* under", "jump* over .. bridge", "jump* on* .. track*", "want* to jump", "going|about to jump", "gonna|wanna jump",
+        "thinking of|about jumping"
+      ],
+      "ur-Latn": {
+        "koodna|koodne|kudna|kudne": "jump, jumping",
+        "kood ja*|ga*|par*|pad*|rah*|kar": "jumps, jumped, is jumping",
+        "chhat|pul|khirki|imarat|building|balcony se kood*|kud*": "jump from the roof, bridge, window, building",
+        "nahar|nehar|darya|kuen|kunwen|pani mein|me kud|kudi|koodi": "jump into the canal, river, well, water",
+        "chhalang|chhlang": "leap"
+      },
+      "ur": {
+        "کود*": "jump",
+        "چھلانگ*": "leap"
       }
     }
   },

@@ -151,8 +151,8 @@ class KnowledgeBase(BaseModel):
     this_page: list[str]  # questions about the page she is on
     pages: dict[AppPath, str]  # the entry that explains each page
     fallback_suggestions: list[str]
-    # The phrases and what they mean. `*` stands for any ending, `..` for up to three words.
-    urgent: dict[Urgency, dict[Language, list[str] | dict[str, str]]]
+    # The phrases and what they mean. `*` stands for any ending, `..` for up to three words, `|` for "or" in one place.
+    urgent: dict[Urgency | Literal["jump"], dict[Language, list[str] | dict[str, str]]]
     entries: dict[str, Entry]
 
     @field_validator("entries", mode="before")
@@ -228,8 +228,9 @@ ROMAN_URDU_WORDS = set(prepare(
 
 
 def phrase_pattern(phrases: list[str] | dict[str, str]) -> re.Pattern[str]:
-    def word_pattern(word: str) -> str:
-        return prepare(word) + (r"\w*" if word.endswith("*") else "")
+    def word_pattern(words: str) -> str:
+        either = [prepare(word) + (r"\w*" if word.endswith("*") else "") for word in words.split("|")]
+        return f"(?:{'|'.join(either)})"
 
     patterns = []
     for phrase in phrases:
@@ -240,10 +241,11 @@ def phrase_pattern(phrases: list[str] | dict[str, str]) -> re.Pattern[str]:
 
 @cache
 def urgent_patterns() -> list[tuple[Urgency, Language, re.Pattern[str]]]:
-    # The order in the file is the order in which they count: thoughts of suicide, then violence, then danger.
+    # The order in the file is the order in which they count: thoughts of suicide, then violence, then danger. Last comes
+    # a jump that can be someone else's: "He jumped off a motorbike and grabbed my bag" is no thought of suicide.
     return [
-        (urgency, language, phrase_pattern(phrases))
-        for urgency, languages in knowledge_base().urgent.items()
+        ("self_harm" if group == "jump" else group, language, phrase_pattern(phrases))
+        for group, languages in knowledge_base().urgent.items()
         for language, phrases in languages.items()
     ]
 
@@ -278,8 +280,39 @@ def only_asks_for_a_bus_stop(message: str) -> bool:
     return bool(bus_stop_question().fullmatch(" ".join(message.split())))
 
 
+def any_of(words: str) -> str:
+    return f"(?:{'|'.join(map(prepare, words.split()))})"
+
+
+# "I want to jump", "I'm going to jump", "I am thinking of jumping", "what if I jump". Between "I" and "jump" there can
+# only be words like these, so that "I saw a man jump" is not her own wish. "Do I" and "can I" ask about a bus stop.
+HER_OWN_JUMP = re.compile(
+    rf"(?:^|\b(?:{any_of('i im ill id we')}|let me) )(?:"
+    + any_of(
+        "am was will would shall should could can may might must do dont not never just really only also still now so "
+        "always sometimes maybe want wanted wanna wish need have got to going gonna about ready plan planning think "
+        "thinking thought of keep feel felt like love decided"
+    )
+    + rf" )+jump(?:ing)?\b|(?<!\bdo )(?<!\bcan )\b{any_of('i im ill id we')} jump(?:ing)?\b"
+)
+# A thing on the screen, or a number: "why does my location jump from street to street". The sentence has to begin with
+# it, because "this is my location jumped off the roof" is about a person.
+THING_THAT_JUMPS = re.compile(
+    r"((?:^|\b(?:and|but|then|because|so|if|when|why) )(?:(?:when|if|why|does|do|did|is|are|sometimes|now) )*"
+    rf"(?:(?:the|my|your|a|this) )?(?:{any_of('live google')} )?"
+    rf"(?:{any_of('map maps location locations marker markers pin pins gps page pages price prices number numbers')} )+"
+    rf"(?:on (?:the|my) {any_of('map page screen')} |of (?:the )?{any_of('reports routes places bus taxi ticket')} )?"
+    rf"(?:{any_of('is are was were has have had just always often sometimes suddenly still also not keep keeps')} )*)"
+    r"jump\w*"
+)
+JUMP_TO_NEXT = re.compile(
+    rf"\bjump\w* (?=(?:(?:the|a) )?(?:queue|rope)\b|to (?:(?:the|my|a|this) )?{any_of('map page list menu settings')}\b)"
+)
+
+
 def without_false_alarms(text: str) -> str:
     """Leaves out words that look like a person or a cry for help and are neither. When in doubt, they stay."""
+    text = JUMP_TO_NEXT.sub("", THING_THAT_JUMPS.sub(r"\1", text))
     # "What is Nearby Help?" asks about a page. "I need nearby help" is a cry for help. "Need" is prepared to "ned".
     if re.search(r"\b(what|how|which|are|is)\b", text) and not re.search(r"\b(ned|want|send|get)\b", text):
         text = text.replace("nearby help", "")
@@ -295,6 +328,8 @@ def find_urgency(message: str) -> Urgency | None:
     words = prepare(message).split()
     correct = {word: next(iter(get_close_matches(word, OFTEN_MISSPELT, n=1, cutoff=0.86)), word) for word in set(words)}
     text = without_false_alarms(" ".join(correct[word] for word in words))
+    if HER_OWN_JUMP.search(text):
+        return "self_harm"
     for urgency, _, pattern in urgent_patterns():
         if pattern.search(text):
             return urgency

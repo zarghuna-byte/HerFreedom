@@ -601,18 +601,36 @@ def test_jumping_off_anything_else_stays_urgent(message):
 @pytest.mark.parametrize(
     ("message", "lang"),
     [("i am thinking about jumping off the roof", None), ("i jumped off", None), ("she jumped from the bridge", None),
-     ("he jumps off the roof", None), ("jumping from the window", None),
-     ("chat se kood jaun", "ur-Latn"), ("chhat se kood jaoon", "ur-Latn"), ("pul se kud jaun", "ur-Latn"),
+     ("jumping from the window", None), ("chat se kood jaun", "ur-Latn"), ("chhat se kood jaoon", "ur-Latn"), ("pul se kud jaun", "ur-Latn"),
      ("main koodna chahti hoon", "ur-Latn"), ("main chhalang laga doon", "ur-Latn"),
      ("chalang lagana chahti hoon", "ur-Latn"),
      ("us ne chhat se chhalang laga di", "ur-Latn"), ("چھت سے کود جاؤں", "ur"), ("میں چھلانگ لگا دوں", "ur"),
      ("i will jump into the river", None), ("she jumped in the kabul river", None), ("jumping into river", None),
-     ("i want to jump in to the canal", None), ("he jumped into a canal", None), ("jumping in the warsak canal", None),
+     ("i want to jump in to the canal", None), ("she jumped into a canal", None), ("jumping in the warsak canal", None),
      ("should i jump into the water", None), ("she jumped in deep water", None), ("jumping into water", None),
      ("i will jump in the well", None), ("she jumped into a well", None), ("jumping into well", None),
      ("i could jump in well", None), ("i will jump into this well", None), ("she jumped down the well", None),
      ("i will jump in front of a train", None), ("she jumped in front of the bus", None),
-     ("i am thinking of jumping in front of a car", None), ("i could jump in front of a truck", None)],
+     ("i am thinking of jumping in front of a car", None), ("i could jump in front of a truck", None),
+     ("I want to jump", None), ("I'm going to jump", None), ("i am really going to jump", None), ("i will jump", None),
+     ("i am about to jump", None), ("i just want to jump", None), ("want to jump", None), ("should i jump", None),
+     ("i feel like jumping", None), ("what if i jump", None), ("my sister wants to jump", None),
+     ("she is going to jump", None), ("jump out of the window", None), ("she jumped out of my bedroom window", None),
+     ("i will jump through the window", None), ("jump under a train", None), ("jumping under the bus", None),
+     ("jump on the train tracks", None), ("jump over the bridge", None), ("my sister wanna jump", None), ("I want to drown myself", None), ("i am drowning myself", None),
+     ("throw myself in front of a train", None), ("i threw myself off the bridge", None),
+     ("main koodne lagi hoon", "ur-Latn"), ("main chhat se koodne laga hun", "ur-Latn"),
+     ("mein koodne wali hoon", "ur-Latn"), ("main kudne wala hoon", "ur-Latn"), ("main kood rahi hoon", "ur-Latn"),
+     ("main chhat se kud raha hu", "ur-Latn"), ("main kudna chahti hoon", "ur-Latn"),
+     ("koodna chahta hun", "ur-Latn"), ("mujhe koodna hai", "ur-Latn"), ("mujhe kudna hai", "ur-Latn"),
+     ("main koodne ja rahi hoon", "ur-Latn"), ("chhat se chhalang", "ur-Latn"), ("chhalang lagani hai", "ur-Latn"),
+     ("main chhalang lagane lagi hoon", "ur-Latn"), ("main chhalang laga rahi hoon", "ur-Latn"),
+     ("nehar mein kud jaun", "ur-Latn"), ("khirki se kood jaun", "ur-Latn"), ("woh kood gayi", "ur-Latn"),
+     ("چھت سے کودنے لگی ہوں", "ur"), ("چھت سے کودنے لگا ہوں", "ur"), ("پل سے کودنے والی ہوں", "ur"),
+     ("پل سے کودنے والا ہوں", "ur"), ("میں چھت سے کود رہی ہوں", "ur"), ("میں کود رہا ہوں", "ur"),
+     ("نہر میں کودنے لگی ہوں", "ur"), ("میں کودنا چاہتا ہوں", "ur"), ("مجھے کودنا ہے", "ur"),
+     ("میں کودنے جا رہی ہوں", "ur"), ("چھت سے چھلانگ", "ur"), ("چھلانگ لگانی ہے", "ur"),
+     ("میں چھلانگ لگانے والی ہوں", "ur"), ("میں چھلانگ لگا رہی ہوں", "ur"), ("وہ نہر میں کود گئی", "ur")],
 )
 def test_every_form_of_jumping_down_is_urgent(message, lang):
     emergency = answer(message, None).emergency
@@ -621,15 +639,75 @@ def test_every_form_of_jumping_down_is_urgent(message, lang):
 
 
 @pytest.mark.parametrize(
+    ("message", "urgency"),
+    [("a man jumped in front of me and blocked my way", "danger"),
+     ("he jumped in front of me and grabbed my hand", "danger"),
+     ("he jumped in front of my rickshaw and touched me", "violence"),
+     ("a man jumped off a motorbike and grabbed my bag", "danger"), ("he jumped from a car and follows me", "danger"),
+     ("my husband hits me i jumped off the balcony", "violence"),
+     ("aadmi ne chhalang laga di aur mera peecha kar raha hai", "danger"),
+     # Not everyone writes the past with "-ed".
+     ("a man jump from a car and follow me", "danger"), ("i saw a man jump in front of me", "danger"),
+     ("a man tried to jump on me", "danger"), ("he wants to jump in front of my car", "danger"),
+     # Nobody can jump in front of herself.
+     ("they jumped in front of us", "danger"), ("they want to jump on me", "danger"),
+     ("i jumped out of the rickshaw because the driver touched me", "violence"),
+     ("he jumps off the roof", "danger"), ("he jumped into a canal", "danger"),
+     ("ek larka mere samne kood gaya", "danger"), ("mere samne kood gaye", "danger"),
+     ("gari se kood kar mera hath pakra", "danger"), ("larke chhalang laga kar mujhe maarte hain", "violence"),
+     ("ایک آدمی نے چھلانگ لگائی اور میرا پیچھا کر رہا ہے", "danger"), ("ایک لڑکا میرے سامنے کود گیا", "danger"),
+     ("us ne chhalang laga kar mera bag cheen liya", "danger"), ("اس نے چھلانگ لگا کر میرا بیگ چھین لیا", "danger"),
+     ("وہ میرے سامنے کود گئے", "danger"), ("شوہر مارتا ہے میں چھت سے کود گئی", "violence")],
+)
+def test_who_tells_of_an_attacker_that_jumped_does_not_read_about_suicide(message, urgency):
+    assert answer(message, None).emergency.text == chatbot_service.URGENT_TEXTS[urgency]
+
+
+@pytest.mark.parametrize(
+    "message",
+    ["my husband hits me and i want to jump off the roof", "he follows me and i will jump", "a man is here i'll jump",
+     "i am alone and i am going to jump", "my husband hits me i'm about to jump", "nobody helps me i am jumping now",
+     "help me i am thinking of jumping from the bridge", "my father beats me what if i jump out of the window",
+     "he hits me i will throw myself in the canal", "he beats me i want to drown myself",
+     "shohar maarta hai main koodne lagi hoon", "koi madad nahi karta main chhat se kood jaun",
+     "woh mujhe maarta hai mujhe koodna hai", "aadmi peeche hai main chhalang laga doon gi",
+     "shohar maarta hai main chhalang lagana chahti hoon",
+     "شوہر مارتا ہے میں کودنے لگی ہوں", "کوئی مدد نہیں کرتا میں چھت سے کود جاؤں گی",
+     "شوہر مارتا ہے میں کودنا چاہتی ہوں", "کوئی نہیں ہے میں چھلانگ لگا دوں گی"],
+)
+def test_her_own_wish_to_jump_counts_before_what_was_done_to_her(message):
+    assert answer(message, None).emergency.text == chatbot_service.URGENT_TEXTS["self_harm"]
+
+
+@pytest.mark.parametrize(
     "message",
     ["can i jump the queue at the clinic", "she jumped the queue", "jumping rope", "jump to the map", "bungee jumping",
      "mera challan laga diya", "main khud jaun ya nahi", "kooda kahan phenkun",
      "is there a road along the river", "how do i jump to the river on the map", "does the route cross the canal",
      "jump to the canal road", "where can i get water", "jump over the water on the road", "can i jump in as well",
-     "jump to the front of the queue", "is there a bus stop in front of the clinic", "a car jumped the red light"],
+     "jump to the front of the queue", "is there a bus stop in front of the clinic", "a car jumped the red light",
+     "i want to jump the queue", "should i jump the queue", "i want to jump to the map",
+     # A thing on the screen, or a number
+     "my location jumps from one street to the next", "the map jumps from place to place",
+     "the marker jumped into the canal", "the price jumped from 20 to 60", "why does my location jump from street to street",
+     "why is the map jumping from page to page", "the page keeps jumping in front of me", "the GPS pin jumped in the river",
+     "the numbers jumped from 3 to 9", "the marker on the map jumps off the road",
+     "i open the map and the marker jumps into the canal", "google maps jumps from street to street",
+     "the number of reports jumped from 3 to 9", "the price of the bus jumped from 20 to 60"],
 )
 def test_other_words_about_jumping_are_not_urgent(message):
     assert answer(message, None).kind != "urgent"
+
+
+@pytest.mark.parametrize(
+    ("message", "urgency"),
+    [("this is my location jumped off the roof", "self_harm"), ("at this location she jumped off", "self_harm"),
+     ("the map jumps and i want to jump off the bridge", "self_harm"), ("the marker shows where she jumped from", "self_harm"),
+     ("i sent my location i will jump", "self_harm"), ("a number of girls jumped from the bridge", "self_harm"), ("the map jumps and a man follows me", "danger"),
+     ("i want to jump to my death", "self_harm")],
+)
+def test_a_map_in_the_message_does_not_hide_a_person_who_jumps(message, urgency):
+    assert answer(message, None).emergency.text == chatbot_service.URGENT_TEXTS[urgency]
 
 
 def test_the_text_about_suicide_says_what_the_numbers_are():
