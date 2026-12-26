@@ -315,6 +315,25 @@ test("a list without a place also says that the position is an old one", async (
   expect(main.getAllByRole("button", { name: "Use my location" })).toHaveLength(2);
 });
 
+test("a search that failed is sent again when she comes back, but not with an old position", async () => {
+  vi.useFakeTimers({ now: Date.parse("2026-12-14T04:21:30Z"), toFake: ["Date"] });
+  onTestFinished(() => void vi.useRealTimers());
+  const { asked, browser, main, pressLocation, user } = await openPage({ nearby: () => new Response("", { status: 500 }) });
+  await pressLocation();
+  act(() => browser.answer(HERE));
+  await main.findByRole("button", { name: "Try again" });
+  await comeBackToTheTab();
+  await waitFor(() => expect(asked).toHaveLength(2));
+  await main.findByRole("button", { name: "Try again" });
+
+  vi.setSystemTime(Date.parse("2026-12-14T12:21:30Z"));
+  await comeBackToTheTab();
+  await act(async () => void window.dispatchEvent(new Event("online")));
+  expect(asked).toHaveLength(2);
+  await user.click(main.getByRole("button", { name: "Try again" }));
+  await waitFor(() => expect(asked).toHaveLength(3));
+});
+
 test("after she chose another place, her old position does not come back", async () => {
   const { browser, entries, main, pressLocation, searchSaddar } = await openPage();
   await pressLocation();

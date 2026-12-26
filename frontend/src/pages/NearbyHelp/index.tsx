@@ -13,7 +13,7 @@ import { isRough, LocationMessage } from "../../components/maps/LocationMessage"
 import { lazyMap, MapSlot } from "../../components/maps/MapSlot";
 import { PlaceSearch } from "../../components/maps/PlaceSearch";
 import { forOnePerson } from "../../hooks/forOnePerson";
-import { useEarlierTime } from "../../hooks/useEarlierTime";
+import { isEarlier, useEarlierTime } from "../../hooks/useEarlierTime";
 import { NOT_ASKED, useLocation } from "../../hooks/useLocation";
 import { api, type ApiError } from "../../services/api";
 import type { components } from "../../services/api-types";
@@ -109,6 +109,9 @@ function NearbyHelp() {
     },
     enabled: position !== null,
     staleTime: Infinity, // her position is not sent again each time she comes back to this tab
+    // After a search that failed it is, but not an old one: then only a press sends it.
+    refetchOnWindowFocus: () => !isEarlier(position?.foundAt ?? null),
+    refetchOnReconnect: () => !isEarlier(position?.foundAt ?? null),
     gcTime: 0, // and it is forgotten when she leaves the page
     meta: { public: true },
   });
