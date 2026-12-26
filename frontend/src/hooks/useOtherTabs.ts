@@ -72,17 +72,20 @@ export function useOtherTabs() {
     }
     // A tab that knows no account may be hers too: she used it as a guest and then signed in in the other one.
     channel.onmessage = ({ data }: MessageEvent<Message>) => {
-      if (!whose || data.accountId === whose) hear(client, data);
+      if (!whose || data.accountId === whose) return hear(client, data);
+      if (data.news !== "signed out" && data.news !== "deleted") return;
       // Someone else has been signed in here, and this tab has not noticed.
-      else if (data.news === "signed out" || data.news === "deleted") {
-        forgetKept(client);
-        emptyPages(client);
-      }
+      emptyPages(client);
+      if (!accountId) return forgetKept(client);
+      // Or that was before her, and the message comes late. Only the server knows whether she is still signed in. Until
+      // it says so, her trip stays, because her presses need it.
+      leaving.set(client, { until: Date.now() + TIME_LIMIT_MS });
+      hear(client, { accountId, news: "ask again" });
     };
     channels.set(client, channel);
     return () => {
       channels.delete(client);
       channel.close();
     };
-  }, [client, whose]);
+  }, [client, whose, accountId]);
 }

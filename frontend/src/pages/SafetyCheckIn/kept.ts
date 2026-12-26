@@ -88,8 +88,8 @@ export function forgetTrip(client: QueryClient) {
 }
 
 /**
- * For news about somebody else's session in this browser. What the server has sent for this account stays until this tab
- * finds out that its session has ended, and then nothing is left. The account stays, so that an open form goes on.
+ * For a tab whose session has ended, when somebody else has been signed in since. Not while she is signed in: Check-in
+ * reads an empty memory as a sign-out, and shows nothing of the answer to a press.
  */
 export function forgetKept(client: QueryClient) {
   write(client, { ...NOTHING, accountId: read(client).accountId });
