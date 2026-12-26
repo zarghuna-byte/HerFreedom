@@ -288,6 +288,10 @@ class Route:
         tags = self.network.tags
         return sum(length for piece, length in zip(self.pieces, self.lengths) if fits(tags[piece.road])) / self.length
 
+    def is_unclear(self, tag: str) -> bool:
+        """No street has a "yes", and most are not known. Next to that, a 0 would read as a fact."""
+        return not self.share(tag, "yes") and self.share(tag, "unknown") > 0.5
+
     def percentages(self, tag: str) -> dict[str, str]:
         """The shares with yes, no and unknown in words that add up to 100%, and those with yes or no together.
 
@@ -479,6 +483,12 @@ def shares_in_words(route: Route, tag: str, marked_yes: str, marked_no: str) -> 
     return " ".join(map(capitalised, lines))
 
 
+def unclear_in_words(route: Route, tag: str, marked_no: str) -> str:
+    """Like "The map does not say for 99% of this route. 1% is marked as not lit.\""""
+    words = route.percentages(tag)
+    return f"The map does not say for {words['unknown']} of this route. {capitalised(words['no'])} {marked_no}."
+
+
 def joined(words: list[str]) -> str:
     return " and ".join(filter(None, [", ".join(words[:-1]), words[-1]]))
 
@@ -549,17 +559,20 @@ def make_indicators(route: Route, reports: list[PublicReport]) -> list[Indicator
     )
 
     lit_known = route.share("lit", "yes", "no")
+    lighting_unclear = route.is_unclear("lit")
+    if not lit_known:
+        about_lighting = "The map does not say if there is street lighting on this route."
+    elif lighting_unclear:
+        about_lighting = unclear_in_words(route, "lit", "is marked as not lit")
+    else:
+        about_lighting = shares_in_words(route, "lit", "is marked as lit", "is marked as not lit")
     lighting = Indicator(
         key="lighting",
         label="Street lighting",
-        available=lit_known > 0,
-        value=percent_value(route.share("lit", "yes")) if lit_known else None,
+        available=not lighting_unclear,
+        value=None if lighting_unclear else percent_value(route.share("lit", "yes")),
         unit="%",
-        plain=(
-            shares_in_words(route, "lit", "is marked as lit", "is marked as not lit")
-            if lit_known
-            else "The map does not say if there is street lighting on this route."
-        ),
+        plain=about_lighting,
         why=(
             "Almost no street in Peshawar has lighting details on the map, so we cannot compare routes by light. "
             "Not mapped does not mean dark, and it does not mean lit."
@@ -568,16 +581,11 @@ def make_indicators(route: Route, reports: list[PublicReport]) -> list[Indicator
     )
 
     walkway_known = route.share("walkway", "yes", "no")
-    # Next to mostly unknown streets, a 0 would read as a fact.
-    walkway_unclear = not route.share("walkway", "yes") and route.share("walkway", "unknown") > 0.5
+    walkway_unclear = route.is_unclear("walkway")
     if not walkway_known:
         about_walkways = "The map does not say if the streets on this route have a walkway."
     elif walkway_unclear:
-        words = route.percentages("walkway")
-        about_walkways = (
-            f"The map does not say for {words['unknown']} of this route. "
-            f"{capitalised(words['no'])} is marked as having no walkway."
-        )
+        about_walkways = unclear_in_words(route, "walkway", "is marked as having no walkway")
     else:
         about_walkways = shares_in_words(route, "walkway", "has a mapped walkway", "is marked as having none")
     pedestrian = Indicator(
