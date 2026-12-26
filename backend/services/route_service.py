@@ -10,7 +10,7 @@ from collections.abc import Callable, Container, Hashable, Iterator, Sequence
 from functools import cached_property, lru_cache
 from heapq import heappop, heappush
 from itertools import chain, combinations, count, groupby
-from math import cos, inf, radians
+from math import cos, floor, inf, radians
 from threading import Lock
 from typing import Any, NamedTuple
 
@@ -28,6 +28,7 @@ from backend.schemas.common import Evidence, Indicator, Point, UnavailablePrefer
 from backend.schemas.facilities import FacilityOut
 from backend.schemas.reports import PublicReport
 from backend.schemas.routes import RouteCompareRequest, RouteCompareResponse, RouteOption, RouteSegment
+from backend.services.safety_service import whole_percent
 
 DISCLAIMER = "This comparison uses mapped data that is incomplete. It is not a guarantee of safety."
 
@@ -282,11 +283,20 @@ class Route:
         return sum(length for piece, length in zip(self.pieces, self.lengths) if fits(tags[piece.road])) / self.length
 
     def percentages(self, tag: str) -> dict[str, str]:
-        """The shares with yes, no and unknown in words that add up to 100%, and those with yes or no together."""
-        shares = {value: self.share(tag, value) for value in ("yes", "no", "unknown")}
-        points = dict(zip(shares, whole_percents([*shares.values()])))
-        shares["known"], points["known"] = self.share(tag, "yes", "no"), 100 - points["unknown"]
-        return {value: percent(share, points[value]) for value, share in shares.items()}
+        """The shares with yes, no and unknown in words that add up to 100%, and those with yes or no together.
+
+        What is known is rounded down like the coverage badge, and what is unknown takes the rest.
+        """
+        yes, no, unknown = (self.share(tag, value) for value in ("yes", "no", "unknown"))
+        known = self.share(tag, "yes", "no")
+        known_points = whole_percent(known)
+        yes_points, no_points = whole_percents([yes, no], known_points)
+        return {
+            "yes": percent(yes, yes_points),
+            "no": percent(no, no_points),
+            "unknown": percent(unknown, 100 - known_points),
+            "known": percent(known, known_points),
+        }
 
     @cached_property
     def main_road_share(self) -> float:
@@ -420,13 +430,12 @@ def in_words(metres: float) -> str:
     return f"{metres / 1000:.1f} km" if metres >= 995 else f"{max(10, round(metres, -1)):.0f} m"
 
 
-def whole_percents(shares: list[float]) -> list[int]:
-    """Shares that are 1 together, as whole percentages that are 100 together. A little counts as 1."""
-    exact = [100 * share for share in shares]
-    points = [max(1, int(part)) if part else 0 for part in exact]
-    # Rounding down leaves some of the 100. They go to the shares that lost most.
-    lost_most = sorted(range(len(shares)), key=lambda n: points[n] - exact[n])
-    for n in lost_most[: max(0, 100 - sum(points))]:
+def whole_percents(shares: list[float], total: int) -> list[int]:
+    """Shares as whole percentages that are `total` together, or more when a little, which counts as 1, is added."""
+    points = [max(1, whole_percent(share)) if share else 0 for share in shares]
+    # Rounding down leaves some of the total. They go to the shares that lost most.
+    lost_most = sorted(range(len(shares)), key=lambda n: points[n] - 100 * shares[n])
+    for n in lost_most[: max(0, total - sum(points))]:
         points[n] += 1
     return points
 
@@ -441,8 +450,8 @@ def percent(share: float, points: int) -> str:
 
 
 def percent_value(share: float) -> float:
-    """The number for a card. It shows one decimal, so 99.96 must not become 100, or 0.04 become 0."""
-    return 100 * share if share in (0, 1) else min(99.9, max(0.1, round(100 * share, 1)))
+    """The number for a card, with one decimal. Rounded down like the coverage badge, but a little is never 0."""
+    return 100 * share if share in (0, 1) else max(0.1, floor(1000 * share + 1e-9) / 10)
 
 
 def capitalised(text: str) -> str:

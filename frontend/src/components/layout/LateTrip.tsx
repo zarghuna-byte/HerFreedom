@@ -1,26 +1,21 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
 import { Link, useMatch } from "react-router";
 
-import { useMe } from "../../hooks/useMe";
+import { useAccountId } from "../../hooks/useMe";
 import { useNow } from "../../hooks/useNow";
-import { type Trip, tripKey } from "../../pages/SafetyCheckIn/trip";
+import { tripQuery } from "../../pages/SafetyCheckIn/trip";
 
 /**
  * Says on the other pages that the arrival time of her trip has passed. It asks the server for nothing: it knows the
  * trip only after she has opened Safety Check-in in this tab.
  */
 export function LateTrip() {
-  const me = useMe();
   const now = useNow();
-  const hasItsOwnText = useMatch("/app/check-in") !== null;
-
-  // A failed check of the account does not mean that she is signed out.
-  const [accountId, setAccountId] = useState<string | null>(null);
-  const signedIn = me.account?.id ?? null;
-  if (me.status !== "unavailable" && signedIn !== accountId) setAccountId(signedIn);
-
-  const { data: trip } = useQuery<Trip | null>({ queryKey: tripKey(accountId ?? ""), enabled: false });
+  const isCheckIn = useMatch("/app/check-in") !== null;
+  const isCommandCenter = useMatch("/app") !== null;
+  const hasItsOwnText = isCheckIn || isCommandCenter;
+  const accountId = useAccountId();
+  const { data: trip } = useQuery({ ...tripQuery(accountId ?? ""), enabled: false });
   if (!accountId || hasItsOwnText) return null;
 
   const isLate = !!trip && (trip.status === "overdue" || Date.parse(trip.expected_arrival) <= now);

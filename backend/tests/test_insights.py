@@ -9,6 +9,7 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime, timedelta
 from io import StringIO
+from math import floor
 
 import pytest
 from fastapi.testclient import TestClient
@@ -32,7 +33,7 @@ from backend.tests.test_safety import calculations, facility, kept, publish, sma
 
 SUMMARY, INSIGHTS, CSV = PATHS = ("/api/dashboard/summary", "/api/insights", "/api/insights/reports.csv")
 PUBLIC_KEYS = {"indicators", "recent_reports", "trend"}
-PERSONAL_KEYS = {"current_trip", "recent_routes"}
+PERSONAL_KEYS = {"account_id", "current_trip", "recent_routes"}
 INDICATORS = ["reports", "hotspots", "facilities", "route_options", "walkway_coverage", "lighting_coverage"]
 HER_DESTINATION = "Private Bazaar"
 # "Safety" is allowed, as in Safety Map. No text may call a place or a route safe or unsafe.
@@ -169,6 +170,26 @@ def test_walkways_and_lighting_are_two_figures_with_the_date_of_the_map(indicato
     assert [one["evidence"]["coverage"] for one in (walkways, lighting)] == [0.15, 0.0002]
     assert {one["evidence"]["collected_on"] for one in (walkways, lighting)} == {"2026-11-30"}
     assert {one["unit"] for one in (walkways, lighting)} == {"%"}
+
+
+@pytest.mark.parametrize(
+    "share, value, words",
+    [
+        (0.14953, 14, "14%"),
+        (0.29, 29, "29%"),  # 100 * 0.29 is a little less than 29
+        (0.9999, 99, "99%"),
+        (1, 100, "100%"),
+        (0.01, 1, "1%"),
+        (0.00996, 0.99, "less than 1%"),  # the card would show 0.996 as 1
+        (0.00023, 0.023, "less than 1%"),
+    ],
+)
+def test_the_known_share_is_rounded_down_in_the_number_and_in_the_words(use_map, indicator, share, value, words):
+    use_map(small_map(walkway=share, lit=share))
+    for key in ("walkway_coverage", "lighting_coverage"):
+        found = indicator(key)
+        assert found["value"] == value
+        assert f" for {words} of the street length" in found["plain"]
 
 
 def test_no_number_when_nothing_is_mapped(use_map, indicator):
@@ -486,6 +507,12 @@ def test_a_guest_reads_why_there_are_no_route_alternatives(indicator):
     assert "not signed in" in routes["plain"]
 
 
+def test_a_personal_summary_says_whose_it_is(ask, member):
+    """A tab can still show the name of the person before. Only this tells it that the answer is for someone else."""
+    her, stranger = member("amina"), member("sana")
+    assert [ask(browser=browser)["account_id"] for browser in (her, stranger)] == [her.her_id, stranger.her_id]
+
+
 def test_a_new_member_has_the_keys_without_content(ask, member):
     summary = ask(browser=member("amina"))
     assert set(summary) == PUBLIC_KEYS | PERSONAL_KEYS
@@ -503,7 +530,7 @@ def test_her_trip_without_its_link_and_her_position(ask, member, start_trip, clo
     her.post("/api/trips/checkin", json={"location": {"lat": 34.00111, "lon": 71.54022}})
     summary = ask(browser=her)
     assert summary["current_trip"] == {
-        "destination_name": HER_DESTINATION, "expected_arrival": "2026-01-15T08:00:00Z",
+        "id": started["id"], "destination_name": HER_DESTINATION, "expected_arrival": "2026-01-15T08:00:00Z",
         "status": "active", "late": False,
     }
     text = json.dumps(summary)
@@ -641,7 +668,8 @@ def test_the_figures_of_the_real_map(app, ask, indicator):
     manifest = json.loads((folder / "manifest.json").read_text())
     assert indicator("facilities")["value"] == len(json.loads((folder / "facilities.json").read_text()))
     for key, tag in (("walkway_coverage", "walkway"), ("lighting_coverage", "lit")):
-        assert indicator(key)["value"] == pytest.approx(100 * manifest["coverage"][tag], abs=0.006)
+        exact = 100 * manifest["coverage"][tag]
+        assert indicator(key)["value"] == pytest.approx(floor(exact) if exact >= 1 else exact)
         assert indicator(key)["evidence"]["collected_on"] == manifest["osm_timestamp"][:10]
     assert f"{manifest['counts']['places']:,} named places" in ask(INSIGHTS)["sources"][0]["holds"]
 

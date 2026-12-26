@@ -766,7 +766,23 @@ def test_not_quite_all_is_never_100():
         assert "ore than 99%" in one.plain and "100%" not in one.plain
 
 
-@pytest.mark.parametrize("yes, no", [(335, 335), (334, 333), (4, 498), (206, 207), (6, 8), (604, 390), (290, 710)])
+@pytest.mark.parametrize("known, words, value", [(346, "34%", 34.6), (349.7, "34%", 34.9), (149.53, "14%", 14.9)])
+def test_what_is_known_is_rounded_down_like_the_badge_beside_it(known, words, value):
+    tags = {"lit": "yes", "walkway": "no"}
+    [option] = ask([street("One", (0, 0), (known, 0), **tags), street("Two", (known, 0), (1000, 0))]).options
+    coverage = indicator(option, "coverage")
+    assert (coverage.value, coverage.evidence.coverage) == (value, pytest.approx(known / 1000))
+    assert coverage.plain == (
+        f"The map has walkway details for {words} of this route and lighting details for {words}."
+    )
+    assert indicator(option, "lighting").value == value
+    assert indicator(option, "lighting").plain.startswith(f"{words} of this route is marked as lit.")
+
+
+@pytest.mark.parametrize(
+    "yes, no",
+    [(335, 335), (334, 333), (4, 498), (206, 207), (6, 8), (604, 390), (290, 710), (173, 173), (176, 176), (5, 13)],
+)
 def test_the_percentages_of_one_detail_add_up_to_100(yes, no):
     def detail(status: str) -> dict:
         return {"walkway": status, "lit": status}
@@ -775,10 +791,13 @@ def test_the_percentages_of_one_detail_add_up_to_100(yes, no):
     streets = [street(status, begin, end, **detail(status)) for begin, end, status in corners if begin != end]
     [option] = ask(streets).options
     for key in ("lighting", "pedestrian"):
-        # "Less than 1%" takes one of the 100.
-        numbers = [int(number) for number in re.findall(r"(\d+)%", indicator(option, key).plain)]
-        assert sum(numbers) == 100, indicator(option, key).plain
+        plain = indicator(option, key).plain
+        numbers = [int(number) for number in re.findall(r"(\d+)%", plain)]
+        # Each "less than 1%" is something between 0 and 1.
+        littles = len(re.findall("ess than 1%", plain))
+        assert sum(numbers) - littles <= 100 <= sum(numbers), plain
     known = re.findall(r"(\d+)%", indicator(option, "coverage").plain)
+    assert [int(number) for number in known] == [(yes + no) // 10] * 2
     unknown = [re.search(r"(\d+)%", line)[1] for line in option.limitations if "the map does not say" in line]
     assert [int(number) for number in known] == [100 - int(number) for number in unknown or ["0", "0"]]
 

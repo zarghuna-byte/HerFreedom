@@ -9,7 +9,7 @@ const file = vi.hoisted(() => {
   const arrives = new Promise<void>((_, reject) => (fail = () => reject(new TypeError("Failed to fetch"))));
   return { arrives, fail };
 });
-vi.mock("./SafetyMapView", () => file.arrives);
+vi.mock("../../components/maps/CityMap", () => file.arrives);
 
 test("without the file of the map, the lists and the summary have everything", async () => {
   const report = vi.spyOn(console, "error").mockImplementation(() => {}); // React reports the missing file
