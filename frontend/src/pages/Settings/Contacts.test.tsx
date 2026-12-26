@@ -79,6 +79,14 @@ test("the phone is optional", async () => {
   expect(screen.getByText("No phone number")).toBeDefined();
 });
 
+test("a phone number in the list stays on one line", async () => {
+  stubContacts([{ ...SANA, phone: "+123456789012345" }]);
+  renderApp("/app/settings");
+  const number = await screen.findByText("+123456789012345");
+  expect(number.className).toContain("whitespace-nowrap");
+  expect(number.closest("li")!.className).toContain("@container"); // its size follows the width of the list
+});
+
 test("a missing name and a wrong phone number belong to their fields", async () => {
   const server = stubContacts([], { "POST /api/contacts": () => failure(422, "invalid_input", BAD_PHONE) });
   const { user } = await openForm();

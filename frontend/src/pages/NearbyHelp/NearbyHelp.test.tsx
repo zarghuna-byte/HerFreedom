@@ -727,6 +727,17 @@ test("a list entry shows on the map, and a marker shows in the list", async () =
   expect(document.activeElement).toBe(within(unnamed!).getByRole("heading"));
 });
 
+test("a phone number stays on one line: she may read it aloud", async () => {
+  const { entries, pressMap } = await openPage();
+  pressMap();
+  const [police] = await entries();
+  const link = within(police!).getByRole("link", { name: "Call Tehkal Police Station, 091 5278269" });
+  const number = within(link).getByText("091 5278269");
+  expect(number.className).toContain("whitespace-nowrap");
+  // Its size follows this element, which is as wide as the column of the card.
+  expect(link.parentElement!.className).toContain("@container");
+});
+
 test("the Tab key follows the screen: the map is before the list on a phone and beside it on a wide screen", async () => {
   const { entries, main, map, pressMap, setWidth, user } = await openPage({}, { width: "phone" });
   pressMap();

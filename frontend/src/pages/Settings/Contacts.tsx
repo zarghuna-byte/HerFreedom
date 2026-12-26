@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "../../components/common/Button";
 import { EmptyState } from "../../components/common/EmptyState";
 import { ErrorState } from "../../components/common/ErrorState";
+import { PhoneNumber } from "../../components/common/PhoneNumber";
 import { Skeleton } from "../../components/common/Skeleton";
 import { changeContacts, type Contact, useContacts } from "../../hooks/useContacts";
 import { DeleteContactDialog } from "./DeleteContactDialog";
@@ -66,10 +67,15 @@ export function Contacts({ accountId, formOpen, onEdit }: ContactsProps) {
           ) : (
             <ul className="divide-y divide-blush">
               {contacts.data.map((contact) => (
-                <li key={contact.id} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 py-3">
+                <li
+                  key={contact.id}
+                  className="@container flex flex-wrap items-center justify-between gap-x-6 gap-y-1 py-3"
+                >
                   <div className="min-w-0">
                     <p className="font-semibold wrap-anywhere">{contact.name}</p>
-                    <p className="text-sm">{contact.phone ?? "No phone number"}</p>
+                    <p className="text-sm">
+                      {contact.phone ? <PhoneNumber number={contact.phone} /> : "No phone number"}
+                    </p>
                   </div>
                   <div className="-ml-4 flex flex-wrap sm:ml-0">
                     <Button variant="quiet" onClick={() => edit(contact)}>

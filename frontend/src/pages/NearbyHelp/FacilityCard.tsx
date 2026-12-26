@@ -1,5 +1,6 @@
 import { Button, buttonClass } from "../../components/common/Button";
 import { Icon } from "../../components/common/Icon";
+import { PhoneNumber } from "../../components/common/PhoneNumber";
 import { PlaceName } from "../../components/common/PlaceName";
 import { FACILITY_TYPES, FacilitySign } from "../../components/maps/facility-types";
 import type { components } from "../../services/api-types";
@@ -38,13 +39,13 @@ export function FacilityCard({ facility, selected, onShow }: FacilityCardProps) 
             {distance_m !== null && `, ${distance(distance_m)} away`}
           </p>
           {phone ? (
-            <div className="mt-2">
+            <div className="@container mt-2">
               <a
                 href={`tel:${phone.replace(/[^\d+]/g, "")}`}
-                className="inline-flex min-h-11 items-center gap-2 font-semibold underline decoration-berry decoration-2 underline-offset-4"
+                className="inline-flex min-h-11 items-center gap-2 font-semibold underline decoration-berry decoration-2 underline-offset-4 @max-[12rem]:[&>svg]:hidden"
               >
                 <Icon name="phone" />
-                <span className="sr-only">Call {label},</span> {phone}
+                <span className="sr-only">Call {label},</span> <PhoneNumber number={phone} />
               </a>
               <p className="text-sm">From OpenStreetMap. Not verified.</p>
             </div>
