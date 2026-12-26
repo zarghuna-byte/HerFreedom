@@ -1,5 +1,5 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, expect, test } from "vitest";
+import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
 import emergencyContacts from "../../content/emergency-contacts.json";
 import { failure, signInRequired, stubServer } from "../../test-server";
@@ -89,6 +89,24 @@ test("while a request keeps the dialog closed off from the page, she can still c
   await act(async () => answer(failure(500, "server_error", "Not now.")));
   expect(await dialog().findByText(/Not now\./)).toBeDefined();
   expect(calls()).toEqual([]); // the dialog can be closed again, and Emergency is behind it
+});
+
+test("the pressed button keeps its size while its words are shorter, so nothing moves under her finger", async () => {
+  const size = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 142, 88));
+  onTestFinished(() => size.mockRestore());
+  const { user } = await openSharedTrip({
+    "POST /api/trips/stop-sharing": () => failure(429, "rate_limited", "Please wait a little."),
+    "DELETE /api/contacts/c1": () => new Promise(() => {}),
+  });
+  const stop = dialog().getByRole("button", { name: "Stop sharing my trip" });
+  const send = dialog().getByRole("button", { name: "Delete contact" });
+  expect([stop.style.minHeight, send.style.minHeight]).toEqual(["", ""]);
+  await user.click(stop);
+  expect([stop.style.minHeight, send.style.minHeight]).toEqual(["88px", ""]);
+  await dialog().findByText(/Sharing did not stop/);
+  await user.click(send);
+  expect(send.textContent).toBe("Deleting…");
+  expect(send.style.minHeight).toBe("88px");
 });
 
 test("the phone is optional", async () => {
