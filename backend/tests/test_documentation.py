@@ -10,7 +10,7 @@ from decimal import ROUND_DOWN, Decimal
 
 import pytest
 
-from backend.api import map, routes
+from backend.api import body_limit, map, routes
 from backend.config import REPO_ROOT
 from backend.geo import area, build_peshawar
 from backend.services import (
@@ -110,6 +110,7 @@ def test_the_limits_are_the_ones_in_the_code(app):
         "CALCULATIONS_AT_MOST": f"{map.CALCULATIONS_AT_MOST} in all",
         "shared_trip_limiter": f"{limits.shared_trip_limiter.limit} in {limits.shared_trip_limiter.window_s / 60:g} minute",
         "REPORTS_PER_HOUR": f"{report_service.REPORTS_PER_HOUR} in an hour",
+        "MAX_BODY_BYTES": f"{body_limit.MAX_BODY_BYTES // 1024} KB",
     }
 
 
