@@ -1,10 +1,10 @@
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, configure, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
 import type { Account } from "../../hooks/useMe";
 import { failure, signInRequired, stubServer } from "../../test-server";
-import { ACCOUNT, comeBackToTheTab, renderApp } from "../../test-utils";
+import { ACCOUNT, comeBackToTheTab, renderApp, stubGeolocation } from "../../test-utils";
 
 // She presses a button and opens another page before the answer is there.
 
@@ -213,6 +213,82 @@ test.each([
   await screen.findByRole("heading", { name: "Your trip to Saddar" });
   if (reply === noNetwork) expect(notice()).toBeNull();
   else expect(words()).toBe("Your trip did not start."); // this can be another trip
+});
+
+const WITH_POSITION = { ...TRIP, share_location: true };
+const NO_POSITION = "Your position was not added to the link.";
+
+async function openAppWithPosition() {
+  const phone = stubGeolocation();
+  const app = await openApp("/app/check-in", WITH_POSITION);
+  app.server.answers["POST /api/trips/checkin"] = () => WITH_POSITION;
+  const sent = () => app.server.sent.filter(({ request }) => request === "POST /api/trips/checkin").length;
+  return { ...app, phone, sent };
+}
+
+test.each([
+  ["while the phone looks for her position", async () => void (await main().findByText(/Adding your position to the link/))],
+  ["before her check-in is saved", async () => {}],
+])("she leaves %s: every page says that it is not on the link", async (when, wait) => {
+  const { hold, phone, press, sent } = await openAppWithPosition();
+  const answer = when.startsWith("before") ? hold("POST /api/trips/checkin") : async () => {};
+  await press("I'm OK");
+  await wait();
+  await goTo("Nearby Help");
+  await waitFor(() => expect(words()).toBe(`${NO_POSITION} Open Check-in to try again.`));
+  await answer(() => WITH_POSITION);
+  await act(async () => phone.answer({ lat: 34, lon: 71.5 }));
+  await aMoment();
+  expect(sent()).toBe(1); // without the position
+  expect(words()).toContain(NO_POSITION);
+
+  await goTo("Safety Check-in");
+  await press("I'm OK");
+  await act(async () => phone.answer({ lat: 34, lon: 71.5 }));
+  await main().findByText(/your position is on the link/);
+  expect(notice()).toBeNull();
+});
+
+test.each(["Stop sharing", "Make a new link"])("she leaves after “%s”: nothing about a position", async (button) => {
+  const { hold, press } = await openAppWithPosition();
+  await press("I'm OK");
+  await main().findByText(/Adding your position to the link/);
+  hold("POST /api/trips/stop-sharing");
+  await press(button);
+  await goTo("Nearby Help");
+  await aMoment();
+  expect(notice()).toBeNull();
+});
+
+test.each([
+  ["just before she leaves: the next page says it too", 0, NO_POSITION],
+  ["and she has had time to read it: nothing more is said", 5_000, undefined],
+])("the phone does not give her position, %s", async (_, later, says) => {
+  const { phone, press } = await openAppWithPosition();
+  await press("I'm OK");
+  await act(async () => phone.fail(1));
+  await main().findByText(new RegExp(NO_POSITION));
+  onTestFinished(() => void vi.useRealTimers());
+  vi.setSystemTime(Date.now() + later);
+  await goTo("Nearby Help");
+  await aMoment();
+  if (says) expect(words()).toContain(says);
+  else expect(notice()).toBeNull();
+});
+
+test("in development, where effects run twice, only a position that she wanted is told", async () => {
+  configure({ reactStrictMode: true });
+  onTestFinished(() => configure({ reactStrictMode: false }));
+  const { press } = await openAppWithPosition();
+  await goTo("Nearby Help");
+  await aMoment();
+  expect(notice()).toBeNull();
+  await goTo("Safety Check-in");
+  await press("I'm OK");
+  await main().findByText(/Adding your position to the link/);
+  expect(notice()).toBeNull();
+  await goTo("Nearby Help");
+  await waitFor(() => expect(words()).toContain(NO_POSITION));
 });
 
 test("the notice goes when “Stop sharing” works", async () => {

@@ -151,6 +151,7 @@ export function CheckIn({ accountId, me, brought, onForget }: CheckInProps) {
           )}
           <ActiveTrip
             key={trip.id}
+            accountId={accountId}
             trip={trip}
             contact={contacts?.find(({ id }) => id === trip.contact_id)}
             kept={kept}

@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useId, useState } from "react";
+import { type RefObject, useEffect, useEffectEvent, useId, useRef, useState } from "react";
 
 import { Badge } from "../../components/common/Badge";
 import { Button } from "../../components/common/Button";
@@ -7,8 +7,8 @@ import { useOpenEmergencyPanel } from "../../components/common/EmergencyPanel";
 import { Icon } from "../../components/common/Icon";
 import { LocationMessage } from "../../components/maps/LocationMessage";
 import { useLocation } from "../../hooks/useLocation";
-import type { Outcome } from "../../hooks/useOutcome";
-import { api, type ApiError, timeLimit } from "../../services/api";
+import { type Outcome, READ_MS } from "../../hooks/useOutcome";
+import { api, ApiError, timeLimit } from "../../services/api";
 import type { Point } from "../../services/area";
 import { serverNow } from "../../services/clock";
 import { dayOf, duration, timeOf, whenOf } from "../../services/karachi-time";
@@ -60,6 +60,7 @@ const unlessEnded = <T,>(request: Promise<T>) =>
 type Action = "ok" | "position" | "later" | "arrived" | "stop" | "link";
 
 type ActiveTripProps = {
+  accountId: string;
   trip: Trip;
   contact: Contact | undefined;
   kept: KeptOfHer;
@@ -75,6 +76,7 @@ type ActiveTripProps = {
 };
 
 export function ActiveTrip({
+  accountId,
   trip,
   contact,
   kept,
@@ -136,6 +138,19 @@ export function ActiveTrip({
     setPosition("not wanted");
     addPosition(found);
   }, [found]);
+
+  // When she leaves, nobody sends the position that the phone still looks for, and so no request of it fails.
+  const notFoundAt = useRef(Infinity);
+  useEffect(() => {
+    notFoundAt.current = notFound ? Date.now() : Infinity;
+  }, [notFound]);
+  const leave = useEffectEvent(() => {
+    if (!trip.share_location || hasStopped() || position === "not wanted") return;
+    if (Date.now() - notFoundAt.current >= READ_MS) return; // she has read it here
+    const error = new ApiError("not_found", NOT_ADDED, 0);
+    onOutcome({ press: "position", accountId, pressedAt: Date.now(), error });
+  });
+  useEffect(() => () => leave(), []);
 
   function checkIn() {
     run("ok", NOT_SAVED, async (post) => {

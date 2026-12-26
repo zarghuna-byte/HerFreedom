@@ -19,7 +19,7 @@ export function onOutcome(listener: (outcome: Outcome) => void): () => void {
 const tell = (outcome: Outcome) => listeners.forEach((listener) => listener(outcome));
 
 /** Time to notice a failure on the page and to read it. */
-const READ_MS = 5_000;
+export const READ_MS = 5_000;
 
 /**
  * For the page of a press. While the page is open, it says itself what failed, so that goes no further. But a failure
