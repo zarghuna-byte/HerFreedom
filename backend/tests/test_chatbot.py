@@ -226,6 +226,11 @@ def test_a_question_about_an_open_place_is_never_answered_with_no(message, page)
     ("nearest hospital", "find-a-place"),
     ("delete my account", "export-and-delete"),
     ("how do i report", "how-to-report"),
+    # The new entries are close to these, but they are about something else.
+    ("pharmacy near me", "find-a-place"),
+    ("where is lady reading hospital", "find-a-place"),
+    ("how long do you keep my data", "privacy"),
+    ("how do i delete my data", "export-and-delete"),
 ])
 def test_questions_that_had_no_answer(message, id):
     assert entry_given(message) == id
