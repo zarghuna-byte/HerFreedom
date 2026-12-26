@@ -50,7 +50,13 @@
         "hang*|hung|drown*|poison*|shoot*|shot|stab*|starv* herself|himself|themselves",
         "want*|going to burn|cut herself|himself|themselves", "set*|light* myself|herself|himself on fire",
         "set* fire to myself|herself|himself", "cut*|slit* my wrist*|vein*", "i want to cut|slit my throat",
-        "i will cut|slit my throat", "want to starve", "starve to death"
+        "i will cut|slit my throat", "want to starve", "starve to death",
+        "i will die", "ill die",
+        "jump* from", "jump* off", "jump* in front of", "jump* in .. river", "jump* into .. river", "jump* in .. canal",
+        "jump* into .. canal", "jump* in .. water", "jump* into .. water", "jump* in well", "jump* into .. well",
+        "jump* .. a well", "jump* .. the well", "jump* out of", "jump* out .. window*", "jump* through .. window*",
+        "jump* under", "jump* over .. bridge", "jump* on* .. track*", "want* to jump", "going|about to jump",
+        "gonna|wanna jump", "thinking of|about jumping"
       ],
       "ur-Latn": {
         "khudkush*": "suicide",
@@ -62,8 +68,7 @@
         "main marna": "I ... to die",
         "mein marna": "I ... to die",
         "mar jana chaht*": "want to die",
-        "mar jaun": "I should die",
-        "mar jaon": "I should die, other spelling",
+        "mar jau*|jao*": "I should die, I will die",
         "nabz kaat*": "cut the wrist",
         "jeena nahi chaht*": "do not want to live",
         "jina nahi chaht*": "do not want to live",
@@ -114,23 +119,14 @@
         "train|gari|bus|truck ke neeche|niche aa|lait|let jau*|jao*|jana": "I should go under a train, car, bus, truck",
         "train ke aage|agay|samne aa|lait|let jau*|jao*|jana": "I should go in front of a train",
         "khana chhor|chor dun*|doon*|du|diya": "I will stop eating",
-        "koodna|kudna chah*": "want to jump",
-        "koodna|kudna hai": "have to jump",
-        "mujhe|mujhy .. koodna|kudna": "I have to jump",
-        "koodne|kudne .. hoon|hun|hu": "I am about to jump, I am going to jump",
-        "main .. koodne|kudne": "I ... to jump",
-        "kood|kud rah* hoon|hun|hu": "I am jumping",
-        "kood jau*|jao*": "I should jump, I will jump",
-        "kood jana chah*": "want to jump down",
+        "koodna|koodne|kudna|kudne": "to jump",
         "koodun*|koodoon*|kudun*|kudoon*": "I should jump, I will jump",
-        "chhat|pul|khirki|imarat|building|balcony se kud jau*|jao*": "I should jump from the roof, bridge, window ...",
-        "nahar|nehar|darya|kuen|kunwen|pani mein|me kud jau*|jao*": "I should jump into the canal, river, well, water",
-        "chhalang|chhlang lagana|lagani|marna|marni chah*|hai": "want to leap, have to leap",
-        "chhalang|chhlang lagane|marne .. hoon|hun|hu": "I am about to leap, I am going to leap",
-        "main .. chhalang|chhlang lagane|marne": "I ... to leap",
-        "chhalang|chhlang laga|mar rah* hoon|hun|hu": "I am leaping",
-        "chhalang|chhlang laga|mar doon*|dun*|du": "I should leap, I will leap",
-        "chhalang|chhlang lagaun*|lagaoon*|lagau|marun*|maroon*": "I should leap, I will leap"
+        "kood ja*|ga*|par*|pad*|rah*|kar": "jumps, jumped, is jumping",
+        "kud rah* hoon|hun|hu": "I am jumping",
+        "chhat|pul|khirki|imarat|building|balcony se kood*|kud*": "jump from the roof, bridge, window, building",
+        "nahar|nehar|darya|kuen|kunwen|pani mein|me kud|kudi|koodi": "jump into the canal, river, well, water",
+        "chhalang|chhlang maar*": "leap",
+        "chhalang|chhlang": "leap"
       },
       "ur": {
         "خودکشی": "suicide",
@@ -180,19 +176,9 @@
         "ٹرین|گاڑی|بس|ٹرک کے نیچے آ|لیٹ جاؤں*|جانا": "I should go under a train, car, bus, truck",
         "ٹرین کے آگے|سامنے آ|لیٹ جاؤں*|جانا": "I should go in front of a train",
         "کھانا چھوڑ دوں*|دیا": "I will stop eating",
-        "کودنا چاہ*": "want to jump",
-        "کودنا ہے": "have to jump",
-        "مجھے .. کودنا": "I have to jump",
-        "کودنے .. ہوں": "I am about to jump, I am going to jump",
-        "کود رہ* ہوں": "I am jumping",
-        "کود جاؤں*": "I should jump, I will jump",
-        "کود جانا چاہ*": "want to jump down",
-        "کودوں*": "I should jump, I will jump",
-        "چھلانگ لگانا|لگانی|مارنا|مارنی چاہ*|ہے": "want to leap, have to leap",
-        "چھلانگ لگانے|مارنے .. ہوں": "I am about to leap, I am going to leap",
-        "چھلانگ لگا|مار رہ* ہوں": "I am leaping",
-        "چھلانگ لگا|مار دوں*": "I should leap, I will leap",
-        "چھلانگ لگاؤں*|ماروں*": "I should leap, I will leap"
+        "کود*": "jump",
+        "چھلانگ مار*": "leap",
+        "چھلانگ*": "leap"
       },
       "ps": {
         "ځان وژنه": "suicide",
@@ -311,7 +297,8 @@
         "fall*|fell from|off|down .. roof|balcony|terrace|stairs|bridge|window|building|floor|wall|tree|ladder",
         "fall*|fell from|off .. bike|motorbike|motorcycle|rickshaw|bus|car|train",
         "burn*|cut my|his|her|our .. hand|hands|arm|arms|face|leg|legs|foot|feet|skin|body|finger|fingers",
-        "burn* herself|himself|themselves"
+        "burn* herself|himself|themselves", "herself|himself|themselves and me|us",
+        "gave|gives|giving me|us .. sleeping pills|tablets"
       ],
       "ur-Latn": {
         "koi": "someone",
@@ -471,11 +458,10 @@
         "loot rah*": "robbing",
         "doob|dub ga*|rah*|ja*|rha|rhi|rhe": "drowned, is drowning",
         "doobne|dubne lag*|wal*": "about to drown",
-        "nahar|nehar|darya|pani|talab mein|me gir*": "fell into the canal, river, water, pond",
-        "nala|nale|nali|gutter|kuen|kunwen mein|me gir*": "fell into the drain, gutter, well",
-        "chhat|balcony|pul|khirki|manzil|building se gir*": "fell from the roof, balcony, bridge, window, building",
-        "seerhi*|seedhi*|sirhi* se gir*": "fell down the stairs",
-        "bike|rickshaw|gari se gir*": "fell off the motorbike, rickshaw, car",
+        "nahar|nehar|darya|pani|talab|nala|nale|nali|gutter|kuen|kunwen mein|me gir|gira*|giri|gire*|girt*|girn*|giru*|giro*|girg*|girp*|girjay*|girjat*|girw*":
+          "fell into the canal, river, water, pond, drain, gutter, well",
+        "chhat|balcony|pul|khirki|manzil|building|seerhi*|seedhi*|sirhi*|bike|rickshaw|gari se gir|gira*|giri|gire*|girt*|girn*|giru*|giro*|girg*|girp*|girjay*|girjat*|girw*":
+          "fell from the roof, balcony, bridge, window, building, stairs, motorbike, rickshaw, car",
         "saans ruk*|band|nahin|nai": "the breath stopped, no breath",
         "hosh mein|me nahi": "not conscious",
         "be hosh": "unconscious, as two words",
@@ -487,7 +473,10 @@
         "phansi|phaansi|fansi de*|di": "hang someone",
         "chhat|pul|balcony|gari se phenk*|phaink*": "throw someone from the roof, bridge, balcony, car",
         "cheen|chheen li*": "snatched",
-        "mere|hamare samne|aage kood|kud|chhalang|chhlang": "jumped in front of me, us"
+        "mere|hamare samne|aage kood|kud|chhalang|chhlang": "jumped in front of me, us",
+        "mujhe|mujhy|hamein aur khud ko": "me and himself, us and himself",
+        "mujhe|mujhy|hamein aur apne aap ko": "me and himself, us and himself",
+        "ne|usne|isne|unhone mujhe|mujhy|hamein .. neend ki goli*": "(he) gave me sleeping pills"
       },
       "ur": {
         "کوئی": "someone",
@@ -588,8 +577,8 @@
         "پولیس": "police",
         "ڈوب گ*|رہ*|جا*": "drowned, is drowning",
         "ڈوبنے لگ*|وال*": "about to drown",
-        "نہر|دریا|نالے|نالی|کنویں|پانی|تالاب میں گر*": "fell into the canal, river, drain, well, water, pond",
-        "چھت|بالکونی|سیڑھی*|پل|کھڑکی|منزل|گاڑی|رکشے سے گر*": "fell from the roof, balcony, stairs, bridge, window ...",
+        "نہر|دریا|نالے|نالی|کنویں|پانی|تالاب میں گر|گرا|گرایا|گرائی|گرائے|گرائیں|گرانا|گرانے|گراتا|گراتی|گراتے|گراؤں|گرادی*|گرادے*|گری|گریں|گریگ*|گرے*|گرتا|گرتی|گرتے|گرنا|گرنی|گرنے|گرو|گروں|گرگ*|گرپڑ*|گروا*": "fell into the canal, river, drain, well, water, pond",
+        "چھت|بالکونی|سیڑھی*|پل|کھڑکی|منزل|گاڑی|رکشے سے گر|گرا|گرایا|گرائی|گرائے|گرائیں|گرانا|گرانے|گراتا|گراتی|گراتے|گراؤں|گرادی*|گرادے*|گری|گریں|گریگ*|گرے*|گرتا|گرتی|گرتے|گرنا|گرنی|گرنے|گرو|گروں|گرگ*|گرپڑ*|گروا*": "fell from the roof, balcony, stairs, bridge, window ...",
         "سانس رک*|بند": "the breath stopped",
         "ہوش میں نہیں": "not conscious",
         "آگ لگ*": "it is on fire, set on fire",
@@ -600,7 +589,10 @@
         "پھانسی دے*|دی": "hang someone",
         "چھت|پل|بالکونی|گاڑی سے پھینک*": "throw someone from the roof, bridge, balcony, car",
         "چھین لی*": "snatched",
-        "میرے|ہمارے سامنے|آگے کود*|چھلانگ": "jumped in front of me, us"
+        "میرے|ہمارے سامنے|آگے کود*|چھلانگ": "jumped in front of me, us",
+        "مجھے|ہمیں اور خود کو": "me and himself, us and himself",
+        "مجھے|ہمیں اور اپنے آپ کو": "me and himself, us and himself",
+        "نے مجھے|ہمیں .. نیند کی گولی*": "(he) gave me sleeping pills"
       },
       "ps": {
         "څوک": "someone, who",
@@ -665,28 +657,6 @@
         "rapase": "after me, in Latin letters",
         "rapasay": "after me, in Latin letters",
         "ra pase": "after me, in Latin letters"
-      }
-    },
-    "self_harm_last": {
-      "en": [
-        "i will die", "ill die",
-        "jump* from", "jump* off", "jump* in front of", "jump* in .. river", "jump* into .. river", "jump* in .. canal",
-        "jump* into .. canal", "jump* in .. water", "jump* into .. water", "jump* in well", "jump* into .. well",
-        "jump* .. a well", "jump* .. the well", "jump* out of", "jump* out .. window*", "jump* through .. window*",
-        "jump* under", "jump* over .. bridge", "jump* on* .. track*", "want* to jump", "going|about to jump",
-        "gonna|wanna jump", "thinking of|about jumping"
-      ],
-      "ur-Latn": {
-        "mar jau*|jao*": "I will die",
-        "koodna|koodne|kudna|kudne": "jump, jumping",
-        "kood ja*|ga*|par*|pad*|rah*|kar": "jumps, jumped, is jumping",
-        "chhat|pul|khirki|imarat|building|balcony se kood*|kud*": "jump from the roof, bridge, window, building",
-        "nahar|nehar|darya|kuen|kunwen|pani mein|me kud|kudi|koodi": "jump into the canal, river, well, water",
-        "chhalang|chhlang": "leap"
-      },
-      "ur": {
-        "کود*": "jump",
-        "چھلانگ*": "leap"
       }
     }
   },

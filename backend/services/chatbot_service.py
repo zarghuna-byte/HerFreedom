@@ -25,7 +25,8 @@ CLOSE_ENOUGH = 0.25  # from here, it only suggests the question, because the mes
 MOST_LETTERS = 500  # in a prepared message, because one sign can become 18 letters
 PAGE_BOOST = 1.2  # to choose the entry about the page she is on, when two are about equally close
 
-Urgency = Literal["self_harm", "violence", "danger"]
+WordGroup = Literal["self_harm", "violence", "danger"]
+Urgency = WordGroup | Literal["both"]  # both: words of self-harm, and also words of violence or danger
 Language = Literal["en", "ur-Latn", "ur", "ps"]
 
 
@@ -33,18 +34,27 @@ Language = Literal["en", "ur-Latn", "ur", "ps"]
 
 CALL_NOW = "If you are in danger now, press one of these numbers to call."
 CONTACT_NAMES = {contact.id: contact.name for contact in emergency_contacts()}
+NOT_HER_FAULT = "I am sorry. This is not your fault."
+NOT_ALONE = "Nobody has to carry this alone."
+FOR_AN_AMBULANCE = f"call {CONTACT_NAMES['rescue-1122']}. That number is for an ambulance."
+FOR_WOMEN = f"The list also has the {CONTACT_NAMES['bolo-helpline']}."
+NO_CRISIS_LINE = (
+    f"{CONTACT_NAMES['rozan-helpline']} is a counselling line. It is open only on weekdays during the day, and we "
+    "could not confirm its number on a government page. None of the numbers here is a crisis line for thoughts of "
+    "suicide."
+)
+ONLY_A_GUIDE = "I am only a guide, so I cannot call for you."
 URGENT_TEXTS: dict[Urgency, str] = {
-    "danger": f"{CALL_NOW} I am only a guide, so I cannot call for you.",
-    "violence": (
-        f"I am sorry. This is not your fault. {CALL_NOW} The list also has the {CONTACT_NAMES['bolo-helpline']}. "
-        "I am only a guide, so I cannot call for you."
-    ),
+    "danger": f"{CALL_NOW} {ONLY_A_GUIDE}",
+    "violence": f"{NOT_HER_FAULT} {CALL_NOW} {FOR_WOMEN} {ONLY_A_GUIDE}",
     "self_harm": (
-        "I am sorry that things are so painful now. Nobody has to carry this alone. If you or someone near you is hurt, "
-        f"has taken something or is in danger now, call {CONTACT_NAMES['rescue-1122']}. That number is for an ambulance. "
-        f"You can also go to someone you trust. {CONTACT_NAMES['rozan-helpline']} is a counselling line. It is open only "
-        "on weekdays during the day, and we could not confirm its number on a government page. None of the numbers here "
-        "is a crisis line for thoughts of suicide. I am only a guide, so I cannot call for you."
+        f"I am sorry that things are so painful now. {NOT_ALONE} If you or someone near you is hurt, has taken "
+        f"something or is in danger now, {FOR_AN_AMBULANCE} You can also go to someone you trust. {NO_CRISIS_LINE} "
+        f"{ONLY_A_GUIDE}"
+    ),
+    "both": (
+        f"{NOT_HER_FAULT} {NOT_ALONE} {CALL_NOW} If you or someone near you is hurt or has taken something, "
+        f"{FOR_AN_AMBULANCE} {FOR_WOMEN} {NO_CRISIS_LINE} {ONLY_A_GUIDE}"
     ),
 }
 NUMBERS_ON_EVERY_PAGE = "You find the same numbers behind the Emergency button on every page."
@@ -66,7 +76,8 @@ LOCAL_LINES = {
 def prepare(text: str) -> str:
     """As in the place search, and every repeated letter once: "Heeelp!!" and "folllowed" become "help", "folowed"."""
     words = normalise(text.replace("🆘", " sos "))
-    return "".join(sign if sign.isalpha() else "".join(run) for sign, run in groupby(words))
+    once = "".join(sign if sign.isalpha() else "".join(run) for sign, run in groupby(words))
+    return re.sub(r"\bnahin\b", "nahi", once)  # Roman Urdu for "not", in its two usual spellings
 
 
 # They say nothing about the subject of a question. A question of only these words is compared by all its words.
@@ -152,7 +163,7 @@ class KnowledgeBase(BaseModel):
     pages: dict[AppPath, str]  # the entry that explains each page
     fallback_suggestions: list[str]
     # The phrases and what they mean. `*` stands for any ending, `..` for up to three words, `|` for "or" in one place.
-    urgent: dict[Urgency | Literal["self_harm_last"], dict[Language, list[str] | dict[str, str]]]
+    urgent: dict[WordGroup, dict[Language, list[str] | dict[str, str]]]
     entries: dict[str, Entry]
 
     @field_validator("entries", mode="before")
@@ -235,17 +246,14 @@ def phrase_pattern(phrases: list[str] | dict[str, str]) -> re.Pattern[str]:
     patterns = []
     for phrase in phrases:
         parts = [" ".join(map(word_pattern, part.split())) for part in phrase.split("..")]
-        patterns.append(r"(?: \w+){0,3} ".join(parts))
+        patterns.append(r"((?: \w+){0,3}) ".join(parts))
     return re.compile(rf"\b(?:{'|'.join(patterns)})\b")
 
 
 @cache
-def urgent_patterns() -> list[tuple[Urgency, Language, re.Pattern[str]]]:
-    # The order in the file is the order in which they count: thoughts of suicide, then violence, then danger. Last
-    # comes what is about suicide only when nothing else is urgent: "He jumped off a motorbike and grabbed my bag" and
-    # "He hits me, I will die" are not.
+def urgent_patterns() -> list[tuple[WordGroup, Language, re.Pattern[str]]]:
     return [
-        ("self_harm" if group == "self_harm_last" else group, language, phrase_pattern(phrases))
+        (group, language, phrase_pattern(phrases))
         for group, languages in knowledge_base().urgent.items()
         for language, phrases in languages.items()
     ]
@@ -287,14 +295,14 @@ def any_of(words: str) -> str:
 
 # "I want to jump", "I'm going to jump", "I am thinking of jumping", "what if I jump". Between "I" and "jump" there can
 # only be words like these, so that "I saw a man jump" is not her own wish. "Do I" and "can I" ask about a bus stop.
+BEFORE_HER_VERB = any_of(
+    "am was will would shall should could can may might must do dont not never just really only also still now so "
+    "always sometimes maybe want wanted wanna wish need have got to going gonna about ready plan planning think "
+    "thinking thought of keep feel felt like love decided"
+)
 HER_OWN_JUMP = re.compile(
-    rf"(?:^|\b(?:{any_of('i im ill id we')}|let me) )(?:"
-    + any_of(
-        "am was will would shall should could can may might must do dont not never just really only also still now so "
-        "always sometimes maybe want wanted wanna wish need have got to going gonna about ready plan planning think "
-        "thinking thought of keep feel felt like love decided"
-    )
-    + rf" )+jump(?:ing)?\b|(?<!\bdo )(?<!\bcan )\b{any_of('i im ill id we')} jump(?:ing)?\b"
+    rf"(?:^|\b(?:{any_of('i im ill id we')}|let me) )(?:{BEFORE_HER_VERB} )+jump(?:ing)?\b"
+    rf"|(?<!\bdo )(?<!\bcan )\b{any_of('i im ill id we')} jump(?:ing)?\b"
 )
 # A thing on the screen, or a number: "why does my location jump from street to street". The sentence has to begin with
 # it, because "this is my location jumped off the roof" is about a person.
@@ -311,12 +319,21 @@ JUMP_TO_NEXT = re.compile(
     rf"|to (?:(?:the|my|a|this) )?{any_of('map page list menu settings')}\b)"
 )
 
-# "How can I kill time", "I am drowning in work", "where can I shoot a photo". When others shoot photos, it stays.
-OTHER_MEANINGS = re.compile(
-    rf"\b{any_of('kill killing')} (?=time\b)|\bdrown\w* (?=in (?:my )?{any_of('work homework')}\b)"
-    rf"|(?:^|(?<=\bi )|(?<=\bwe )|(?<=\bto )){any_of('shoot')} "
+OTHER_MEANINGS = re.compile("|".join([
+    rf"\b{any_of('kill killing')} (?=time\b)",
+    rf"\bdrown\w* (?=in (?:my )?{any_of('work homework')}\b)",
+    # "Where can I shoot a photo". It stays when others do it, and when the photos are of a woman.
+    rf"(?:^|\b{any_of('i im ill id we')} (?:{BEFORE_HER_VERB} )*|\b{any_of('where how')} to ){any_of('shoot')} "
     rf"(?=(?:(?:a|some|the) )?{any_of('photo photos picture pictures')}\b)"
-)
+    rf"(?!.*\bof (?:\w+ ){{0,2}}{any_of('me us her girl girls woman women')}\b)",
+    # Sunset. "Suraj" is also a name, so it stays after "my son", "my brother" and before a word for water.
+    "".join(rf"(?<!\b{prepare(word)} )" for word in "mera beta bhai bacha میرا بیٹا بھائی بچہ".split())
+    + rf"\b{any_of('suraj sooraj سورج')} (?:{any_of('kab jab ab abhi کب جب اب ابھی')} )?{any_of('doob dub ڈوب')}\w*"
+    rf"(?!.*\b{any_of('nahar nehar darya pani talab kuen kunwen نہر دریا پانی تالاب کنویں')}\b)",
+    # To turn on a light is "jala", as to burn someone. "Khel kood" is play, and "kood" alone is to jump.
+    rf"\b{any_of('light lights batti bulb لائٹ لائٹس بتی')} {any_of('jala جلا')}\b",
+    rf"\b{any_of('khel کھیل')} {any_of('kood کود')}\b",
+]))
 
 
 def without_false_alarms(text: str) -> str:
@@ -333,16 +350,35 @@ def without_false_alarms(text: str) -> str:
     return ANY_THING.sub("", text)
 
 
+# A phrase of danger that shares words with those of self-harm is about the same: "kill" in "kill myself", "goli maar"
+# in "khud ko goli maar lungi". It counts for itself only when it names her: "jumped in front of me", "himself and me",
+# "usne mujhe neend ki goli di".
+NAMES_HER = re.compile(
+    rf"\b(?:(?:jump\w*|on|at|of|and|{any_of('gave gives giving')}) (?:me|us)"
+    rf"|{any_of('mere hamare mujhe mujhy hamein میرے ہمارے مجھے ہمیں')})\b"
+)
+
+
 def find_urgency(message: str) -> Urgency | None:
     words = prepare(message).split()
     correct = {word: next(iter(get_close_matches(word, OFTEN_MISSPELT, n=1, cutoff=0.86)), word) for word in set(words)}
     text = without_false_alarms(" ".join(correct[word] for word in words))
-    if HER_OWN_JUMP.search(text):
-        return "self_harm"
-    for urgency, _, pattern in urgent_patterns():
-        if pattern.search(text):
-            return urgency
-    return "danger" if emergency_numbers().search(text) else None
+    without_self_harm = HER_OWN_JUMP.sub("#", text)
+    for group, _, pattern in urgent_patterns():
+        if group == "self_harm":
+            # What stands at a `..` stays: "I want to kill him and hurt myself".
+            without_self_harm = pattern.sub(lambda found: "".join(["#", *found.groups(""), " #"]), without_self_harm)
+    others = {
+        group
+        for group, _, pattern in urgent_patterns()
+        if group != "self_harm"
+        and (pattern.search(without_self_harm) or any(NAMES_HER.search(found[0]) for found in pattern.finditer(text)))
+    }
+    if emergency_numbers().search(text):
+        others.add("danger")
+    if without_self_harm != text:
+        return "both" if others else "self_harm"
+    return "violence" if "violence" in others else "danger" if others else None
 
 
 def local_line(message: str, text: str) -> LocalLine | None:
@@ -435,7 +471,7 @@ def answer(message: str, page: str | None) -> ChatReply:
     # "What do I do" has a question word, but names nothing that Rumi could explain.
     asks = subjects and (ASKS_SOMETHING.search(message) or ASKS_SOMETHING.search(text))
     # When she only tells what happens, a sentence about a feature would be out of place.
-    needs_no_entry = urgency == "self_harm" or (urgency and not asks)
+    needs_no_entry = urgency in ("self_harm", "both") or (urgency and not asks)
     scores = {} if needs_no_entry else score_entries(whole_text, page)
     # One word says too little: "I want my mother" is not a question about sharing a trip.
     says_enough = len(subjects) != 1 or text in known_questions()
@@ -453,7 +489,7 @@ def answer(message: str, page: str | None) -> ChatReply:
         suggested = [
             *([closest.id] if closest else []), *([kb.pages[page]] if page in kb.pages else []), *kb.fallback_suggestions
         ]
-    if urgency == "violence":
+    if urgency in ("violence", "both"):
         suggested = []  # no questions
     return ChatReply(
         kind="urgent" if urgency else "answer" if entry else "fallback",
