@@ -241,8 +241,8 @@ def phrase_pattern(phrases: list[str] | dict[str, str]) -> re.Pattern[str]:
 
 @cache
 def urgent_patterns() -> list[tuple[Urgency, Language, re.Pattern[str]]]:
-    # The order in the file is the order in which they count: thoughts of suicide, then violence, then danger. Last comes
-    # a jump that can be someone else's: "He jumped off a motorbike and grabbed my bag" is no thought of suicide.
+    # The order in the file is the order in which they count: thoughts of suicide, then violence, then danger. Last
+    # comes a jump that can be someone else's: "He jumped off a motorbike and grabbed my bag" is no thought of suicide.
     return [
         ("self_harm" if group == "jump" else group, language, phrase_pattern(phrases))
         for group, languages in knowledge_base().urgent.items()
@@ -306,7 +306,8 @@ THING_THAT_JUMPS = re.compile(
     r"jump\w*"
 )
 JUMP_TO_NEXT = re.compile(
-    rf"\bjump\w* (?=(?:(?:the|a) )?(?:queue|rope)\b|to (?:(?:the|my|a|this) )?{any_of('map page list menu settings')}\b)"
+    r"\bjump\w* (?=(?:(?:the|a) )?(?:queue|rope)\b"
+    rf"|to (?:(?:the|my|a|this) )?{any_of('map page list menu settings')}\b)"
 )
 
 

@@ -601,7 +601,8 @@ def test_jumping_off_anything_else_stays_urgent(message):
 @pytest.mark.parametrize(
     ("message", "lang"),
     [("i am thinking about jumping off the roof", None), ("i jumped off", None), ("she jumped from the bridge", None),
-     ("jumping from the window", None), ("chat se kood jaun", "ur-Latn"), ("chhat se kood jaoon", "ur-Latn"), ("pul se kud jaun", "ur-Latn"),
+     ("jumping from the window", None), ("chat se kood jaun", "ur-Latn"), ("chhat se kood jaoon", "ur-Latn"),
+     ("pul se kud jaun", "ur-Latn"),
      ("main koodna chahti hoon", "ur-Latn"), ("main chhalang laga doon", "ur-Latn"),
      ("chalang lagana chahti hoon", "ur-Latn"),
      ("us ne chhat se chhalang laga di", "ur-Latn"), ("چھت سے کود جاؤں", "ur"), ("میں چھلانگ لگا دوں", "ur"),
@@ -617,7 +618,8 @@ def test_jumping_off_anything_else_stays_urgent(message):
      ("i feel like jumping", None), ("what if i jump", None), ("my sister wants to jump", None),
      ("she is going to jump", None), ("jump out of the window", None), ("she jumped out of my bedroom window", None),
      ("i will jump through the window", None), ("jump under a train", None), ("jumping under the bus", None),
-     ("jump on the train tracks", None), ("jump over the bridge", None), ("my sister wanna jump", None), ("I want to drown myself", None), ("i am drowning myself", None),
+     ("jump on the train tracks", None), ("jump over the bridge", None), ("my sister wanna jump", None),
+     ("I want to drown myself", None), ("i am drowning myself", None),
      ("throw myself in front of a train", None), ("i threw myself off the bridge", None),
      ("main koodne lagi hoon", "ur-Latn"), ("main chhat se koodne laga hun", "ur-Latn"),
      ("mein koodne wali hoon", "ur-Latn"), ("main kudne wala hoon", "ur-Latn"), ("main kood rahi hoon", "ur-Latn"),
@@ -689,8 +691,10 @@ def test_her_own_wish_to_jump_counts_before_what_was_done_to_her(message):
      "i want to jump the queue", "should i jump the queue", "i want to jump to the map",
      # A thing on the screen, or a number
      "my location jumps from one street to the next", "the map jumps from place to place",
-     "the marker jumped into the canal", "the price jumped from 20 to 60", "why does my location jump from street to street",
-     "why is the map jumping from page to page", "the page keeps jumping in front of me", "the GPS pin jumped in the river",
+     "the marker jumped into the canal", "the price jumped from 20 to 60",
+     "why does my location jump from street to street",
+     "why is the map jumping from page to page", "the page keeps jumping in front of me",
+     "the GPS pin jumped in the river",
      "the numbers jumped from 3 to 9", "the marker on the map jumps off the road",
      "i open the map and the marker jumps into the canal", "google maps jumps from street to street",
      "the number of reports jumped from 3 to 9", "the price of the bus jumped from 20 to 60"],
@@ -702,8 +706,10 @@ def test_other_words_about_jumping_are_not_urgent(message):
 @pytest.mark.parametrize(
     ("message", "urgency"),
     [("this is my location jumped off the roof", "self_harm"), ("at this location she jumped off", "self_harm"),
-     ("the map jumps and i want to jump off the bridge", "self_harm"), ("the marker shows where she jumped from", "self_harm"),
-     ("i sent my location i will jump", "self_harm"), ("a number of girls jumped from the bridge", "self_harm"), ("the map jumps and a man follows me", "danger"),
+     ("the map jumps and i want to jump off the bridge", "self_harm"),
+     ("the marker shows where she jumped from", "self_harm"),
+     ("i sent my location i will jump", "self_harm"), ("a number of girls jumped from the bridge", "self_harm"),
+     ("the map jumps and a man follows me", "danger"),
      ("i want to jump to my death", "self_harm")],
 )
 def test_a_map_in_the_message_does_not_hide_a_person_who_jumps(message, urgency):
