@@ -116,6 +116,23 @@ test("with no network nothing that she typed is lost", async () => {
   expect(password().value).toBe("made-up password");
 });
 
+test.each([
+  ["the reply got lost", () => Promise.reject(new TypeError("Failed to fetch"))],
+  ["the server had a fault after it", () => failure(500, "server_error", "Something broke.")],
+])("when signing in has worked although %s, she is signed in and goes on", async (_, reply) => {
+  const server = stubServer(null, {
+    "POST /api/auth/login": () => {
+      server.account = ACCOUNT;
+      return reply();
+    },
+  });
+  const { user, router } = await openSignIn("/app/route?to=1");
+  await user.type(await email(), "amina@example.com");
+  await user.type(password(), "made-up password{Enter}");
+  await waitFor(() => expect(router.state.location.pathname).toBe("/app/route"));
+  expect(await screen.findByRole("link", { name: "Signed in as Amina" })).toBeDefined();
+});
+
 test("without a reply, signing in ends after a time", async () => {
   const limits = stubTimeLimits();
   stubServer(null, { "POST /api/auth/login": () => new Promise(() => {}) });

@@ -136,6 +136,7 @@ def check_in(trip: Trip, now: datetime, location: Point | None, expected_arrival
 def end_trip(trip: Trip, ended_at: datetime, completed: bool) -> None:
     trip.ended_at = ended_at
     trip.completed = completed
+    trip.last_checkin_at = None
     stop_sharing(trip)
 
 
@@ -169,7 +170,7 @@ def stop_sharing(trip: Trip) -> None:
     trip.share_token_hash = None
     trip.share_location = False
     trip.shared_since = None
-    trip.last_checkin_at = trip.last_point_at = trip.last_point_lat = trip.last_point_lon = None
+    trip.last_point_at = trip.last_point_lat = trip.last_point_lon = None
 
 
 def find_shared_trip(db: Session, token: str, now: datetime) -> Trip | None:
