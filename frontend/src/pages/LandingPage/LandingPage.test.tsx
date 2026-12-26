@@ -251,6 +251,12 @@ test("the privacy section names what others can see and claims nothing that is n
     /by itself 12 hours after your arrival time/,
     // directions_url
     /directions link opens openstreetmap\.org, so that site also sees your destination/,
+    // The map link of SharedTrip
+    /The page of a trip link can have a link to openstreetmap\.org too, with your last place/,
+    // ShareTrip
+    /WhatsApp button.*WhatsApp sees the link, your IP address and, if your contact has one, the phone number, also when you do not send/,
+    /Your browser finds your position, and may ask a service of its maker for it, for example Google or Apple/,
+    /The browser keeps a history, and can keep map pictures of the area that you looked at/,
   ]) {
     expect(text).toMatch(fact);
   }

@@ -37,12 +37,12 @@ const STORED: Entry[] = [
   {
     title: "Route history",
     what: "Only while route history is on: your last 10 routes, each with the exact start and destination and their names, how you travel, what matters most to you, how many options there were, and the time. The start can be the place where you were.",
-    why: "So that you can open them again.",
+    why: "So that you can see what you compared.",
     until: "Until you turn route history off or delete the account.",
   },
   {
     title: "Community reports",
-    what: "What happened, an area of about 250 m, the date, a time band, your text, the day that you sent it and what the moderator decided. If too many reports came from one internet address, a mark for that, but not the address. A report is not linked to an account, also when you are signed in.",
+    what: "What happened, an area of about 250 m, the date, a time band, your text, the day that you sent it and what the moderator decided. If too many reports came from one internet address, a mark for that, but not the address. A report is not linked to an account, also when you are signed in. So you cannot see it again or take it back.",
     why: "So that a moderator can check it, and so that others can see where people report problems. Only moderators read the text.",
     until:
       "The text is deleted 30 days after the decision, or after 90 days without one. The day that you sent it goes too, and of the date only the month is kept. The rest stays.",
@@ -92,6 +92,13 @@ export function PrivacySection() {
             gone when the server starts again.
           </p>
         </Part>
+        <Part title="How your position is found">
+          <p>
+            SheRoute asks for your location only after you press a button, and you can say no. Then your browser finds
+            your position, not SheRoute. To do that, a browser or a phone may ask a service of its maker, for example
+            Google or Apple, and send it the names of Wi-Fi networks nearby. SheRoute cannot see or change this.
+          </p>
+        </Part>
         <Part title="What OpenStreetMap can see">
           <p>
             Map pictures come from OpenStreetMap’s servers. They see your IP address, the area that you are looking at,
@@ -117,11 +124,11 @@ export function PrivacySection() {
           </p>
           <p className="mt-2">
             Your browser keeps its own history. It can show that you opened SheRoute, where a directions link or a map
-            link went, a trip link that you opened, and the trip link and phone number from the WhatsApp button. If you
-            let the browser save your email address and password, anyone who uses this phone can sign in as you. A copy
-            of your data that you downloaded stays too. Messages that you sent and calls that you made stay on this
-            phone too, and a link that you copied can stay, even after you copy something else. SheRoute cannot delete
-            any of these.
+            link went, a trip link that you opened, and the trip link and phone number from the WhatsApp button. The
+            browser can keep map pictures for days. They show the area that you looked at. If you let the browser save
+            your email address and password, anyone who uses this phone can sign in as you. A copy of your data that you
+            downloaded stays too. Messages that you sent and calls that you made stay on this phone too, and a link that
+            you copied can stay, even after you copy something else. SheRoute cannot delete any of these.
           </p>
         </Part>
         <Part title="What we cannot promise">
