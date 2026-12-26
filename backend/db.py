@@ -1,7 +1,9 @@
 """Database connection, the UTC time column and the app's clock."""
 
 from collections.abc import Iterator
+from contextlib import suppress
 from datetime import UTC, datetime
+from pathlib import Path
 
 from fastapi import Request
 from sqlalchemy import DateTime, Dialect, Engine, create_engine, event, make_url
@@ -50,6 +52,16 @@ def make_engine(database_url: str) -> Engine:
         def set_up_connection(connection, _record) -> None:
             connection.execute("PRAGMA foreign_keys=ON")
             connection.execute("PRAGMA secure_delete=ON")
+
+    if engine.dialect.name == "sqlite" and pool:
+        # Only the account that runs the server may read the file. SQLite gives its extra files the same mode.
+        @event.listens_for(engine, "do_connect")
+        def keep_file_private(_dialect, _record, arguments, _options) -> None:
+            file = Path(arguments[0])
+            # Never open a file that exists. Closing it again would end the locks of the other connections.
+            with suppress(FileExistsError):
+                file.touch(mode=0o600, exist_ok=False)
+            file.chmod(0o600)
 
     return engine
 

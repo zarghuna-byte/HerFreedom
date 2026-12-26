@@ -1,4 +1,5 @@
 import json
+import os
 import re
 import subprocess
 import urllib.error
@@ -152,6 +153,39 @@ def test_a_database_in_memory_still_works():
         assert connection.scalar(text("SELECT word FROM words")) == "kept"
         assert connection.scalar(text("PRAGMA foreign_keys")) == 1
     engine.dispose()
+
+
+@pytest.fixture
+def usual_umask():
+    """New files are readable for every account of the computer, as on most of them."""
+    before = os.umask(0o022)
+    yield
+    os.umask(before)
+
+
+@pytest.mark.parametrize("exists_already", [False, True])
+def test_other_accounts_of_the_computer_cannot_read_the_database(tmp_path, usual_umask, exists_already):
+    file = tmp_path / "private.db"
+    if exists_already:
+        file.touch()
+        assert file.stat().st_mode & 0o777 == 0o644
+    engine = make_engine(f"sqlite:///{file}")
+    with engine.connect() as connection:
+        connection.execute(text("CREATE TABLE words (word TEXT)"))
+        connection.commit()
+        connection.execute(text("INSERT INTO words VALUES ('private')"))
+        # During a change, SQLite keeps a second file with the old content.
+        modes = {path.name: oct(path.stat().st_mode & 0o777) for path in tmp_path.iterdir()}
+    engine.dispose()
+    assert modes == {"private.db": "0o600", "private.db-journal": "0o600"}
+
+
+def test_opening_a_database_in_memory_makes_no_file(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    engine = make_engine("sqlite:///:memory:")
+    engine.connect().close()
+    engine.dispose()
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_now_is_in_utc():
