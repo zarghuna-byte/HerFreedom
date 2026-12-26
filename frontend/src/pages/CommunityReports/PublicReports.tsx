@@ -6,6 +6,7 @@ import { Badge } from "../../components/common/Badge";
 import { Button } from "../../components/common/Button";
 import { EmptyState } from "../../components/common/EmptyState";
 import { ErrorState } from "../../components/common/ErrorState";
+import { LoadingTheNewest, NewestHaveLoaded, NotTheNewest } from "../../components/common/NotTheNewest";
 import { Skeleton } from "../../components/common/Skeleton";
 import { ReportSquare } from "../../components/maps/ReportSquare";
 import { api, type ApiError } from "../../services/api";
@@ -19,11 +20,13 @@ const headingId = (id: string) => `report-${id}`;
 export function PublicReports({ headingRef }: { headingRef: Ref<HTMLHeadingElement> }) {
   const [shown, setShown] = useState(PART);
   const [onMap, setOnMap] = useState<string | null>(null);
-  const { data, error, refetch } = useQuery<PublicReport[], ApiError>({
+  const query = useQuery<PublicReport[], ApiError>({
     queryKey: ["public-reports"],
     queryFn: ({ signal }) => api.get("/api/reports", { signal }),
     meta: { public: true },
   });
+  const { data, error, refetch } = query;
+  const parts = [{ name: "reports", query }];
 
   function showMore() {
     flushSync(() => setShown(shown + PART));
@@ -51,6 +54,11 @@ export function PublicReports({ headingRef }: { headingRef: Ref<HTMLHeadingEleme
         ))}
       </dl>
 
+      <div role="status" className="empty:m-0">
+        <LoadingTheNewest parts={parts} />
+      </div>
+      <NewestHaveLoaded parts={parts} />
+      <NotTheNewest parts={parts} where="This list" />
       {error && !data ? (
         <ErrorState message={error.message} onRetry={() => void refetch()} />
       ) : !data ? (
