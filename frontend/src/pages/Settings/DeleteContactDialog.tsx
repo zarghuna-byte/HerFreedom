@@ -6,7 +6,7 @@ import { FormError } from "../../components/common/FormError";
 import { Skeleton } from "../../components/common/Skeleton";
 import { type Contact, contactsKey } from "../../hooks/useContacts";
 import { api, type ApiError, isUnclear, timeLimit } from "../../services/api";
-import { keepLinkGone } from "../SafetyCheckIn/kept";
+import { keepTrip } from "../SafetyCheckIn/kept";
 import { forgetPress, keepPress } from "../SafetyCheckIn/press";
 import type { Trip } from "../SafetyCheckIn/trip";
 import { openTrip } from "./open-trip";
@@ -59,10 +59,13 @@ export function DeleteContactDialog({ accountId, contact, onDeleted, onClose }: 
 
   const stoppedText = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
-    if (!stopped) return;
-    stoppedText.current?.focus(); // the button is gone
-    keepLinkGone(client, accountId, trip.data!);
+    if (stopped) stoppedText.current?.focus(); // the button is gone
   }, [stopped]);
+
+  const { data: known, dataUpdatedAt: at } = trip;
+  useEffect(() => {
+    if (known !== undefined) keepTrip(client, accountId, { trip: known, at });
+  }, [known, at]);
 
   return (
     <RequestDialog
