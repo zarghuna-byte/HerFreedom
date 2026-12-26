@@ -15,7 +15,7 @@ This is about everyone who uses SheRoute, with or without an account.
 | Route history, only while you have turned it on | Your last 10 routes: the exact start and destination and their names, how you travel, what matters most to you, how many options there were, and the time. The start can be the place where you were | Until you turn route history off or delete the account |
 | Community reports | What happened, an area of about 250 m, the date, a time band, your text, the day that you sent it and what the moderator decided. If too many reports came from one internet address, a mark for that, but not the address | The text is deleted 30 days after the decision, or after 90 days without one. The day that you sent it goes too, and of the date only the month is kept. The rest stays |
 
-A report is not linked to an account, also when you are signed in. So nobody can tell which reports are yours. You cannot see a report again or take it back, and deleting an account does not delete reports.
+A report is not linked to an account, also when you are signed in. So SheRoute cannot tell which reports are yours. You cannot see a report again or take it back, and deleting an account does not delete reports.
 
 ## What SheRoute does not store
 

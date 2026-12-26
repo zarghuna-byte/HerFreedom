@@ -127,7 +127,7 @@ When it starts, it also loads the map in the background. Until that is ready, th
 - Pages of trip links ask search engines not to list them.
 - The access log is off, and the error log leaves out the messages of errors, because both could hold personal details.
 - SQLite overwrites what is deleted (`secure_delete`).
-- Other accounts on the same computer cannot read the database file. SheRoute sets its mode to 600 each time it opens the file. This is about SQLite only. Another kind of database needs its own protection.
+- Other accounts on the same computer cannot read the database file. SheRoute sets its mode to 600 each time it opens the file. When it may not do that, for example because the file belongs to another account, the server does not start. Then run the server with that account, or give the file to the account of the server with `chown`. SheRoute does not do this for an SQLite address that begins with `file:` or for another kind of database. Protect these yourself.
 
 ## Settings
 
@@ -188,4 +188,4 @@ IPv6 addresses are counted in blocks of the size that one connection usually get
 - After a change to `requirements.in`, make `requirements.txt` again. The command is at the top of that file.
 - Emergency numbers have one place, `frontend/src/content/emergency-contacts.json`. The pages, Rumi and the API all read it.
 - When you change what is stored, change the page Settings & Privacy and [privacy.md](privacy.md) too.
-- `make test` checks the server, the pages and the types. It also compares some parts of the documents with the files and the code: the tables about limits and settings on this page, the tables with results in [methodology.md](methodology.md) and [limitations.md](limitations.md), and the emergency numbers in [data-sources.md](data-sources.md). Most numbers in sentences are not checked. Read those again yourself.
+- `make test` checks the server, the pages and the types. It also compares some parts of the documents with the files and the code: the tables about limits and settings on this page (but not the column "What happens after it"), the tables with results in [methodology.md](methodology.md) and [limitations.md](limitations.md), and the emergency numbers in [data-sources.md](data-sources.md). Most numbers in sentences are not checked. Read those again yourself.

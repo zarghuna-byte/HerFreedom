@@ -180,6 +180,25 @@ def test_other_accounts_of_the_computer_cannot_read_the_database(tmp_path, usual
     assert modes == {"private.db": "0o600", "private.db-journal": "0o600"}
 
 
+def test_a_link_to_a_database_that_does_not_exist_yet_works(tmp_path, usual_umask):
+    link, target = tmp_path / "link.db", tmp_path / "target.db"
+    link.symlink_to(target)
+    engine = make_engine(f"sqlite:///{link}")
+    engine.connect().close()
+    engine.dispose()
+    assert link.is_symlink()
+    assert target.stat().st_mode & 0o777 == 0o600
+
+
+def test_an_address_that_begins_with_file_makes_no_second_file(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    engine = make_engine("sqlite:///file:named.db?uri=true")
+    with engine.connect() as connection:
+        connection.execute(text("CREATE TABLE words (word TEXT)"))
+    engine.dispose()
+    assert [path.name for path in tmp_path.iterdir()] == ["named.db"]
+
+
 def test_opening_a_database_in_memory_makes_no_file(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     engine = make_engine("sqlite:///:memory:")

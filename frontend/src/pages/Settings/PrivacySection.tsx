@@ -37,7 +37,7 @@ const STORED: Entry[] = [
   {
     title: "Route history",
     what: "Only while route history is on: your last 10 routes, each with the exact start and destination and their names, how you travel, what matters most to you, how many options there were, and the time. The start can be the place where you were.",
-    why: "So that you can open them again.",
+    why: "So that you can see what you compared.",
     until: "Until you turn route history off or delete the account.",
   },
   {

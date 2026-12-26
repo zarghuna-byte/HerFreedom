@@ -168,6 +168,8 @@ def test_the_answers_fit_the_finished_pages():
     # `Reminders` of Safety Check-in, and its only button that changes the arrival time
     assert "only while you look at SheRoute in the same tab" in entry_text("check-in")
     assert "add fifteen minutes to the arrival time" in entry_text("check-in")
+    assert "When your arrival time has passed, a text at the top of the page reminds you" in entry_text("check-in")
+    assert "your recent routes are in the Command Center" in entry_text("route-history")
     assert "Directions opens openstreetmap.org" in entry_text("nearby-help")
 
 

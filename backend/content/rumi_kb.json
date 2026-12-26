@@ -1005,7 +1005,7 @@
         "Does it remind me?",
         "trip kaise shuru karun"
       ],
-      "answer": "You need an account. Enter your destination and when you expect to arrive, and start the trip. You can check in on the way, add fifteen minutes to the arrival time, and say when you have arrived. The reminder is a text at the top of the page, without a sound. You see it only while you look at SheRoute in the same tab. Nobody at SheRoute watches your trip.",
+      "answer": "You need an account. Enter your destination and when you expect to arrive, and start the trip. You can check in on the way, add fifteen minutes to the arrival time, and say when you have arrived. When your arrival time has passed, a text at the top of the page reminds you, without a sound. You see it only while you look at SheRoute in the same tab. Nobody at SheRoute watches your trip.",
       "links": [{ "label": "Safety Check-in", "path": "/app/check-in" }],
       "related": ["share-a-trip", "check-in-alerts", "trusted-contacts"]
     },
@@ -1205,7 +1205,7 @@
         "How do I delete my saved routes?",
         "Where are my recent routes?"
       ],
-      "answer": "Only if you want it. Route history needs an account, and it is off until you turn it on in Settings & Privacy. When you turn it off again, your saved routes are deleted.",
+      "answer": "Only if you want it. Route history needs an account, and it is off until you turn it on in Settings & Privacy. Then your recent routes are in the Command Center. When you turn it off again, your saved routes are deleted.",
       "links": [{ "label": "Settings & Privacy", "path": "/app/settings" }],
       "related": ["privacy", "export-and-delete", "account-needed"]
     },

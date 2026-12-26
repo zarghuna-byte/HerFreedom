@@ -104,7 +104,7 @@ If the address already has an account, the command changes nothing and tells you
 | `make setup` | Installs everything, and creates `.env` |
 | `make start` | Builds the pages and runs the whole app on http://localhost:8010 |
 | `make dev` | For work on the code: open http://localhost:5183. Changes appear at once. The API runs on port 8010 |
-| `make test` | Tests the server, the pages and the types, and compares the tables in the documents with the files and the code |
+| `make test` | Tests the server, the pages and the types, and compares some tables in the documents with the files and the code |
 | `make e2e` | Tests the whole app in a browser |
 | `make geo` | Builds the map data again |
 | `make ml` | Runs the UK road-collision study again |

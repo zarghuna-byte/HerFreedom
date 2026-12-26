@@ -34,6 +34,7 @@ test.each([
   ["the trips of a deleted account", /When you delete the account, its trips are deleted at once/],
   ["a trip that nobody ends", /12 hours after/],
   ["route history", /last 10 routes.*how many options there were/],
+  ["why it keeps them, without a promise that they open again", /So that you can see what you compared\./],
   ["the area of a report", /about 250 m/],
   ["the text of a report", /30 days after the decision, or after 90 days without one/],
   ["reports and accounts", /not linked to an account.*So you cannot see it again or take it back\./],
