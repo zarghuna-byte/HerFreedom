@@ -214,6 +214,23 @@ test("after a stop that worked in Settings, a guest does not read that the link 
   expect(text()).not.toMatch(/link (still works|may still work)/);
 });
 
+test("a guest reads the newest that this tab knows about the trip, also when Settings was the page that asked", async () => {
+  const app = await openCheckIn();
+  // On another device she stops sharing and moves her arrival time.
+  const off = { share_enabled: false, share_location: false, shared_since: null };
+  app.server.trip = { ...TRIP, ...off, expected_arrival: "2026-12-25T14:30:00Z" };
+  await app.go("/app/settings");
+  await app.user.click(await screen.findByRole("button", { name: "Delete Sana" }));
+  const dialog = within(screen.getByRole("dialog"));
+  await waitFor(() => expect(dialog.queryByText("Checking if you have an open trip")).toBeNull());
+  await app.user.click(dialog.getByRole("button", { name: "Keep contact" }));
+  await endSession(app);
+  await app.go("/app/check-in");
+  await tripHeading();
+  expect(text()).toContain("Arrival at 19:30 today");
+  expect(text()).not.toMatch(/link still works/);
+});
+
 // Signing out and deleting the account
 
 const SIGN_OUT = {
@@ -407,6 +424,18 @@ test("Sign out: the trip goes at the press, and not only with the reply", async 
   nothingOfHersIsHere();
 });
 
+test("Sign out: a contact that she opens after the press does not bring the trip back", async () => {
+  const app = await openCheckIn();
+  app.server.answers[SIGN_OUT.request] = () => new Promise(() => {});
+  await pressInSettings(app, SIGN_OUT);
+  await app.user.click(await screen.findByRole("button", { name: "Delete Sana" }));
+  await within(screen.getByRole("dialog")).findByText("Your trip link still works");
+  await endSession(app);
+  await app.go("/app/check-in");
+  await guestPage();
+  nothingOfHersIsHere();
+});
+
 test("a position that waits for its turn is not sent once she has pressed Sign out", async () => {
   const browser = stubGeolocation();
   const app = await openCheckIn();
@@ -452,6 +481,25 @@ test("Sign out, and she opens Check-in while it runs: when the reply is lost, th
   await app.go("/app/check-in");
   await guestPage();
   nothingOfHersIsHere();
+});
+
+test("Sign out while Check-in opens, and she signs in again in another tab: this page works as before", async () => {
+  const browser = stubGeolocation();
+  const app = await startInSettings();
+  const answered = hold(app, SIGN_OUT.request);
+  await SIGN_OUT.press(app);
+  await app.go("/app/check-in");
+  await tripHeading();
+  await answered();
+  await signedOutText();
+  app.server.account = ACCOUNT;
+  await comeBackToTheTab();
+  await tripHeading();
+  expect(text()).toMatch(/also puts your position on the link/);
+  await app.press("I'm OK");
+  await waitFor(() => expect(browser.asked).toHaveBeenCalledTimes(1));
+  await app.press("Make a new link");
+  await waitFor(() => expect(address()).toBe(ADDRESS));
 });
 
 test("Sign out that never arrives while Check-in is open: the page goes on as before", async () => {

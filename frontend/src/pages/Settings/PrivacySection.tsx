@@ -32,7 +32,7 @@ const STORED: Entry[] = [
     what: "The destination, the times, if you arrived, the contact that you chose, its simulated alert and your last check-in. A place from a check-in is saved only when you share your location, and only the last one. Of the trip link, only a value that the server uses to check it.",
     why: "To show your trip to you, and to the people who have your trip link.",
     until:
-      "The last check-in and its place are deleted when you end the trip or the sharing. The rest is deleted 30 days after the trip ends. A trip that you do not end closes 12 hours after its arrival time. When you delete the account, its trips are deleted at once.",
+      "The place of a check-in is deleted when you stop sharing or the trip ends, and the last check-in when the trip ends. The rest is deleted 30 days after that. A trip that you do not end closes 12 hours after its arrival time. When you delete the account, its trips are deleted at once.",
   },
   {
     title: "Route history",
@@ -111,16 +111,17 @@ export function PrivacySection() {
         <Part title="On this phone or computer">
           <p>SheRoute keeps the sign-in cookie here and, until you close the tab, how far you scrolled on a page.</p>
           <p className="mt-2">
-            When you press “Stop sharing” or “Make a new link”, SheRoute keeps here which button that was and the ID of
-            the trip, until it sees that the link is gone. This can stay after the trip has ended.
+            When you press “Stop sharing” or “Make a new link”, or “Make a link” again after a reply got lost, SheRoute
+            keeps here which button that was and the ID of the trip, until it sees that the link is gone. This can stay
+            after the trip has ended, after you sign out and after you delete your account.
           </p>
           <p className="mt-2">
             Your browser keeps its own history. It can show that you opened SheRoute, where a directions link or a map
             link went, a trip link that you opened, and the trip link and phone number from the WhatsApp button. If you
             let the browser save your email address and password, anyone who uses this phone can sign in as you. A copy
             of your data that you downloaded stays too. Messages that you sent and calls that you made stay on this
-            phone too, and a link that you copied stays until you copy something else. SheRoute cannot delete any of
-            these.
+            phone too, and a link that you copied can stay, even after you copy something else. SheRoute cannot delete
+            any of these.
           </p>
         </Part>
         <Part title="What we cannot promise">

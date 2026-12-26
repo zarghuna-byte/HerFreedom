@@ -100,6 +100,22 @@ test("without a reply, the page says that the account may already be there", asy
   );
 });
 
+test("when the account was created although the reply got lost, she is signed in and goes on", async () => {
+  const server = stubServer(null, {
+    "POST /api/auth/register": () => {
+      server.account = ACCOUNT;
+      throw new TypeError("Failed to fetch");
+    },
+  });
+  const { user, router } = renderApp("/app/help");
+  await act(() => router.navigate("/register", { state: { from: "/app/check-in" } }));
+  await user.type(await name(), "Amina");
+  await user.type(email(), "amina@example.com");
+  await user.type(password(), "made-up password{Enter}");
+  await waitFor(() => expect(router.state.location.pathname).toBe("/app/check-in"));
+  expect(await screen.findByRole("link", { name: "Signed in as Amina" })).toBeDefined();
+});
+
 test("a new account is signed in and goes back to the page she came from", async () => {
   const server = stubServer(null, { "POST /api/auth/register": () => Response.json(ACCOUNT, { status: 201 }) });
   const { user, router } = renderApp("/app/help");
