@@ -24,21 +24,26 @@ const READ_MS = 5_000;
 /**
  * For the page of a press. While the page is open, it says itself what failed, so that goes no further. But a failure
  * that came shortly before she left goes on: on a slow network, the page stays for a while after her click on a link.
+ * `hasButtons` is for a page that can lose its buttons and their words while it is open, as when she signs out in
+ * another tab. That counts as leaving it, also when they come back: then nothing there knows of the press.
  */
-export function useTellOutcome() {
-  const isOpen = useRef(true);
+export function useTellOutcome(hasButtons = true) {
+  const openSince = useRef(Infinity);
   const shown = useRef(new Map<Press, { outcome: Outcome; since: number }>());
   useEffect(() => {
+    if (!hasButtons) return;
     const failures = shown.current;
-    isOpen.current = true;
+    openSince.current = Date.now();
     return () => {
-      isOpen.current = false;
+      openSince.current = Infinity;
       for (const { outcome, since } of failures.values()) if (Date.now() - since < READ_MS) tell(outcome);
+      failures.clear();
     };
-  }, []);
+  }, [hasButtons]);
   return (outcome: Outcome) => {
     shown.current.delete(outcome.press);
-    if (outcome.error && isOpen.current) shown.current.set(outcome.press, { outcome, since: Date.now() });
-    else tell(outcome);
+    if (outcome.error && outcome.pressedAt >= openSince.current) {
+      shown.current.set(outcome.press, { outcome, since: Date.now() });
+    } else tell(outcome);
   };
 }

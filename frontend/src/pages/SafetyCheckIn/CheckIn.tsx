@@ -93,7 +93,7 @@ export function CheckIn({ accountId, me, brought, onForget }: CheckInProps) {
     void current.refetch();
     void contactList.refetch();
   }
-  const tellOutcome = useTellOutcome();
+  const tellOutcome = useTellOutcome(!!known);
   function onOutcome(outcome: Outcome) {
     tellOutcome(outcome);
     if (outcome.error) refresh();

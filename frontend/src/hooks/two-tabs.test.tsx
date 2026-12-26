@@ -395,6 +395,51 @@ test("a stop that waits in the other tab still goes out, and brings nothing back
   );
 });
 
+const SIGNED_OUT = "The account was signed out here, and a button press may not have counted.";
+const MAY_WORK = " A trip link may still work. To end it, sign in to that account and press “Stop sharing”.";
+
+const UNANSWERED = [
+  { button: "Stop sharing", request: "POST /api/trips/stop-sharing", says: SIGNED_OUT + MAY_WORK },
+  { button: "I've arrived", request: "POST /api/trips/complete", says: SIGNED_OUT + MAY_WORK },
+  { button: "I'm OK", request: "POST /api/trips/checkin", says: SIGNED_OUT },
+];
+
+test.each(UNANSWERED)("“$button” gets no answer after a sign-out has emptied its page: a notice says so", async (one) => {
+  const { checkIn, nothingOfHersIsHere, pressInCheckIn, server, signedOutText, signOut } = await openTwoTabs();
+  const waits = gate();
+  server.answers[one.request] = () => waits.passed.then(goesOffline);
+  await pressInCheckIn(one.button);
+  await signOut();
+  await signedOutText();
+  await waits.open();
+  expect((await checkIn.findByText(/^The account was signed out here/)).textContent).toBe(one.says);
+  nothingOfHersIsHere();
+});
+
+test.each(UNANSWERED)("“$button” gets no answer, and right after it a sign-out empties the page: a notice says so", async (one) => {
+  const { checkIn, nothingOfHersIsHere, pressInCheckIn, server, signedOutText, signOut } = await openTwoTabs();
+  server.answers[one.request] = goesOffline;
+  await pressInCheckIn(one.button);
+  await checkIn.findAllByText(/We could not reach SheRoute/);
+  await signOut();
+  await signedOutText();
+  expect((await checkIn.findByText(/^The account was signed out here/)).textContent).toBe(one.says);
+  nothingOfHersIsHere();
+});
+
+test("“I've arrived” gets no answer after her trip went and came back with a refused sign-out: a notice says so", async () => {
+  const { checkIn, first, pressInCheckIn, server, signOut, tripIsThere } = await openTwoTabs();
+  const waits = gate();
+  server.answers["POST /api/trips/complete"] = () => waits.passed.then(goesOffline);
+  server.answers["POST /api/auth/logout"] = () => failure(429, "rate_limited", "Please wait a little.");
+  await pressInCheckIn("I've arrived");
+  await signOut();
+  await first.findByText(/Please wait a little/);
+  await waitFor(tripIsThere);
+  await waits.open();
+  await checkIn.findByText("We do not know whether your trip has ended, so a link to it may still work.");
+});
+
 test("the other tabs hear nothing about her but the id of the account", async () => {
   const heard: unknown[] = [];
   const channel = new BroadcastChannel("sheroute.sign-out");
