@@ -157,6 +157,17 @@ const PAGES = [
   },
 ];
 
+/** What ends a session in Settings, and is told to the other tabs. */
+const LEAVE = {
+  signOut: (settings: Tab) => press(settings, "Sign out"),
+  async deleteAccount(settings: Tab) {
+    await press(settings, "Delete my account");
+    const dialog = within(screen.getByRole("dialog", { name: /Delete/ }));
+    await userEvent.type(dialog.getByLabelText("Password"), "made-up password");
+    await userEvent.click(dialog.getByRole("button", { name: "Delete account" }));
+  },
+};
+
 /** Settings in the first tab, and `path` in the second one. `account` is who is signed in in both. */
 async function openTabs(path: string, account: Account | null = ACCOUNT) {
   const server = stubServer(account);
@@ -192,13 +203,8 @@ async function openTabs(path: string, account: Account | null = ACCOUNT) {
     first,
     second,
     router,
-    signOut: () => press(first, "Sign out"),
-    async deleteAccount() {
-      await press(first, "Delete my account");
-      const dialog = within(screen.getByRole("dialog", { name: /Delete/ }));
-      await userEvent.type(dialog.getByLabelText("Password"), "made-up password");
-      await userEvent.click(dialog.getByRole("button", { name: "Delete account" }));
-    },
+    signOut: () => LEAVE.signOut(first),
+    deleteAccount: () => LEAVE.deleteAccount(first),
     /** In the browser. The second tab finds out when she comes back to it. */
     async someoneIs(next: Account | null) {
       server.account = next;
@@ -292,6 +298,18 @@ test("a sign-out without a reply: her route is gone, and what the next guest cho
   await fill(tabs.second); // Bushra, who has not signed in yet
   await tabs.someoneIs(BUSHRA);
   tabs.isThere(hers);
+});
+
+test.each([
+  ["signs out", "signOut"],
+  ["deletes the account", "deleteAccount"],
+] as const)("someone else signs in and %s in another tab, before this one has noticed: her route is gone here", async (_, leave) => {
+  const { path, fill, hers } = PAGES[0]!;
+  const tabs = await openTabs(path);
+  await fill(tabs.second);
+  tabs.server.account = BUSHRA; // Amina's session has ended by itself, and nobody looks at her tab
+  await LEAVE[leave](within(renderApp("/app/settings").container));
+  await waitFor(() => tabs.isGone(hers));
 });
 
 test("a sign-out gets no answer and she is still signed in: what she typed in the other tab after it stays", async () => {

@@ -71,8 +71,11 @@ export function useOtherTabs() {
       return; // the browser has none or refuses it: the app goes on as if this were the only tab
     }
     // A tab that knows no account may be hers too: she used it as a guest and then signed in in the other one.
-    channel.onmessage = ({ data }: MessageEvent<Message>) =>
-      (!whose || data.accountId === whose) && hear(client, data);
+    channel.onmessage = ({ data }: MessageEvent<Message>) => {
+      if (!whose || data.accountId === whose) hear(client, data);
+      // Someone else has been signed in here, and this tab has not noticed.
+      else if (data.news === "signed out" || data.news === "deleted") emptyPages(client);
+    };
     channels.set(client, channel);
     return () => {
       channels.delete(client);
