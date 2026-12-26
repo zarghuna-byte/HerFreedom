@@ -43,7 +43,8 @@ export class ApiError extends Error {
 export const isUnclear = (error: ApiError | null) => error?.code === "offline" || error?.code === "server_error";
 
 /** For a request that somebody waits for: without a reply it ends after this time, as if there was no network. */
-export const timeLimit = () => AbortSignal.timeout(15_000);
+export const LIMIT_MS = 15_000;
+export const timeLimit = () => AbortSignal.timeout(LIMIT_MS);
 
 /**
  * What belongs to one person. Such a request says for which account it is, and the server refuses it when another one
