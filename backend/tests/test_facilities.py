@@ -288,6 +288,40 @@ def test_search_looks_in_places_and_facilities_and_shows_each_feature_once():
     assert [(place.id, place.kind) for place in found] == [("node-1", "bus_station"), ("node-2", "transport")]
 
 
+@pytest.mark.parametrize(
+    "q", ["Qissa Khwani", "qisa khwanni bazar", "QISSAKHWANI", "bazar qissa", "Qiss", "Qissa Khwani ke qareeb"]
+)
+def test_a_doubled_letter_is_the_same_as_a_single_one(q):
+    assert search(q, [make_place("node-1", "marketplace", "Qisa Khwani Bazaar")]) == ["Qisa Khwani Bazaar"]
+
+
+def test_a_doubled_letter_in_the_name_may_be_typed_once():
+    assert search("sadar", [make_place("node-1", "suburb", "صدر", name_en="Saddar")]) == ["صدر"]
+
+
+def test_the_typed_spelling_comes_before_the_other_one():
+    places = [
+        make_place("node-1", "suburb", "Sadar"),
+        make_place("node-2", "road", "Old Saddar Road"),
+        make_place("node-3", "suburb", "Saddar"),
+    ]
+    assert search("saddar", places) == ["Saddar", "Old Saddar Road", "Sadar"]
+    assert search("sadar", places) == ["Sadar", "Saddar", "Old Saddar Road"]
+    assert search("saddar", places, limit=2) == ["Saddar", "Old Saddar Road"]
+
+
+@pytest.mark.parametrize(
+    ("q", "name"),
+    [
+        ("street 55", "Street 5"),
+        ("اللہ چوک", "الہ چوک"),
+        ("aa", "Park"),  # one letter is not enough to search for
+    ],
+)
+def test_what_a_doubled_letter_does_not_find(q, name):
+    assert search(q, [make_place("node-1", "road", name)]) == []
+
+
 def test_the_nearest_area_tells_streets_with_one_name_apart():
     places = [
         make_place("node-1", "suburb", "صدر", lat=34.001, name_en="Saddar"),
@@ -682,6 +716,21 @@ CITY_STATION, CANTONMENT_STATION = "node-2432067850", "node-307633246"
 def test_ordinary_wording_finds_the_right_place(client, q, ids):
     found = [place["id"] for place in client.get("/api/places/search", params={"q": q}).json()]
     assert set(found[: len(ids)]) == set(ids)
+
+
+@pytest.mark.parametrize(
+    ("q", "name"),
+    [
+        ("Qissa Khwani", "Qisa Khwani Bazaar"),
+        ("Hajji Camp", "Haji Camp Adda"),
+        ("Jinah Park", "Jinnah Park"),
+        ("Shahi Baagh", "Shahi Bagh"),
+        ("Mahabbat Khan", "Mahabat Khan Mosque"),
+    ],
+)
+def test_a_well_known_place_is_found_with_another_spelling(client, q, name):
+    first = client.get("/api/places/search", params={"q": q}).json()[0]
+    assert (first["name_en"] or first["name"]) == name
 
 
 @pytest.mark.parametrize(
