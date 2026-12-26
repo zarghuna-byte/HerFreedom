@@ -24,8 +24,8 @@ for (const [width, height] of [
     test("nothing covers the button for a check-in when the page of an open trip has loaded", async ({ newPerson }) => {
       const page = await newPerson(await newAccount());
       await openTrip(page);
-      const { covered } = await page.getByRole("button", { name: "I'm OK" }).evaluate(lookAt);
-      expect(covered).toBe(0);
+      const { seen } = await page.getByRole("button", { name: "I'm OK" }).evaluate(lookAt);
+      expect(seen).toBe(1);
     });
   });
 }
@@ -74,12 +74,32 @@ async function openTrip(page: Page) {
 }
 
 /**
- * Gives the focus to each control of the page with the Tab key, and returns those that are partly covered then. What is
- * higher than the free part of the screen, such as a map, may be covered, but not completely. The text of a tooltip may
- * lie over its own button, when Escape closes it and she is still at the button then (WCAG 2.4.11).
+ * Goes through the page once, because a map far down loads only when she comes near it. The Tab key would be past it
+ * before its buttons and links are there.
+ */
+async function loadMaps(page: Page) {
+  await ready(page);
+  await page.evaluate(async () => {
+    const nextFrame = () => new Promise(requestAnimationFrame);
+    for (let top = 0; top < document.documentElement.scrollHeight; top += innerHeight) {
+      scrollTo(0, top);
+      await nextFrame();
+      await nextFrame();
+    }
+    scrollTo(0, 0);
+  });
+  await expect(page.getByText("The map loads when this part of the page is on the screen.")).toHaveCount(0);
+  await ready(page);
+}
+
+/**
+ * Gives the focus to each control of the page with the Tab key, and returns those that she does not see then, or that
+ * are partly covered. What is higher than the free part of the screen, such as a map, may be covered, but not
+ * completely. The text of a tooltip may lie over its own button, when Escape closes it and she is still at the button
+ * then (WCAG 2.4.11).
  */
 async function tabThrough(page: Page) {
-  await ready(page);
+  await loadMaps(page);
   const buttonsAtTheBottom = page.getByRole("button", { name: "Emergency", exact: true }).locator("..");
   const free = (await buttonsAtTheBottom.boundingBox())!.y;
   const stops = [];
@@ -100,7 +120,7 @@ async function tabThrough(page: Page) {
   await page.keyboard.press("Tab");
   await expect(page.getByRole("link", { name: "Skip to main content" })).toBeFocused();
   return stops.filter(
-    ({ height, covered, seen, hasFocus }) => !hasFocus || (height > free ? seen === 0 : covered > 0),
+    ({ height, covered, seen, hasFocus }) => !hasFocus || seen === 0 || (height <= free && covered > 0),
   );
 }
 
