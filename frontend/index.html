@@ -5,9 +5,53 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>SheRoute</title>
+    <style>
+      /* Only for the first page below. The style sheet of the app comes later, so the colours stand here again. */
+      body {
+        margin: 0;
+      }
+      .first-page {
+        box-sizing: border-box;
+        min-height: 100vh;
+        padding: 16px; /* not in rem, so that large text leaves room for the numbers */
+        background: #fff7fa;
+        color: #653a51;
+        font: 1.125rem/1.5 system-ui, sans-serif;
+      }
+      .first-page p {
+        max-width: 36rem;
+        margin: 0 0 12px;
+      }
+      .first-page a {
+        display: inline-block;
+        margin: 0 8px 12px 0;
+        padding: 12px 20px;
+        border-radius: 0.75rem;
+        background: #a9446e;
+        color: #fff;
+        font-weight: bold;
+      }
+    </style>
+    <noscript>
+      <style>
+        .first-page .waiting {
+          display: none;
+        }
+      </style>
+    </noscript>
   </head>
   <body>
-    <div id="root"></div>
+    <!-- The first page stands here until the app has loaded, and React replaces it. `src/first-page.ts` writes the
+         numbers into it. It has no heading: the browser tests take a heading as the sign that the app is there. -->
+    <div id="root">
+      <main class="first-page">
+        <p><strong>SheRoute</strong><span class="waiting"> is loading.</span></p>
+        <p>In an emergency, call:</p>
+        <!-- emergency numbers -->
+        <p class="waiting">If nothing changes for a while, check your internet connection and load the page again.</p>
+        <noscript><p>This page needs JavaScript. Switch it on in your browser and load the page again.</p></noscript>
+      </main>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

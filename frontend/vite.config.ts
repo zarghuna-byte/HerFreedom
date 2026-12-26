@@ -5,6 +5,9 @@ import react from "@vitejs/plugin-react";
 import type { Plugin } from "vite";
 import { defineConfig } from "vitest/config";
 
+import contacts from "./src/content/emergency-contacts.json" with { type: "json" };
+import { fillFirstPage } from "./src/first-page.ts";
+
 // The Makefile sets both ports.
 const apiPort = process.env.API_PORT ?? "8010";
 const webPort = Number(process.env.WEB_PORT ?? "5183");
@@ -31,6 +34,12 @@ function licencesOfStyles(packages: string[]): Plugin {
   };
 }
 
+/** Last, so that it finds the style sheet that Vite writes into the page. */
+const firstPage: Plugin = {
+  name: "first-page",
+  transformIndexHtml: { order: "post", handler: (html) => fillFirstPage(html, contacts) },
+};
+
 export default defineConfig({
   // One .env file for the whole project. Vite only passes on names that start with VITE_.
   envDir: "..",
@@ -39,6 +48,7 @@ export default defineConfig({
     react(),
     tailwindcss(),
     licencesOfStyles(["@fontsource-variable/bricolage-grotesque", "@fontsource-variable/figtree", "tailwindcss"]),
+    firstPage,
   ],
   server: {
     port: webPort,
