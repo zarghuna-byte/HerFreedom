@@ -98,7 +98,7 @@ stateDiagram-v2
   Held --> Public: next month, when enough are in the same square
 ```
 
-In words: nothing is public before a moderator has read it. Reports about harassment or worrying conditions wait longer, until the first of the next month and until several are in the same square. The text of a report is only for moderators, and it is deleted after a while. A moderator can change a decision later.
+In words: nothing is public before a moderator has read it. Reports about harassment or worrying conditions wait longer, until the first of the next month and until several are in the same square. Only moderators and whoever runs SheRoute can read the text of a report, and it is deleted after a while. A moderator can change a decision later.
 
 ## What the server keeps where
 
@@ -153,8 +153,9 @@ When it starts, it also loads the map in the background. Until that is ready, th
 | Searches for hotspots that run or wait. People with the same filters share one | 20 in all | 503 | `CALCULATIONS_AT_MOST` in `backend/api/map.py` |
 | Wrong trip links from one internet address | 60 in 1 minute | 429 for wrong links. A link that works still opens | `shared_trip_limiter` in `backend/main.py` |
 | Reports from one internet address | 5 in an hour | Nothing is refused. The report gets a mark, and moderators see it last | `REPORTS_PER_HOUR` in `backend/services/report_service.py` |
+| Size of one request, counted while it arrives | 64 KB | 413 | `MAX_BODY_BYTES` in `backend/api/body_limit.py` |
 
-A 429 has the code `rate_limited`, and a 503 has the code `too_busy`. Both come with a message in plain words.
+A 429 has the code `rate_limited`, a 503 has the code `too_busy` and a 413 has the code `invalid_input`. All come with a message in plain words.
 
 IPv6 addresses are counted in blocks of the size that one connection usually gets (/64).
 

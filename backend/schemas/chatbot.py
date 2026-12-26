@@ -4,6 +4,7 @@ from typing import Annotated, Literal, get_args
 
 from pydantic import BaseModel, BeforeValidator, StringConstraints
 
+from backend.schemas.common import whole_characters
 from backend.schemas.facilities import EmergencyContact
 
 AppPath = Literal[
@@ -16,11 +17,6 @@ APP_PATHS: tuple[str, ...] = get_args(AppPath)
 def known_page(value: object) -> object:
     """Drops every other address, such as a trip link, which is secret."""
     return value if value in APP_PATHS else None
-
-
-def whole_characters(value: object) -> object:
-    """Replaces half an emoji. A text box with a length limit can cut one in two."""
-    return value.encode("utf-16", "surrogatepass").decode("utf-16", "replace") if isinstance(value, str) else value
 
 
 class ChatMessage(BaseModel):

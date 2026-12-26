@@ -775,6 +775,27 @@ def test_no_number_for_walkways_when_none_is_mapped_and_most_is_not_known():
     assert (a_little.available, a_little.value) == (True, 2)
 
 
+def test_no_number_for_lighting_when_none_is_marked_as_lit_and_most_is_not_known():
+    def lighting(yes: float, no: float):
+        corners = [(0, yes, "yes"), (yes, yes + no, "no"), (yes + no, 1000, "unknown")]
+        streets = [street(None, (begin, 0), (end, 0), lit=value) for begin, end, value in corners if begin < end]
+        return indicator(ask(streets).options[0], "lighting")
+
+    unclear = lighting(yes=0, no=400)
+    assert (unclear.available, unclear.value, unclear.evidence.coverage) == (False, None, pytest.approx(0.4))
+    assert unclear.plain == "The map does not say for 60% of this route. 40% is marked as not lit."
+    assert lighting(yes=0, no=5).plain == (
+        "The map does not say for more than 99% of this route. Less than 1% is marked as not lit."
+    )
+    mostly_known = lighting(yes=0, no=600)
+    assert (mostly_known.available, mostly_known.value) == (True, 0)
+    assert mostly_known.plain == (
+        "0% of this route is marked as lit. 60% is marked as not lit. For 40% the map does not say."
+    )
+    a_little = lighting(yes=20, no=0)
+    assert (a_little.available, a_little.value) == (True, 2)
+
+
 def test_a_little_known_lighting_does_not_look_like_a_lit_route():
     [option] = ask([street("One", (0, 0), (40, 0), lit="yes"), street("Two", (40, 0), (1000, 0))]).options
     lighting = indicator(option, "lighting")

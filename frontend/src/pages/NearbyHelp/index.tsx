@@ -182,6 +182,7 @@ export default function NearbyHelp() {
       </p>
       <p className="mt-2 text-sm">
         Not every hospital or clinic has emergency care. Distances are in a straight line, not along the streets.
+        “Directions” opens OpenStreetMap with the place as the destination. You type your start there.
       </p>
       <TypeFilter ticked={ticked} onTick={tick} />
 

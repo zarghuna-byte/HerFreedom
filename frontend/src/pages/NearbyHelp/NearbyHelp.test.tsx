@@ -684,6 +684,12 @@ test("the places around her are forgotten when she leaves the page", async () =>
   expect(asked[1]).toEqual(asked[0]);
 });
 
+test("the page says once, near the list, that directions open without a start", async () => {
+  const { main } = await openPage();
+  const line = main.getByText(/“Directions” opens OpenStreetMap with the place as the destination\. You type your start there\./);
+  expect(line.closest("section")).toBe(main.getByRole("heading", { name: "Listed places" }).closest("section"));
+});
+
 test("the page does not promise emergency care", async () => {
   const { main } = await openPage();
   expect(main.getByText(/Not every hospital or clinic has emergency care\./)).toBeDefined();

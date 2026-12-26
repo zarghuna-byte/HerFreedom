@@ -266,18 +266,27 @@ test("each time “Try again” of the account fails too, this is said", async (
   const { user } = renderApp("/app/route");
   await pageLoads();
   const retry = await screen.findByRole("button", { name: "Account not loaded. Try again" });
-  const said = () => screen.queryAllByRole("status").map((status) => status.textContent);
-  expect(said()).not.toContain("Account still not loaded.");
+  const status = retry.nextElementSibling!;
+  expect(status.getAttribute("role")).toBe("status");
+  expect(status.textContent).toBe("");
+  // Each text that a screen reader can hear, also one that is there for a moment only.
+  const said: (string | null)[] = [];
+  const observer = new MutationObserver(() => said.push(status.textContent));
+  observer.observe(status, { childList: true, characterData: true, subtree: true });
 
-  for (let time = 1; time <= 2; time++) {
-    const answer = holdAnswer();
-    await user.click(retry);
-    // Empty while it asks. So the same words are new to a screen reader the next time.
-    await waitFor(() => expect(retry.getAttribute("aria-busy")).toBe("true"));
-    expect(said()).not.toContain("Account still not loaded.");
-    await answer(new TypeError("Failed to fetch"));
-    await waitFor(() => expect(said()).toContain("Account still not loaded."));
-  }
+  let answer = holdAnswer();
+  await user.click(retry);
+  await waitFor(() => expect(retry.getAttribute("aria-busy")).toBe("true"));
+  expect(said).toEqual([]); // the app has no answer yet
+  await answer(new TypeError("Failed to fetch"));
+  await waitFor(() => expect(said).toEqual(["Account still not loaded."]));
+
+  // Empty while it asks. So the same words are new to a screen reader the next time.
+  answer = holdAnswer();
+  await user.click(retry);
+  await waitFor(() => expect(said).toEqual(["Account still not loaded.", ""]));
+  await answer(new TypeError("Failed to fetch"));
+  await waitFor(() => expect(said).toEqual(["Account still not loaded.", "", "Account still not loaded."]));
 });
 
 test("“Try again” of the account keeps the focus while it asks, and gives it to the link that takes its place", async () => {

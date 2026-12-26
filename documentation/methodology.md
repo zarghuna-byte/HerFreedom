@@ -7,7 +7,7 @@ How SheRoute gets from data to what it shows. The numbers here are results, and 
 SheRoute describes what is recorded. It does not judge a place.
 
 - **No verdict.** No route, street or area is called safe or unsafe, and there is no safety score.
-- **Missing data is never good news.** A street without a mapped street light is "not mapped", not "unlit" and not "lit". No reports does not mean lower risk.
+- **Missing data is not shown as good news.** A street without a mapped street light is "not mapped", not "unlit" and not "lit". No reports does not mean lower risk. There is one exception, [when routes are compared](#comparing-routes): a street where nobody mapped a walkway counts halfway between a street with one and a street that is marked as having none. So SheRoute can recommend a route that the map knows little about.
 - **Each result says how much is known.** Under "Why am I seeing this?" or beside the result stand the source, the date, how complete the data is, and what is missing.
 - **Completeness is rounded down,** so that it never looks better than it is.
 
@@ -122,6 +122,8 @@ The main score is **macro-F1**. It goes from zero to one, and it is high only wh
 | Always the most common severity: balanced accuracy | 0.333 | `classifier.models.majority_class.balanced_accuracy` |
 | Fatal collisions that the forest found | 36% | `classifier.models.random_forest.per_class.0.recall` |
 | Share of its "fatal" answers that were right | 6.2% | `classifier.models.random_forest.per_class.0.precision` |
+
+The comparison of the two models favours the forest a little. The forest could choose from twelve settings, and the best one was at the edge of what was tried. Logistic regression had one fixed setting.
 
 **The model is weak.** It is better than both simple methods on macro-F1, but it cannot reliably tell which severity the police recorded. When it says "fatal", it is nearly always wrong. Nobody should use it for a decision.
 

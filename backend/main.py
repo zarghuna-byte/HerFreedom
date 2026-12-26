@@ -24,6 +24,7 @@ from backend.api import (
     shared_trips,
     trips,
 )
+from backend.api.body_limit import BodyLimitMiddleware
 from backend.api.crash_log import hide_background_error_messages, hide_error_messages
 from backend.api.errors import BY_STATUS, ApiError, add_error_handlers
 from backend.api.geo_deps import load_in_background
@@ -82,6 +83,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.report_limit = ReportLimit()
     app.state.route_limiter = RateLimiter(limit=30, window_s=60)
     app.state.shared_trip_limiter = RateLimiter(limit=60, window_s=60)
+    # The last one here sees a request first.
+    app.add_middleware(BodyLimitMiddleware)
     app.add_middleware(OriginCheckMiddleware, allowed_origins=settings.allowed_origins)
     app.add_middleware(SecurityHeadersMiddleware, tile_host=settings.tile_host)
     add_error_handlers(app)

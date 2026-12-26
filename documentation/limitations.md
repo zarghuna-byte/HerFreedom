@@ -31,6 +31,7 @@ Some numbers below come from trials with made-up data on one laptop during devel
 ## Community reports
 
 - **Few reports do not mean lower risk.** Most events are never reported. A new installation has no reports at all.
+- **Reports without a text can count as one.** Two people can report the same thing in the same map square, on the same day and in the same part of the day. When neither wrote a text, SheRoute cannot tell their reports from one report that was sent twice, and it keeps only the first. So the real number can be higher.
 - **Planted reports can make an area visible.** Somebody who sends several false reports that a moderator believes can make an area look bad. Moderators should look for reports that are alike.
 - **Sensitive reports come late.** Reports about harassment or worrying conditions appear in the next month at the earliest. When fewer than three are in the same square, they may never appear.
 - **A decision from an old page overrules a colleague without a warning.** When two moderators have the same report open, the last decision counts. Load the page again before you decide.

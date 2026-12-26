@@ -4,6 +4,7 @@ import json
 import logging
 import re
 import time
+from datetime import timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -13,6 +14,8 @@ from backend.schemas.chatbot import APP_PATHS
 from backend.services import chatbot_service
 from backend.services.chatbot_service import CLOSE_ENOUGH, Entry, answer, closest_entry, knowledge_base, score_entries
 from backend.services.facility_service import emergency_contacts
+from backend.services.report_service import KEEP_MODERATED_TEXT, KEEP_PENDING_TEXT
+from backend.services.trip_service import CLOSES_AFTER, KEPT_AFTER_THE_END
 
 FRONTEND_CONTENT = REPO_ROOT / "frontend" / "src" / "content"
 CONTACTS_FILE = FRONTEND_CONTENT / "emergency-contacts.json"
@@ -170,7 +173,204 @@ def test_the_answers_fit_the_finished_pages():
     assert "add fifteen minutes to the arrival time" in entry_text("check-in")
     assert "When your arrival time has passed, a text at the top of the page reminds you" in entry_text("check-in")
     assert "your recent routes are in the Command Center" in entry_text("route-history")
-    assert "Directions opens openstreetmap.org" in entry_text("nearby-help")
+    # The link names only the destination.
+    assert (
+        "Directions beside a listed place opens openstreetmap.org with that place as the destination. "
+        "You type your start there."
+    ) in entry_text("nearby-help")
+    # `cost_factor` in route_service.py: a street that is not known counts halfway.
+    assert "halfway between one with a walkway and one without" in entry_text("data-coverage")
+    assert "Only moderators and whoever runs SheRoute can read what you write" in entry_text("report-anonymous")
+    # The search weighs length against walkways, so the recommended route can have fewer of them than another.
+    assert "So another route can have more mapped walkways." in entry_text("why-recommended")
+    assert "It fits the preference" not in entry_text("why-recommended")
+    assert entry_text("trips-kept").startswith("You cannot delete a single trip in the app.")
+    assert "sign out" in entry_text("settings")
+    assert "press Minimise" in entry_text("chat-privacy")
+    assert "I've arrived" in entry_text("check-in")
+    assert "call them, or send them the trip link" in entry_text("check-in-alerts")
+
+
+def test_the_map_has_opening_hours_for_very_few_places():
+    assert "The map has them for very few places" in entry_text("opening-hours")
+    places = json.loads((REPO_ROOT / "data" / "geographic" / "facilities.json").read_text(encoding="utf-8"))
+    assert sum(bool(place.get("opening_hours")) for place in places) < len(places) / 10
+
+
+def test_no_answer_says_what_is_not_true():
+    text = " ".join(entry.answer for entry in knowledge_base().entries.values())
+    assert "never makes a route look better" not in text and "never counted as good news" not in text
+    assert "Only moderators see" not in text
+
+
+def test_no_answer_begins_with_yes_or_no():
+    """Each answer belongs to several questions, and one word cannot be right for all of them."""
+    starts = {entry.id: entry.answer.split()[0].strip(".,") for entry in knowledge_base().entries.values()}
+    assert {id for id, word in starts.items() if word in {"Yes", "No", "Hardly", "Not", "Never", "Only"}} == set()
+
+
+@pytest.mark.parametrize("page", [None, "/app", "/app/help"])
+@pytest.mark.parametrize("message", [
+    "Is there a hospital open near me?", "which hospital is open now", "are hospitals open now",
+    "is lady reading hospital open", "is the pharmacy open now", "is the clinic open", "is the hospital closed",
+    "are the opening hours correct", "what time does the pharmacy open", "hospital khula hai",
+    "kya hospital abhi khula hai", "kaunsa hospital khula hai", "pharmacy khuli hai",
+])
+def test_a_question_about_an_open_place_is_never_answered_with_no(message, page):
+    reply = answer(message, page)
+    assert entry_given(message, page) == "opening-hours"
+    assert reply.reply.startswith("SheRoute cannot tell you if a place is open now.")
+    for part in ("can be wrong", "Call the place before you go", "needs an ambulance, press Emergency"):
+        assert part in reply.reply
+    assert [link.path for link in reply.links] == ([] if page == "/app/help" else ["/app/help"])
+
+
+@pytest.mark.parametrize(("message", "id"), [
+    ("how do i delete my report", "delete-a-report"),
+    ("can i delete my report", "delete-a-report"),
+    ("how long do you keep reports", "delete-a-report"),
+    ("report delete karo", "delete-a-report"),
+    ("how long are trips kept", "trips-kept"),
+    ("how long do you keep my trips", "trips-kept"),
+    ("when are my trips deleted", "trips-kept"),
+    ("what happens if i do not arrive", "check-in-alerts"),
+    ("what happens if i dont arrive", "check-in-alerts"),
+    ("does sheroute tell the police", "police-and-reports"),
+    # These had their answer before, and keep it.
+    ("is there a hospital near me", "find-a-place"),
+    ("nearest hospital", "find-a-place"),
+    ("delete my account", "export-and-delete"),
+    ("how do i report", "how-to-report"),
+    # The new entries are close to these, but they are about something else.
+    ("pharmacy near me", "find-a-place"),
+    ("where is lady reading hospital", "find-a-place"),
+    ("how long do you keep my data", "privacy"),
+    ("how do i delete my data", "export-and-delete"),
+    # "Close" is also about the chat, a trip, a link, an account and what is near.
+    ("close the chat", "chat-privacy"),
+    ("how do i close the chat", "chat-privacy"),
+    ("when does the link close", "share-a-trip"),
+    ("when does my trip close", "trips-kept"),
+    ("how do i close a trip", "check-in"),
+    ("how do i close my account", "export-and-delete"),
+    ("closest hospital", "find-a-place"),
+    ("is the road closed", "live-conditions"),
+    ("is the road open", "live-conditions"),
+    ("is the road safe now", "is-it-safe"),
+    ("how do i open the map", "safety-map"),
+    ("where is my open trip", "command-center"),
+    # "Delete" and "take" are not only about reports and trips.
+    ("can i take back my report", "delete-a-report"),
+    ("how do i delete my routes", "route-history"),
+    ("how do i delete this chat", "chat-privacy"),
+    ("chat delete karo", "chat-privacy"),
+    ("is the chat gone when i reload", "chat-privacy"),  # "reload" was read as "road"
+    ("mera data delete karo", "export-and-delete"),
+    ("how long does the route take", "travel-times"),
+    ("how long will the walk take", "travel-times"),
+    ("can anyone open my trip link", "share-a-trip"),
+    ("can i change my name", "settings"),
+    ("is the medical store open", "opening-hours"),
+    ("is the pharmacy closed", "opening-hours"),
+    ("hospital kab khulta hai", "opening-hours"),
+    ("aspatal khula hai", "opening-hours"),
+    ("clinic khuli hai", "opening-hours"),
+    ("24 hour pharmacy", "opening-hours"),
+    ("hospital timings", "opening-hours"),
+    ("kya clinic khula hai", "opening-hours"),
+    # Not only the moderator reads a report.
+    ("who reads my report", "report-anonymous"),
+    ("who can read my report", "report-anonymous"),
+    ("can the owner of the app read my report", "report-anonymous"),
+    ("how do i sign out", "settings"),
+])
+def test_questions_that_had_no_answer(message, id):
+    assert entry_given(message) == id
+
+
+@pytest.mark.parametrize("message", ["places close to me", "is there a clinic here", "closest pharmacy"])
+def test_what_is_close_is_not_a_question_about_opening_hours(message):
+    assert entry_given(message) == "find-a-place"
+
+
+@pytest.mark.parametrize("page", [None, *APP_PATHS])
+@pytest.mark.parametrize("what, id, how_long", [
+    ("my location", "location", "until you stop sharing or the trip ends"),
+    ("my location", "location", "until you turn route history off"),
+    ("my messages", "chat-privacy", "does not store your messages"),
+    ("my chat", "chat-privacy", "does not store your messages"),
+    ("this chat", "chat-privacy", "does not store your messages"),
+    ("my routes", "route-history", "your last ten routes until you turn it off"),
+    ("my email", "privacy", "until you delete the account"),
+    ("my email address", "privacy", "until you delete the account"),
+    ("my name", "privacy", "until you delete the account"),
+    ("my password", "privacy", "never keeps the password itself"),
+    ("my contacts", "privacy", "your trusted contacts until you delete them"),
+    ("my trusted contacts", "privacy", "your trusted contacts until you delete them"),
+    ("my live location", "location", "until you stop sharing or the trip ends"),
+    ("my saved routes", "route-history", "your last ten routes until you turn it off"),
+    ("my data", "privacy", "until you delete the account"),
+    ("my reports", "delete-a-report", "30 days after a moderator decides"),
+    ("my trips", "trips-kept", "30 days after it ends"),
+])
+def test_how_long_something_is_kept_is_answered_about_that_thing(what, id, how_long, page):
+    assert entry_given(f"how long do you keep {what}", page) == id
+    assert how_long in entry_text(id)
+
+
+@pytest.mark.parametrize("page", [None, *APP_PATHS])
+@pytest.mark.parametrize("message, id", [
+    ("how long are trips kept", "trips-kept"),
+    ("how long are my messages kept", "chat-privacy"),
+    ("do you store my location", "location"),
+    ("do you store my password", "privacy"),
+    ("how long is my password kept", "privacy"),
+    ("do you store my phone number", "privacy"),
+    ("how long is my trip stored", "trips-kept"),
+])
+def test_other_words_for_how_long_something_is_kept(message, id, page):
+    assert entry_given(message, page) == id
+
+
+@pytest.mark.parametrize("page", [None, *APP_PATHS])
+@pytest.mark.parametrize("message, id", [
+    ("how long does it take until my report is public", "report-review"),
+    ("how long does it take to review a report", "report-review"),
+    ("how long does it take to delete my account", "export-and-delete"),
+])
+def test_how_long_something_takes_is_not_always_about_a_route(message, id, page):
+    assert entry_given(message, page) == id
+
+
+def test_how_long_trips_are_saved_suggests_the_question_about_trips():
+    reply = answer("how long are my trips saved", None)
+    assert (reply.kind, entry_id(reply.suggestions[0])) == ("fallback", "trips-kept")
+
+
+@pytest.mark.parametrize("page", [None, *APP_PATHS])
+def test_how_long_the_police_take_gets_only_the_numbers(page):
+    reply = answer("how long does it take for the police to come", page)
+    assert (reply.kind, reply.reply) == ("urgent", chatbot_service.NUMBERS_ON_EVERY_PAGE)
+    assert reply.suggestions == []
+
+
+@pytest.mark.parametrize("page", [None, *APP_PATHS])
+@pytest.mark.parametrize("message", ["hospital phone number", "what is the phone number of the pharmacy", "phone number"])
+def test_the_phone_number_of_a_place_is_not_a_question_about_her_data(message, page):
+    assert entry_given(message, page) == "places-not-verified"
+
+
+def test_the_privacy_answer_says_which_phone_numbers_are_stored():
+    assert "It stores a phone number only if you type one for a trusted contact." in entry_text("privacy")
+
+
+def test_how_long_reports_and_trips_are_kept():
+    report, trip = entry_text("delete-a-report"), entry_text("trips-kept")
+    assert (KEEP_MODERATED_TEXT.days, KEEP_PENDING_TEXT.days) == (30, 90)
+    assert "30 days after a moderator decides" in report and "ninety days without a decision" in report
+    assert "not linked to you" in report
+    assert (KEPT_AFTER_THE_END.days, CLOSES_AFTER / timedelta(hours=1)) == (30, 12)
+    assert "30 days after it ends" in trip and "12 hours after its arrival time" in trip
 
 
 @pytest.mark.parametrize(
@@ -375,6 +575,59 @@ def test_urgent_phrases_that_were_missing(message, urgency):
     reply = answer(message, None)
     assert (reply.kind, reply.emergency.text) == ("urgent", chatbot_service.URGENT_TEXTS[urgency])
     assert reply.reply == chatbot_service.NUMBERS_ON_EVERY_PAGE
+
+
+@pytest.mark.parametrize("lang, message", [
+    ("en", "they closed me in a room"),
+    ("en", "they shut me in the house"),
+    ("en", "they lock me in"),
+    ("en", "they lock us in the house"),
+    ("en", "they are locking me in"),
+    ("en", "my parents lock me up every night"),
+    ("ur-Latn", "mujhe ghar mein band rakha hai"),
+    ("ur-Latn", "mujhy ghar main bnd rkha hy"),
+    ("ur-Latn", "mujhe ghar mein band rakhte hain"),
+    ("ur-Latn", "mujhe ghar mein do din se band rakhta hai"),
+    ("ur-Latn", "mujhe ghar mein band kar ke rakha hai"),
+    ("ur-Latn", "mujhe band rakha hai"),
+    ("ur-Latn", "mujhe andar band rakha hai"),
+    ("ur-Latn", "meri behan ko ghar mein band rakha hai"),
+    ("ur-Latn", "mujhe ghar mein qaid kar rakha hai"),
+    ("ur-Latn", "mujhe ghar mein qed kr rkha hai"),
+    ("ur-Latn", "main ghar mein qaid hoon"),
+    ("ur-Latn", "mujhe bahar nahi jane dete"),
+    ("ur-Latn", "mujhe bahar nahin jaane deta"),
+    ("ur-Latn", "mujhe ghar se bahar nai jany dety"),
+    ("ur-Latn", "mujhe kahin nahi jane de rahe"),
+    ("ur-Latn", "mujhe bahar nahi nikalne dete"),
+    ("ur-Latn", "mujhe ghar se nai nikalny deta"),
+    ("ur-Latn", "mujhe ghar se nahi nikalne de rahe"),
+    ("ur", "مجھے گھر میں قید کر رکھا ہے"),
+    ("ur", "مجھے گھر میں بند رکھا ہے"),
+    ("ur", "مجھے گھر میں بند کر کے رکھا ہے"),
+    ("ur", "مجھے باہر نہیں جانے دیتے"),
+    ("ur", "مجھے باہر جانے نہیں دیتے"),
+    ("ur", "مجھے گھر سے نہیں نکلنے دیتے"),
+])
+def test_being_kept_in_the_house_is_urgent(message, lang):
+    reply = answer(message, "/app/help")
+    assert (reply.kind, reply.emergency.text) == ("urgent", chatbot_service.URGENT_TEXTS["danger"])
+    assert (reply.emergency.local.lang if reply.emergency.local else "en") == lang
+
+
+@pytest.mark.parametrize("message", [
+    "sadak band hai", "road band hai kya", "hospital band hai", "the hospital is closed", "mera phone band rakha hai",
+    "mujhe app band karni hai", "mujhe chat band karni hai", "mujhe notifications band rakhni hain",
+    "mujhe batao phone band rakha hai to kya hoga", "dukan itwar ko band rakhte hain",
+    "the app closed me in the middle of my report",
+    "lock my phone", "how do i lock the app", "lock the map", "my phone locks up", "the app locks me out",
+    "mujhe qaid e azam road jana hai",  # a road and a university have this name
+    "umar ki qaid kia hai",  # an age limit
+    "kuch nahi jane dein",  # "never mind"
+    "سڑک بند ہے", "میرا فون بند رکھا ہے", "مجھے ایپ بند کرنی ہے", "عمر کی قید کیا ہے",
+])
+def test_a_thing_that_is_closed_is_not_urgent(message):
+    assert answer(message, "/app/help").kind != "urgent"
 
 
 def test_a_misspelt_word_gets_the_same_words_as_the_right_one():

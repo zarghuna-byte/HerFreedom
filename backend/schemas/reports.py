@@ -1,9 +1,10 @@
 """What the report and moderation endpoints take and return."""
 
 import datetime as dt
+import re
 from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, StringConstraints, model_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, StringConstraints, model_validator
 
 from backend.database.reports import (
     MAX_DESCRIPTION,
@@ -13,7 +14,13 @@ from backend.database.reports import (
     TimeBand,
     Verification,
 )
-from backend.schemas.common import Point
+from backend.schemas.common import CONTROL, Point, whole_characters
+
+
+def readable(value: object) -> object:
+    """Replaces what no page can show. A copied text can bring such marks, and she would not know what is wrong."""
+    text = whole_characters(value)
+    return re.sub(rf"(?![\n\r\t])[{CONTROL}]", " ", text) if isinstance(text, str) else text
 
 
 class NewReport(BaseModel):
@@ -25,8 +32,12 @@ class NewReport(BaseModel):
     # The local time in Peshawar, or only the part of the day. Exactly one of the two.
     time: dt.time | None = None
     time_band: TimeBand | None = None
-    description: Annotated[str, StringConstraints(strip_whitespace=True, max_length=MAX_DESCRIPTION)] | None = None
-    supporting_text: Annotated[str, StringConstraints(strip_whitespace=True, max_length=MAX_SUPPORTING_TEXT)] | None = None
+    description: Annotated[
+        str, StringConstraints(strip_whitespace=True, max_length=MAX_DESCRIPTION), BeforeValidator(readable)
+    ] | None = None
+    supporting_text: Annotated[
+        str, StringConstraints(strip_whitespace=True, max_length=MAX_SUPPORTING_TEXT), BeforeValidator(readable)
+    ] | None = None
     # A trap for bots. The form hides this field, so a person leaves it empty.
     extra_notes: str = ""
 

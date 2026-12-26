@@ -9,11 +9,13 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi import FastAPI, Request, Response
+from fastapi.responses import FileResponse
 from fastapi.routing import iter_route_contexts
 from fastapi.testclient import TestClient
 from pydantic import BaseModel
 from sqlalchemy import update
 
+from backend.api.body_limit import MAX_BODY_BYTES
 from backend.api.crash_log import crash_report
 from backend.api.deps import CurrentUser, Moderator, OptionalUser, client_address
 from backend.api.security_headers import SecurityHeadersMiddleware
@@ -254,6 +256,116 @@ def test_changes_from_our_own_pages_and_tools_are_allowed(client, headers):
 
 def test_reading_is_not_limited_by_origin(client):
     assert client.get("/api/health", headers={"Origin": "https://evil.example"}).status_code == 200
+
+
+# Requests that are too large
+
+
+def send_chunks(app: FastAPI, chunks: list[bytes], to: str = "POST /api/reports", **headers: str) -> tuple[Response, int]:
+    """Send a report in pieces, like a server gets it. Gives the reply and how many pieces were read."""
+    method, path = to.split()
+    sent = {"content-type": "application/json", **{name.replace("_", "-"): value for name, value in headers.items()}}
+    scope = {
+        "type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "scheme": "http", "method": method,
+        "path": path, "raw_path": path.encode(), "query_string": b"", "root_path": "",
+        "headers": [(name.encode(), value.encode()) for name, value in sent.items()],
+        "client": ("203.0.113.9", 50000), "server": ("testserver", 80),
+    }
+    left = list(chunks)
+    reply = Response()
+
+    async def receive():
+        if not left:
+            await asyncio.Event().wait()  # everything is sent, and the browser stays for the reply
+        return {"type": "http.request", "body": left.pop(0), "more_body": bool(left)}
+
+    async def send(message):
+        if message["type"] == "http.response.start":
+            reply.status_code, reply.raw_headers = message["status"], message["headers"]
+        else:
+            reply.body += message.get("body", b"")
+
+    asyncio.run(app(scope, receive, send))
+    return reply, len(chunks) - len(left)
+
+
+def report_of(size: int) -> bytes:
+    """A good report with spaces around it, so that it has this many bytes."""
+    report = {"category": "other", "point": {"lat": 34.01, "lon": 71.55}, "happened_on": "2026-01-14", "time": "14:37"}
+    return json.dumps(report).encode().ljust(size)
+
+
+def assert_too_long(reply) -> None:
+    assert reply.status_code == 413
+    assert json.loads(reply.body) == {
+        "detail": {
+            "code": "invalid_input", "message": "What you sent is too long. Please make it shorter and try again.",
+        }
+    }
+    assert "frame-ancestors 'none'" in reply.headers["Content-Security-Policy"]
+    assert reply.headers["Cache-Control"] == "no-store"
+
+
+KILOBYTE = b" " * 1024
+
+
+@pytest.mark.parametrize("chunks, headers, most_read", [
+    ([KILOBYTE] * 1000, {"content_length": str(MAX_BODY_BYTES + 1)}, 0),  # refused before anything is read
+    ([KILOBYTE] * 1000, {"content_length": "9" * 5000}, 65),
+    ([KILOBYTE] * 1000, {}, 65),
+    ([KILOBYTE] * 1000, {"content_length": "10"}, 65),
+    ([KILOBYTE] * 1000, {"content_length": "ten"}, 65),
+    ([KILOBYTE] * 64 + [b"x"], {}, 65),
+])
+def test_a_request_that_is_too_large_is_not_read_to_its_end(app, client, clock, chunks, headers, most_read):
+    reply, read = send_chunks(app, chunks, **headers)
+    assert_too_long(reply)
+    assert read <= most_read
+    # The next person is served as always.
+    assert send_chunks(app, [report_of(200)])[0].status_code == 201
+
+
+def test_a_long_body_for_a_page_leaves_no_error_in_the_log(app, tmp_path):
+    """A page is on its way while the body still arrives, so the size is noticed too late for a 413."""
+    page = tmp_path / "page.html"
+    page.write_text("<p>A page</p>" * 100_000)
+
+    @app.get("/probe")
+    def probe():
+        return FileResponse(page)
+
+    reply, _ = send_chunks(app, [KILOBYTE] * 1000, to="GET /probe")  # an error would come out here
+    assert (reply.status_code, reply.body) == (200, page.read_bytes())
+
+
+def test_what_is_over_the_limit_is_thrown_away_when_a_page_is_asked_for(app):
+    @app.get("/probe")
+    async def probe(request: Request):
+        return {"read": len(await request.body())}
+
+    reply, _ = send_chunks(app, [KILOBYTE] * 1000, to="GET /probe")
+    assert json.loads(reply.body) == {"read": MAX_BODY_BYTES}
+
+
+@pytest.mark.parametrize("headers", [{}, {"content_length": str(MAX_BODY_BYTES)}])
+def test_a_request_of_exactly_the_largest_size_is_read(app, client, clock, headers):
+    body = report_of(MAX_BODY_BYTES)
+    reply, _ = send_chunks(app, [body[:1000], body[1000:]], **headers)
+    assert reply.status_code == 201
+
+
+@pytest.mark.parametrize("as_codes", [True, False])  # an emoji is 12 bytes when it is written as two \uXXXX codes
+@pytest.mark.parametrize("letter", ["م", "🌙"])
+def test_the_longest_report_in_any_script_is_small_enough(client, clock, letter, as_codes):
+    report = json.loads(report_of(0)) | {"description": letter * 1000, "supporting_text": letter * 500}
+    body = json.dumps(report, ensure_ascii=as_codes).encode()
+    reply = client.post("/api/reports", content=body, headers={"Content-Type": "application/json"})
+    assert reply.status_code == 201
+
+
+def test_a_foreign_origin_is_refused_before_the_size_is_looked_at(app, client):
+    reply, read = send_chunks(app, [KILOBYTE] * 1000, origin="https://evil.example", content_length="1024000")
+    assert (reply.status_code, json.loads(reply.body)["detail"]["code"], read) == (403, "bad_origin", 0)
 
 
 # Nothing from the API stays on a shared device

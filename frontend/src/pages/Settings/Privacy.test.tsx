@@ -37,6 +37,7 @@ test.each([
   ["why it keeps them, without a promise that they open again", /So that you can see what you compared\./],
   ["the area of a report", /about 250 m/],
   ["the text of a report", /30 days after the decision, or after 90 days without one/],
+  ["who can read the text of a report", /Only moderators and whoever runs SheRoute can read the text\./],
   ["reports and accounts", /not linked to an account.*So you cannot see it again or take it back\./],
   ["Rumi", /write to Rumi/],
   ["counters against abuse", /only in the server’s memory/],

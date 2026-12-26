@@ -7,6 +7,13 @@ from pydantic import BaseModel
 
 EvidenceLevel = Literal["high", "partial", "low", "none"]
 
+CONTROL = r"\x00-\x1f\x7f-\x9f"  # line breaks, tabs and other characters that do not show
+
+
+def whole_characters(value: object) -> object:
+    """Replaces half an emoji. A text box with a length limit can cut one in two."""
+    return value.encode("utf-16", "surrogatepass").decode("utf-16", "replace") if isinstance(value, str) else value
+
 
 class Point(BaseModel):
     lat: float
