@@ -127,6 +127,11 @@ test("a guest's page says nothing about whose it is", async () => {
   expect(await sentFor(() => api.post("/api/trips/checkin", {}))).toBeNull();
 });
 
+test("a query of a page that knows nobody says nothing, also when the page has changed since", async () => {
+  setShownAccount(ACCOUNT);
+  expect(await sentFor(() => api.get("/api/dashboard/summary", { account: null }))).toBeNull();
+});
+
 test("a request that was meant for one account stays for that account", async () => {
   setShownAccount({ ...ACCOUNT, id: "account-2" });
   expect(await sentFor(() => api.post("/api/trips/checkin", {}, { account: ACCOUNT.id }))).toBe(ACCOUNT.id);

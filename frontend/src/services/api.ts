@@ -91,9 +91,10 @@ type Options = {
   /**
    * The id of the account that the request is for. A query for personal data must give the one that is in its key: it
    * can ask again after the page has changed. A press has it by itself: that of the page when it goes out. A press that
-   * waits for its turn gives it too, and so does a path that is personal only sometimes.
+   * waits for its turn gives it too, and so does a path that is personal only sometimes. `null` is for a query of a
+   * page that knows nobody: its request does not say whose it is.
    */
-  account?: string;
+  account?: string | null;
 };
 
 type RequestOptions = Options & {
@@ -107,9 +108,9 @@ async function request<T>(method: string, path: string, body: unknown, options: 
   if (isPersonal && method === "GET" && options.account === undefined) {
     throw new Error(`Say for which account this is: ${path}`);
   }
-  const account = options.account ?? (isPersonal ? shown?.id : undefined);
+  const account = options.account === undefined && isPersonal ? shown?.id : options.account;
   const headers = new Headers();
-  if (account !== undefined) headers.set("X-SheRoute-Account", account);
+  if (account) headers.set("X-SheRoute-Account", account);
   const init: RequestInit = { method, signal, credentials, headers };
   if (body !== undefined) {
     headers.set("Content-Type", "application/json");

@@ -157,6 +157,22 @@ def test_the_answers_keep_to_what_sheroute_really_does():
     assert "does not mean lower risk" in entry_text("no-reports")
 
 
+def test_the_answers_fit_the_finished_pages():
+    overview = entry_text("command-center")
+    assert "near you" not in overview  # it asks for no location
+    assert "saved routes" not in overview
+    assert "your open trip, and your recent routes if route history is on" in overview
+    for name in ("SafeRoute", "Nearby Help", "Safety Check-in"):
+        assert name in overview
+    assert "As soon as there are public reports, you can download them" in entry_text("insights")
+    # `Reminders` of Safety Check-in, and its only button that changes the arrival time
+    assert "only while you look at SheRoute in the same tab" in entry_text("check-in")
+    assert "add fifteen minutes to the arrival time" in entry_text("check-in")
+    assert "When your arrival time has passed, a text at the top of the page reminds you" in entry_text("check-in")
+    assert "your recent routes are in the Command Center" in entry_text("route-history")
+    assert "Directions opens openstreetmap.org" in entry_text("nearby-help")
+
+
 @pytest.mark.parametrize(
     ("message", "id"),
     [

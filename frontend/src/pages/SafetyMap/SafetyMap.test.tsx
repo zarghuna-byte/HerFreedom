@@ -451,6 +451,20 @@ test("a chosen square or group that is gone after the reports load again says so
   expect(onMap.queryAllByRole("button", { pressed: true })).toEqual([]);
 });
 
+test("with a filter on, the words about a square that is gone speak only of reports that match it", async () => {
+  let reports = REPORTS;
+  const { chosen, comeBack, main, onMap, user } = await openPage({ incidents: () => incidents(reports) });
+  await user.selectOptions(main.getByRole("combobox", { name: "Time of day" }), "evening");
+  fireEvent.click(await onMap.findByRole("button", { name: /^2 reports in/ }));
+  reports = [REPORTS[1]!]; // a report from the morning can still be in the square
+  comeBack();
+  await waitFor(() => expect(onMap.queryByRole("button", { name: /^2 reports in/ })).toBeNull());
+  expect(chosen().textContent).toBe(
+    "The reports loaded again, and now none that matches your filters is in the square that you chose. " +
+      "That does not mean lower risk.",
+  );
+});
+
 test("a square says where it is also when the places load after the reports", async () => {
   let open!: () => void;
   const gate = new Promise<void>((resolve) => (open = resolve));

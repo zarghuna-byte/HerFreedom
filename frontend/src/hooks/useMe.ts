@@ -103,17 +103,19 @@ export function updateAccount(client: QueryClient, account: Account) {
 }
 
 /**
- * Call this when the server may have done something with the account although the request failed, for example because
- * the reply was lost. Without a network nothing changes until she opens another page, which asks again: a failed check
- * would clear a password that she has typed.
+ * Call this when the account can be another one than this tab knows: the server may have done something although the
+ * request failed, for example because the reply was lost, or an answer is for someone else. Without a network nothing
+ * changes until she opens another page, which asks again: a failed check would clear a password that she has typed.
+ * `showFailure` is for a page without a form that tells her about a failed check.
  */
-export async function checkAccount(client: QueryClient) {
-  const isReachable = await askWhoIsSignedIn(timeLimit()).then(
-    () => true,
-    () => false,
-  );
+export async function checkAccount(client: QueryClient, { showFailure = false } = {}) {
+  const isReachable = () =>
+    askWhoIsSignedIn(timeLimit()).then(
+      () => true,
+      () => false,
+    );
   // Asks again, because she can have signed out since. The query knows what to do then.
-  if (isReachable) await client.refetchQueries({ queryKey: ME });
+  if (showFailure || (await isReachable())) await client.refetchQueries({ queryKey: ME });
   else await client.invalidateQueries({ queryKey: ME, refetchType: "none" });
 }
 

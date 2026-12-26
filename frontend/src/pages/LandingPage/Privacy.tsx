@@ -3,7 +3,7 @@ import { Section } from "./Section";
 const PRIVATE = [
   {
     title: "Your location",
-    text: "SheRoute asks for it only after you press a button, and you can say no. You can search, or pick a point on the map.",
+    text: "SheRoute asks for it only after you press a button, and you can say no. You can search, or pick a point on the map. Your browser finds your position, and may ask a service of its maker for it, for example Google or Apple.",
   },
   {
     title: "Who sent a report",
@@ -26,7 +26,7 @@ const PRIVATE = [
 const SEEN = [
   {
     title: "By the map service",
-    text: "Map pictures come from OpenStreetMap’s servers. They see your IP address, the area that you are looking at, and that the request comes from SheRoute’s address. A directions link opens openstreetmap.org, so that site also sees your destination.",
+    text: "Map pictures come from OpenStreetMap’s servers. They see your IP address, the area that you are looking at, and that the request comes from SheRoute’s address. A directions link opens openstreetmap.org, so that site also sees your destination. The page of a trip link can have a link to openstreetmap.org too, with your last place.",
   },
   {
     title: "By everyone",
@@ -35,6 +35,14 @@ const SEEN = [
   {
     title: "By people with your trip link",
     text: "Your destination, your arrival time and whether you are late. If you share your location when you check in, also the last place and its time. The link stops when you end the sharing or the trip, and by itself 12 hours after your arrival time.",
+  },
+  {
+    title: "By WhatsApp, if you use it",
+    text: "When you press the WhatsApp button for a trip link, WhatsApp sees the link, your IP address and, if your contact has one, the phone number, also when you do not send the message.",
+  },
+  {
+    title: "By people who use your phone",
+    text: "The browser keeps a history, and can keep map pictures of the area that you looked at. Messages and calls stay on the phone too.",
   },
 ];
 

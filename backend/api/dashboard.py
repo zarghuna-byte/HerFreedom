@@ -25,6 +25,7 @@ HOTSPOTS_WAIT_S = 3
 
 
 class Hers(NamedTuple):
+    account_id: str
     current_trip: OpenTrip | None
     recent_routes: list[RecentRouteOut] | None  # None while her route history is off
 
@@ -35,6 +36,7 @@ def hers(db: Database, now: Now, user: OptionalUser) -> Hers | None:
         return None
     trip = trip_service.current_trip(db, user.id, now)
     return Hers(
+        account_id=user.id,
         current_trip=insight_service.open_trip(trip, trip_service.status_of(trip, now)) if trip else None,
         recent_routes=recent_route_service.recent_routes(db, user.id) if user.route_history else None,
     )
