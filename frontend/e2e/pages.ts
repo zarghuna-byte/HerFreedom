@@ -19,8 +19,8 @@ type AppPage = {
 
 export const PAGES: AppPage[] = [
   { path: "/", title: "SheRoute: Your journey. Your choices. Your safety." },
-  { path: "/sign-in", title: "Sign in", soon: true },
-  { path: "/register", title: "Create an account", soon: true },
+  { path: "/sign-in", title: "Sign in" },
+  { path: "/register", title: "Create an account" },
   {
     path: "/t/no-such-trip",
     title: "Shared trip",
@@ -36,7 +36,7 @@ export const PAGES: AppPage[] = [
   { path: "/app/check-in", title: "Safety Check-in" },
   { path: "/app/reports", title: "Community Reports" },
   { path: "/app/insights", title: "Reports & Insights" },
-  { path: "/app/settings", title: "Settings & Privacy", soon: true },
+  { path: "/app/settings", title: "Settings & Privacy" },
   { path: "/app/moderation", title: "Moderation", as: "moderator", heading: "Before you decide" },
   { path: "/app/no-such-page", title: "Page not found" },
 ];

@@ -23,6 +23,7 @@ export default defineConfig({
     baseURL: ORIGIN,
     locale: "en-GB",
     timezoneId: "Asia/Karachi",
+    actionTimeout: 30_000, // as for `expect`, so that a press on something that is not there does not wait for minutes
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
     launchOptions: {

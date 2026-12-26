@@ -92,13 +92,16 @@ export async function ready(page: Page) {
   await expect(page.locator("h1")).toBeVisible();
   await expect(page.getByText(/^Loading\b/)).toHaveCount(0);
   await expect(page.locator("[aria-busy=true]")).toHaveCount(0);
+  await expect(page.locator(".animate-pulse")).toHaveCount(0); // what stands in the place of a chart
   // Not with their promise `finished`: on a page that draws nothing new, Chromium can leave it open for minutes.
+  // Not for the parts of a drawing: Rumi stands on every page and moves for five seconds, and no check looks at that.
   const movements = () =>
     page.evaluate(
       () =>
-        document
-          .getAnimations()
-          .filter(({ playState, effect }) => playState === "running" && effect?.getTiming().iterations !== Infinity).length,
+        document.getAnimations().filter(({ playState, effect }) => {
+          const { target } = effect as KeyframeEffect;
+          return playState === "running" && effect!.getTiming().iterations !== Infinity && !target?.closest("svg");
+        }).length,
     );
   await expect.poll(movements, "Movements that have not ended").toBe(0);
 }
@@ -113,20 +116,30 @@ export async function checkPage(page: Page) {
 
 const NARROWEST = 360;
 
-/** The page, each dialog and each box that scrolls by itself. Only tables may scroll sideways, in their `TableScroll`. */
-async function checkNothingSticksOut(page: Page) {
+/**
+ * The page, each dialog, each box that scrolls by itself, and each bar with a fixed place: nobody can scroll to what is
+ * beside the screen there. Only tables may scroll sideways, in their `TableScroll`.
+ */
+export async function checkNothingSticksOut(page: Page) {
   const size = page.viewportSize()!;
-  const width = size.width < 640 ? NARROWEST : size.width;
+  const width = size.width < 640 ? Math.min(size.width, NARROWEST) : size.width;
   await page.setViewportSize({ ...size, width });
   const tooWide = () =>
     page.evaluate(() => {
       const start = (one: Element) => one.outerHTML.slice(0, 150);
-      return [...document.querySelectorAll("*")]
-        .filter((box) => box.scrollWidth > box.clientWidth && !box.matches(".table-scroll"))
-        .filter((box) => box.matches(":root, [role=dialog]") || /auto|scroll/.test(getComputedStyle(box).overflowX))
+      const screen = document.documentElement.clientWidth;
+      return [...document.querySelectorAll("*:not(.table-scroll)")]
+        .filter((box) => {
+          const { position, overflowX } = getComputedStyle(box);
+          const isFixed = position === "fixed" && box.clientWidth > 1; // a link for the keyboard is one point until then
+          if (isFixed && box.getBoundingClientRect().right > screen) return true;
+          if (box.scrollWidth <= box.clientWidth) return false;
+          return isFixed || box.matches(":root, [role=dialog]") || /auto|scroll/.test(overflowX);
+        })
         .map((box) => {
           const { right } = box.getBoundingClientRect();
-          const out = [...box.querySelectorAll("*")].filter((one) => one.getBoundingClientRect().right > right);
+          const edge = Math.min(right, screen);
+          const out = [...box.querySelectorAll("*")].filter((one) => one.getBoundingClientRect().right > edge);
           const { scrollWidth, clientWidth } = box;
           return { box: start(box), scrollWidth, clientWidth, sticksOut: out.slice(-5).map(start) };
         });
@@ -157,28 +170,31 @@ const inWords = ({ id, impact, help, nodes }: Finding) => ({
  */
 const FLAT = `
   /* fixed bars, and boxes that hide a part of what is in them */
-  [data-flat] { position: static !important; max-height: none !important }
+  [data-flat] { position: static !important; height: auto !important; max-height: none !important }
   /* the shadow at the edge of a wide table, and the columns that are out of sight */
   .table-scroll { background: none !important }
   .table-scroll > * { zoom: 0.4 }
-  /* a cell of two rows, for which axe takes the second row for something that lies over it. Tables are on white cards. */
+  /* A cell of two rows, for which axe takes the second row for something that lies over it. All tables are on white
+     cards today. These cells are measured on white also when a table gets another colour behind it. */
   [rowspan] { position: relative; z-index: 1; background: white; white-space: nowrap }
   /* the streets behind the landing page, and the map, of which axe also sees what is cut off */
-  [aria-hidden=true]:has(svg) { visibility: hidden !important }
+  [aria-hidden=true]:has(> svg[viewBox="0 0 1200 722"]) { visibility: hidden !important }
   .leaflet-tile-pane, .leaflet-map-pane svg { display: none !important }
 `;
 
 /** What stays undecided all the same, each with its reason. */
 const UNDECIDED = [
-  // Letters in a chart or a drawing. Their colour is a `fill`, and axe reads only `color`. Look at them yourself.
+  // Letters in a chart or a drawing. Their colour is a `fill`, and axe reads only `color`. See `checkLetters`.
   /^<(text|tspan)\b/,
 ];
 
 async function checkContrast(page: Page) {
+  await checkLetters(page);
   await page.evaluate(() => {
-    for (const one of document.querySelectorAll<HTMLElement>("body *:not([aria-modal], :has([aria-modal]))")) {
-      const { position, overflowY } = getComputedStyle(one);
-      if (/fixed|sticky/.test(position) || /auto|scroll/.test(overflowY)) one.dataset.flat = "";
+    // Also an open dialog and what is around it. Otherwise axe leaves out, without a word, what is out of sight there.
+    for (const one of document.querySelectorAll<HTMLElement>("body *")) {
+      const { position, overflowY, maxHeight } = getComputedStyle(one);
+      if (/fixed|sticky/.test(position) || /auto|scroll/.test(overflowY) || maxHeight !== "none") one.dataset.flat = "";
     }
   });
   const flat = await page.addStyleTag({ content: FLAT });
@@ -197,10 +213,26 @@ async function checkContrast(page: Page) {
   expect(unclear.map(inWords), "axe can tell the contrast of each text").toEqual([]);
 }
 
+/** Plum in charts, which are on white cards, and in drawings also white, which is there on plum. */
+async function checkLetters(page: Page) {
+  const others = await page.locator("svg :is(text, tspan)").evaluateAll((letters) =>
+    letters
+      .map((one) => ({ text: one.textContent, isInChart: !!one.closest("[role=img]"), fill: getComputedStyle(one).fill }))
+      .filter(({ isInChart, fill }) => fill !== "rgb(101, 58, 81)" && (isInChart || fill !== "rgb(255, 255, 255)")),
+  );
+  expect(others, "The letters in charts and drawings have a colour that is known to be readable").toEqual([]);
+}
+
 /** Types into a place search and takes the first place found. */
 export async function choosePlace(page: Page, label: string, name: string) {
   await page.getByRole("combobox", { name: label, exact: true }).fill(name);
   await page.getByRole("option", { name }).first().click();
+}
+
+/** Sends a message to Rumi. The chat must be open. */
+export async function ask(page: Page, message: string) {
+  await page.getByLabel("Your question").fill(message);
+  await page.getByRole("button", { name: "Send", exact: true }).click();
 }
 
 /** Presses Tab until `target` has the focus, as somebody does who has only a keyboard. She must see where she is. */
@@ -221,7 +253,8 @@ async function checkFocusIsSeen(target: Locator) {
       const top = document.elementFromPoint(x + width / 2, y + height / 2);
       return top && (element.contains(top) || top.contains(element)) ? null : (top?.outerHTML.slice(0, 150) ?? "nothing");
     });
-  await expect.poll(covered, `Nothing lies over ${target}, which has the focus`).toBeNull();
+  const message = `Nothing lies over ${target}, which has the focus`;
+  await expect.poll(covered, { message, timeout: 5_000 }).toBeNull();
 
   // Two pictures of each side, the second without the ring. Where the ring is cut off or covered, they are the same.
   const { x, y, width, height } = (await target.boundingBox())!;
