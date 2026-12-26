@@ -883,9 +883,7 @@
         "How long will the walk take?",
         "Is the time correct?",
         "How is the time calculated?",
-        "kitna time lagega",
-        "How long does it take?",
-        "How long is my trip?"
+        "kitna time lagega"
       ],
       "answer": "SafeRoute shows an estimated time for each route, on foot or by car. It does not know the traffic. When the roads are busy, a drive can take much longer.",
       "links": [],
@@ -1145,7 +1143,9 @@
       "questions": [
         "Are the listed places checked?",
         "Are the phone numbers of the places correct?",
-        "Can I go to a listed place for shelter?"
+        "Can I go to a listed place for shelter?",
+        "What is the phone number of the hospital?",
+        "Is the phone number correct?"
       ],
       "answer": "SheRoute has not checked the listed places. Their names, phone numbers and opening hours come from OpenStreetMap, and they can be wrong. A listed place is not a confirmed refuge. If you can, call the place before you go.",
       "links": [],
@@ -1409,6 +1409,7 @@
         "Is my live location public?",
         "Who can see my location?",
         "How long do you keep my location?",
+        "How long do you keep my live location?",
         "Do you store my location?",
         "How long is my location kept?"
       ],
@@ -1440,12 +1441,15 @@
         "Privacy",
         "How long do you keep my email address?",
         "How long do you keep my contacts?",
+        "How long do you keep my trusted contacts?",
         "How long do you keep my name?",
         "How long do you keep my password?",
         "Do you store my password?",
+        "How long is my password kept?",
+        "Do you store or keep my phone number?",
         "How long do you keep it?"
       ],
-      "answer": "You can use most of SheRoute without an account. With an account, SheRoute keeps your name, your email address and a value to check your password until you delete the account, your trusted contacts until you delete them, and each trip until 30 days after it ends. It never keeps the password itself. It keeps your routes only if you turn that on. In Settings & Privacy you can download your data or delete your account.",
+      "answer": "You can use most of SheRoute without an account. With an account, SheRoute keeps your name, your email address and a value to check your password until you delete the account, your trusted contacts until you delete them, and each trip until 30 days after it ends. It never keeps the password itself. It stores a phone number only if you type one for a trusted contact. It keeps your routes only if you turn that on. In Settings & Privacy you can download your data or delete your account.",
       "links": [{ "label": "Settings & Privacy", "path": "/app/settings" }],
       "related": ["export-and-delete", "location", "report-anonymous"]
     },
@@ -1457,7 +1461,8 @@
         "How do I delete my saved routes?",
         "Where are my recent routes?",
         "How do I delete my routes?",
-        "How long do you keep my routes?"
+        "How long do you keep my routes?",
+        "How long do you keep my saved routes?"
       ],
       "answer": "SheRoute saves your routes only if you want it. Route history needs an account, and it is off until you turn it on in Settings & Privacy. Then your recent routes are in the Command Center. SheRoute keeps your last ten routes until you turn it off or delete your account.",
       "links": [{ "label": "Settings & Privacy", "path": "/app/settings" }],

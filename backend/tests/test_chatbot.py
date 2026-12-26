@@ -266,8 +266,8 @@ def test_a_question_about_an_open_place_is_never_answered_with_no(message, page)
     ("chat delete karo", "chat-privacy"),
     ("is the chat gone when i reload", "chat-privacy"),  # "reload" was read as "road"
     ("mera data delete karo", "export-and-delete"),
-    ("how long is my trip", "travel-times"),
-    ("how long does it take", "travel-times"),
+    ("how long does the route take", "travel-times"),
+    ("how long will the walk take", "travel-times"),
     ("can anyone open my trip link", "share-a-trip"),
     ("can i change my name", "settings"),
     ("is the medical store open", "opening-hours"),
@@ -306,6 +306,9 @@ def test_what_is_close_is_not_a_question_about_opening_hours(message):
     ("my name", "privacy", "until you delete the account"),
     ("my password", "privacy", "never keeps the password itself"),
     ("my contacts", "privacy", "your trusted contacts until you delete them"),
+    ("my trusted contacts", "privacy", "your trusted contacts until you delete them"),
+    ("my live location", "location", "until you stop sharing or the trip ends"),
+    ("my saved routes", "route-history", "your last ten routes until you turn it off"),
     ("my data", "privacy", "until you delete the account"),
     ("my reports", "delete-a-report", "30 days after a moderator decides"),
     ("my trips", "trips-kept", "30 days after it ends"),
@@ -321,9 +324,44 @@ def test_how_long_something_is_kept_is_answered_about_that_thing(what, id, how_l
     ("how long are my messages kept", "chat-privacy"),
     ("do you store my location", "location"),
     ("do you store my password", "privacy"),
+    ("how long is my password kept", "privacy"),
+    ("do you store my phone number", "privacy"),
+    ("how long is my trip stored", "trips-kept"),
 ])
 def test_other_words_for_how_long_something_is_kept(message, id, page):
     assert entry_given(message, page) == id
+
+
+@pytest.mark.parametrize("page", [None, *APP_PATHS])
+@pytest.mark.parametrize("message, id", [
+    ("how long does it take until my report is public", "report-review"),
+    ("how long does it take to review a report", "report-review"),
+    ("how long does it take to delete my account", "export-and-delete"),
+])
+def test_how_long_something_takes_is_not_always_about_a_route(message, id, page):
+    assert entry_given(message, page) == id
+
+
+def test_how_long_trips_are_saved_suggests_the_question_about_trips():
+    reply = answer("how long are my trips saved", None)
+    assert (reply.kind, entry_id(reply.suggestions[0])) == ("fallback", "trips-kept")
+
+
+@pytest.mark.parametrize("page", [None, *APP_PATHS])
+def test_how_long_the_police_take_gets_only_the_numbers(page):
+    reply = answer("how long does it take for the police to come", page)
+    assert (reply.kind, reply.reply) == ("urgent", chatbot_service.NUMBERS_ON_EVERY_PAGE)
+    assert reply.suggestions == []
+
+
+@pytest.mark.parametrize("page", [None, *APP_PATHS])
+@pytest.mark.parametrize("message", ["hospital phone number", "what is the phone number of the pharmacy", "phone number"])
+def test_the_phone_number_of_a_place_is_not_a_question_about_her_data(message, page):
+    assert entry_given(message, page) == "places-not-verified"
+
+
+def test_the_privacy_answer_says_which_phone_numbers_are_stored():
+    assert "It stores a phone number only if you type one for a trusted contact." in entry_text("privacy")
 
 
 def test_how_long_reports_and_trips_are_kept():
