@@ -113,7 +113,9 @@ export function CheckIn({ accountId, me, brought, onForget }: CheckInProps) {
     );
   }
 
-  const asOf = whenOf(toServerTime(known.at), now);
+  // A reply has its own time only in whole seconds, so it can seem to be from before a check-in of this moment.
+  const lastCheckIn = trip?.last_checkin_at ? Date.parse(trip.last_checkin_at) : 0;
+  const asOf = whenOf(Math.max(toServerTime(known.at), lastCheckIn), now);
   return (
     <>
       {signedOut ? (

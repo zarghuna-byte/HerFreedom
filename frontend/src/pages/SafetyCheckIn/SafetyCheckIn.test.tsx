@@ -4,6 +4,7 @@ import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import type { Account } from "../../hooks/useMe";
 import { api } from "../../services/api";
 import type { components } from "../../services/api-types";
+import { noteServerTime } from "../../services/clock";
 import { ACCOUNT, renderApp, stubGeolocation, stubMe, WAYS_TO_LOAD_AGAIN } from "../../test-utils";
 
 // Stands in for the real page. Signing out and deleting the account both end with this call.
@@ -1968,6 +1969,29 @@ test("while the account cannot be checked, the trip stays and says that it may b
   server.me = ACCOUNT;
   fireEvent.click(main().getByRole("button", { name: "Try again" }));
   await waitFor(() => expect(main().queryByText(/may be out of date/)).toBeNull());
+});
+
+test("a trip that cannot be refreshed is never from before the check-in that it shows", async () => {
+  // The reply has its own time only in whole seconds, and the server can be a second late with it.
+  const isLate = (seconds: number) =>
+    noteServerTime(new Headers({ Date: utc(NOW - seconds * 1000), "Cache-Control": "no-store" }));
+  isLate(1);
+  onTestFinished(() => {
+    vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+    isLate(0); // for the next tests
+    vi.useRealTimers();
+  });
+  const { main, server, text } = await openPage({ trip: trip({ last_checkin_at: utc(NOW + 200) }) });
+  await activeTrip();
+  expect(text()).toContain("Last check-in at 18:05");
+  server.me = "offline";
+  await later(2);
+  await main().findByText(/may be out of date/);
+  expect(text()).toContain("Your trip is shown as it was at 18:05");
+
+  await endSession(server);
+  await main().findByRole("heading", { name: "You are signed out on this device" });
+  expect(text()).toContain("Below is what we knew at 18:05");
 });
 
 test("what she filled in survives a failed check, the end of the session and signing in again", async () => {
