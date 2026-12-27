@@ -15,7 +15,7 @@ function textFor(status: LocationStatus, accuracy: number | null = null, foundAt
 test.each([
   ["denied", /does not share your position with SheRoute.*settings of your browser/],
   ["unavailable", /could not be found, or it took too long.*try again/],
-  ["outside_area", /outside Peshawar.*not kept/],
+  ["outside_area", /outside Leeds.*not kept/],
 ] as const)("%s: it says what happened, and the page says what to do instead", (status, words) => {
   const text = textFor(status);
   expect(text).toMatch(words);

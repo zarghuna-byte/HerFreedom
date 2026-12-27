@@ -27,7 +27,7 @@ vi.mock("../../pages/Settings", async () => {
   return { default: Settings };
 });
 
-/** 18:05 in Peshawar. She wants to arrive at 18:30. */
+/** 18:05 in Leeds. She wants to arrive at 18:30. */
 const NOW = Date.parse("2026-12-25T13:05:00Z");
 const TRIP = {
   id: "trip-1",

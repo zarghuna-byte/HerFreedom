@@ -264,7 +264,7 @@ test("HTML in a question and in a reply is shown as text", async () => {
 
 test("an answer comes with links, more questions, and a clear way to the emergency numbers", async () => {
   const sent = stubChat(() =>
-    reply({ links: [{ label: "Safety Map", path: "/app/map" }], suggestions: ["What is a hotspot?"] }),
+    reply({ links: [{ label: "Safety Map", path: "/app/uk-map" }], suggestions: ["What is a hotspot?"] }),
   );
   const { user, router } = await openChat();
   await ask(user, "How does SafeRoute work?");
@@ -286,7 +286,7 @@ test("an answer comes with links, more questions, and a clear way to the emergen
   expect(inChat().getAllByRole("button", { name: "What is a hotspot?" })).toHaveLength(1); // only under the last reply
 
   await user.click(inChat().getByRole("link", { name: "Safety Map" }));
-  await waitFor(() => expect(router.state.location.pathname).toBe("/app/map"));
+  await waitFor(() => expect(router.state.location.pathname).toBe("/app/uk-map"));
   expect(chat()).toBeDefined(); // on a wide screen, the chat has its own place
 });
 
@@ -994,14 +994,14 @@ test("closing the emergency numbers and the chat in another way leaves no extra 
 });
 
 test("on a phone, a link in the chat closes it, and its page is one step from the page before", async () => {
-  stubChat(() => reply({ links: [{ label: "Safety Map", path: "/app/map" }] }));
+  stubChat(() => reply({ links: [{ label: "Safety Map", path: "/app/uk-map" }] }));
   const { user, router } = renderApp("/", { width: "phone", browserHistory: true });
   await act(() => router.navigate("/app/route"));
   await user.click(await openButton());
   await ask(user, "What does the map show?");
   await user.click(await inChat().findByRole("link", { name: "Safety Map" }));
   expect(screen.queryByRole("dialog")).toBeNull();
-  await waitFor(() => expect(router.state.location.pathname).toBe("/app/map"));
+  await waitFor(() => expect(router.state.location.pathname).toBe("/app/uk-map"));
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 })));
   window.history.back();
   await waitFor(() => expect(router.state.location.pathname).toBe("/app/route"));

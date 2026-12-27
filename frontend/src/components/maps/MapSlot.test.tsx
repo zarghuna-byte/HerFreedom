@@ -26,7 +26,7 @@ function hideReports() {
 
 test("the page works while the map file is on its way, and the place for the map has its height", async () => {
   const Map = lazyMap(async () => FILE);
-  render(inPage(<Map name="Peshawar" />));
+  render(inPage(<Map name="Leeds" />));
   const loading = screen.getByRole("status");
   expect(loading.textContent).toContain("Loading the map");
   expect(loading.className).toContain("h-64 sm:h-80");
@@ -34,7 +34,7 @@ test("the page works while the map file is on its way, and the place for the map
   const lines = screen.getByText(/The map pictures come from/).closest("[aria-hidden]")!;
   expect(lines.className).toContain("invisible");
 
-  expect(await screen.findByText("The map of Peshawar")).toBeDefined();
+  expect(await screen.findByText("The map of Leeds")).toBeDefined();
   expect(screen.queryByRole("status")).toBeNull();
   expect(screen.queryByText(/The map pictures come from/)).toBeNull(); // the real map brings its own
 });
@@ -44,7 +44,7 @@ test("a map file that does not arrive leaves the page alone, and can be loaded a
   const user = userEvent.setup();
   const load = vi.fn<() => Promise<File>>(notArrived);
   const Map = lazyMap(load);
-  render(inPage(<Map name="Peshawar" />));
+  render(inPage(<Map name="Leeds" />));
   const message = await screen.findByText(/The map could not be loaded/);
   expect(message.closest(".h-64")).not.toBeNull(); // the list does not move up now
   expect(screen.getByText("The list")).toBeDefined();
@@ -56,7 +56,7 @@ test("a map file that does not arrive leaves the page alone, and can be loaded a
 
   load.mockResolvedValue(FILE);
   await user.click(screen.getByRole("button", { name: "Load the map again" }));
-  expect(await screen.findByText("The map of Peshawar")).toBeDefined();
+  expect(await screen.findByText("The map of Leeds")).toBeDefined();
   expect(document.activeElement).not.toBe(document.body); // the button is gone, but not her place in the page
 });
 
@@ -64,13 +64,13 @@ test("the next visit to the page also loads a missing file again, and a file tha
   hideReports();
   const load = vi.fn<() => Promise<File>>(notArrived);
   const Map = lazyMap(load);
-  const first = render(inPage(<Map name="Peshawar" />));
+  const first = render(inPage(<Map name="Leeds" />));
   await screen.findByText(/The map could not be loaded/);
   first.unmount();
 
   load.mockResolvedValue(FILE);
-  const second = render(inPage(<Map name="Peshawar" />));
-  await screen.findByText("The map of Peshawar");
+  const second = render(inPage(<Map name="Leeds" />));
+  await screen.findByText("The map of Leeds");
   second.unmount();
   render(inPage(<Map name="Saddar" />));
   expect(screen.getByText("The map of Saddar")).toBeDefined(); // at once

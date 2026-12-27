@@ -84,7 +84,7 @@ export function EmergencyContactList({ contacts = bundledContacts }: { contacts?
 
 /** The two numbers for help at once, in little room, for a dialog that keeps her from the Emergency button. */
 export function EmergencyCalls({ contacts = bundledContacts }: { contacts?: EmergencyContact[] }) {
-  const calls = ["rescue-1122", "police-15"].flatMap((id) => contacts.filter((contact) => contact.id === id));
+  const calls = ["uk-emergency-999", "uk-emergency-112"].flatMap((id) => contacts.filter((contact) => contact.id === id));
   return (
     <ul className="flex flex-wrap gap-x-5">
       {calls.map((contact) => (

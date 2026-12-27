@@ -2,7 +2,7 @@ import type { Circle as LeafletCircle } from "leaflet";
 import { useRef } from "react";
 import { Circle, Pane } from "react-leaflet";
 
-import { PESHAWAR, type Point } from "../../services/area";
+import { LEEDS, type Point } from "../../services/area";
 import type { MapFacility } from "./FacilityMarkers";
 import { GROUP_CLASS } from "./layer-signs";
 import { groupFacts, groupInWords, groupLetter, type Hotspot, samePoint } from "./map-words";
@@ -61,7 +61,7 @@ export function HotspotLayer({ groups, facilities, selected, onSelect }: Hotspot
 }
 
 /** The label points to the middle of the city, so that the edge of the map does not cut it off. */
-const MIDDLE = (PESHAWAR.west + PESHAWAR.east) / 2;
+const MIDDLE = (LEEDS.west + LEEDS.east) / 2;
 const LABEL =
   "absolute top-1/2 w-max max-w-29 -translate-y-1/2 rounded-badge border border-plum bg-white px-1.5 py-0.5 text-left text-xs font-semibold text-plum";
 

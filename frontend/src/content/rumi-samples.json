@@ -1,27 +1,5 @@
 [
-  {
-    "id": "how-saferoute-works",
-    "question": "How does SafeRoute work?",
-    "answer": "Choose a start and a destination in Peshawar, and say if you will walk or drive. SafeRoute shows up to three routes, with the distance, the time, the mapped walkways and the public places near each one. It also tells you what the map does not know. Then you decide."
-  },
-  {
-    "id": "no-safety-score",
-    "question": "What does this safety score mean?",
-    "answer": "SheRoute does not give a safety score, because a single number would hide too much. It shows separate facts, such as mapped walkways or nearby reports, and says how complete the data is for each one. Where there is no data, it says so. That does not mean lower risk."
-  },
-  {
-    "id": "why-recommended",
-    "question": "Why is this route recommended?",
-    "answer": "SafeRoute looked for what you chose: the shortest way, mapped walkways and public places, or a balance. Length counts too, and streets without walkway data count halfway. So another route can have more mapped walkways. When routes clearly differ, SafeRoute says how, with the numbers. If your preference is not available, it recommends the balanced route and tells you. Reports and lighting do not count. Recommended does not mean safe."
-  },
-  {
-    "id": "how-to-report",
-    "question": "How can I report an incident?",
-    "answer": "If you are in danger now, call first. Press Emergency on this screen for the numbers. A report here does not reach the police. When you are ready, open Community Reports and choose what happened, the area, the date and the time. You do not need an account. A moderator reads each report before it appears. Harassment reports appear only when several exist nearby."
-  },
-  {
-    "id": "historical-data",
-    "question": "What does historical incident data mean?",
-    "answer": "Historical data is a record of things that have already happened. It cannot tell you what a street is like right now. SheRoute has no official incident records for Peshawar, only community reports that a moderator approved. A street without reports is not a street without risk."
-  }
+  {"id":"uk-research-sources","question":"What does the ONS harassment survey show?","answer":"The ONS publishes survey prevalence estimates and broad categories for England and Wales. They are not individual incident records or precise map locations."},
+  {"id":"transport-survey","question":"What does the DfT transport survey measure?","answer":"The DfT tables summarise perceived safety and self-reported experiences by journey stage and mode in Great Britain. Percentages are survey estimates, not police counts."},
+  {"id":"risk-intelligence","question":"What is the ML research?","answer":"Random Forest classifies recorded collision severity, K-Means groups historical Leeds collision locations, and Isolation Forest flags unusual collision records. None predicts harassment or personal safety."}
 ]

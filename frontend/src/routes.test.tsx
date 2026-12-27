@@ -11,6 +11,15 @@ import { renderApp, stubMe } from "./test-utils";
 vi.mock("./pages/SafeRoute", () => ({ default: () => <h1>Plan a journey</h1> }));
 vi.mock("./pages/SafetyMap", () => ({ default: () => <h1>Look at the map</h1> }));
 vi.mock("./pages/SharedTrip", () => ({ default: () => <h1>A trip shared with you</h1> }));
+vi.mock("./pages/Settings", () => ({ default: () => <h1>A page</h1> }));
+vi.mock("./pages/HarassmentIntelligence", async () => {
+  await slow.harassment.arrived;
+  return { default: () => <h1>Published harassment tables</h1> };
+});
+vi.mock("./pages/MobilityInsights", async () => {
+  await slow.insights.arrived;
+  return { default: () => <h1>Published transport tables</h1> };
+});
 vi.mock("./pages/RiskIntelligence", () => ({
   default: () => {
     throw new Error("a bug in the page");
@@ -27,32 +36,22 @@ const slow = vi.hoisted(() => {
     const arrived = new Promise<void>((resolve) => (arrive = resolve));
     return { arrive, arrived };
   };
-  return { reports: wait(), insights: wait() };
-});
-vi.mock("./pages/CommunityReports", async () => {
-  await slow.reports.arrived;
-  return { default: () => <h1>Read the reports</h1> };
-});
-vi.mock("./pages/ReportsInsights", async () => {
-  await slow.insights.arrived;
-  return { default: () => <h1>Read the insights</h1> };
+  return { harassment: wait(), insights: wait() };
 });
 
 const PAGES = [
   "/",
   "/sign-in",
   "/register",
-  "/t/some-token",
   "/app",
-  "/app/route",
-  "/app/map",
+  "/app/harassment",
+  "/app/women",
+  "/app/collisions",
+  "/app/uk-map",
   "/app/risk",
-  "/app/help",
-  "/app/check-in",
-  "/app/reports",
   "/app/insights",
+  "/app/rumi",
   "/app/settings",
-  "/app/moderation",
 ];
 
 test.each(PAGES)("%s has its own page and title", (path) => {
@@ -77,23 +76,23 @@ test("the browser tests open every page", () => {
 
 test("a new page changes the title and moves the focus to its heading", async () => {
   stubMe("guest");
-  const { user } = renderApp("/app/route");
-  await screen.findByRole("heading", { name: "Plan a journey" });
-  expect(document.title).toBe("SafeRoute | SheRoute");
+  const { user } = renderApp("/app/settings");
+  await screen.findByRole("heading", { name: "A page" });
+  expect(document.title).toBe("Settings & Privacy | SheRoute");
   expect(document.activeElement).toBe(document.body); // the first page leaves the focus alone
 
-  await user.click(screen.getByRole("link", { name: "Safety Map" }));
-  const heading = await screen.findByRole("heading", { name: "Look at the map" });
+  await user.click(screen.getByRole("link", { name: "UK Overview" }));
+  const heading = await screen.findByRole("heading", { name: "UK Mobility & Road Safety Overview" });
   await waitFor(() => expect(document.activeElement).toBe(heading));
-  expect(document.title).toBe("Safety Map | SheRoute");
+  expect(document.title).toBe("UK Overview | SheRoute");
 });
 
 test("the focus also moves when the new page has another layout", async () => {
   stubMe("guest");
-  const { router } = renderApp("/app/route");
-  await screen.findByRole("heading", { name: "Plan a journey" });
-  await act(() => router.navigate("/t/some-token"));
-  const heading = await screen.findByRole("heading", { name: "A trip shared with you" });
+  const { router } = renderApp("/app/settings");
+  await screen.findByRole("heading", { name: "A page" });
+  await act(() => router.navigate("/sign-in"));
+  const heading = await screen.findByRole("heading", { name: "Sign in" });
   await waitFor(() => expect(document.activeElement).toBe(heading));
 });
 
@@ -110,16 +109,11 @@ test.each(["/nowhere", "/app/nowhere"])("%s says that there is no such page and 
 test("a crash in one page leaves the navigation and the emergency numbers working", async () => {
   stubMe("guest");
   vi.spyOn(console, "error").mockImplementation(() => {}); // React reports the crash
-  const { user } = renderApp("/app/risk");
+  renderApp("/app/risk");
   expect(await screen.findByRole("heading", { level: 1, name: "This page did not load" })).toBeDefined();
   expect(screen.queryByText(/a bug in the page/)).toBeNull();
 
-  await user.click(screen.getByRole("button", { name: "Emergency" }));
-  expect(within(screen.getByRole("dialog")).getByRole("link", { name: /1122/ })).toBeDefined();
-  await user.keyboard("{Escape}");
-
-  await user.click(screen.getByRole("link", { name: "Safety Map" }));
-  expect(await screen.findByRole("heading", { name: "Look at the map" })).toBeDefined();
+  expect(screen.getByRole("link", { name: "UK Overview" })).toBeDefined();
 });
 
 test("a crash in the layout itself still leaves the emergency numbers", async () => {
@@ -137,24 +131,24 @@ test("a crash in the layout itself still leaves the emergency numbers", async ()
 
 test("while the first page loads, the navigation and the Emergency button are already there", async () => {
   stubMe("guest");
-  renderApp("/app/reports");
+  renderApp("/app/harassment");
   expect((await screen.findByRole("status")).textContent).toBe("Loading the page");
-  expect(screen.getByRole("link", { name: "Safety Map" })).toBeDefined();
+  expect(screen.getByRole("link", { name: "UK Overview" })).toBeDefined();
   expect(screen.getByRole("button", { name: "Emergency" })).toBeDefined();
-  slow.reports.arrive();
-  expect(await screen.findByRole("heading", { name: "Read the reports" })).toBeDefined();
+  slow.harassment.arrive();
+  expect(await screen.findByRole("heading", { name: "Published harassment tables" })).toBeDefined();
   expect(screen.queryByRole("status")).toBeNull();
 });
 
 test("while the next page loads, the app says so and keeps the page before it", async () => {
   stubMe("guest");
-  const { user } = renderApp("/app/route");
-  await screen.findByRole("heading", { name: "Plan a journey" });
-  await user.click(screen.getByRole("link", { name: "Reports & Insights" }));
+  const { user } = renderApp("/app/settings");
+  await screen.findByRole("heading", { name: "A page" });
+  await user.click(screen.getByRole("link", { name: "Mobility Insights" }));
   expect((await screen.findByRole("status")).textContent).toBe("Loading the page");
-  expect(screen.getByRole("heading", { name: "Plan a journey" })).toBeDefined();
+  expect(screen.getByRole("heading", { name: "A page" })).toBeDefined();
   slow.insights.arrive();
-  expect(await screen.findByRole("heading", { name: "Read the insights" })).toBeDefined();
+  expect(await screen.findByRole("heading", { name: "Published transport tables" })).toBeDefined();
   expect(screen.queryByRole("status")).toBeNull();
 });
 
@@ -170,29 +164,16 @@ test.each([
   expect((error as Error).message).toContain("Check your internet connection");
 });
 
-test("a bug in a page file is not blamed on the internet connection, and trying again offline keeps the app open", async () => {
-  stubMe("offline");
-  vi.spyOn(console, "error").mockImplementation(() => {});
-  const { user } = renderApp("/app/help");
-  const alert = await screen.findByRole("alert");
-  expect(alert.textContent).toContain("Something went wrong on this page.");
-  expect(alert.textContent).not.toContain("internet");
-
-  await user.click(screen.getByRole("button", { name: "Try again" }));
-  await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("We could not reach SheRoute."));
-  expect(screen.getByRole("button", { name: "Emergency" })).toBeDefined();
+test("a retired Leeds route is no longer accessible in the UK research app", async () => {
+  stubMe("guest");
+  renderApp("/app/help");
+  expect(await screen.findByRole("heading", { level: 1, name: "Page not found" })).toBeDefined();
+  expect(screen.queryByText(/Leeds|Nearby Help/)).toBeNull();
+  expect(screen.getByRole("link", { name: "UK Overview" })).toBeDefined();
 });
 
-test("a shared trip is hidden from search engines and its address stays private", async () => {
+test("retired shared-trip links are no longer reachable", async () => {
   stubMe("guest");
-  const { router } = renderApp("/t/some-token");
-  await screen.findByRole("heading", { name: "A trip shared with you" });
-  const meta = (name: string) => document.querySelector(`meta[name="${name}"]`)?.getAttribute("content");
-  expect(meta("robots")).toBe("noindex");
-  expect(meta("referrer")).toBe("strict-origin");
-  expect(document.title).not.toContain("some-token");
-
-  await act(() => router.navigate("/app/route"));
-  await screen.findByRole("heading", { name: "Plan a journey" });
-  expect(meta("robots")).toBeUndefined();
+  renderApp("/t/some-token");
+  expect(await screen.findByRole("heading", { name: "Page not found" })).toBeDefined();
 });

@@ -43,8 +43,8 @@ test.each([
   expect(root).toContain('<strong>SheRoute</strong><span class="waiting"> is loading.</span>');
   expect(root).toMatch(/<noscript><p>This page needs JavaScript\./);
   expect(linksOf(root)).toEqual([
-    ["tel:1122", "Rescue 1122"],
-    ["tel:15", "Police 15"],
+    ["tel:999", "UK emergency services 999"],
+    ["tel:112", "UK emergency services 112"],
   ]);
   expect(root).not.toMatch(/<!--|<script|role=|aria-live/);
 });
@@ -63,8 +63,8 @@ test("the built page does not wait for its styles, and has no script in it", { t
 
 test("the numbers come from the file with the contacts, and no page is built without them", () => {
   expect(SOURCE).not.toMatch(/tel:|1122/);
-  const changed = contacts.map((contact) => (contact.id === "police-15" ? { ...contact, number: "0-16" } : contact));
-  expect(linksOf(fillFirstPage(SOURCE, changed))).toContainEqual(["tel:016", "Police 0-16"]);
-  expect(() => fillFirstPage(SOURCE, contacts.slice(1))).toThrow("rescue-1122");
+  const changed = contacts.map((contact) => (contact.id === "uk-emergency-999" ? { ...contact, number: "0-16" } : contact));
+  expect(linksOf(fillFirstPage(SOURCE, changed))).toContainEqual(["tel:016", "UK emergency services 0-16"]);
+  expect(() => fillFirstPage(SOURCE, contacts.slice(1))).toThrow("uk-emergency-999");
   expect(() => fillFirstPage("<body></body>", contacts)).toThrow("index.html");
 });

@@ -4,7 +4,7 @@ import { expect, onTestFinished, test, vi } from "vitest";
 import { stubGeolocation } from "../test-utils";
 import { useLocation } from "./useLocation";
 
-const PESHAWAR = { lat: 34.0, lon: 71.5 };
+const LEEDS = { lat: 34.0, lon: 71.5 };
 
 test("nothing is asked until the user presses the button", () => {
   const browser = stubGeolocation();
@@ -20,8 +20,8 @@ test("the position arrives with how exact it is, and with its time", () => {
   const { result } = renderHook(() => useLocation());
   act(result.current.request);
   expect(result.current).toMatchObject({ point: null, foundAt: null, status: "asking" });
-  act(() => browser.answer(PESHAWAR, 40));
-  expect(result.current).toMatchObject({ point: PESHAWAR, accuracy: 40, foundAt: 1_000_000, status: "ok" });
+  act(() => browser.answer(LEEDS, 40));
+  expect(result.current).toMatchObject({ point: LEEDS, accuracy: 40, foundAt: 1_000_000, status: "ok" });
   act(result.current.request);
   expect(result.current).toMatchObject({ point: null, foundAt: null, status: "asking" });
 });
@@ -38,11 +38,11 @@ test.each([
   expect(result.current).toMatchObject({ point: null, status });
 
   act(result.current.request);
-  act(() => browser.answer(PESHAWAR));
-  expect(result.current).toMatchObject({ point: PESHAWAR, status: "ok" });
+  act(() => browser.answer(LEEDS));
+  expect(result.current).toMatchObject({ point: LEEDS, status: "ok" });
 });
 
-test("a position outside Peshawar is not kept", () => {
+test("a position outside Leeds is not kept", () => {
   const browser = stubGeolocation();
   const { result } = renderHook(() => useLocation());
   act(result.current.request);
@@ -68,7 +68,7 @@ test("no answer at all ends too, and an answer after that is ignored", () => {
   // The limit of the browser does not run while its question is open, so there is a second one.
   act(() => void vi.advanceTimersByTime(60_000));
   expect(result.current.status).toBe("unavailable");
-  act(() => browser.answer(PESHAWAR));
+  act(() => browser.answer(LEEDS));
   expect(result.current).toMatchObject({ point: null, status: "unavailable" });
 });
 
@@ -80,7 +80,7 @@ test("a second press while the browser is asking starts again, and only the last
   expect(browser.asked).toHaveBeenCalledTimes(2);
   act(() => browser.fail(1, 0));
   expect(result.current.status).toBe("asking");
-  act(() => browser.answer(PESHAWAR, 10, 1));
+  act(() => browser.answer(LEEDS, 10, 1));
   expect(result.current.status).toBe("ok");
 });
 
@@ -88,7 +88,7 @@ test("there is a position only while the status is ok", () => {
   const browser = stubGeolocation();
   const { result } = renderHook(() => useLocation());
   act(result.current.request);
-  act(() => browser.answer(PESHAWAR));
+  act(() => browser.answer(LEEDS));
   act(result.current.request);
   expect(result.current).toMatchObject({ point: null, accuracy: null, status: "asking" });
   act(() => browser.fail(2));

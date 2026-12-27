@@ -3,7 +3,7 @@ import { useState } from "react";
 
 import type { ApiError } from "../../services/api";
 import { serverNow, toServerTime } from "../../services/clock";
-import { whenOf } from "../../services/karachi-time";
+import { whenOf } from "../../services/uk-time";
 
 type Query<Data> = Pick<UseQueryResult<Data, ApiError>, "data" | "error" | "dataUpdatedAt" | "isFetching">;
 

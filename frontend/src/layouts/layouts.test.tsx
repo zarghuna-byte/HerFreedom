@@ -19,14 +19,14 @@ vi.mock("../pages/SharedTrip", () => ({ default: Page }));
 vi.mock("../pages/Settings", () => ({ default: Page }));
 
 const MAIN_PAGES = [
-  "Command Center",
-  "SafeRoute",
-  "Safety Map",
-  "Risk Intelligence",
-  "Nearby Help",
-  "Safety Check-in",
-  "Community Reports",
-  "Reports & Insights",
+  "UK Overview",
+  "Harassment Intelligence",
+  "Women's Road Safety Explorer",
+  "Collision Explorer",
+  "ML Intelligence",
+  "UK Safety & Mobility Map",
+  "Mobility Insights",
+  "Rumi Assistant",
   "Settings & Privacy",
 ];
 
@@ -45,22 +45,22 @@ async function tabThrough(user: UserEvent, count: number) {
 
 test("the sidebar lists the pages in order and marks the current one", async () => {
   stubMe("guest");
-  renderApp("/app/route");
+  renderApp("/app");
   await pageLoads();
   const links = navigation().getAllByRole("link");
   expect(names(links)).toEqual(MAIN_PAGES);
-  expect(names(links.filter((link) => link.getAttribute("aria-current") === "page"))).toEqual(["SafeRoute"]);
+  expect(names(links.filter((link) => link.getAttribute("aria-current") === "page"))).toEqual(["UK Overview"]);
 });
 
 test("a moderator also gets the moderation page, after the settings", async () => {
   stubMe({ role: "moderator" });
-  renderApp("/app/route");
+  renderApp("/app");
   await waitFor(() => expect(names(navigation().getAllByRole("link"))).toEqual([...MAIN_PAGES, "Moderation"]));
 });
 
 test("a signed-in user who is not a moderator does not get it", async () => {
   stubMe({ role: "user" });
-  renderApp("/app/route");
+  renderApp("/app");
   expect(await screen.findByRole("link", { name: "Signed in as Amina" })).toBeDefined();
   expect(names(navigation().getAllByRole("link"))).toEqual(MAIN_PAGES);
 });
@@ -69,17 +69,17 @@ test("on a phone, the bar has four pages, and More has the rest", async () => {
   stubMe("guest");
   const { user } = renderApp("/app/settings", { width: "phone" });
   await pageLoads();
-  expect(names(navigation().getAllByRole("link"))).toEqual(["SafeRoute", "Map", "Help", "Check-in"]);
+  expect(names(navigation().getAllByRole("link"))).toEqual(["Overview", "Women", "Collisions", "UK Map"]);
   const more = navigation().getByRole("button", { name: "More" });
   expect(more.getAttribute("aria-current")).toBe("true"); // the current page is in there
 
   await user.click(more);
   const links = within(screen.getByRole("dialog", { name: "More pages" })).getAllByRole("link");
   expect(names(links)).toEqual([
-    "Command Center",
-    "Risk Intelligence",
-    "Community Reports",
-    "Reports & Insights",
+    "Harassment Intelligence",
+    "ML Intelligence",
+    "Mobility Insights",
+    "Rumi Assistant",
     "Settings & Privacy",
   ]);
   expect(names(links.filter((link) => link.getAttribute("aria-current") === "page"))).toEqual(["Settings & Privacy"]);
@@ -87,7 +87,7 @@ test("on a phone, the bar has four pages, and More has the rest", async () => {
 
 test("choosing a page in More closes it and moves the focus to the new page", async () => {
   stubMe("guest");
-  const { user, router } = renderApp("/app/route", { width: "phone" });
+  const { user, router } = renderApp("/app", { width: "phone" });
   await pageLoads();
   const more = navigation().getByRole("button", { name: "More" });
   expect(more.hasAttribute("aria-current")).toBe(false);
@@ -102,7 +102,7 @@ test("the Back button closes More, and a page chosen there is one step from the 
   stubMe("guest");
   const { user, router } = renderApp("/", { width: "phone", browserHistory: true });
   await pageLoads();
-  await act(() => router.navigate("/app/route"));
+  await act(() => router.navigate("/app"));
   const pageIs = (path: string) =>
     waitFor(() => {
       expect(window.location.pathname).toBe(path);
@@ -113,7 +113,7 @@ test("the Back button closes More, and a page chosen there is one step from the 
   await openMore();
   window.history.back();
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  await pageIs("/app/route");
+  await pageIs("/app");
 
   // The first time, the file of the page has to load. The second time, it is there at once.
   for (const _ of ["loads", "is there"]) {
@@ -124,7 +124,7 @@ test("the Back button closes More, and a page chosen there is one step from the 
     await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
     await pageIs("/app/settings");
     window.history.back();
-    await pageIs("/app/route");
+    await pageIs("/app");
   }
   window.history.back();
   await pageIs("/");
@@ -147,7 +147,7 @@ test("choosing the current page in More only closes it", async () => {
 
 test("with the keyboard on a wide screen: skip link, pages, account, Emergency, Rumi, then the page", async () => {
   stubMe("guest");
-  const { user } = renderApp("/app/route");
+  const { user } = renderApp("/app");
   await pageLoads();
   await screen.findByRole("link", { name: "Sign in" });
   expect(await tabThrough(user, 15)).toEqual([
@@ -157,13 +157,13 @@ test("with the keyboard on a wide screen: skip link, pages, account, Emergency, 
     "Sign in",
     "Emergency",
     "Chat with Rumi",
-    "Something to do",
+    "Try again",
   ]);
 });
 
 test("with the keyboard on a phone: skip link, account, Emergency, bar, Rumi, then the page", async () => {
   stubMe("guest");
-  const { user } = renderApp("/app/route", { width: "phone" });
+  const { user } = renderApp("/app", { width: "phone" });
   await pageLoads();
   await screen.findByRole("link", { name: "Sign in" });
   expect(await tabThrough(user, 11)).toEqual([
@@ -171,24 +171,24 @@ test("with the keyboard on a phone: skip link, account, Emergency, bar, Rumi, th
     "SheRoute home page",
     "Sign in",
     "Emergency",
-    "SafeRoute",
-    "Map",
-    "Help",
-    "Check-in",
+    "Overview",
+    "Women",
+    "Collisions",
+    "UK Map",
     "More",
     "Chat with Rumi",
-    "Something to do",
+    "Try again",
   ]);
 });
 
-test.each(["/app/route", "/"])("the skip link on %s jumps over the navigation", async (path) => {
+test.each(["/app", "/"])("the skip link on %s jumps over the navigation", async (path) => {
   stubMe("guest");
   const { user } = renderApp(path);
   await pageLoads();
   await user.tab();
   await user.keyboard("{Enter}");
   expect(document.activeElement).toBe(screen.getByRole("main"));
-  expect(await tabThrough(user, 1)).toEqual(["Something to do"]);
+  expect(await tabThrough(user, 1)).toEqual([path === "/" ? "Something to do" : "Try again"]);
 });
 
 test("the public pages link to the app and to signing in, without the app's navigation", async () => {
@@ -203,7 +203,7 @@ test("the public pages link to the app and to signing in, without the app's navi
 
 test("a signed-in user is not asked to sign in on the public pages", async () => {
   stubMe({});
-  const { router } = renderApp("/app/route");
+  const { router } = renderApp("/app");
   await screen.findByRole("link", { name: "Signed in as Amina" });
   await act(() => router.navigate("/"));
   await screen.findByRole("link", { name: "Open app" });
@@ -239,7 +239,7 @@ test("a guest who came straight to the sign-in page is not sent back to it", asy
 
 test("with no network, nobody is told that they are signed out, and they can try again", async () => {
   stubMe("offline");
-  const { user } = renderApp("/app/route");
+  const { user } = renderApp("/app");
   await pageLoads();
   const retry = await screen.findByRole("button", { name: "Account not loaded. Try again" });
   expect(screen.queryByRole("link", { name: "Sign in" })).toBeNull();
@@ -263,7 +263,7 @@ function holdAnswer() {
 
 test("each time “Try again” of the account fails too, this is said", async () => {
   stubMe("offline");
-  const { user } = renderApp("/app/route");
+  const { user } = renderApp("/app");
   await pageLoads();
   const retry = await screen.findByRole("button", { name: "Account not loaded. Try again" });
   const status = retry.nextElementSibling!;
@@ -291,7 +291,7 @@ test("each time “Try again” of the account fails too, this is said", async (
 
 test("“Try again” of the account keeps the focus while it asks, and gives it to the link that takes its place", async () => {
   stubMe("offline");
-  const { user } = renderApp("/app/route");
+  const { user } = renderApp("/app");
   await pageLoads();
   const retry = await screen.findByRole("button", { name: "Account not loaded. Try again" });
 
@@ -312,12 +312,12 @@ test("“Try again” of the account keeps the focus while it asks, and gives it
 
 test("the link of the account does not take the focus from another place", async () => {
   stubMe("offline");
-  const { user } = renderApp("/app/route");
+  const { user } = renderApp("/app");
   await pageLoads();
   const retry = await screen.findByRole("button", { name: "Account not loaded. Try again" });
   stubMe({});
   await user.click(retry);
-  const other = screen.getByRole("button", { name: "Something to do" });
+  const other = screen.getByRole("button", { name: "Try again" });
   other.focus();
   await screen.findByRole("link", { name: "Signed in as Amina" });
   await act(() => new Promise((resolve) => setTimeout(resolve, 20)));

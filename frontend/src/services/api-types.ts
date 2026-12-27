@@ -249,6 +249,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/research/harassment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Harassment */
+        get: operations["harassment_api_research_harassment_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/research/transport-safety": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Transport Safety */
+        get: operations["transport_safety_api_research_transport_safety_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/moderation/reports": {
         parameters: {
             query?: never;
@@ -658,6 +692,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/models/casualties": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Casualties
+         * @description Aggregated casualty-level STATS19 sex/age summaries; unknown codes stay separate.
+         */
+        get: operations["casualties_api_models_casualties_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/models/explore": {
         parameters: {
             query?: never;
@@ -858,7 +912,7 @@ export interface components {
              * Path
              * @enum {string}
              */
-            path: "/" | "/app" | "/app/route" | "/app/map" | "/app/risk" | "/app/help" | "/app/check-in" | "/app/reports" | "/app/insights" | "/app/settings" | "/app/moderation" | "/sign-in" | "/register";
+            path: "/" | "/app" | "/app/harassment" | "/app/women" | "/app/collisions" | "/app/uk-map" | "/app/risk" | "/app/insights" | "/app/rumi" | "/app/settings" | "/sign-in" | "/register";
         };
         /** ChatMessage */
         ChatMessage: {
@@ -1193,7 +1247,7 @@ export interface components {
             /** Name */
             name: string;
             /** Label */
-            label: "UK road-collision study. Not about Peshawar and not about harassment." | null;
+            label: "UK road-collision study. Not about harassment or personal safety." | null;
             /** Available */
             available: boolean;
             /** Holds */
@@ -1657,7 +1711,7 @@ export interface components {
              * Study Label
              * @constant
              */
-            study_label: "UK road-collision study. Not about Peshawar and not about harassment.";
+            study_label: "UK road-collision study. Not about harassment or personal safety.";
             /**
              * Generated On
              * Format: date
@@ -2825,6 +2879,50 @@ export interface operations {
             };
         };
     };
+    harassment_api_research_harassment_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    transport_safety_api_research_transport_safety_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
     list_reports_api_moderation_reports_get: {
         parameters: {
             query?: {
@@ -3521,12 +3619,35 @@ export interface operations {
             };
         };
     };
+    casualties_api_models_casualties_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
     explore_api_models_explore_get: {
         parameters: {
             query?: {
                 year?: number | null;
                 anomalies_only?: boolean;
                 cluster?: number | null;
+                severity?: number | null;
                 area?: string | null;
                 limit?: number;
                 offset?: number;

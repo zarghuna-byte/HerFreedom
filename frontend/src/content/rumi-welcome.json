@@ -1,9 +1,9 @@
 {
-  "greeting": "Hello, I am Rumi. I explain in simple words what a page shows, how to plan a route and what happens to your data.",
+  "greeting": "Hello, I am Rumi, SheRoute's fixed-response research guide. I can explain the datasets, maps and model findings.",
   "questions": [
     "What is this page?",
-    "How does SafeRoute work?",
-    "How can I report an incident?",
+    "What does the ONS harassment survey show?",
+    "What does the DfT transport survey measure?",
     "Do you save this chat?"
   ]
 }

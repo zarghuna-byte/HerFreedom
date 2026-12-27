@@ -159,10 +159,10 @@ test("a reply without a body gives undefined", async () => {
 
 test("an error reply becomes an ApiError with the code, message and status", async () => {
   answerWith(
-    Response.json({ detail: { code: "outside_area", message: "Choose a place in Peshawar." } }, { status: 422 }),
+    Response.json({ detail: { code: "outside_area", message: "Choose a place in Leeds." } }, { status: 422 }),
   );
   const error = await errorFrom(api.post("/api/routes/compare", {}));
-  expect(error).toMatchObject({ code: "outside_area", message: "Choose a place in Peshawar.", status: 422 });
+  expect(error).toMatchObject({ code: "outside_area", message: "Choose a place in Leeds.", status: 422 });
 });
 
 test("a code that this version does not know becomes server_error and keeps the message", async () => {

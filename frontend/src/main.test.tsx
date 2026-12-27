@@ -13,11 +13,11 @@ test("the app takes the place of the first page, so nobody sees or hears it agai
   document.body.innerHTML = /<body>([\s\S]*)<\/body>/.exec(fillFirstPage(page, contacts))![1]!;
   const root = document.getElementById("root")!;
   expect(root.textContent).toContain("SheRoute is loading.");
-  expect(screen.getByRole("link", { name: "Rescue 1122" })).toBeDefined();
+  expect(screen.getByRole("link", { name: "UK emergency services 999" })).toBeDefined();
 
   await act(async () => void (await import("./main")));
   expect(await screen.findByRole("button", { name: "Emergency" })).toBeDefined();
   expect(root.textContent).not.toContain("is loading.");
-  expect(screen.queryByRole("link", { name: "Rescue 1122" })).toBeNull();
+  expect(screen.queryByRole("link", { name: "UK emergency services 999" })).toBeNull();
   expect(screen.getAllByRole("main")).toHaveLength(1);
 });

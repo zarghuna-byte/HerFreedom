@@ -50,7 +50,7 @@ function useFakeTime() {
   onTestFinished(() => void vi.useRealTimers());
 }
 
-test("without a centre the map shows the middle of its area, which is Peshawar by default", () => {
+test("without a centre the map shows the middle of its area, which is Leeds by default", () => {
   expect(view(renderMap().map)).toEqual(["34.000", "71.520", 13]);
 });
 

@@ -36,7 +36,7 @@ type PlaceSearchProps = {
   inputRef?: Ref<HTMLInputElement>;
 };
 
-/** A field that finds places in Peshawar by name, in English or Urdu. The best match of the name is first. */
+/** A field that finds places in Leeds by name, in English or Urdu. The best match of the name is first. */
 export function PlaceSearch({
   label,
   onSelect,

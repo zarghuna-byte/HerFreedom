@@ -11,7 +11,7 @@ import { type Place, PlaceSearch } from "./PlaceSearch";
 const place = (id: string, values: Partial<Place> = {}): Place => ({
   id,
   kind: "university",
-  name: "University of Peshawar",
+  name: "University of Leeds",
   name_en: null,
   name_ur: null,
   lat: 34.0,
@@ -146,7 +146,7 @@ test("the arrow keys and Enter choose a result", async () => {
   await user.keyboard("{ArrowUp}{Enter}");
 
   expect(onSelect).toHaveBeenCalledExactlyOnceWith(TWO_PLACES[1]);
-  expect(input.value).toBe("University of Peshawar");
+  expect(input.value).toBe("University of Leeds");
   expect(screen.queryByRole("listbox")).toBeNull();
   expect(input.getAttribute("aria-expanded")).toBe("false");
   expect(document.activeElement).toBe(input);
@@ -198,7 +198,7 @@ test("a late answer to an older text is ignored", async () => {
   await screen.findByText("Saddar");
   await act(async () => answerOld(TWO_PLACES));
   expect(screen.getAllByRole("option")).toHaveLength(1);
-  expect(screen.queryByText("University of Peshawar")).toBeNull();
+  expect(screen.queryByText("University of Leeds")).toBeNull();
 });
 
 test("old results go away as soon as the text changes", async () => {
@@ -275,10 +275,10 @@ test("a page that keeps the text hears every edit, the chosen name before the pl
   const { heard, input, user } = renderInPage();
   await user.type(input, "un");
   await user.click((await screen.findAllByRole("option"))[0]!);
-  expect(input.value).toBe("University of Peshawar");
-  expect(heard).toEqual(["u", "un", "University of Peshawar", { id: "way-1" }]);
+  expect(input.value).toBe("University of Leeds");
+  expect(heard).toEqual(["u", "un", "University of Leeds", { id: "way-1" }]);
   await user.type(input, "!");
-  expect(heard.at(-1)).toBe("University of Peshawar!");
+  expect(heard.at(-1)).toBe("University of Leeds!");
 });
 
 test("a text that the page sets is shown, and it is searched only when she types", async () => {

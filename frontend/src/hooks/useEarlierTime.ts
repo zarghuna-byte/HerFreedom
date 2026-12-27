@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 
 import { serverNow, toServerTime } from "../services/clock";
-import { whenOf } from "../services/karachi-time";
+import { whenOf } from "../services/uk-time";
 import { onEachStep } from "./useNow";
 
 /** After this time she can be somewhere else, and a position is not called hers any more. */

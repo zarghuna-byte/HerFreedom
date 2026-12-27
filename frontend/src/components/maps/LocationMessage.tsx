@@ -16,7 +16,7 @@ const TEXT: Record<LocationStatus, string> = {
     "browser and try again.",
   unavailable: "Your position could not be found, or it took too long. You can try again.",
   outside_area:
-    "You seem to be outside Peshawar, and SheRoute only has information for Peshawar. Your position was not kept.",
+    "You seem to be outside Leeds, and SheRoute only has information for Leeds. Your position was not kept.",
 };
 
 type LocationMessageProps = {

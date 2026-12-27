@@ -10,14 +10,14 @@ export type NavItem = {
 };
 
 const PAGES: NavItem[] = [
-  { to: "/app", label: "Command Center", icon: "dashboard" },
+  { to: "/app", label: "Dashboard", icon: "dashboard" },
   { to: "/app/route", label: "SafeRoute", icon: "route", barLabel: "SafeRoute" },
   { to: "/app/map", label: "Safety Map", icon: "map", barLabel: "Map" },
-  { to: "/app/risk", label: "Risk Intelligence", icon: "chart" },
   { to: "/app/help", label: "Nearby Help", icon: "help", barLabel: "Help" },
   { to: "/app/check-in", label: "Safety Check-in", icon: "check", barLabel: "Check-in" },
   { to: "/app/reports", label: "Community Reports", icon: "report" },
-  { to: "/app/insights", label: "Reports & Insights", icon: "statistics" },
+  { to: "/app/insights", label: "Insights", icon: "statistics" },
+  { to: "/app/rumi", label: "Rumi Assistant", icon: "help" },
   { to: "/app/settings", label: "Settings & Privacy", icon: "settings" },
 ];
 

@@ -4,8 +4,8 @@
  */
 type Contact = { id: string; name: string; number: string };
 
-/** One for an ambulance and one for the police. The app has the others. */
-const SHOWN = ["rescue-1122", "police-15"];
+/** Both UK national emergency numbers are available before the app has loaded. */
+const SHOWN = ["uk-emergency-999", "uk-emergency-112"];
 const PLACE = "<!-- emergency numbers -->";
 const STYLE_SHEETS = /\s*<link rel="stylesheet"[^>]*>/g;
 

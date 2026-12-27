@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { isInside, PESHAWAR, type Point } from "../services/area";
+import { isInside, LEEDS, type Point } from "../services/area";
 
 export type LocationStatus = "idle" | "asking" | "ok" | "denied" | "unavailable" | "outside_area";
 
@@ -56,7 +56,7 @@ export function useLocation(): Location & { request: () => void } {
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => {
         const point = { lat: coords.latitude, lon: coords.longitude };
-        if (isInside(point, PESHAWAR)) finish("ok", point, coords.accuracy);
+        if (isInside(point, LEEDS)) finish("ok", point, coords.accuracy);
         else finish("outside_area"); // checked here, so this position is never sent
       },
       (error) => finish(error.code === error.PERMISSION_DENIED ? "denied" : "unavailable"),

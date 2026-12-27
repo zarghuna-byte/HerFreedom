@@ -4,7 +4,7 @@ import { type LatLngBoundsLiteral, Map as LeafletMap, type TileLayer as LeafletT
 import { type ReactNode, type Ref, useEffect, useId, useImperativeHandle, useRef, useState } from "react";
 import { MapContainer, TileLayer, useMap, useMapEvents } from "react-leaflet";
 
-import { type Bounds, isInside, PESHAWAR, type Point } from "../../services/area";
+import { type Bounds, isInside, LEEDS, type Point } from "../../services/area";
 import { Button } from "../common/Button";
 import { Icon } from "../common/Icon";
 import { MapNotes, TILE_URL } from "./MapNotes";
@@ -54,7 +54,7 @@ type BaseMapProps = {
  */
 export function BaseMap({
   label,
-  bounds = PESHAWAR,
+  bounds = LEEDS,
   center = middleOf(bounds),
   zoom = 13,
   zoomKey = zoom,

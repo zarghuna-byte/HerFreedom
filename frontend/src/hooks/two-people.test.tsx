@@ -119,7 +119,7 @@ const PAGES = [
     page: "Community Reports",
     path: "/app/reports",
     async fill(tab: Tab) {
-      await search(tab, "Search for a place in Peshawar");
+      await search(tab, "Search for a place in Leeds");
       await userEvent.type(tab.getByLabelText("What happened (optional)"), "He waits at the gate");
     },
     hers: ["Saddar", "He waits at the gate"],
@@ -128,7 +128,7 @@ const PAGES = [
     page: "Safety Map",
     path: "/app/map",
     async fill(tab: Tab) {
-      await search(tab, "Search for a place in Peshawar");
+      await search(tab, "Search for a place in Leeds");
       await tab.findByRole("heading", { name: "Within 1 km of Saddar" });
     },
     hers: ["Saddar"],
