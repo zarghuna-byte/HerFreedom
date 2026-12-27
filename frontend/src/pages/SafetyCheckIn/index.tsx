@@ -8,7 +8,7 @@ import { ErrorState } from "../../components/common/ErrorState";
 import { Skeleton } from "../../components/common/Skeleton";
 import { usePersonNumber } from "../../hooks/forOnePerson";
 import { useAccountId, useMe } from "../../hooks/useMe";
-import { isInside, PESHAWAR } from "../../services/area";
+import { isInside, LEEDS } from "../../services/area";
 import { CheckIn } from "./CheckIn";
 import {
   type Destination,
@@ -118,5 +118,5 @@ function readDestination(state: unknown): Destination | null {
   const { name, lat, lon } = (state as { destination?: Partial<Record<keyof Destination, unknown>> } | null)?.destination ?? {};
   if (typeof name !== "string" || typeof lat !== "number" || typeof lon !== "number") return null;
   const trimmed = name.trim().slice(0, 120); // the longest name that a trip can have
-  return trimmed && isInside({ lat, lon }, PESHAWAR) ? { name: trimmed, lat, lon } : null;
+  return trimmed && isInside({ lat, lon }, LEEDS) ? { name: trimmed, lat, lon } : null;
 }

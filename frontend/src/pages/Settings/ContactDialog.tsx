@@ -75,7 +75,7 @@ export function ContactDialog({ draft, onChange, onClose }: ContactDialogProps) 
       <Field
         {...field("phone")}
         label="Phone number (optional)"
-        hint="In Pakistan, like 0301 2345678, or 091 2345678 for a Peshawar landline. For another country, start with + and the country code."
+        hint="A UK mobile number usually starts with 07. For another country, start with + and the country code."
         type="tel"
         autoComplete="off"
         // With large text on a phone, the digits get smaller. A field cuts off the last ones without a word, and she

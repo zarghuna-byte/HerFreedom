@@ -10,7 +10,7 @@ import { ACCOUNT, comeBackToTheTab, renderApp, stubGeolocation } from "../../tes
 vi.mock("../NearbyHelp", () => ({ default: () => <h1>Find help</h1> }));
 vi.mock("../SafetyMap", () => ({ default: () => <h1>Map</h1> }));
 
-/** 18:05 in Peshawar. She wants to arrive at 18:30. */
+/** 18:05 in Leeds. She wants to arrive at 18:30. */
 const NOW = Date.parse("2026-12-25T13:05:00Z");
 const TRIP = {
   id: "trip-1",

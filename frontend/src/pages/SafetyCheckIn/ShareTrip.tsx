@@ -4,7 +4,7 @@ import { Button, buttonClass } from "../../components/common/Button";
 import { Card } from "../../components/common/Card";
 import { Field } from "../../components/common/Field";
 import { Icon } from "../../components/common/Icon";
-import { whenOf } from "../../services/karachi-time";
+import { whenOf } from "../../services/uk-time";
 import { POSITION_ON_LINK } from "./StartForm";
 import type { Contact, Trip } from "./trip";
 import { useFocusAfter } from "./useFocusAfter";

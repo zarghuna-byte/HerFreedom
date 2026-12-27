@@ -14,7 +14,7 @@ type Count = { label: string; value: number | null };
 
 export function ReportCounts({ reports, by_category, by_time_band, by_month, sources }: Insights) {
   const dates = sources.find(({ key }) => key === "reports")?.dates;
-  const about = `Public reports in Peshawar. ${dates ?? ""}`.trim();
+  const about = `Public reports in Leeds. ${dates ?? ""}`.trim();
   const table = (name: string, items: Count[]) => ({
     columns: [name, "Public reports"],
     rows: items.map(({ label, value }) => [label, value === null ? NO_REPORT : count(value)]),

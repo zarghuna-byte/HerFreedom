@@ -1,7 +1,7 @@
-import streets from "../../content/peshawar-streets.svg?raw";
+import streets from "../../content/leeds-streets.svg?raw";
 import "./Streets.css";
 
-/** The real main streets of Peshawar, as decoration. A page that shows them also needs `MapCredit`. */
+/** Real main streets in the Leeds map snapshot, shown as decoration. */
 export function Streets({ className }: { className: string }) {
   // The markup is our own file, made by `make geo`.
   return <div aria-hidden="true" className={className} dangerouslySetInnerHTML={{ __html: streets }} />;

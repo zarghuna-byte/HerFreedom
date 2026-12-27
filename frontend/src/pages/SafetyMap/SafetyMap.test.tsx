@@ -64,7 +64,7 @@ async function openPage(answers: Answers = {}, me: "guest" | "signed-in" = "gues
   const server = stubApi(answers, me);
   const app = renderApp("/app/map");
   await screen.findByRole("heading", { level: 1, name: "Safety Map" });
-  const map = await screen.findByRole("region", { name: "Safety map of Peshawar" }, { timeout: 5000 });
+  const map = await screen.findByRole("region", { name: "Safety map of Leeds" }, { timeout: 5000 });
   const main = within(screen.getByRole("main"));
   const layer = (name: string) => within(main.getByRole("region", { name }));
   await layer("Public places").findByText("The API explains the places.");
@@ -572,7 +572,7 @@ test("the filters change what the page asks for, for the reports and for the gro
 });
 
 test("she cannot choose months that end before they start", async () => {
-  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-31T22:00:00Z") }); // the new year began in Peshawar
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-31T22:00:00Z") }); // the new year began in Leeds
   onTestFinished(() => void vi.useRealTimers());
   const { main, user } = await openPage();
   const from = main.getByRole("combobox", { name: "From" });
@@ -969,7 +969,7 @@ test("a press on the map asks about that point, and the point goes nowhere else"
   await act(() => router.navigate("/app/help"));
   await screen.findByRole("heading", { level: 1, name: "Nearby Help" });
   await act(() => router.navigate("/app/map"));
-  const again = await screen.findByRole("region", { name: "Safety map of Peshawar" });
+  const again = await screen.findByRole("region", { name: "Safety map of Leeds" });
   expect(again).not.toBe(map);
   expect(screen.queryByText("The API found 2 medical places.")).toBeNull();
   expect(questions()).toHaveLength(1);
@@ -1110,7 +1110,7 @@ test("the end of the session leaves her filters, her text and her place as they 
 
   expect(main.getByRole<HTMLSelectElement>("combobox", { name: "Time of day" }).value).toBe("night");
   expect(main.getByRole<HTMLInputElement>("combobox", { name: /Search for a place/ }).value).toBe("Saddar");
-  expect(main.getByRole("region", { name: "Safety map of Peshawar" })).toBe(map);
+  expect(main.getByRole("region", { name: "Safety map of Leeds" })).toBe(map);
   expect(main.getByText("The API found 2 medical places.")).toBeDefined();
 });
 

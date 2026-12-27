@@ -26,7 +26,7 @@ vi.mock("../Settings", async () => {
 type Trip = components["schemas"]["CurrentTripOut"];
 type Contact = components["schemas"]["ContactOut"];
 
-/** 18:05 on Friday 25 December in Peshawar. */
+/** 18:05 on Friday 25 December in Leeds. */
 const NOW = Date.parse("2026-12-25T13:05:00Z");
 const utc = (time: number) => new Date(time).toISOString().replace(".000Z", "Z");
 const inMinutes = (minutes: number) => utc(NOW + minutes * 60_000);

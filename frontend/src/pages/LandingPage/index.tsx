@@ -15,8 +15,7 @@ let opened = false;
 export default function LandingPage() {
   const { hash } = useLocation();
   useEffect(() => {
-    // The router looks for the section in the address before this page is loaded, so the first time the page goes
-    // there itself. After that the router does it, or restores the place where she was.
+    // The router looks for a section before this page is loaded, so the first visit scrolls there itself.
     if (opened) return;
     opened = true;
     if (hash) focusSection(hash.slice(1))?.scrollIntoView();

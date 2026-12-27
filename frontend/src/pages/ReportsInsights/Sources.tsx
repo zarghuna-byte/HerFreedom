@@ -8,14 +8,14 @@ import { EvidenceBadge } from "../../components/common/EvidenceBadge";
 
 type Source = Insights["sources"][number];
 
-/** The UK study has its own part, so that nobody compares its numbers with those of Peshawar. */
+/** The UK study has its own part, so that nobody compares its numbers with those of Leeds. */
 export function Sources({ sources, reports }: Insights) {
   const study = sources.find(({ key }) => key === "uk_study");
   return (
     <>
       <section aria-labelledby="sources-heading" className="space-y-5">
         <h2 id="sources-heading" className="text-2xl">
-          Where the numbers about Peshawar come from
+          Where the numbers about Leeds come from
         </h2>
         <div className="grid items-start gap-5 *:min-w-0 @3xl:grid-cols-2">
           {sources
@@ -28,7 +28,7 @@ export function Sources({ sources, reports }: Insights) {
       {study && (
         <section aria-labelledby="study-heading" className="space-y-5">
           <h2 id="study-heading" aria-describedby="study-label" className="text-2xl">
-            A study that is not about Peshawar
+            A study that is not about Leeds
           </h2>
           <p id="study-label" className="rounded-control bg-amber-soft px-4 py-3 font-semibold text-amber">
             {study.label}

@@ -22,8 +22,8 @@ export function Hero() {
             Every journey deserves to feel safer.
           </h1>
           <p className="mt-5 max-w-[34rem] text-[clamp(1rem,5vw,1.125rem)] leading-relaxed max-[360px]:mt-4 sm:portrait:text-xl max-lg:landscape:mt-3 max-lg:landscape:max-w-none max-lg:landscape:text-[clamp(1rem,5svh,1.125rem)] max-lg:landscape:leading-normal lg:text-xl">
-            SheRoute helps women in Peshawar compare routes, find hospitals and police stations, and see what is known
-            about a street and what is not.
+            SheRoute helps women in Leeds compare walking and driving routes, explore mapped public services, and see
+            where journey information is available or missing.
           </p>
           <div className="mt-7 flex flex-wrap items-center gap-3 max-[360px]:mt-5 max-[360px]:gap-2 max-lg:landscape:mt-4 max-[360px]:[&>a]:px-2.5">
             <Link to="/app" className={buttonClass("primary")}>
@@ -43,7 +43,7 @@ export function Hero() {
         </div>
 
         <div className="relative -z-10 mt-6 mr-4 ml-auto w-[200px] sm:mr-12 sm:w-[260px] lg:m-0 lg:w-full">
-          {/* The point under Rumi is x 655, y 325 of the 1200 by 722 drawing, on the Grand Trunk Road. */}
+          {/* The route line is a visual illustration; mapped route information lives in SafeRoute. */}
           <div
             aria-hidden="true"
             className="streets-appear absolute top-[95%] left-1/2 w-[max(80rem,150vw)] -translate-x-[54.58%] -translate-y-[45.01%] max-lg:mask-t-from-70%"
@@ -65,7 +65,7 @@ export function Hero() {
         </div>
       </div>
       <p className="mx-auto max-w-6xl px-4 pt-10 pb-4 text-right text-sm sm:px-6 lg:px-10">
-        Rumi is standing on the Grand Trunk Road. Streets: <MapCredit />
+        Leeds street illustration from OpenStreetMap: <MapCredit />
       </p>
     </section>
   );

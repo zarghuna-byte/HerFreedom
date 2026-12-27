@@ -62,9 +62,9 @@ const GROUPS: { title: string; modules: Module[] }[] = [
         limit: "A moderator reads each report before it appears.",
       },
       {
-        to: "/app/risk",
-        text: "See what records of road collisions show, what a computer model can learn from them, and where it is wrong.",
-        limit: "UK road-collision study. Not about Peshawar and not about harassment.",
+        to: "/app/insights",
+        text: "Explore ONS and DfT transport-safety findings alongside historical road-collision patterns and the models used to study them.",
+        limit: "Survey findings are aggregate. Collision models do not measure harassment or personal safety.",
       },
     ],
   },

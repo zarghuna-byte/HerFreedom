@@ -7,7 +7,7 @@ import { renderApp, stubMe, WAYS_TO_LOAD_AGAIN } from "../../test-utils";
 
 type SharedTrip = components["schemas"]["SharedTripOut"];
 
-/** 18:05 on Friday 25 December in Peshawar. */
+/** 18:05 on Friday 25 December in Leeds. */
 const NOW = Date.parse("2026-12-25T13:05:00Z");
 const inMinutes = (minutes: number) => new Date(NOW + minutes * 60_000).toISOString().replace(".000Z", "Z");
 
@@ -70,7 +70,7 @@ test("the page shows the destination and the arrival time, with the day and the 
   await main.findByText("Saddar");
   expect(server.asked).toEqual(["/api/shared-trips/some-token"]);
   expect(text()).toContain("18:30 today, Friday 25 December");
-  expect(text()).toContain("All times are in Peshawar");
+  expect(text()).toContain("All times are in Leeds");
   expect(text()).toMatch(/SheRoute tells nobody/);
 });
 
@@ -97,7 +97,7 @@ test("the place of the last check-in has its time and is not called the position
 
 test.each([
   ["18:05", NOW],
-  ["00:00", Date.parse("2026-12-25T19:00:00Z")], // a new day in Peshawar
+  ["00:00", Date.parse("2026-12-25T19:00:00Z")], // a new day in Leeds
 ])("a check-in of this moment, at %s, is not later than the last check", async (time, minute) => {
   vi.setSystemTime(minute);
   const trip = { ...TRIP, last_location: { ...PLACE, at: new Date(minute + 200).toISOString() } };
@@ -246,7 +246,7 @@ test("the address stays private: not for search engines, not in the title, not i
   }
 });
 
-test("a place outside Peshawar is on the map too", async () => {
+test("a place outside Leeds is on the map too", async () => {
   const { main } = await openPage({ ...TRIP, last_location: { ...PLACE, lat: 34.2, lon: 71.9 } });
   const map = await mapOf(main);
   expect(within(map).getByRole("img", { name: /^Place of the last check-in/ })).toBeDefined();

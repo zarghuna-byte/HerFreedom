@@ -275,8 +275,8 @@ test("both texts are optional and carry the hint about names", async () => {
   }
 });
 
-test("the calendar ends today in Peshawar and starts a year earlier", async () => {
-  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-25T20:00:00Z") }); // already the 26th in Peshawar
+test("the calendar ends today in Leeds and starts a year earlier", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-25T20:00:00Z") }); // already the 26th in Leeds
   onTestFinished(() => void vi.useRealTimers());
   const { main } = await openPage();
   const day = main.getByLabelText<HTMLInputElement>("Day");

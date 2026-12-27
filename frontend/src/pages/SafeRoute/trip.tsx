@@ -57,7 +57,7 @@ const HELPFUL_PLACES = "hospitals, clinics, police stations and transport stops"
 // The reason is the same sentence as `NO_EXPOSURE_DATA` in the backend, and a test compares them. The page needs it
 // before the first comparison.
 const NO_EXPOSURE_DATA =
-  "Not available. SheRoute does not have enough incident records for Peshawar to compare routes this way.";
+  "Not available until the local historical collision records load. This indicator is not a personal safety score.";
 
 type PreferenceText = {
   /** The word that the API uses in its sentences. */
@@ -125,7 +125,7 @@ const KINDS: Record<string, string> = {
   track: "Track",
 };
 
-/** Most streets in Peshawar have no name on the map. The kind of street then helps to recognise it. */
+/** Most streets in Leeds have no name on the map. The kind of street then helps to recognise it. */
 export function streetName({ name, highway }: Segment): string {
   return name ?? `${KINDS[highway.replace(/_link$/, "")] ?? "Street"} without a name on the map`;
 }

@@ -5,7 +5,7 @@ const FACTS: { subject: string; state: string; tone: BadgeTone; text: string }[]
     subject: "Roads and places",
     state: "Mapped, with gaps",
     tone: "amber",
-    text: "Roads, hospitals, clinics, police stations, pharmacies and bus stops come from OpenStreetMap, a map made by volunteers. Some are missing or wrong.",
+    text: "Leeds roads and mapped public facilities come from OpenStreetMap. This includes mapped hospitals, clinics, police stations, pharmacies and transport stops; records can be incomplete or outdated.",
   },
   {
     subject: "Street lighting",
@@ -17,13 +17,13 @@ const FACTS: { subject: string; state: string; tone: BadgeTone; text: string }[]
     subject: "Community reports",
     state: "Only after approval",
     tone: "neutral",
-    text: "A moderator reads each one first. There may be none yet, and no reports does not mean lower risk.",
+    text: "A moderator reviews submissions before public display. The feed may be empty; no reports do not mean a place has lower risk.",
   },
   {
-    subject: "Official incident records",
-    state: "None",
+    subject: "STATS19 road collisions",
+    state: "Separate evidence",
     tone: "neutral",
-    text: "SheRoute has no police or government records of incidents in Peshawar.",
+    text: "STATS19 is police-recorded injury collision data for Great Britain. It does not measure harassment or personal safety and is never used as a harassment map layer.",
   },
   {
     subject: "Alerts",
@@ -38,7 +38,7 @@ export function Coverage() {
     <div className="mt-16 rounded-card border-2 border-plum bg-white px-5 py-8 sm:px-8 lg:mt-24 lg:px-12 lg:py-12">
       <div className="grid gap-x-10 gap-y-3 lg:grid-cols-2 lg:items-end">
         <h3 className="text-2xl sm:text-3xl">What SheRoute covers today</h3>
-        <p className="max-w-prose text-lg">Peshawar only, and not all of it. This is what is there and what is not.</p>
+        <p className="max-w-prose text-lg">The interactive route and local-support snapshot currently covers Leeds. Survey findings cover wider UK regions, but they are not incident locations.</p>
       </div>
       <dl className="mt-8 divide-y divide-rose border-t border-rose">
         {FACTS.map(({ subject, state, tone, text }) => (

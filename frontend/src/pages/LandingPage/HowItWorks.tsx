@@ -4,7 +4,7 @@ import { ChooseDrawing, CompareDrawing, DecideDrawing } from "./StepDrawings";
 const STEPS = [
   {
     title: "Choose your destination",
-    text: "Search for a place in Peshawar, or pick a point on the map. Sharing your location is optional.",
+    text: "Search for a place in Leeds, or pick a point on the map. Sharing your location is optional.",
     Drawing: ChooseDrawing,
   },
   {

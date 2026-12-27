@@ -11,7 +11,7 @@ import { type Outcome, READ_MS } from "../../hooks/useOutcome";
 import { api, ApiError, isUnclear, timeLimit } from "../../services/api";
 import type { Point } from "../../services/area";
 import { serverNow } from "../../services/clock";
-import { dayOf, duration, timeOf, whenOf } from "../../services/karachi-time";
+import { dayOf, duration, timeOf, whenOf } from "../../services/uk-time";
 import type { KeptOfHer } from "./kept";
 import { forgetPress, keepPress, readPress, usePress } from "./press";
 import { ShareTrip } from "./ShareTrip";

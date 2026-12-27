@@ -12,7 +12,7 @@ import { useNow } from "../../hooks/useNow";
 import { api, type ApiError } from "../../services/api";
 import type { components } from "../../services/api-types";
 import { toServerTime } from "../../services/clock";
-import { dayOf, duration, timeOf, whenOf } from "../../services/karachi-time";
+import { dayOf, duration, timeOf, whenOf } from "../../services/uk-time";
 
 const SharedTripMap = lazyMap(() => import("./SharedTripMap"));
 
@@ -183,7 +183,7 @@ function Trip({ trip, now, checkedAt, error, isFresh }: TripProps) {
       </Card>
 
       <p className="text-sm">
-        All times are in Peshawar, Pakistan. This page looks for changes every 30 seconds while it is open. Last checked at{" "}
+        All times are in Leeds, Pakistan. This page looks for changes every 30 seconds while it is open. Last checked at{" "}
         {whenOf(checkedAt, now)}.
       </p>
     </>

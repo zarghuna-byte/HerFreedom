@@ -26,7 +26,7 @@ export default function ReportsInsights() {
       <div>
         <h1 className="text-3xl">Reports & Insights</h1>
         <p className="mt-2 max-w-prose">
-          Counts of the public reports in Peshawar, and where the data in SheRoute comes from.
+          Counts of the public reports in Leeds, and where the data in SheRoute comes from.
         </p>
         <LastCheck query={insights} countsOf={countsOf} />
       </div>

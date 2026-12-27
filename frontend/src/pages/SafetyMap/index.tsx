@@ -161,7 +161,7 @@ function SafetyMap() {
     <div className="space-y-6 wrap-anywhere">
       <h1 className="text-3xl">Safety Map</h1>
       <p className="max-w-prose">
-        This map shows Peshawar community reports and OpenStreetMap features. UK STATS19 collision clusters are kept
+        This map shows Leeds community reports and OpenStreetMap features. UK STATS19 collision clusters are kept
         separate. <Link to="/app/risk#leeds" className="font-semibold text-plum underline underline-offset-4">Explore the UK historical collision map</Link>.
       </p>
 
@@ -251,7 +251,7 @@ function SafetyMap() {
           <MapSlot className={MAP_HEIGHT}>
             <CityMap
               ref={setMap}
-              label="Safety map of Peshawar"
+              label="Safety map of Leeds"
               picturesFailedHint="The marks on the map and the lists still work."
               className={MAP_HEIGHT}
               squares={shown.reports ? squares : []}
@@ -431,7 +431,7 @@ function SearchField({ place, onSelect }: SearchFieldProps) {
     setLastPlace(place);
     setText(place?.searched ?? ""); // the name of an earlier place does not belong to this one
   }
-  return <PlaceSearch label="Search for a place in Peshawar" text={text} onTextChange={setText} onSelect={onSelect} />;
+  return <PlaceSearch label="Search for a place in Leeds" text={text} onTextChange={setText} onSelect={onSelect} />;
 }
 
 const MANY: Record<FacilityType, string> = {

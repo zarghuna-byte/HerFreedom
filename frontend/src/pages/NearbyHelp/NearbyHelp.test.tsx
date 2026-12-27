@@ -204,7 +204,7 @@ test("the position is not in an address, the history or the storage of the brows
 const FAILURES: [string, (browser: ReturnType<typeof stubGeolocation>) => void, RegExp][] = [
   ["denied", (browser) => browser.fail(1), /does not share your position/],
   ["unavailable", (browser) => browser.fail(2), /could not be found/],
-  ["outside_area", (browser) => browser.answer({ lat: 33.68, lon: 73.04 }), /outside Peshawar/],
+  ["outside_area", (browser) => browser.answer({ lat: 33.68, lon: 73.04 }), /outside Leeds/],
 ];
 
 test.each(FAILURES)("%s: the page explains it, and the search works", async (_, answer, explanation) => {
@@ -268,7 +268,7 @@ test("asking again keeps the list, under the name of an earlier position, also w
 });
 
 test("after 10 minutes it is her earlier position with its time, and only a press asks again", async () => {
-  vi.useFakeTimers({ now: Date.parse("2026-12-14T04:21:30Z"), toFake: ["Date"] }); // 09:21 in Peshawar
+  vi.useFakeTimers({ now: Date.parse("2026-12-14T04:21:30Z"), toFake: ["Date"] }); // 09:21 in Leeds
   onTestFinished(() => void vi.useRealTimers());
   const { asked, browser, entries, main, map, pressLocation, user } = await openPage();
   await pressLocation();
@@ -309,7 +309,7 @@ test("after 10 minutes it is her earlier position with its time, and only a pres
 });
 
 test("a list without a place also says that the position is an old one", async () => {
-  vi.useFakeTimers({ now: Date.parse("2026-12-14T18:50:00Z"), toFake: ["Date"] }); // 23:50 in Peshawar
+  vi.useFakeTimers({ now: Date.parse("2026-12-14T18:50:00Z"), toFake: ["Date"] }); // 23:50 in Leeds
   onTestFinished(() => void vi.useRealTimers());
   const { browser, main, pressLocation } = await openPage({ nearby: () => [] });
   await pressLocation();

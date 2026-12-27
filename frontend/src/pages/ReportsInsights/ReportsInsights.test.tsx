@@ -12,7 +12,7 @@ const TITLE = "Reports & Insights";
 const NONE_YET = "No local reports yet. That does not mean lower risk.";
 const MINIMUM = "SheRoute shows the reports by month when there are at least 30.";
 const REPORTS_LICENCE = "Creative Commons Attribution 4.0 (CC BY 4.0)";
-const UK_LABEL = "UK road-collision study. Not about Peshawar and not about harassment.";
+const UK_LABEL = "UK road-collision study. Not about harassment or personal safety.";
 const NO_REPORT = "No public report";
 const CSV_FILE = "\ufeffcategory,cell_lat,cell_lon,month,time_band,verification\r\n";
 
@@ -32,7 +32,7 @@ const OSM: Source = {
   name: "OpenStreetMap",
   label: null,
   available: true,
-  holds: "Our copy of the map of Peshawar has the streets, 232 facilities and 1,706 named places.",
+  holds: "Our copy of the map of Leeds has the streets, 232 facilities and 1,706 named places.",
   dates: "Map of 25 December 2026.",
   credit: "© OpenStreetMap contributors",
   licence: "Open Database License (ODbL) 1.0",
@@ -88,7 +88,7 @@ function insights(total: number, counts: Counts, months: Insights["by_month"]["m
       unit: available ? "reports" : null,
       plain,
       why: available
-        ? "Counted from the public reports for all of Peshawar, from all months."
+        ? "Counted from the public reports for all of Leeds, from all months."
         : "There is no public report, so there is nothing to count.",
       evidence: evidence(REPORTS_NOTE),
     },
@@ -373,8 +373,8 @@ test("the headings are in order, and each part has a name", async () => {
   expect(within(main()).getAllByRole("heading", { level: 2 }).map(textOf)).toEqual([
     "What people reported",
     "Download the public reports",
-    "Where the numbers about Peshawar come from",
-    "A study that is not about Peshawar",
+    "Where the numbers about Leeds come from",
+    "A study that is not about Leeds",
   ]);
   for (const heading of within(main()).getAllByRole("heading", { level: 2 })) {
     expect(screen.getByRole("region", { name: textOf(heading) })).toBeDefined();
@@ -393,7 +393,7 @@ test("without a report the page says why in the words of the server, and what wi
   expect(reports.getAllByRole("listitem").length).toBeGreaterThanOrEqual(3);
   expect(reports.getByRole("link", { name: "Send a report" }).getAttribute("href")).toBe("/app/reports");
   // The sources are there all the same.
-  expect(region("Where the numbers about Peshawar come from").getByText(OSM.holds)).toBeDefined();
+  expect(region("Where the numbers about Leeds come from").getByText(OSM.holds)).toBeDefined();
 });
 
 test("without a report there is no chart, no table, no zero and no file to download", async () => {
@@ -447,7 +447,7 @@ test("categories stand from the most to the fewest, and one without a report get
   expect(chart.getAllByTestId("bar")).toHaveLength(2);
 
   await user.click(chart.getByRole("button", { name: /All numbers in a table/ }));
-  const table = chart.getByRole("table", { name: /Peshawar.*Events from November 2025 to December 2026/ });
+  const table = chart.getByRole("table", { name: /Leeds.*Events from November 2025 to December 2026/ });
   expect(rowsOf(table)).toEqual(expected);
 });
 
@@ -476,7 +476,7 @@ test("months have a chart and a table that say the same, and the present month i
   expect(drawing).toContain("Lowest: December 2026, so far, 5.");
 
   await user.click(chart.getByRole("button", { name: /All numbers in a table/ }));
-  expect(rowsOf(chart.getByRole("table", { name: /Peshawar/ }))).toEqual([
+  expect(rowsOf(chart.getByRole("table", { name: /Leeds/ }))).toEqual([
     ["September 2026", "24"],
     ["October 2026", NO_REPORT],
     ["November 2026", "12"],
@@ -504,9 +504,9 @@ test("what can make the months misleading is one press away", async () => {
 
 // The data sources
 
-test("each source about Peshawar has its dates, its licence and how complete it is", async () => {
+test("each source about Leeds has its dates, its licence and how complete it is", async () => {
   await openPage(MANY);
-  const sources = region("Where the numbers about Peshawar come from");
+  const sources = region("Where the numbers about Leeds come from");
   expect(sources.getAllByRole("heading", { level: 3 }).map(textOf)).toEqual([OSM.name, "SheRoute community reports"]);
   for (const words of [OSM.holds, OSM.dates!, OSM.credit!, `Licence: ${OSM.licence}`]) {
     expect(sources.getByText(words), words).toBeDefined();
@@ -523,7 +523,7 @@ test("each source about Peshawar has its dates, its licence and how complete it 
 
 test("the UK study has its own part with its label, and none of its numbers stand anywhere else", async () => {
   await openPage(MANY);
-  const name = "A study that is not about Peshawar";
+  const name = "A study that is not about Leeds";
   const study = region(name);
   expect(screen.getByRole("heading", { level: 2, name, description: UK_LABEL })).toBeDefined();
   for (const words of [UK_LABEL, UK.name, UK.holds, UK.dates!, UK.credit!, `Licence: ${UK.licence}`]) {
@@ -551,11 +551,11 @@ test("without the results of the study the page says so in the words of the serv
     coverage: [],
   };
   await openPage({ ...MANY, sources: [...MANY.sources.slice(0, 2), missing] });
-  const study = region("A study that is not about Peshawar");
+  const study = region("A study that is not about Leeds");
   expect(study.getByText(UK_LABEL)).toBeDefined();
   expect(study.getByText(holds)).toBeDefined();
   expect(study.getByText("Not available")).toBeDefined();
-  expect(textOf(screen.getByRole("region", { name: "A study that is not about Peshawar" }))).not.toMatch(/licence/i);
+  expect(textOf(screen.getByRole("region", { name: "A study that is not about Leeds" }))).not.toMatch(/licence/i);
   // The rest of the page is as before.
   expect(screen.getByRole("figure", { name: "Reports by month" })).toBeDefined();
 });

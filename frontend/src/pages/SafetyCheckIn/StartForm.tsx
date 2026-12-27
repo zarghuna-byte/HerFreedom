@@ -7,7 +7,7 @@ import { Field } from "../../components/common/Field";
 import { PlaceSearch } from "../../components/maps/PlaceSearch";
 import type { Outcome } from "../../hooks/useOutcome";
 import { serverNow } from "../../services/clock";
-import { dayOf, duration, nextTime, timeOf } from "../../services/karachi-time";
+import { dayOf, duration, nextTime, timeOf } from "../../services/uk-time";
 import type { Draft } from "./kept";
 import type { Contact, TripWithLink } from "./trip";
 import { notDone, useActions } from "./useActions";
@@ -105,7 +105,7 @@ export function StartForm({
             ref={time}
             type="time"
             label="When do you expect to arrive?"
-            hint={`Time in Peshawar, where it is ${timeOf(now)} now. It can be up to 24 hours from now.`}
+            hint={`Time in Leeds, where it is ${timeOf(now)} now. It can be up to 24 hours from now.`}
             value={draft.time}
             onChange={({ target: { value } }) =>
               onChange({ time: value, arrival: value ? nextTime(value, serverNow()) : null })

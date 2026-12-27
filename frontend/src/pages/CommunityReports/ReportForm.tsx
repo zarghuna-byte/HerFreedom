@@ -12,7 +12,7 @@ import { lazyMap, MapSlot } from "../../components/maps/MapSlot";
 import { PlaceSearch } from "../../components/maps/PlaceSearch";
 import { api, type ApiError } from "../../services/api";
 import type { components } from "../../services/api-types";
-import { isInside, PESHAWAR, type Point, snapToCell } from "../../services/area";
+import { isInside, LEEDS, type Point, snapToCell } from "../../services/area";
 import { CATEGORIES, type Category, isSensitive, keysOf, TIME_BANDS, type TimeBand } from "../../services/reports";
 import { Choice } from "./Choice";
 
@@ -85,7 +85,7 @@ export function ReportForm({ onSent }: { onSent: (message: string, category: Cat
 
   function choosePlace(point: Point, name: string | null) {
     const cell = snapToCell(point);
-    const covered = isInside(cell, PESHAWAR); // the server asks the same about the cell
+    const covered = isInside(cell, LEEDS); // the server asks the same about the cell
     setAtEdge(!covered);
     // After a press on the map, the name of another place must not stay in the search field.
     change({ place: covered ? { cell, name } : null, placeText: name ?? "" });
@@ -202,7 +202,7 @@ export function ReportForm({ onSent }: { onSent: (message: string, category: Cat
           </h3>
           <p className="mb-3 text-sm">Choose where it happened, not where you are now.</p>
           <PlaceSearch
-            label="Search for a place in Peshawar"
+            label="Search for a place in Leeds"
             nearHint={`This search finds places by name.${map ? " You can also press the place on the map." : ""}`}
             text={answers.placeText}
             onTextChange={changePlaceText}

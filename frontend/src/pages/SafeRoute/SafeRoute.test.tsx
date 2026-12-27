@@ -14,7 +14,7 @@ type Answer = Schemas["RouteCompareResponse"];
 type Option = Schemas["RouteOption"];
 
 const DISCLAIMER = "This comparison uses mapped data that is incomplete. It is not a guarantee of safety.";
-const NO_EXPOSURE = "SheRoute does not have enough incident records for Peshawar to compare routes this way.";
+const NO_EXPOSURE = "SheRoute does not have enough incident records for Leeds to compare routes this way.";
 const SHARED_LIMIT = "Some real roads are missing from the map data, so there may be other ways to go.";
 
 const place = (id: string, name: string, lat: number, lon: number, name_en: string | null = null) => ({
@@ -380,7 +380,7 @@ test("asking for her position again keeps the earlier one, under that name, unti
 });
 
 test("after 10 minutes it is her earlier position with its time, at both ends, and nothing is asked or compared", async () => {
-  vi.useFakeTimers({ now: Date.parse("2026-12-14T04:21:30Z"), toFake: ["Date"] }); // 09:21 in Peshawar
+  vi.useFakeTimers({ now: Date.parse("2026-12-14T04:21:30Z"), toFake: ["Date"] }); // 09:21 in Leeds
   onTestFinished(() => void vi.useRealTimers());
   const { asked, browser, cards, compare, field, main, map, press } = await openPage();
   await press("Use my location as the start");
@@ -449,12 +449,12 @@ test("a rough position says how rough it is: in the field, on the map, after she
   expect(main.queryByText(/^SheRoute knows your/)).toBeNull();
 });
 
-test("a position outside Peshawar is not taken: the page says so and keeps the form", async () => {
+test("a position outside Leeds is not taken: the page says so and keeps the form", async () => {
   const { asked, browser, compare, field, main, press, search } = await openPage();
   await search("Destination", "hayat");
   await press("Use my location as the start");
   act(() => browser.answer({ lat: 33.6844, lon: 73.0479 }));
-  const text = main.getByText(/You seem to be outside Peshawar/).textContent;
+  const text = main.getByText(/You seem to be outside Leeds/).textContent;
   expect(text).toMatch(/search for a place or press on the map/i);
   expect([field("Start").value, field("Destination").value]).toEqual(["", "Hayatabad"]);
   await compare();
@@ -740,7 +740,7 @@ test("leaving the page stops the comparison", async () => {
 
 const OFFLINE = "We could not reach SheRoute. Check your internet connection and try again.";
 const ERRORS: [string, number, string, boolean][] = [
-  ["outside_area", 422, "SheRoute covers Peshawar only, and your destination is outside it. Please choose a place inside the city.", false],
+  ["outside_area", 422, "SheRoute covers Leeds only, and your destination is outside it. Please choose a place inside the city.", false],
   ["no_road_nearby", 422, "Our map has no road within 500 m of your starting point. Please choose a point closer to a road.", false],
   ["same_place", 422, "Your starting point and your destination are at the same place on the road.", false],
   ["no_route", 422, "Our map shows no way between these two places. Please try a place close by.", false],
@@ -836,12 +836,12 @@ test("an error comes into view while she waits for it, and does not pull her awa
   expect(broughtIntoView()).toHaveLength(before);
 });
 
-const OUTSIDE = (end: string) => `SheRoute covers Peshawar only, and ${end} is outside it. Please choose a place inside the city.`;
+const OUTSIDE = (end: string) => `SheRoute covers Leeds only, and ${end} is outside it. Please choose a place inside the city.`;
 const NO_ROAD = (end: string) => `Our map has no road within 500 m of ${end}. Please choose a point closer to a road.`;
 test.each([
   ["outside_area", OUTSIDE("your starting point"), ["Start"]],
   ["outside_area", OUTSIDE("your destination"), ["Destination"]],
-  ["outside_area", "The position is not inside Peshawar.", []],
+  ["outside_area", "The position is not inside Leeds.", []],
   ["no_road_nearby", NO_ROAD("your starting point"), ["Start"]],
   ["no_road_nearby", NO_ROAD("your destination"), ["Destination"]],
   ["same_place", "Your starting point and your destination are at the same place on the road.", []],

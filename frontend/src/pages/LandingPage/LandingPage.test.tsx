@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { screen, waitFor, within } from "@testing-library/react";
 import { expect, onTestFinished, test } from "vitest";
 
-import streets from "../../content/peshawar-streets.svg?raw";
+import streets from "../../content/leeds-streets.svg?raw";
 import samples from "../../content/rumi-samples.json";
 import { renderApp, stubMe } from "../../test-utils";
 import { HERO_ROUTE } from "./Hero";
@@ -138,7 +138,7 @@ test("the seven modules and Rumi have the names and addresses of the app's navig
     "Community Reports": "/app/reports",
     Rumi: "/#rumi",
   });
-  expect(pageText()).toContain("UK road-collision study. Not about Peshawar and not about harassment.");
+  expect(pageText()).toContain("UK road-collision study. Not about harassment or personal safety.");
 
   expect(pageText()).toContain("SheRoute looks for patterns only from 30 public reports, and it may find none.");
   expect(pageText()).toContain("Rumi is a guide with prepared answers, not a person and not an emergency service.");
@@ -158,7 +158,7 @@ test("what SheRoute covers today is said plainly", async () => {
   const covered = main.getByRole("heading", { name: "What SheRoute covers today" }).parentElement!.parentElement!;
   const text = covered.textContent!;
   for (const fact of [
-    /Peshawar/,
+    /Leeds/,
     /OpenStreetMap/,
     /Some are missing or wrong/,
     /lighting.*Almost never mapped/i,

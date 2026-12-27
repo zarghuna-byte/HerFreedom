@@ -11,7 +11,7 @@ import type { Me } from "../../hooks/useMe";
 import { useNow } from "../../hooks/useNow";
 import { type Outcome, useTellOutcome } from "../../hooks/useOutcome";
 import { toServerTime } from "../../services/clock";
-import { whenOf } from "../../services/karachi-time";
+import { whenOf } from "../../services/uk-time";
 import { ActiveTrip } from "./ActiveTrip";
 import { type Destination, EMPTY_DRAFT, type Link as TripLink, useKept } from "./kept";
 import { Intro, StartForm } from "./StartForm";

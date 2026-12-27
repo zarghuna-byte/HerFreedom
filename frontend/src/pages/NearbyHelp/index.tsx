@@ -321,6 +321,7 @@ function NearbyHelp() {
   return (
     <div className="space-y-6">
       <h1 className="text-3xl">Nearby Help</h1>
+      <p className="max-w-prose rounded-card bg-blush px-4 py-3 text-sm">Listings come from OpenStreetMap and are not independently verified. This Leeds pilot does not yet include a verified directory of specialist women’s or sexual-violence support services. Check contact details and opening hours with the provider.</p>
 
       {/* Here and below: with large text on a narrow phone, the words go under the sign. */}
       <p className="flex flex-wrap gap-3 rounded-card bg-red-soft px-[min(1rem,5vw)] py-4 font-semibold text-red">
@@ -355,7 +356,7 @@ function NearbyHelp() {
           </LocationMessage>
           <div className="mt-4">
             <PlaceSearch
-              label="Or search for a place in Peshawar"
+              label="Or search for a place in Leeds"
               nearHint="This search finds places by name. To see what is close to you, choose a position first. Then use “Show only” to choose a type."
               onSelect={({ lat, lon, name, name_en }) =>
                 choosePosition({ lat, lon }, name_en ?? name, name_en ?? name, views + 1)
