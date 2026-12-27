@@ -1092,9 +1092,14 @@
         "Is the accident data from Pakistan?",
         "What does the machine learning model predict?",
         "Does the model predict harassment?",
-        "Can it predict crime?"
+        "Can it predict crime?",
+        "What is macro F1?",
+        "What is K-Means?",
+        "What are the collision hotspots?",
+        "What does an anomaly mean?",
+        "Is an unusual record dangerous?"
       ],
-      "answer": "It is a UK road-collision study. Not about Peshawar and not about harassment. It shows which patterns a computer can find in old records, and how often it is wrong. It does not change your routes or the Safety Map.",
+      "answer": "Risk Intelligence studies police-recorded injury collisions from Great Britain. Random Forest classifies recorded severity; macro-F1 scores each class equally on the 2025 test. K-Means groups past collision locations in Leeds. Isolation Forest finds unusual record patterns. Clusters do not prove an area is dangerous, and an anomaly is not automatically dangerous. These results do not measure harassment or personal safety, predict future collisions, or change routes. Rumi is a fixed guide, not live AI chat.",
       "links": [{ "label": "Risk Intelligence", "path": "/app/risk" }],
       "related": ["data-sources", "historical-data", "safety-map"]
     },

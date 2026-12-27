@@ -5,7 +5,7 @@ UK road-collision study. Not about Peshawar and not about harassment.
 The models learn from 2021 to 2023, and 2024 chooses the settings of the forest. Only `split_by_year`
 touches 2025 in this file. `backend/ml/evaluate.py` scores the finished models on it.
 
-The severity models were run more than once. No setting, feature or model was changed after the first 2025 scores.
+The forest is tuned on 2024. The final 2025 test year is not used to choose its settings.
 """
 
 from collections.abc import Sequence
@@ -30,10 +30,10 @@ SEVERITIES = (1, 2, 3)  # fatal, serious, slight
 SEED = 42
 CORES = 4
 
-# Smaller forests come first, because a tie goes to the first one.
+# Six CPU-friendly candidates vary depth and feature sampling. A tie goes to the first one.
 GRID: tuple[dict[str, Any], ...] = tuple(
     {"max_depth": depth, "n_estimators": trees, "max_features": share}
-    for depth, trees, share in product((8, 16, None), (100, 300), ("sqrt", 0.3))
+    for depth, trees, share in product((8, 16, None), (100,), ("sqrt", 0.3))
 )
 FIXED_SETTINGS = {"class_weight": "balanced_subsample", "min_samples_leaf": 20, "random_state": SEED}
 

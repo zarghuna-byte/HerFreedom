@@ -117,7 +117,14 @@ def load_clean(raw_dir: Path = RAW_DIR) -> CleanResult:
 
     is_duplicate = collisions.duplicated("collision_index")
     has_no_place = ~is_duplicate & collisions[list(COORDINATES)].isna().any(axis=1)
-    kept = ~is_duplicate & ~has_no_place
+    valid_geography = (
+        collisions["latitude"].between(49.0, 61.5)
+        & collisions["longitude"].between(-8.5, 2.5)
+        & collisions["location_easting_osgr"].between(0, 700_000)
+        & collisions["location_northing_osgr"].between(0, 1_300_000)
+    )
+    invalid_coordinates = ~is_duplicate & ~has_no_place & ~valid_geography
+    kept = ~is_duplicate & ~has_no_place & ~invalid_coordinates
     frame = collisions[kept].reset_index(drop=True)
 
     frame["month"] = pd.to_datetime(frame["date"], format="%d/%m/%Y", errors="coerce").dt.month
@@ -140,6 +147,7 @@ def load_clean(raw_dir: Path = RAW_DIR) -> CleanResult:
         "rows_read": _rows_per_year(collisions),
         "duplicates_removed": _rows_per_year(collisions[is_duplicate]),
         "rows_without_coordinates_removed": _rows_per_year(collisions[has_no_place]),
+        "rows_invalid_coordinates_removed": _rows_per_year(collisions[invalid_coordinates]),
         "rows_kept": _rows_per_year(frame),
         "rows_without_district": _rows_per_year(frame[frame["local_authority_ons_district"].isna()]),
         "missing_share": {name: round(float(frame[name].isna().mean()), 6) for name in FEATURES},

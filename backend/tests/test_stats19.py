@@ -222,6 +222,15 @@ def test_rows_without_coordinates_are_removed_and_counted(raw):
     frame, quality = raw.clean()
     assert list(frame["collision_index"]) == ["kept"]
     assert quality["rows_without_coordinates_removed"] == {"2021": 4, "2022": 0, "2023": 0, "2024": 0, "2025": 1}
+    assert quality["rows_invalid_coordinates_removed"] == NO_ROWS
+
+
+def test_coordinates_outside_great_britain_are_removed(raw):
+    raw.add("leeds")
+    raw.add("outlier", latitude="34.0", longitude="71.5")
+    result = raw.clean()
+    assert list(result.frame["collision_index"]) == ["leeds"]
+    assert result.quality["rows_invalid_coordinates_removed"]["2021"] == 1
 
 
 def test_a_real_longitude_of_minus_one_is_kept(raw):

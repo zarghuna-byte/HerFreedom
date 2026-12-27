@@ -14,6 +14,7 @@ from typing import Any, Protocol
 import joblib
 import numpy as np
 import pandas as pd
+from sklearn.ensemble import IsolationForest
 from sklearn.metrics import balanced_accuracy_score, confusion_matrix, precision_recall_fscore_support
 
 from backend.config import REPO_ROOT
@@ -27,7 +28,7 @@ from backend.ml.labels import (
     SEVERITY_LABELS,
     WEATHER_LABELS,
 )
-from backend.ml.train_anomaly import find_unusual
+from backend.ml.train_anomaly import CONTAMINATION, SEEDS, TREES, find_unusual
 from backend.ml.train_classifier import (
     CORES,
     FIXED_SETTINGS,
@@ -43,7 +44,7 @@ from backend.ml.train_classifier import (
     split_by_year,
     train_models,
 )
-from backend.ml.train_hotspots import find_groups
+from backend.ml.train_hotspots import FIT_YEARS, LEEDS, PLACE, find_groups, fit_groups
 from backend.schemas.common import Evidence, evidence_level
 from backend.schemas.ml import (
     RESULTS_FILE,
@@ -80,10 +81,7 @@ RECORDING_JUMP = 0.1  # the same for the way severity is recorded
 RELIABLE_F1 = 0.5
 
 # This is about the history of the study, not about its numbers. Correct it if a model, feature or setting changes.
-RUN_AGAIN = (
-    "The severity models were run more than once. No setting, feature or model was changed after the first 2025 "
-    "scores."
-)
+TEMPORAL_HOLDOUT_NOTE = "The forest settings were chosen on 2024. 2025 was held out for the final evaluation."
 BASELINE_NAMES = {
     "logistic_regression": "logistic regression",
     "majority_class": "always answering the most common severity",
@@ -108,7 +106,47 @@ def run(data_dir: Path = REPO_ROOT / "data", models_dir: Path = MODELS_DIR) -> N
     results, models = build_results(frame, quality, date.today(), GRID)
 
     models_dir.mkdir(parents=True, exist_ok=True)
-    joblib.dump(models._asdict(), models_dir / "severity_classifier.joblib", compress=3)
+    save_artifact(models._asdict(), models_dir / "severity_classifier.joblib")
+    # Persist the fitted unsupervised estimators and their inputs too. The API loads these files;
+    # it never fits a model while serving a page.
+    anomaly = IsolationForest(
+        n_estimators=TREES, contamination=CONTAMINATION, random_state=SEEDS[0], n_jobs=1
+    ).fit(models.encoder.transform(frame))
+    save_artifact({"encoder": models.encoder, "model": anomaly}, models_dir / "isolation_forest.joblib")
+    leeds_fit = frame[
+        frame["local_authority_ons_district"].eq(LEEDS) & frame["collision_year"].isin(FIT_YEARS)
+    ]
+    group_model = fit_groups(leeds_fit[PLACE].to_numpy(), results.hotspots.choice.chosen, SEEDS[0])
+    save_artifact(group_model, models_dir / "leeds_kmeans.joblib")
+
+    # Small, read-only explorer table. It contains historical records and model-derived labels,
+    # never personal fields, and supports map/year/anomaly filtering without loading raw CSVs.
+    explored = frame[[
+        "collision_index", "collision_year", "latitude", "longitude", "local_authority_ons_district",
+        "collision_severity", "hour", "month", "speed_limit", "light_conditions", "weather_conditions",
+        "road_surface_conditions", "urban_or_rural_area", "number_of_vehicles",
+    ]].copy()
+    explored["is_anomaly"] = anomaly.predict(models.encoder.transform(frame)) == -1
+    explored["hotspot_cluster"] = pd.Series(pd.NA, index=explored.index, dtype="Int16")
+    leeds_indices = leeds_fit.index
+    cluster_summary = leeds_fit.assign(_cluster=group_model.labels_).groupby("_cluster").agg(
+        collisions=("collision_index", "size"), latitude=("latitude", "mean"), longitude=("longitude", "mean")
+    )
+    order = sorted(
+        cluster_summary.index,
+        key=lambda label: (
+            -int(cluster_summary.loc[label, "collisions"]),
+            float(cluster_summary.loc[label, "latitude"]),
+            float(cluster_summary.loc[label, "longitude"]),
+        ),
+    )
+    ranked = {int(label): number for number, label in enumerate(order, 1)}
+    explored.loc[leeds_indices, "hotspot_cluster"] = [ranked[int(label)] for label in group_model.labels_]
+    explorer_file = data_dir / "processed" / "collision_explorer.parquet"
+    explorer_file.parent.mkdir(parents=True, exist_ok=True)
+    explorer_part = explorer_file.with_name(explorer_file.name + ".part")
+    explored.to_parquet(explorer_part, index=False, compression="zstd")
+    explorer_part.replace(explorer_file)
     file = data_dir / RESULTS_FILE
     file.parent.mkdir(parents=True, exist_ok=True)
     # Written under another name first, so the app never reads half a file.
@@ -116,6 +154,16 @@ def run(data_dir: Path = REPO_ROOT / "data", models_dir: Path = MODELS_DIR) -> N
     part.write_text(results.model_dump_json(indent=2) + "\n", encoding="utf-8")
     part.replace(file)
     print(results.classifier.plain_summary)
+
+
+def save_artifact(value: Any, file: Path) -> None:
+    """Replace model artifacts atomically, so a running app never loads a partial joblib file."""
+    part = file.with_name(file.name + ".part")
+    try:
+        joblib.dump(value, part, compress=3)
+        part.replace(file)
+    finally:
+        part.unlink(missing_ok=True)
 
 
 def build_results(
@@ -203,7 +251,7 @@ def evaluate_models(sets: YearSets, models: TrainedModels, recording_change: str
             "That hides some real differences.",
             about_blanks,
             *([about_recording] if recording_change else []),
-            RUN_AGAIN,
+            TEMPORAL_HOLDOUT_NOTE,
         ],
     )
 
@@ -332,12 +380,14 @@ def describe_dataset(frame: pd.DataFrame, quality: dict[str, Any]) -> Dataset:
 
 def quality_notes(quality: dict[str, Any]) -> list[str]:
     """What a reader should know about the data before looking at a result."""
-    read, no_place, repeated = (
-        sum(quality[key].values()) for key in ("rows_read", "rows_without_coordinates_removed", "duplicates_removed")
+    read, no_place, invalid_coordinates, repeated = (
+        sum(quality[key].values())
+        for key in ("rows_read", "rows_without_coordinates_removed", "rows_invalid_coordinates_removed", "duplicates_removed")
     )
     notes = [
-        f"{no_place + repeated:,} of {read:,} records were left out: {no_place:,} had no coordinates and "
-        f"{repeated:,} appeared twice."
+        f"{no_place + invalid_coordinates + repeated:,} of {read:,} records were left out: {no_place:,} had no "
+        f"coordinates, {invalid_coordinates:,} had coordinates outside the Great Britain checks, and {repeated:,} "
+        "appeared twice."
     ]
     if change := describe_recording(quality):
         serious = quality["serious_share_per_year"]

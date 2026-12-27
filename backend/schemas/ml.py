@@ -47,6 +47,7 @@ class DataQuality(StudyModel):
     rows_read: PerYear
     duplicates_removed: PerYear
     rows_without_coordinates_removed: PerYear
+    rows_invalid_coordinates_removed: PerYear
     rows_kept: PerYear
     rows_without_district: PerYear
     missing_share: dict[str, float]
@@ -315,3 +316,47 @@ class MlResults(StudyModel):
     classifier: Classifier
     hotspots: Hotspots
     anomalies: Anomalies
+
+
+class CollisionRecord(StudyModel):
+    """A public STATS19 row for map exploration. It contains no personal information."""
+
+    collision_index: str
+    collision_year: int
+    latitude: float
+    longitude: float
+    local_authority_ons_district: str | None
+    collision_severity: int
+    hour: float | None
+    month: float | None
+    speed_limit: float | None
+    light_conditions: float | None
+    weather_conditions: float | None
+    road_surface_conditions: float | None
+    urban_or_rural_area: float | None
+    number_of_vehicles: float | None
+    is_anomaly: bool
+    hotspot_cluster: int | None
+
+
+class CollisionExplorer(StudyModel):
+    total: int
+    years: list[int]
+    year: int | None
+    anomalies_only: bool
+    cluster: int | None
+    records: list[CollisionRecord]
+    note: str
+
+
+class SeverityPredictionRequest(StudyModel):
+    """Contextual details available before an outcome is known."""
+
+    features: dict[str, int | float | None]
+
+
+class SeverityPrediction(StudyModel):
+    predicted_code: int
+    predicted_label: str
+    probabilities: dict[str, float]
+    note: str

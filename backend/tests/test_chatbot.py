@@ -155,7 +155,10 @@ def test_the_answers_keep_to_what_sheroute_really_does():
     assert "first of the month" in entry_text("report-review")
     assert "balanced" in entry_text("why-recommended")
     assert "Demo: no message was sent." in entry_text("check-in-alerts")
-    assert "UK road-collision study. Not about Peshawar and not about harassment." in entry_text("risk-intelligence")
+    risk = entry_text("risk-intelligence")
+    assert "police-recorded injury collisions from Great Britain" in risk
+    assert "macro-F1" in risk and "K-Means" in risk and "Isolation Forest" in risk
+    assert "do not measure harassment or personal safety" in risk
     assert "not a confirmed refuge" in entry_text("places-not-verified")
     assert "does not mean lower risk" in entry_text("no-reports")
 

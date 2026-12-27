@@ -17,7 +17,7 @@ from backend.config import REPO_ROOT
 from backend.ml import evaluate, train_anomaly, train_classifier, train_hotspots
 from backend.ml.clean import FEATURES, META, TARGET, CleanResult
 from backend.ml.evaluate import (
-    RUN_AGAIN,
+    TEMPORAL_HOLDOUT_NOTE,
     build_results,
     count_patterns,
     describe_blanks,
@@ -598,14 +598,11 @@ def test_the_change_in_recording_is_a_limitation(results, cleaned):
     assert "The models learned from 2021 to 2023" in limitation
 
 
-def test_every_place_says_that_the_study_ran_more_than_once(results):
-    assert RUN_AGAIN == (
-        "The severity models were run more than once. No setting, feature or model was changed after the first 2025 "
-        "scores."
-    )
-    assert RUN_AGAIN in results.classifier.limitations
-    assert RUN_AGAIN in (REPO_ROOT / "data" / "README.md").read_text(encoding="utf-8")
-    assert RUN_AGAIN in " ".join(train_classifier.__doc__.split())
+def test_the_2025_holdout_is_named_in_every_place(results):
+    assert TEMPORAL_HOLDOUT_NOTE == "The forest settings were chosen on 2024. 2025 was held out for the final evaluation."
+    assert TEMPORAL_HOLDOUT_NOTE in results.classifier.limitations
+    assert "2025 was held out for the final evaluation" in (REPO_ROOT / "data" / "README.md").read_text(encoding="utf-8")
+    assert "2025 test year is not used to choose its settings" in " ".join(train_classifier.__doc__.split())
 
 
 def test_text_on_importance():
@@ -684,8 +681,12 @@ def test_run_downloads_cleans_trains_and_writes_the_file(cleaned, tmp_path, monk
     assert steps == [("download", tmp_path / "data" / "raw"), ("clean", tmp_path / "data" / "raw")]
     saved = MlResults.model_validate_json((tmp_path / "data" / RESULTS_FILE).read_bytes())
     assert saved.dataset.collisions == len(cleaned.frame)
-    assert [file.name for file in (tmp_path / "data" / "processed").iterdir()] == ["ml_results.json"]
-    assert [file.name for file in (tmp_path / "models").iterdir()] == ["severity_classifier.joblib"]
+    assert sorted(file.name for file in (tmp_path / "data" / "processed").iterdir()) == [
+        "collision_explorer.parquet", "ml_results.json"
+    ]
+    assert sorted(file.name for file in (tmp_path / "models").iterdir()) == [
+        "isolation_forest.joblib", "leeds_kmeans.joblib", "severity_classifier.joblib"
+    ]
 
 
 def test_make_ml_runs_the_study():

@@ -1,6 +1,6 @@
 {
   "study_label": "UK road-collision study. Not about Peshawar and not about harassment.",
-  "generated_on": "2026-12-25",
+  "generated_on": "2026-12-27",
   "dataset": {
     "name": "STATS19 road safety open data",
     "publisher": "Department for Transport",
@@ -46,6 +46,13 @@
       "2023": 12,
       "2024": 0,
       "2025": 2
+    },
+    "rows_invalid_coordinates_removed": {
+      "2021": 0,
+      "2022": 0,
+      "2023": 0,
+      "2024": 0,
+      "2025": 0
     },
     "rows_kept": {
       "2021": 101070,
@@ -1171,7 +1178,7 @@
       }
     },
     "notes": [
-      "53 of 513,801 records were left out: 53 had no coordinates and 0 appeared twice.",
+      "53 of 513,801 records were left out: 53 had no coordinates, 0 had coordinates outside the Great Britain checks, and 0 appeared twice.",
       "The way the police record severity changed. They can choose a severity, or enter the injuries so that the severity follows from them. The second way was used for 50% of the collisions in 2021 and for 87% in 2025. Such records are called serious more often. In between, the second way was used for 53% in 2022, 54% in 2023 and 59% in 2024. In each year 25% to 27% of these records were serious, against 17% to 20% of the others. The share of all collisions that were serious went from 21% in 2021 to 25% in 2025. That does not have to mean that collisions became worse.",
       "Collisions with at least one blank detail: 8.1% in 2021, 8.4% in 2022, 12% in 2023, 13% in 2024 and 16% in 2025.",
       "Type of junction is missing more often in some years than in others: 2.0% in 2021, 1.7% in 2022, 2.3% in 2023, 6.9% in 2024 and 8.0% in 2025.",
@@ -1614,40 +1621,16 @@
           "macro_f1": 0.3465
         },
         {
-          "max_depth": 8,
-          "n_estimators": 300,
-          "max_features": "sqrt",
-          "macro_f1": 0.3457
-        },
-        {
-          "max_depth": 8,
-          "n_estimators": 300,
-          "max_features": 0.3,
-          "macro_f1": 0.3462
-        },
-        {
           "max_depth": 16,
           "n_estimators": 100,
           "max_features": "sqrt",
-          "macro_f1": 0.374
+          "macro_f1": 0.375
         },
         {
           "max_depth": 16,
           "n_estimators": 100,
           "max_features": 0.3,
-          "macro_f1": 0.3803
-        },
-        {
-          "max_depth": 16,
-          "n_estimators": 300,
-          "max_features": "sqrt",
-          "macro_f1": 0.3742
-        },
-        {
-          "max_depth": 16,
-          "n_estimators": 300,
-          "max_features": 0.3,
-          "macro_f1": 0.3813
+          "macro_f1": 0.3812
         },
         {
           "max_depth": null,
@@ -1659,24 +1642,12 @@
           "max_depth": null,
           "n_estimators": 100,
           "max_features": 0.3,
-          "macro_f1": 0.3974
-        },
-        {
-          "max_depth": null,
-          "n_estimators": 300,
-          "max_features": "sqrt",
-          "macro_f1": 0.3869
-        },
-        {
-          "max_depth": null,
-          "n_estimators": 300,
-          "max_features": 0.3,
-          "macro_f1": 0.399
+          "macro_f1": 0.3982
         }
       ],
       "chosen": {
         "max_depth": null,
-        "n_estimators": 300,
+        "n_estimators": 100,
         "max_features": 0.3
       },
       "fixed": {
@@ -1689,57 +1660,57 @@
       "random_forest": {
         "key": "random_forest",
         "label": "Random forest",
-        "macro_f1": 0.3967,
-        "balanced_accuracy": 0.4829,
+        "macro_f1": 0.3962,
+        "balanced_accuracy": 0.4841,
         "per_class": [
           {
             "code": 1,
             "label": "Fatal",
-            "precision": 0.0617,
-            "recall": 0.3565,
-            "f1": 0.1053,
+            "precision": 0.062,
+            "recall": 0.3627,
+            "f1": 0.1058,
             "support": 1453
           },
           {
             "code": 2,
             "label": "Serious",
-            "precision": 0.3259,
-            "recall": 0.489,
-            "f1": 0.3911,
+            "precision": 0.3251,
+            "recall": 0.4878,
+            "f1": 0.3902,
             "support": 25190
           },
           {
             "code": 3,
             "label": "Slight",
-            "precision": 0.8163,
-            "recall": 0.6032,
-            "f1": 0.6938,
+            "precision": 0.8158,
+            "recall": 0.6017,
+            "f1": 0.6926,
             "support": 74880
           }
         ],
         "confusion_matrix": [
           [
-            518,
-            683,
-            252
+            527,
+            675,
+            251
           ],
           [
-            2956,
-            12318,
-            9916
+            2983,
+            12288,
+            9919
           ],
           [
-            4915,
-            24794,
-            45171
+            4995,
+            24832,
+            45053
           ]
         ]
       },
       "logistic_regression": {
         "key": "logistic_regression",
         "label": "Logistic regression",
-        "macro_f1": 0.3444,
-        "balanced_accuracy": 0.5005,
+        "macro_f1": 0.3442,
+        "balanced_accuracy": 0.5003,
         "per_class": [
           {
             "code": 1,
@@ -1752,17 +1723,17 @@
           {
             "code": 2,
             "label": "Serious",
-            "precision": 0.3066,
-            "recall": 0.3467,
-            "f1": 0.3254,
+            "precision": 0.3062,
+            "recall": 0.3469,
+            "f1": 0.3253,
             "support": 25190
           },
           {
             "code": 3,
             "label": "Slight",
             "precision": 0.8154,
-            "recall": 0.5243,
-            "f1": 0.6382,
+            "recall": 0.5236,
+            "f1": 0.6377,
             "support": 74880
           }
         ],
@@ -1773,14 +1744,14 @@
             229
           ],
           [
-            7798,
-            8733,
-            8659
+            7806,
+            8738,
+            8646
           ],
           [
-            16180,
-            19444,
-            39256
+            16183,
+            19487,
+            39210
           ]
         ]
       },
@@ -1838,180 +1809,180 @@
       "year": 2025,
       "sample_size": 20000,
       "repeats": 10,
-      "score_before": 0.3959,
+      "score_before": 0.3943,
       "features": [
         {
           "key": "number_of_vehicles",
           "label": "Number of vehicles",
-          "mean": 0.0372,
+          "mean": 0.0357,
           "spread": 0.0013
         },
         {
           "key": "involves_pedestrian",
           "label": "Pedestrian hurt",
-          "mean": 0.029,
-          "spread": 0.0012
+          "mean": 0.0308,
+          "spread": 0.0014
         },
         {
           "key": "involves_motorcycle",
           "label": "Motorcycle involved",
-          "mean": 0.0185,
-          "spread": 0.0019
+          "mean": 0.018,
+          "spread": 0.0012
         },
         {
           "key": "involves_cycle",
           "label": "Bicycle involved",
-          "mean": 0.0094,
-          "spread": 0.0006
-        },
-        {
-          "key": "urban_or_rural_area",
-          "label": "Urban or rural area",
-          "mean": 0.0056,
-          "spread": 0.002
+          "mean": 0.0078,
+          "spread": 0.0009
         },
         {
           "key": "speed_limit",
           "label": "Speed limit",
-          "mean": 0.005,
-          "spread": 0.0029
+          "mean": 0.0061,
+          "spread": 0.0028
+        },
+        {
+          "key": "urban_or_rural_area",
+          "label": "Urban or rural area",
+          "mean": 0.0052,
+          "spread": 0.0018
         },
         {
           "key": "hour",
           "label": "Hour of the day",
-          "mean": 0.0036,
-          "spread": 0.0021
+          "mean": 0.0029,
+          "spread": 0.0019
         },
         {
           "key": "involves_hgv",
           "label": "Heavy goods vehicle involved",
-          "mean": 0.0026,
-          "spread": 0.0008
+          "mean": 0.0027,
+          "spread": 0.001
         },
         {
           "key": "road_type",
           "label": "Type of road",
-          "mean": 0.0019,
+          "mean": 0.0026,
           "spread": 0.0013
-        },
-        {
-          "key": "road_surface_conditions",
-          "label": "Road surface",
-          "mean": 0.0017,
-          "spread": 0.0008
-        },
-        {
-          "key": "weather_conditions",
-          "label": "Weather",
-          "mean": 0.0013,
-          "spread": 0.0005
         },
         {
           "key": "day_of_week",
           "label": "Day of the week",
-          "mean": 0.0012,
-          "spread": 0.0014
+          "mean": 0.0011,
+          "spread": 0.0011
         },
         {
           "key": "junction_detail",
           "label": "Type of junction",
-          "mean": 0.0007,
-          "spread": 0.0013
+          "mean": 0.0003,
+          "spread": 0.0015
         },
         {
           "key": "pedestrian_crossing",
           "label": "Pedestrian crossing nearby",
-          "mean": 0.0007,
-          "spread": 0.0009
+          "mean": 0.0002,
+          "spread": 0.0004
         },
         {
-          "key": "first_road_class",
-          "label": "Class of road",
-          "mean": 0.0006,
-          "spread": 0.0014
+          "key": "weather_conditions",
+          "label": "Weather",
+          "mean": 0.0002,
+          "spread": 0.0007
         },
         {
           "key": "involves_bus",
           "label": "Bus or coach involved",
-          "mean": 0.0003,
-          "spread": 0.0004
+          "mean": 0.0,
+          "spread": 0.0003
+        },
+        {
+          "key": "road_surface_conditions",
+          "label": "Road surface",
+          "mean": -0.0003,
+          "spread": 0.0009
         },
         {
           "key": "month",
           "label": "Month",
-          "mean": -0.0001,
+          "mean": -0.0006,
+          "spread": 0.0007
+        },
+        {
+          "key": "first_road_class",
+          "label": "Class of road",
+          "mean": -0.0009,
           "spread": 0.0016
         },
         {
           "key": "light_conditions",
           "label": "Light",
-          "mean": -0.0014,
-          "spread": 0.0014
+          "mean": -0.0018,
+          "spread": 0.001
         }
       ],
-      "plain": "The forest relied most on these details: number of vehicles, pedestrian hurt and motorcycle involved. When the values for number of vehicles are mixed up between collisions, the score falls by 0.037. This shows what the model used. It does not show what causes a severe injury. Details that go together, such as the hour and the light, can each look less important than they are."
+      "plain": "The forest relied most on these details: number of vehicles, pedestrian hurt and motorcycle involved. When the values for number of vehicles are mixed up between collisions, the score falls by 0.036. This shows what the model used. It does not show what causes a severe injury. Details that go together, such as the hour and the light, can each look less important than they are."
     },
     "blanks_kept": {
       "scores": {
         "key": "random_forest_blanks_kept",
         "label": "Random forest, blanks kept as a category",
-        "macro_f1": 0.4015,
-        "balanced_accuracy": 0.4881,
+        "macro_f1": 0.4011,
+        "balanced_accuracy": 0.4874,
         "per_class": [
           {
             "code": 1,
             "label": "Fatal",
-            "precision": 0.0631,
-            "recall": 0.3606,
-            "f1": 0.1073,
+            "precision": 0.0621,
+            "recall": 0.3593,
+            "f1": 0.1059,
             "support": 1453
           },
           {
             "code": 2,
             "label": "Serious",
-            "precision": 0.3325,
-            "recall": 0.4919,
-            "f1": 0.3968,
+            "precision": 0.3327,
+            "recall": 0.4908,
+            "f1": 0.3966,
             "support": 25190
           },
           {
             "code": 3,
             "label": "Slight",
-            "precision": 0.819,
-            "recall": 0.6119,
-            "f1": 0.7005,
+            "precision": 0.8193,
+            "recall": 0.6122,
+            "f1": 0.7008,
             "support": 74880
           }
         ],
         "confusion_matrix": [
           [
-            524,
-            687,
-            242
+            522,
+            691,
+            240
           ],
           [
-            2913,
-            12390,
-            9887
+            2957,
+            12364,
+            9869
           ],
           [
-            4873,
-            24186,
-            45821
+            4928,
+            24109,
+            45843
           ]
         ]
       },
-      "plain": "In 2021 to 2023, 87% of the collisions with a blank detail were slight, against 76% of the others. So a blank is a clue about the severity, but it shows how the form was filled in, not what happened. The main result fills in the blanks first, so it cannot use them. When the forest may use them, the score goes up a little, from 0.397 to 0.402."
+      "plain": "In 2021 to 2023, 87% of the collisions with a blank detail were slight, against 76% of the others. So a blank is a clue about the severity, but it shows how the form was filled in, not what happened. The main result fills in the blanks first, so it cannot use them. When the forest may use them, the score goes up a little, from 0.396 to 0.401."
     },
-    "plain_summary": "The main model in this study is weak. It cannot reliably tell which severity the police recorded. Three methods were tested on 101,523 collisions in Great Britain in 2025 that they had not seen before. Each one had to say which severity the police recorded: fatal, serious or slight. The main score, macro-F1, goes from 0 to 1. It is high only when a method finds most collisions of each severity and is usually right when it names one. The main model, a random forest, scores 0.397. That is better than both simple methods: logistic regression (0.344) and always answering the most common severity (0.283). A second score, balanced accuracy, is the share of collisions that a method finds, averaged over the three severities. Always giving one answer scores 0.333. The forest gets 0.483. Logistic regression gets more: 0.500. The forest was right for 57% of the collisions. Always answering the most common severity was right more often (74%), but that is useless here, because it finds no fatal or serious collision. The forest found 518 of the 1,453 fatal collisions (36%). It answered \"fatal\" for 8,389 collisions, and only 6.2% of those were fatal. Severity is what the police recorded after a collision. These results say nothing about how risky a place or a person is.",
+    "plain_summary": "The main model in this study is weak. It cannot reliably tell which severity the police recorded. Three methods were tested on 101,523 collisions in Great Britain in 2025 that they had not seen before. Each one had to say which severity the police recorded: fatal, serious or slight. The main score, macro-F1, goes from 0 to 1. It is high only when a method finds most collisions of each severity and is usually right when it names one. The main model, a random forest, scores 0.396. That is better than both simple methods: logistic regression (0.344) and always answering the most common severity (0.283). A second score, balanced accuracy, is the share of collisions that a method finds, averaged over the three severities. Always giving one answer scores 0.333. The forest gets 0.484. Logistic regression gets more: 0.500. The forest was right for 57% of the collisions. Always answering the most common severity was right more often (74%), but that is useless here, because it finds no fatal or serious collision. The forest found 527 of the 1,453 fatal collisions (36%). It answered \"fatal\" for 8,505 collisions, and only 6.2% of those were fatal. Severity is what the police recorded after a collision. These results say nothing about how risky a place or a person is.",
     "limitations": [
       "Severity is what the police recorded after a collision, and so are the details that the models read. The results describe records. They cannot tell anyone what will happen on a road.",
       "The files hold only collisions that the police recorded and in which someone was hurt.",
       "The models read a short list of details about each collision. They do not know how fast anyone was going, who wore a seat belt or how old people were, and these matter for how badly someone is hurt.",
       "A blank detail is filled with the most common value from 2021 to 2023. That hides some real differences.",
-      "In 2021 to 2023, 87% of the collisions with a blank detail were slight, against 76% of the others. So a blank is a clue about the severity, but it shows how the form was filled in, not what happened. The main result fills in the blanks first, so it cannot use them. When the forest may use them, the score goes up a little, from 0.397 to 0.402.",
+      "In 2021 to 2023, 87% of the collisions with a blank detail were slight, against 76% of the others. So a blank is a clue about the severity, but it shows how the form was filled in, not what happened. The main result fills in the blanks first, so it cannot use them. When the forest may use them, the score goes up a little, from 0.396 to 0.401.",
       "The way the police record severity changed. They can choose a severity, or enter the injuries so that the severity follows from them. The second way was used for 50% of the collisions in 2021 and for 87% in 2025. Such records are called serious more often. The models learned from 2021 to 2023, so this can also affect their scores for 2025.",
-      "The severity models were run more than once. No setting, feature or model was changed after the first 2025 scores."
+      "The forest settings were chosen on 2024. 2025 was held out for the final evaluation."
     ]
   },
   "hotspots": {

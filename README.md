@@ -2,7 +2,7 @@
 
 **Your journey. Your choices. Your safety.**
 
-SheRoute is a web app for women who travel in Peshawar, on foot or by car. It shows what is known about a journey, and also what is not known: ways to get there, hospitals and police stations nearby, and what other people have reported. The choice stays with the person who travels.
+SheRoute combines a UK road-safety machine-learning study with community mobility tools. The research uses official STATS19 collision, vehicle and casualty records from Great Britain. Existing SafeRoute, community reports and support-facility tools remain scoped to Peshawar and are kept separate from those collision records. STATS19 does not measure harassment or women's personal safety.
 
 This version runs on one computer, to try it out. Read [the limitations](documentation/limitations.md) before you let other people use it.
 
@@ -10,10 +10,10 @@ This version runs on one computer, to try it out. Read [the limitations](documen
 
 | Page | What you can do there |
 |---|---|
-| Command Center | See your trip, the newest public reports and what public data says about Peshawar, and choose where to go next |
+| Command Center | See your trip and community updates, plus a dataset-backed snapshot of the UK STATS19 models |
 | SafeRoute | Compare up to three ways between two places, with facts about each |
 | Safety Map | See public reports, groups of reports, mapped walkways and lighting, and facilities |
-| Risk Intelligence | Read a study about road collisions in the United Kingdom. It is not about Peshawar and not about harassment |
+| Risk Intelligence | Explore temporal Random Forest evaluation, Leeds K-Means clusters, Isolation Forest findings and filtered collision records |
 | Nearby Help | Find hospitals, clinics, police stations, pharmacies, fire stations and transport stops near a point |
 | Safety Check-in | Plan a trip, press "I'm OK" on the way, and share a link to the trip |
 | Community Reports | Report a problem at a place, without your name |
@@ -137,11 +137,13 @@ Each run starts a new server with its real limits, for example five reports an h
 
 ## Build the data again
 
-You do not need this to run SheRoute. The results are in the repository.
+The evaluation results and compact collision explorer are in the repository, so the dashboard and hotspot map work without training. Saved model bundles are generated locally under the ignored `models/` folder. Run `make ml` to create them before using the severity prediction endpoint; the app explains when that endpoint is unavailable.
 
 **The map.** `make geo` builds the streets, facilities and place names again. It downloads them from OpenStreetMap the first time and keeps the downloads in `data/raw/osm`. For newer map data, delete that folder first. [data/geographic/README.md](data/geographic/README.md) explains the files.
 
-**The study.** `make ml` downloads about 250 MB of records, trains the models and writes `data/processed/ml_results.json`. It took about a quarter of an hour on a laptop. [data/README.md](data/README.md) explains it.
+**The study.** `make ml` downloads about 250 MB of official records, preprocesses them, trains and evaluates the models, then writes `data/processed/ml_results.json`, `data/processed/collision_explorer.parquet` and saved model artifacts in `models/`. Model bundles are ignored by git because the Random Forest bundle is about 92 MB. Keep the generated `models/` folder on the machine running SheRoute. The app loads these artifacts and never trains during a page request. [data/README.md](data/README.md) explains the schemas, temporal split, exclusions and limitations.
+
+The UK model analysis and map are historical road-safety evidence. The route planner and community reporting tools still use the separate Peshawar OSM snapshot; they do not consume STATS19 records. UK collision counts do not measure exposure, harassment, gender-based violence or future route risk.
 
 **The notebooks.** `make notebooks` needs the files that `make ml` downloads. It took about 12 minutes on a busy laptop and up to 2.6 GB of memory.
 

@@ -35,7 +35,7 @@ From the project folder, after `make setup`:
 
 ### Cleaning
 
-`backend/ml/clean.py` makes one row per collision. It removes repeated collisions and collisions without coordinates, and counts both. Its quality report also gives the missing share of each feature in each year, the codes found in each year, and the number of collisions without a district.
+`backend/ml/clean.py` makes one row per collision. It removes repeated collisions, collisions without coordinates, and coordinates outside the Great Britain latitude/longitude and British National Grid bounds; it counts each removal. Its quality report also gives the missing share of each feature in each year, the codes found in each year, and the number of collisions without a district.
 
 **Missing values.** `-1` means "data missing or out of range" in the [official data guide](https://assets.publishing.service.gov.uk/media/6ab2a71d997a4b2950cced58/dft-road-casualty-statistics-road-safety-open-dataset-data-guide-2025.xlsx). An empty cell is also missing.
 
@@ -91,11 +91,13 @@ Two codes are kept because they still say something: `light_conditions` 7 (dark,
 make ml
 ```
 
-This gets the files that are missing, cleans them, trains the models and writes `data/processed/ml_results.json`. The app only reads that file. The trained models go to `models/`, which is not in the repository.
+This gets the files that are missing, cleans them, trains the models and writes `data/processed/ml_results.json` plus `data/processed/collision_explorer.parquet`. The API reads these saved results and the compact map table. Trained Random Forest, Isolation Forest and Leeds K-Means artifacts go to `models/`, which is not in the repository.
+
+The explorer serves at most 2,000 rows per request, in a repeatable shuffled order, so a time-ordered source file does not make the map show only its earliest records. It can filter the available years, Leeds K-Means group and Isolation Forest flag. The model outputs are fixed until the pipeline is run again; changing a filter does not retrain a model.
 
 The question is which severity the police recorded: fatal, serious or slight. It is not about how risky a place or a person is.
 
-- **Years.** The models learn from 2021 to 2023. The scores on 2024 choose the settings of the random forest. 2025 is used only to score the finished models. They are not trained again with 2024. The severity models were run more than once. No setting, feature or model was changed after the first 2025 scores.
+- **Years.** The models learn from 2021 to 2023. The scores on 2024 choose the settings of the random forest. 2025 is used only to score the finished models; it is held out from training and tuning.
 - **Comparison.** The random forest stands beside two simple methods that read the same inputs: logistic regression, and always giving the most common severity.
 - **Missing values.** The main models fill a missing value with the most common value from 2021 to 2023, so that a blank is not a clue. A side check keeps "missing" as a category of its own. Its result is saved under `blanks_kept` and never replaces the main one.
 
