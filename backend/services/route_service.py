@@ -11,6 +11,7 @@ from functools import cached_property, lru_cache
 from heapq import heappop, heappush
 from itertools import chain, combinations, count, groupby
 from math import cos, floor, inf, radians
+from pathlib import Path
 from threading import Lock
 from typing import Any, NamedTuple
 
@@ -22,7 +23,7 @@ from shapely.ops import substring
 from backend.api.errors import ApiError
 from backend.api.geo_deps import get_facility_service
 from backend.database.recent_routes import Preference
-from backend.geo.area import CELL_DEGREES, cell_key, in_peshawar
+from backend.geo.area import CELL_DEGREES, cell_key, in_leeds
 from backend.geo.store import Facility, FacilityType, GeoStore, Mode
 from backend.schemas.common import Evidence, Indicator, Point, UnavailablePreference, evidence_level
 from backend.schemas.facilities import FacilityOut
@@ -30,11 +31,13 @@ from backend.schemas.reports import PublicReport
 from backend.schemas.routes import RouteCompareRequest, RouteCompareResponse, RouteOption, RouteSegment
 from backend.services.safety_service import whole_percent
 
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
 DISCLAIMER = "This comparison uses mapped data that is incomplete. It is not a guarantee of safety."
 
-# Metres in one degree of longitude and of latitude. Peshawar is small enough to treat as flat:
+# Metres in one degree of longitude and of latitude. Leeds is small enough to treat as flat:
 # distances are wrong by less than 0.1%.
-METRES_PER_DEGREE = np.array([111_195 * cos(radians(34)), 111_195])
+METRES_PER_DEGREE = np.array([111_195 * cos(radians(53.8)), 111_195])
 
 MAX_METRES_TO_ROAD = 500
 FAR_FROM_ROAD_METRES = 50  # from here on the text tells how far the road is
@@ -84,7 +87,7 @@ PREFERENCE_WORDS: dict[Preference, str] = {
     "infrastructure": "infrastructure",
     "balanced": "balanced",
 }
-NO_EXPOSURE_DATA = "SheRoute does not have enough incident records for Peshawar to compare routes this way."
+NO_EXPOSURE_DATA = "Historical collision records are unavailable for this area, so this route preference cannot be compared."
 INFRASTRUCTURE_TOO_LONG: dict[Mode, str] = {
     "walk": "The route with more mapped walkways is more than 1.5 times longer.",
     "drive": "The route that passes more hospitals, clinics, police stations and transport stops is more than "
@@ -259,6 +262,29 @@ def prepare_networks(store: GeoStore) -> None:
         road_network(store, mode)
 
 
+@lru_cache(maxsize=2)
+def _leeds_collision_index(path: str, modified: int) -> shapely.STRtree:
+    """A spatial index of actual Leeds STATS19 collision points; loaded once per artifact version."""
+    del modified
+    import pandas as pd
+
+    table = pd.read_parquet(path, columns=["latitude", "longitude", "local_authority_ons_district"])
+    local = table[table["local_authority_ons_district"] == "E08000035"].dropna(subset=["latitude", "longitude"])
+    xy = local[["longitude", "latitude"]].to_numpy() * METRES_PER_DEGREE
+    return shapely.STRtree(shapely.points(xy))
+
+
+def collision_exposure(route: "Route") -> tuple[int, float] | None:
+    """Historic collisions within a 50 m route corridor, per route kilometre; no population risk implied."""
+    path = REPO_ROOT / "data" / "processed" / "collision_explorer.parquet"
+    try:
+        tree = _leeds_collision_index(str(path), path.stat().st_mtime_ns)
+    except (OSError, ValueError, KeyError):
+        return None
+    count_near = int(len(tree.query(route.line.buffer(50))))
+    return count_near, count_near / (route.length / 1000)
+
+
 # Routes
 
 
@@ -407,6 +433,12 @@ def find_routes(
         del found["infrastructure"]  # `balanced` can never be this long, by its cost
 
     recommended = found.get(asked, found["balanced"])
+    if asked == "lower_exposure":
+        measured = [(route, collision_exposure(route)) for route in found.values()]
+        available = [(route, result) for route, result in measured if result is not None]
+        if available:
+            recommended, _ = min(available, key=lambda item: (item[1][1], item[0].length))
+            recommended.preferences.append("lower_exposure")
     routes = [recommended]
     for route in found.values():
         if route is recommended:
@@ -526,7 +558,7 @@ def make_indicators(route: Route, reports: list[PublicReport]) -> list[Indicator
         )
 
     tags_note = (
-        "Volunteers make this map. Most streets in Peshawar have no such details yet, and some details may be old. "
+        "Volunteers make this map. Most streets in Leeds have no such details yet, and some details may be old. "
         "We have not checked them on the street."
     )
 
@@ -574,7 +606,7 @@ def make_indicators(route: Route, reports: list[PublicReport]) -> list[Indicator
         unit="%",
         plain=about_lighting,
         why=(
-            "Almost no street in Peshawar has lighting details on the map, so we cannot compare routes by light. "
+            "Almost no street in Leeds has lighting details on the map, so we cannot compare routes by light. "
             "Not mapped does not mean dark, and it does not mean lit."
         ),
         evidence=from_the_map(lit_known, tags_note),
@@ -645,7 +677,31 @@ def make_indicators(route: Route, reports: list[PublicReport]) -> list[Indicator
         ),
         evidence=from_the_map(known, tags_note),
     )
-    return [reports_indicator, lighting, pedestrian, facilities, coverage]
+    historical = collision_exposure(route)
+    exposure = Indicator(
+        key="historical_collision_exposure",
+        label="Historical collision records near this route",
+        available=historical is not None,
+        value=round(historical[1], 2) if historical is not None else None,
+        unit="records per route km",
+        plain=(
+            f"{historical[0]} police-recorded injury collisions were within 50 m of this route in the 2021–2025 dataset "
+            f"({historical[1]:.2f} records per route kilometre)."
+            if historical is not None
+            else "STATS19 route-corridor data are unavailable for this comparison."
+        ),
+        why=(
+            "This is a count of past recorded road collisions near the route, divided by route length. It is not "
+            "adjusted for traffic or pedestrian volumes, does not describe harassment, and does not predict future "
+            "collisions or personal safety."
+        ),
+        evidence=Evidence(
+            source="UK STATS19 collision records, 2021–2025", collected_on=None, coverage=None,
+            level=evidence_level(None),
+            note="Police-recorded injury collisions are incomplete evidence and the route corridor is a simple spatial filter.",
+        ),
+    )
+    return [reports_indicator, lighting, pedestrian, facilities, coverage, exposure]
 
 
 def differ(a: float, b: float, at_least: float = 0) -> bool:
@@ -800,10 +856,10 @@ def compare(req: RouteCompareRequest, store: GeoStore, reports: list[PublicRepor
     """One to three routes with their differences. `reports` come from `public_reports()`."""
     chosen = [(req.origin, "your starting point"), (req.destination, "your destination")]
     for p, words in chosen:
-        if not in_peshawar(p):
+        if not in_leeds(p):
             raise ApiError(
                 422, "outside_area",
-                f"SheRoute covers Peshawar only, and {words} is outside it. Please choose a place inside the city.",
+                f"SheRoute covers Leeds only, and {words} is outside it. Please choose a place inside the city.",
             )
     network = road_network(store, req.mode)
     start, end = (find_stop(network, p, words) for p, words in chosen)
@@ -816,7 +872,10 @@ def compare(req: RouteCompareRequest, store: GeoStore, reports: list[PublicRepor
         )
 
     found, infrastructure_too_long = find_routes(network, start, end, req.preference, req.mode, store)
-    unavailable = [UnavailablePreference(preference="lower_exposure", reason=NO_EXPOSURE_DATA)]
+    unavailable = (
+        [] if collision_exposure(next(iter(found.values()))) is not None
+        else [UnavailablePreference(preference="lower_exposure", reason=NO_EXPOSURE_DATA)]
+    )
     if infrastructure_too_long:
         unavailable.append(
             UnavailablePreference(preference="infrastructure", reason=INFRASTRUCTURE_TOO_LONG[req.mode])
@@ -837,6 +896,8 @@ def compare(req: RouteCompareRequest, store: GeoStore, reports: list[PublicRepor
             indicators=make_indicators(route, reports),
             why=[
                 *make_reasons(id, routes, req.mode),
+                *(["This option had the lowest measured historical collision-record density among the routes found."]
+                  if req.preference == "lower_exposure" and route is recommended else []),
                 *(f"This route runs close to option {other} for most of the way." for other in neighbours[id]),
             ],
             limitations=make_limitations(route, start, end, req.mode),

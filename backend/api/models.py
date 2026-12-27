@@ -12,6 +12,7 @@ from backend.config import REPO_ROOT
 from backend.schemas.ml import (
     RESULTS_FILE, Anomalies, CollisionExplorer, Hotspots, MlResults, SeverityPrediction, SeverityPredictionRequest,
 )
+from backend.ml.casualty_analysis import casualty_summary
 
 router = APIRouter(prefix="/api/models", tags=["models"])
 logger = logging.getLogger(__name__)
@@ -68,12 +69,24 @@ def anomalies(request: Request) -> Anomalies:
     return _results(request).anomalies
 
 
+@router.get("/casualties")
+def casualties(request: Request) -> dict:
+    """Aggregated casualty-level STATS19 sex/age summaries; unknown codes stay separate."""
+    try:
+        data_dir = request.app.state.settings.data_dir
+        return casualty_summary(data_dir / "raw", data_dir / "processed" / EXPLORER_FILE)
+    except (OSError, ValueError) as error:
+        logger.warning("Cannot read STATS19 casualty files (%s). Run `make ml` to download them.", type(error).__name__)
+        raise ApiError(503, "results_missing", "Casualty analysis is unavailable until STATS19 data are downloaded.") from None
+
+
 @router.get("/explore", response_model=CollisionExplorer)
 def explore(
     request: Request,
     year: int | None = Query(default=None, ge=2021, le=2025),
     anomalies_only: bool = False,
     cluster: int | None = Query(default=None, ge=1, le=20),
+    severity: int | None = Query(default=None, ge=1, le=3),
     area: str | None = Query(default=None, pattern="^leeds$"),
     limit: int = Query(default=500, ge=1, le=2000),
     offset: int = Query(default=0, ge=0),
@@ -93,6 +106,8 @@ def explore(
         filtered = filtered[filtered["is_anomaly"]]
     if cluster is not None:
         filtered = filtered[filtered["hotspot_cluster"] == cluster]
+    if severity is not None:
+        filtered = filtered[filtered["collision_severity"] == severity]
     if area == "leeds" or cluster is not None:
         filtered = filtered[filtered["local_authority_ons_district"] == "E08000035"]
     total = len(filtered)

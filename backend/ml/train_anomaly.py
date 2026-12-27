@@ -1,6 +1,6 @@
 """Looks for unusual collision records with an Isolation Forest, and shows which conditions are common among them.
 
-UK road-collision study. Not about Peshawar and not about harassment.
+UK road-collision study. Not about harassment or personal safety.
 
 This part describes the records and tests nothing on later ones, so it reads every year. It never reads the severity.
 The main result fills blanks with the most common value first, so that a blank does not make a record unusual.

@@ -29,7 +29,7 @@ class NewReport(BaseModel):
     category: Category
     point: Point
     happened_on: dt.date
-    # The local time in Peshawar, or only the part of the day. Exactly one of the two.
+    # The local time in Leeds, or only the part of the day. Exactly one of the two.
     time: dt.time | None = None
     time_band: TimeBand | None = None
     description: Annotated[

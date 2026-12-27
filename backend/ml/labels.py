@@ -1,6 +1,6 @@
 """The names of the details and of their codes, in one place.
 
-UK road-collision study. Not about Peshawar and not about harassment.
+UK road-collision study. Not about harassment or personal safety.
 """
 
 from backend.ml.clean import FLAGS

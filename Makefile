@@ -9,7 +9,7 @@ SHEROUTE_ALLOWED_ORIGINS ?= http://localhost:$(API_PORT),http://127.0.0.1:$(API_
 # Each visitor needs an open file or two, and a Mac allows 256. So raise that first, where it is allowed.
 SERVER = [ "$$(ulimit -S -n)" -lt 4096 ] 2>/dev/null && ulimit -S -n 4096 2>/dev/null; exec env SHEROUTE_ALLOWED_ORIGINS="$(SHEROUTE_ALLOWED_ORIGINS)" .venv/bin/uvicorn backend.main:create_app --factory --no-access-log --no-proxy-headers --host 127.0.0.1 --port $(API_PORT)
 
-.PHONY: setup dev dev-api dev-web start test geo
+.PHONY: setup dev dev-api dev-web start test geo ml research-data
 
 # Install everything the app needs.
 setup: .env
@@ -41,15 +41,19 @@ test:
 	cd frontend && npm test
 	cd frontend && npm run typecheck
 
-# Rebuild the map snapshot in data/geographic from OpenStreetMap. Only this needs the map server.
+# Rebuild the Leeds pilot map snapshot in data/geographic from OpenStreetMap.
 geo:
-	.venv/bin/python -m backend.geo.build_peshawar
+	.venv/bin/python -m backend.geo.build_leeds
 
 # The UK road-collision study: get the files that are missing (about 250 MB), train, score and write
 # data/processed/ml_results.json. One thread for the maths library keeps the numbers the same in every run.
 .PHONY: ml
 ml:
 	env OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 .venv/bin/python -m backend.ml.evaluate
+
+# Download ONS harassment and DfT public-transport safety aggregate tables.
+research-data:
+	.venv/bin/python -m backend.research.download
 
 # Run the five notebooks from top to bottom and save what they show in the same files. They need the raw files, so run
 # `make ml` first. The settings are the same as there, so the numbers are too.

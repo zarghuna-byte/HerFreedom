@@ -255,7 +255,7 @@ register_job(process_trips)
 
 # What people put between digits, and the invisible marks that phones copy along with a number.
 BETWEEN_DIGITS = re.compile(r"[\s().\-\u2010-\u2015\u200e\u200f\u202a-\u202e]")
-# Pakistani mobile, other Pakistani number, number from another country.
+# the UKi mobile, other the UKi number, number from another country.
 E164 = re.compile(r"\+(923[0-9]{9}|92[124-9][0-9]{7,9}|(?!0|92)[0-9]{8,15})")
 
 

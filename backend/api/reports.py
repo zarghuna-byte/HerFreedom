@@ -7,7 +7,7 @@ from fastapi import APIRouter, Request
 from backend.api.deps import Database, Now, client_address
 from backend.api.errors import ApiError
 from backend.database.reports import Category, TimeBand
-from backend.geo.area import in_peshawar
+from backend.geo.area import in_leeds
 from backend.schemas.reports import NewReport, PublicReport, ReportReceived
 from backend.services import report_service
 
@@ -24,8 +24,8 @@ RECEIVED = ReportReceived(
 @router.post("", status_code=201)
 def send_report(body: NewReport, request: Request, db: Database, now: Now) -> ReportReceived:
     """Never reads the session, so a signed-in person stays as anonymous as a guest."""
-    if not in_peshawar(body.point):
-        raise ApiError(422, "outside_area", "SheRoute covers Peshawar only. Please choose a place inside the city.")
+    if not in_leeds(body.point):
+        raise ApiError(422, "outside_area", "SheRoute covers Leeds only. Please choose a place inside the city.")
     if report_service.is_in_future(body, now):
         raise ApiError(422, "invalid_input", "This date and time are in the future. Please check them and try again.")
     if report_service.is_over_a_year_old(body, now):
@@ -49,5 +49,5 @@ def list_reports(
     date_to: date | None = None,
     time_band: TimeBand | None = None,
 ) -> list[PublicReport]:
-    today = report_service.day_in_peshawar(now)
+    today = report_service.day_in_leeds(now)
     return report_service.public_reports(db, category, date_from, date_to, time_band, today=today)

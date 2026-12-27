@@ -1,16 +1,17 @@
-"""The area SheRoute covers, and the coarse cells that hide exact points."""
+"""Leeds pilot coverage and coarse cells that hide exact community-report points."""
 
 from math import floor
 
 from backend.schemas.common import Point
 
-PESHAWAR_BBOX = (71.38, 33.93, 71.66, 34.07)  # left, bottom, right, top (OSMnx 2 order)
+# Leeds pilot boundary: west, south, east, north (OSMnx 2 order).
+LEEDS_BBOX = (-1.68, 53.75, -1.45, 53.88)
 MIN_LOCAL_REPORTS = 30
 CELL_DEGREES = 0.0025  # about 250 m
 
 
-def in_peshawar(p: Point) -> bool:
-    left, bottom, right, top = PESHAWAR_BBOX
+def in_leeds(p: Point) -> bool:
+    left, bottom, right, top = LEEDS_BBOX
     return left <= p.lon <= right and bottom <= p.lat <= top
 
 

@@ -2,9 +2,22 @@
 
 ## UK road collisions (STATS19)
 
-**UK road-collision study. Not about Peshawar and not about harassment.**
+**STATS19 describes police-recorded injury road collisions. It does not record harassment.**
 
-SheRoute uses these files only for a separate machine-learning study. They play no part in routes, maps or reports for Peshawar.
+SheRoute uses these files for collision-level machine-learning experiments and a separate casualty-level descriptive analysis. The units are not merged into one training table.
+
+## Published women's experience surveys
+
+`make research-data` downloads two official aggregate workbooks into ignored `data/raw/`:
+
+| Source | Coverage and period | What the tables contain |
+|---|---|---|
+| [ONS harassment findings from the Crime Survey for England and Wales](https://www.ons.gov.uk/peoplepopulationandcommunity/crimeandjustice/datasets/harassmentfindingsfromthecrimesurveyforenglandandwales) | England and Wales, year ending March 2026 | Prevalence by sex and age, types of non-sexual and sexual harassment, and broad settings/locations |
+| [DfT Personal Safety on Transport supplementary tables](https://www.gov.uk/government/publications/personal-safety-on-transport) | Great Britain; 4,904 survey respondents; fieldwork March–April 2025 | Perceived safety and reported experiences by sex/age, mode, journey stage, and broad context |
+
+These are survey estimates, not police incident counts or event-level records. Their released workbooks contain no precise harassment coordinates. Suppressed and low-base cells remain marked as published and are never treated as zero. They are served by separate APIs and are not joined to STATS19.
+
+STATS19 casualty records are one row per casualty. Recorded sex categories are Male, Female, and unknown/other codes; sex does not establish gender identity. Casualty-to-collision context is joined on collision year and index with a many-to-one validation. Counts remain casualty-level unless explicitly described as unique collisions. Geographic summaries use the cleaned collision explorer; casualty rows without a match are reported separately.
 
 | | |
 |---|---|

@@ -10,7 +10,7 @@ from urllib.parse import urlencode
 
 from backend.api.errors import BY_STATUS, ApiError
 from backend.config import REPO_ROOT
-from backend.geo.area import in_peshawar
+from backend.geo.area import in_leeds
 from backend.geo.store import Facility, FacilityType, GeoStore, Place
 from backend.schemas.common import Evidence, Point, evidence_level
 from backend.schemas.facilities import EmergencyContact, FacilityOut, PlaceOut
@@ -19,7 +19,7 @@ CONTACTS_FILE = REPO_ROOT / "frontend" / "src" / "content" / "emergency-contacts
 
 EARTH_RADIUS_M = 6_371_009
 AREA_KINDS = {"town", "suburb", "quarter", "neighbourhood", "village", "hamlet"}
-NEAR_METRES = 3000  # a name from further away does not help. Parts of Hayatabad are this far from its centre
+NEAR_METRES = 3000  # Search stays local to the Leeds pilot coverage.
 MIN_QUERY_LETTERS = 2
 
 FACILITY_TYPES: tuple[str, ...] = get_args(FacilityType)
@@ -74,7 +74,7 @@ def undouble(text: str) -> str:
 
 
 # These do not count when the query has other words.
-CITY_NAMES = {"peshawar", "پشاور"}
+CITY_NAMES = {"leeds"}
 JOINING_WORDS = {
     spelling
     for word in "of the in at near and ka ki ke me mein paas qareeb کا کی کے میں پاس قریب اور آف".split()
@@ -99,21 +99,6 @@ TYPE_WORDS: dict[str, set[str]] = {
         "fire_station": "fire station, fire stations, fire brigade, فائر اسٹیشن, فائر سٹیشن, فائر بریگیڈ",
     }.items()
 }
-
-# Large hospitals by the names that people use. The ids were compared with the map on 2026-12-25.
-# The map calls the third one "MTI-KTH" and the last one "Rehman Medial Institute".
-OTHER_NAMES = {
-    "relation-4468928": ("LRH", "Lady Reading Hospital"),
-    "way-1237187905": ("HMC", "Hayatabad Medical Complex"),
-    "relation-13838308": ("KTH", "Khyber Teaching Hospital"),
-    "way-838453554": ("CMH", "Combined Military Hospital"),
-    "node-12176304844": ("RMI", "Rehman Medical Institute"),
-}
-# For the word "hospital" alone, these five come first, in this order. It is the only order made by hand.
-# The map does not say how large a hospital is, and without this Hayatabad Medical Complex was 25th,
-# after a homeopathic clinic.
-LARGE_HOSPITALS = list(OTHER_NAMES)
-
 
 def metres_between(a: Point | Place | Facility, b: Point | Place | Facility) -> float:
     """The distance in a straight line."""
@@ -145,7 +130,6 @@ def search_entry(place: Place, type: FacilityType | None) -> SearchEntry:
         place.id.startswith("node-"),  # one point. Larger places are more often drawn as an area
         len(names) < 2,  # no second name, such as one in Urdu
     )
-    names |= {normalise(name) for name in OTHER_NAMES.get(place.id, ())}
     # Urdu has two spellings of "hospital". With both here, a half-typed word finds the place too.
     names |= {name.replace("ہسپتال", "اسپتال") for name in names} | {name.replace("اسپتال", "ہسپتال") for name in names}
     return SearchEntry(place, types, names, *parts_of(names), type_words=type_words, detail=detail)
@@ -283,7 +267,7 @@ class FacilityService:
         main_words = " ".join(words)
         wanted_type = next((type for type, known in TYPE_WORDS.items() if main_words in known), None)
         if wanted_type:
-            query = main_words  # "bus stop in peshawar" is the same question as "bus stop"
+            query = main_words  # "bus stop in Leeds" is the same question as "bus stop"
         found = []
         for entry in entries:
             place = entry.place
@@ -300,8 +284,7 @@ class FacilityService:
                 # Every stop matches the word "brt" by its type. Those with the word in their name come first.
                 missing = sum(not starts_one(word, entry.joined) for word in words)
                 if wanted_type in entry.types:
-                    large = LARGE_HOSPITALS.index(place.id) if place.id in LARGE_HOSPITALS else len(LARGE_HOSPITALS)
-                    order = (0, large, missing, *entry.detail, lacks_city)
+                    order = (0, missing, *entry.detail, lacks_city)
                 else:
                     order = (1, rank, missing + lacks_city, lacks_city, kind_rank(place.kind), length)
                 found.append(((*order, place.name, place.id), place))
@@ -312,9 +295,9 @@ class FacilityService:
         self, p: Point, types: list[str] | None, radius_m: float = 2000, limit: int = 30
     ) -> list[FacilityOut]:
         """Facilities within `radius_m` metres of the point, the closest first. `types=None` means every type."""
-        if not in_peshawar(p):
+        if not in_leeds(p):
             raise ApiError(
-                422, "outside_area", "This point is outside Peshawar. SheRoute only has information for Peshawar."
+                422, "outside_area", "This point is outside Leeds. SheRoute only has information for Leeds."
             )
         if types is not None and not set(types) <= set(FACILITY_TYPES):
             raise ApiError(

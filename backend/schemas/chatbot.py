@@ -8,8 +8,9 @@ from backend.schemas.common import whole_characters
 from backend.schemas.facilities import EmergencyContact
 
 AppPath = Literal[
-    "/", "/app", "/app/route", "/app/map", "/app/risk", "/app/help", "/app/check-in", "/app/reports",
-    "/app/insights", "/app/settings", "/app/moderation", "/sign-in", "/register",
+    "/", "/app", "/app/route", "/app/map", "/app/help", "/app/check-in", "/app/reports",
+    "/app/insights", "/app/rumi", "/app/settings", "/app/research/ml", "/app/research/women",
+    "/app/research/harassment", "/app/moderation", "/sign-in", "/register",
 ]
 APP_PATHS: tuple[str, ...] = get_args(AppPath)
 

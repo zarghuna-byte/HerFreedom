@@ -1,4 +1,4 @@
-"""The Peshawar map snapshot: roads, facilities and places, read from data/geographic."""
+"""The Leeds map snapshot: roads, facilities and places, read from data/geographic."""
 
 from dataclasses import dataclass
 from pathlib import Path

@@ -20,6 +20,7 @@ from backend.api import (
     moderation,
     places,
     reports,
+    research,
     routes,
     shared_trips,
     trips,
@@ -33,7 +34,8 @@ from backend.api.security_headers import SecurityHeadersMiddleware
 from backend.config import REPO_ROOT, Settings
 from backend.db import Base, make_engine
 from backend.geo.store import GeoStore
-from backend.services import housekeeping, route_service
+from backend.services import housekeeping
+from backend.services import route_service
 from backend.services.rate_limit import RateLimiter
 from backend.services.report_service import ReportLimit
 
@@ -43,18 +45,17 @@ logger = logging.getLogger(__name__)
 
 
 def prepare_streets(store: GeoStore) -> None:
-    """The slow work for the routes and for the Safety Map. If one fails, the other still gets ready."""
+    """Prepare local walking/driving networks for route and map requests."""
     for prepare in (route_service.prepare_networks, map.get_street_map):
         try:
             prepare(store)
         except Exception:
-            # The log leaves out the error's message. See backend/api/crash_log.py.
-            logger.exception("Some of the streets could not be prepared. The next visitor who needs them tries again.")
+            logger.exception("Some map networks could not be prepared; the next request will retry.")
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     hide_error_messages()
-    is_real_server = settings is None  # tests give their own settings, and most of them need no map
+    is_real_server = settings is None
     settings = settings or Settings()
     engine = make_engine(settings.database_url)
 
@@ -101,6 +102,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(reports.router)
     app.include_router(moderation.router)
     app.include_router(map.router)
+    app.include_router(research.router)
     app.include_router(contacts.router)
     app.include_router(trips.router)
     app.include_router(shared_trips.router)

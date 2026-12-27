@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from backend.schemas.common import Evidence
 
-StudyLabel = Literal["UK road-collision study. Not about Peshawar and not about harassment."]
+StudyLabel = Literal["UK road-collision study. Not about harassment or personal safety."]
 [STUDY_LABEL] = get_args(StudyLabel)
 # Inside the data folder.
 RESULTS_FILE = Path("processed") / "ml_results.json"

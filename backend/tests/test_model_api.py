@@ -45,7 +45,7 @@ def test_filtered_explorer_returns_only_matching_leeds_records(tmp_path):
     _explorer.cache_clear()
 
     response = model_api.explore(
-        request_for(data_dir), year=2022, anomalies_only=True, cluster=1, area=None, limit=500, offset=0
+        request_for(data_dir), year=2022, anomalies_only=True, cluster=1, severity=None, area=None, limit=500, offset=0
     )
 
     assert response.total == 1

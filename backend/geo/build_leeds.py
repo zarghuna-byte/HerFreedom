@@ -1,4 +1,4 @@
-"""Builds the Peshawar map snapshot from OpenStreetMap. Run it with `make geo`.
+"""Builds the Leeds map snapshot from OpenStreetMap. Run it with `make geo`.
 
 The app never runs this file. It reads the files that this one writes to data/geographic.
 """
@@ -21,17 +21,17 @@ from shapely.geometry.base import BaseGeometry
 from shapely.ops import nearest_points
 
 from backend.config import REPO_ROOT
-from backend.geo.area import PESHAWAR_BBOX, in_peshawar
+from backend.geo.area import LEEDS_BBOX, in_leeds
 from backend.geo.store import GEO_FOLDER, Coverage, Facility, FacilityType, Manifest, Mode, Place, Status
 from backend.schemas.common import Point
 
 DOWNLOADS = REPO_ROOT / "data" / "raw" / "osm"
 SNAPSHOT = REPO_ROOT / "data" / GEO_FOLDER
 EXCLUSIONS_FILE = SNAPSHOT / "exclusions.json"  # written by hand, not by this file
-SVG_FILE = REPO_ROOT / "frontend" / "src" / "content" / "peshawar-streets.svg"
+SVG_FILE = REPO_ROOT / "frontend" / "src" / "content" / "leeds-streets.svg"
 
 DEGREES = "EPSG:4326"
-METRES = "EPSG:32642"  # UTM zone 42 north, which holds Peshawar
+METRES = "EPSG:32630"  # UTM zone 30 north, which holds Leeds
 
 # OSMnx drops every way tag that is not on its list.
 WAY_TAGS = [
@@ -85,7 +85,7 @@ def agree(values: Iterable[Status]) -> Status:
 
 
 def is_open(tags: Mapping[str, str], mode: Mode) -> bool:
-    """False for roads closed to the public, such as the bus-only road of the Peshawar BRT."""
+    """False for roads closed to the public, such as the bus-only road of the Leeds BRT."""
     if tags.get("highway") == "busway":
         return False
     permission = tags.get("foot" if mode == "walk" else "motor_vehicle")
@@ -232,7 +232,7 @@ def read_features(frame: gpd.GeoDataFrame) -> list[Feature]:
         )
         for (element, osm_id), row, shape, spot, point in zip(frame.index, rows, shapes, spots, in_degrees)
     ]
-    return [feature for feature in features if in_peshawar(Point(lat=feature.lat, lon=feature.lon))]
+    return [feature for feature in features if in_leeds(Point(lat=feature.lat, lon=feature.lon))]
 
 
 def each_place_once(features: Iterable[Feature]) -> list[Feature]:
@@ -397,7 +397,7 @@ def street_svg(edges: gpd.GeoDataFrame) -> str:
     return "\n".join([
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {SVG_WIDTH} {height}" fill="none" '
         'color="#C45F88" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">',
-        "<!-- Main streets of Peshawar. © OpenStreetMap contributors, ODbL 1.0. Made by `make geo`. -->",
+        "<!-- Main streets of Leeds. © OpenStreetMap contributors, ODbL 1.0. Made by `make geo`. -->",
         *paths,
         "</svg>\n",
     ])
@@ -436,10 +436,10 @@ def main() -> None:
 
     print("Downloading from OpenStreetMap. This can take a few minutes when the server is busy.")
     raw = {
-        mode: ox.graph_from_bbox(PESHAWAR_BBOX, network_type=mode, simplify=False, retain_all=True)
+        mode: ox.graph_from_bbox(LEEDS_BBOX, network_type=mode, simplify=False, retain_all=True)
         for mode in ("walk", "drive")
     }
-    features = ox.features_from_bbox(PESHAWAR_BBOX, FEATURE_TAGS)
+    features = ox.features_from_bbox(LEEDS_BBOX, FEATURE_TAGS)
     osm_timestamp = read_osm_timestamp()
 
     networks = {mode: tidy_network(graph, mode) for mode, graph in raw.items()}
@@ -467,7 +467,7 @@ def main() -> None:
         source="© OpenStreetMap contributors",
         licence="Open Database License (ODbL) 1.0",
         osm_timestamp=osm_timestamp,
-        bbox=PESHAWAR_BBOX,
+        bbox=LEEDS_BBOX,
         counts=counts,
         coverage=Coverage(walkway=known_share(walk_edges, "walkway"), lit=known_share(walk_edges, "lit")),
     )

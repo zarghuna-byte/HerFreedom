@@ -16,7 +16,7 @@ import shapely
 from pyproj import Transformer
 
 from backend.api.errors import ApiError
-from backend.geo.area import MIN_LOCAL_REPORTS, PESHAWAR_BBOX, in_peshawar, snap_to_cell
+from backend.geo.area import MIN_LOCAL_REPORTS, LEEDS_BBOX, in_leeds, snap_to_cell
 from backend.geo.store import GeoStore
 from backend.schemas.common import Evidence, Indicator, Point, evidence_level
 from backend.schemas.reports import PublicReport
@@ -35,10 +35,10 @@ from backend.services.facility_service import FacilityService
 NO_REPORTS = "No local reports yet. That does not mean lower risk."
 PARTLY_OUTSIDE = "Part of this circle is outside the area that SheRoute covers. Nothing there is counted."
 
-# Distances are in metres in UTM zone 42 north, which holds Peshawar.
-TO_METRES = Transformer.from_crs("EPSG:4326", "EPSG:32642", always_xy=True)
+# Distances are in metres in UTM zone 42 north, which holds Leeds.
+TO_METRES = Transformer.from_crs("EPSG:4326", "EPSG:32630", always_xy=True)
 
-CELL_DIAGONAL_M = 361  # a cell is about 231 by 277 m in Peshawar
+CELL_DIAGONAL_M = 361  # a cell is about 231 by 277 m in Leeds
 
 MIN_CLUSTER_REPORTS = 5
 MAX_CLUSTERS = 20  # to look for. With fewer, K-Means would join groups that are far apart, and both would be lost
@@ -290,13 +290,13 @@ def layer_evidence(store: GeoStore) -> LayerEvidence:
         walkway=map_evidence(
             store,
             coverage.walkway,
-            f"The map says for {share_in_words(coverage.walkway)} of the street length in Peshawar whether "
+            f"The map says for {share_in_words(coverage.walkway)} of the street length in Leeds whether "
             "there is a walkway. A street without a mark has not been mapped. It may have a walkway or not.",
         ),
         lit=map_evidence(
             store,
             coverage.lit,
-            f"The map says for {share_in_words(coverage.lit)} of the street length in Peshawar whether it is "
+            f"The map says for {share_in_words(coverage.lit)} of the street length in Leeds whether it is "
             f"lit{nearly_nothing}. A street without a mark is not a dark street. We do not know its lighting.",
         ),
     )
@@ -363,9 +363,9 @@ def area_summary(
     p: Point, reports: list[PublicReport], facilities: FacilityService, streets: StreetMap, radius_m: float = 1000
 ) -> list[Indicator]:
     """What is known within `radius_m` metres of the point. `reports` are all the public ones."""
-    if not in_peshawar(p):
+    if not in_leeds(p):
         raise ApiError(
-            422, "outside_area", "This point is outside Peshawar. SheRoute only has information for Peshawar."
+            422, "outside_area", "This point is outside Leeds. SheRoute only has information for Leeds."
         )
     metres = streets.metres_near(p, radius_m)
     indicators = [
@@ -392,7 +392,7 @@ def area_summary(
 
 def reaches_outside(p: Point, radius_m: float) -> bool:
     """Whether a part of the circle lies outside the area that SheRoute covers."""
-    left, bottom, right, top = PESHAWAR_BBOX
+    left, bottom, right, top = LEEDS_BBOX
     sides = [(p.lat, left), (p.lat, right), (bottom, p.lon), (top, p.lon)]
     return bool(metres_from(p, in_metres(Point(lat=lat, lon=lon) for lat, lon in sides)).min() < radius_m)
 

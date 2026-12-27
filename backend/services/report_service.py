@@ -24,7 +24,7 @@ from backend.schemas.reports import Decision, ModeratorReport, NewReport, Public
 from backend.services.housekeeping import register_job
 from backend.services.rate_limit import RateLimiter
 
-KARACHI = ZoneInfo("Asia/Karachi")  # the time zone of Peshawar
+UK_TIME = ZoneInfo("Europe/London")
 
 SENSITIVE = {"street_harassment", "concerning_conditions"}
 MIN_SENSITIVE_IN_CELL = 3
@@ -37,11 +37,11 @@ KEEP_MODERATED_TEXT = timedelta(days=30)
 KEEP_PENDING_TEXT = timedelta(days=90)
 
 
-# Time in Peshawar
+# Time in Leeds
 
 
-def day_in_peshawar(now: datetime) -> date:
-    return now.astimezone(KARACHI).date()
+def day_in_leeds(now: datetime) -> date:
+    return now.astimezone(UK_TIME).date()
 
 
 def month_of(day: date) -> str:
@@ -66,11 +66,11 @@ BAND_BEGINS: dict[TimeBand, time] = {
 
 def is_in_future(report: NewReport, now: datetime) -> bool:
     begins = report.time if report.time_band is None else BAND_BEGINS[report.time_band]
-    return datetime.combine(report.happened_on, begins, KARACHI) > now.astimezone(KARACHI)
+    return datetime.combine(report.happened_on, begins, UK_TIME) > now.astimezone(UK_TIME)
 
 
 def is_over_a_year_old(report: NewReport, now: datetime) -> bool:
-    day, today = report.happened_on, day_in_peshawar(now)
+    day, today = report.happened_on, day_in_leeds(now)
     return (day.year + 1, day.month, day.day) < (today.year, today.month, today.day)
 
 
@@ -92,7 +92,7 @@ class ReportLimit:
 
     def is_over(self, address: str, now: datetime) -> bool:
         """Count one stored report. True means that this address has sent too many."""
-        key = hmac.new(self._salt_of(day_in_peshawar(now)), address.encode(), sha256).hexdigest()
+        key = hmac.new(self._salt_of(day_in_leeds(now)), address.encode(), sha256).hexdigest()
         return not self._limiter.hit(key)
 
     def _salt_of(self, day: date) -> bytes:
@@ -119,7 +119,7 @@ def save_report(db: Session, new: NewReport, limit: ReportLimit, address: str, n
         time_band=new.time_band or band_of(new.time),
         description=new.description or None,
         supporting_text=new.supporting_text or None,
-        submitted_on=day_in_peshawar(now),
+        submitted_on=day_in_leeds(now),
     )
     db.add(report)
     # Written before the check. SQLite then lets no other report in until the commit, so equal
@@ -181,9 +181,9 @@ def public_reports(
     is decided on all of them, before the filters, so that a filter cannot single one out. The dates
     filter by whole months, because the day of a report is not public.
 
-    `today` is the day in Peshawar. Leave it out to use the real one.
+    `today` is the day in Leeds. Leave it out to use the real one.
     """
-    today = today or day_in_peshawar(get_now())
+    today = today or day_in_leeds(get_now())
     enough_sensitive = (
         select(Report.cell_lat, Report.cell_lon)
         .where(Report.status == "approved", Report.category.in_(SENSITIVE), Report.public_from <= today)
@@ -309,7 +309,7 @@ def decide(db: Session, report: Report, decision: Decision, now: datetime) -> No
     }[decision.action]
     report.category = category
     report.over_limit = False
-    today = day_in_peshawar(now)
+    today = day_in_leeds(now)
     # The first date stays, so that changing a decision does not keep the text for longer.
     report.moderated_on = report.moderated_on or today
     if report.status != "approved" or report.category not in SENSITIVE:
@@ -327,7 +327,7 @@ def erase_old_texts(db: Session, now: datetime) -> None:
 
     Without its days a report is not found here again, unless a moderator decides on it later.
     """
-    today = day_in_peshawar(now)
+    today = day_in_leeds(now)
     db.execute(
         update(Report)
         .where(

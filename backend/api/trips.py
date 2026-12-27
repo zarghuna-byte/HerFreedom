@@ -9,7 +9,7 @@ from backend.api.deps import CurrentUser, Database, Now
 from backend.api.errors import BY_STATUS, ApiError
 from backend.database.trips import Trip
 from backend.database.users import User
-from backend.geo.area import in_peshawar
+from backend.geo.area import in_leeds
 from backend.schemas.trips import CheckIn, CurrentTripOut, ShareStart, TripOut, TripStart, TripWithLinkOut
 from backend.services import trip_service
 
@@ -40,8 +40,8 @@ def share_url(request: Request, token: str) -> str:
 @router.post("/start", status_code=201)
 def start(body: TripStart, request: Request, user: CurrentUser, db: Database, now: Now) -> TripWithLinkOut:
     check_arrival(body.expected_arrival, now)
-    if not in_peshawar(body.destination):
-        raise ApiError(422, "outside_area", "SheRoute only covers Peshawar. Please choose a destination in the city.")
+    if not in_leeds(body.destination):
+        raise ApiError(422, "outside_area", "SheRoute only covers Leeds. Please choose a destination in the city.")
     if body.share_location and not body.share_enabled:
         raise ApiError(
             422,

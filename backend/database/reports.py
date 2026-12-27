@@ -34,7 +34,7 @@ class Report(Base):
     # The centre of the 250 m cell. The point itself is never stored.
     cell_lat: Mapped[float]
     cell_lon: Mapped[float]
-    # Days are days in Peshawar.
+    # Days are days in Leeds.
     happened_on: Mapped[date]  # the first of the month, once the texts are erased
     time_band: Mapped[TimeBand]
     # Only for moderators, and erased after a while, together with `moderated_on`.

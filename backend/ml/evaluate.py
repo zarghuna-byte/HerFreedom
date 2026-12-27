@@ -1,6 +1,6 @@
 """Scores the severity models on 2025, writes the plain texts and saves the results of the study.
 
-UK road-collision study. Not about Peshawar and not about harassment.
+UK road-collision study. Not about harassment or personal safety.
 
 Every text about a result is made from the numbers of the run, so it stays true when the study runs again.
 Run it with: make ml

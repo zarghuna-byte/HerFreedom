@@ -23,7 +23,7 @@ from backend.schemas.common import Indicator
 from backend.schemas.reports import PublicReport
 from backend.schemas.safety import AreaQuestion, HotspotResult, Incidents, MapFacilities, MapFacility, MapLayers
 from backend.services import safety_service
-from backend.services.report_service import day_in_peshawar, public_reports
+from backend.services.report_service import day_in_leeds, public_reports
 from backend.services.safety_service import StreetMap
 
 router = APIRouter(prefix="/api/map", tags=["map"])
@@ -59,7 +59,7 @@ def get_street_map(store: Store) -> StreetMap:
 
 
 def all_reports(db: Database, now: Now) -> list[PublicReport]:
-    found = public_reports(db, today=day_in_peshawar(now))
+    found = public_reports(db, today=day_in_leeds(now))
     db.close()  # so that no request holds a connection while it waits or calculates
     return found
 
@@ -87,7 +87,7 @@ def chosen_reports(
     filters = (category, date_from, date_to, time_band)
     if not any(filters):
         return Chosen(everything, len(everything))
-    matching = public_reports(db, *filters, today=day_in_peshawar(now))
+    matching = public_reports(db, *filters, today=day_in_leeds(now))
     db.close()
     # A decision between the two queries must not give more matches than there are reports.
     public = {report.id for report in everything}

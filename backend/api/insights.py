@@ -12,7 +12,7 @@ from backend.api.map import AllReports
 from backend.api.models import metrics
 from backend.schemas.insights import Insights
 from backend.services import insight_service
-from backend.services.report_service import day_in_peshawar
+from backend.services.report_service import day_in_leeds
 
 router = APIRouter(prefix="/api/insights", tags=["insights"])
 
@@ -24,7 +24,7 @@ def insights(request: Request, now: Now, everything: AllReports, store: Store) -
         study = metrics(request)
     except ApiError as error:  # the rest of the page does not need the study
         no_study = error.detail
-    return insight_service.insights(everything, day_in_peshawar(now), store, study, no_study)
+    return insight_service.insights(everything, day_in_leeds(now), store, study, no_study)
 
 
 @router.get("/reports.csv", response_class=Response, responses={200: {"content": {"text/csv": {}}}})

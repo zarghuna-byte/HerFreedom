@@ -62,7 +62,7 @@ def reports_indicator(reports: list[PublicReport]) -> Indicator:
         unit=("report" if len(reports) == 1 else "reports") if reports else None,
         plain=found.plain,
         why=(
-            "Counted from the public reports for all of Peshawar, from all months."
+            "Counted from the public reports for all of Leeds, from all months."
             if reports
             else "There is no public report, so there is nothing to count."
         ),
@@ -139,7 +139,7 @@ def hotspots_not_ready(reason: str) -> Indicator:
 def hotspots_failed() -> Indicator:
     return no_hotspots(
         "We cannot show hotspots right now. The rest of SheRoute works as usual.",
-        "Something went wrong on our side. That says nothing about any place in Peshawar.",
+        "Something went wrong on our side. That says nothing about any place in Leeds.",
     )
 
 
@@ -165,9 +165,9 @@ def facilities_indicator(store: GeoStore) -> Indicator:
         counts = Counter(facility.type for facility in store.facilities)
         groups = [(sum(counts[kind] for kind in types), one, many) for _, _, types, one, many in FACILITY_GROUPS]
         listed = ", ".join(f"{count} {one if count == 1 else many}" for count, one, many in groups if count)
-        plain = f"{facilities_in_words(total)} in Peshawar on OpenStreetMap: {listed}."
+        plain = f"{facilities_in_words(total)} in Leeds on OpenStreetMap: {listed}."
     else:
-        plain = "OpenStreetMap shows no facility in Peshawar. The map may be incomplete, so there may be some."
+        plain = "OpenStreetMap shows no facility in Leeds. The map may be incomplete, so there may be some."
     return Indicator(
         key="facilities",
         label="Facilities on the map",
@@ -205,7 +205,7 @@ def coverage_indicator(evidence: Evidence, *, key: str, what: str, question: str
         available=share > 0,
         value=known_percent(share) if share > 0 else None,
         unit="%" if share > 0 else None,
-        plain=evidence.note if share > 0 else f"Nobody has mapped {what} in Peshawar yet.",
+        plain=evidence.note if share > 0 else f"Nobody has mapped {what} in Leeds yet.",
         why=(
             f"Measured along all streets and paths in our copy of OpenStreetMap: the share where volunteers wrote down "
             f"{question}. It says how much is known, not how many streets have it."
@@ -297,7 +297,7 @@ def map_source(store: GeoStore) -> DataSource:
         label=None,
         available=True,
         holds=(
-            f"Our copy of the map of Peshawar has the streets, {facilities_in_words(len(store.facilities))} and "
+            f"Our copy of the map of Leeds has the streets, {facilities_in_words(len(store.facilities))} and "
             f"{len(store.places):,} named places."
         ),
         dates=f"Map of {taken_on.day} {taken_on:%B %Y}.",

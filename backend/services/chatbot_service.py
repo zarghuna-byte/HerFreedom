@@ -41,20 +41,17 @@ NO_CRISIS_LINE = "None of the numbers here is a crisis line for thoughts of suic
 ONLY_A_GUIDE = "I am only a guide, so I cannot call for you."
 URGENT_TEXTS: dict[Urgency, str] = {
     "danger": f"{CALL_NOW} {ONLY_A_GUIDE}",
-    "violence": (
-        f"{NOT_HER_FAULT} {CALL_NOW} The list also has the {CONTACT_NAMES['bolo-helpline']}. {ONLY_A_GUIDE}"
-    ),
+    "violence": f"{NOT_HER_FAULT} {CALL_NOW} If someone is in immediate danger in the UK, call 999 or 112. {ONLY_A_GUIDE}",
     "self_harm": (
         f"I am sorry that things are so painful now. {NOT_ALONE} If you or someone near you is hurt, has taken "
-        f"something or is in danger now, call {CONTACT_NAMES['rescue-1122']}. That number is for an ambulance. "
-        f"{SOMEONE_YOU_TRUST} {CONTACT_NAMES['rozan-helpline']} is a counselling line. It is open only on weekdays "
-        "during the day, and we could not confirm its number on a government page. "
+        "something or is in immediate danger now in the UK, call 999 or 112. "
+        f"{SOMEONE_YOU_TRUST} "
         f"{NO_CRISIS_LINE} {ONLY_A_GUIDE}"
     ),
     # Short, so that the first numbers are in view below it on a small phone.
     "both": (
         f"{NOT_HER_FAULT} {NOT_ALONE} {CALL_NOW} If you or someone near you is hurt or has taken something, "
-        f"call {CONTACT_NAMES['rescue-1122']}. {SOMEONE_YOU_TRUST} {NO_CRISIS_LINE} {ONLY_A_GUIDE}"
+        f"call 999 or 112 in an immediate emergency. {SOMEONE_YOU_TRUST} {NO_CRISIS_LINE} {ONLY_A_GUIDE}"
     ),
 }
 NUMBERS_ON_EVERY_PAGE = "You find the same numbers behind the Emergency button on every page."

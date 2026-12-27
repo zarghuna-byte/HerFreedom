@@ -1,28 +1,28 @@
 {
   "source": "© OpenStreetMap contributors",
   "licence": "Open Database License (ODbL) 1.0",
-  "osm_timestamp": "2026-12-25T16:18:21Z",
+  "osm_timestamp": "2026-12-27T09:21:05Z",
   "bbox": [
-    71.38,
-    33.93,
-    71.66,
-    34.07
+    -1.68,
+    53.75,
+    -1.45,
+    53.88
   ],
   "counts": {
-    "places": 1706,
-    "clinic": 24,
-    "fire_station": 1,
-    "hospital": 40,
-    "pharmacy": 20,
-    "police": 14,
-    "transport": 133,
-    "walk_nodes": 29433,
-    "walk_edges": 79282,
-    "drive_nodes": 23970,
-    "drive_edges": 60777
+    "places": 14012,
+    "clinic": 21,
+    "fire_station": 8,
+    "hospital": 19,
+    "pharmacy": 105,
+    "police": 9,
+    "transport": 2125,
+    "walk_nodes": 69860,
+    "walk_edges": 180942,
+    "drive_nodes": 21710,
+    "drive_edges": 48843
   },
   "coverage": {
-    "walkway": 0.14953,
-    "lit": 0.00023
+    "walkway": 0.11319,
+    "lit": 0.15116
   }
 }

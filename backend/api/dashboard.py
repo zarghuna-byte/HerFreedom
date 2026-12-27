@@ -15,7 +15,7 @@ from backend.schemas.common import Indicator
 from backend.schemas.insights import DashboardSummary, MyDashboardSummary, OpenTrip
 from backend.schemas.routes import RecentRouteOut
 from backend.services import insight_service, recent_route_service, trip_service
-from backend.services.report_service import day_in_peshawar
+from backend.services.report_service import day_in_leeds
 
 router = APIRouter(prefix="/api/dashboard", tags=["dashboard"])
 logger = logging.getLogger(__name__)
@@ -60,7 +60,7 @@ def prepared(mine: Annotated[Hers | None, Depends(hers)], everything: AllReports
             *insight_service.coverage_indicators(store),
         ],
         recent_reports=everything[: insight_service.RECENT_REPORTS],
-        trend=insight_service.reports_by_month(everything, day_in_peshawar(now)),
+        trend=insight_service.reports_by_month(everything, day_in_leeds(now)),
     )
     if mine:
         summary = MyDashboardSummary(**dict(summary), **mine._asdict())

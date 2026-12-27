@@ -17,46 +17,131 @@
     "/app": "command-center",
     "/app/route": "how-saferoute-works",
     "/app/map": "safety-map",
-    "/app/risk": "risk-intelligence",
     "/app/help": "nearby-help",
     "/app/check-in": "check-in",
     "/app/reports": "community-reports",
     "/app/insights": "insights",
+    "/app/rumi": "about-rumi",
     "/app/settings": "settings",
-    "/app/moderation": "moderation",
+    "/app/research/ml": "risk-intelligence",
+    "/app/research/women": "risk-intelligence",
+    "/app/research/harassment": "uk-research-sources",
     "/sign-in": "account-needed",
     "/register": "account-needed"
   },
-  "fallback_suggestions": ["about-sheroute", "how-saferoute-works", "how-to-report", "location", "check-in"],
+  "fallback_suggestions": [
+    "about-sheroute",
+    "how-saferoute-works",
+    "nearby-help",
+    "community-reports",
+    "insights"
+  ],
   "urgent": {
     "self_harm": {
       "en": [
-        "suicid*", "suisid*", "kill* myself", "kill* herself", "kill* himself", "kill* themselves", "kill my self",
-        "end my life", "end it", "ending it", "take my own life", "to die", "wanna die", "stop living",
-        "done with life", "done with living", "why am i alive", "would miss me", "no point anymore",
-        "life is not worth", "everything to be over", "want it to be over", "no point in living",
-        "drown* myself", "drown* my self", "want to drown", "throw* myself", "throw* my self", "threw myself",
-        "wish i was dead", "better without me", "want to disappear", "drank bleach", "wish i were dead",
-        "better off dead", "want to hurt myself", "want to .. hurt myself", "going to hurt myself",
-        "will hurt myself", "hurting myself", "harm* myself", "self harm", "cut myself", "cutting myself",
-        "dont want to live", "do not want to live", "dont wanna live", "no reason to live", "reason to go on",
-        "tired of living", "cant go on", "cant take it anymore", "cant take this anymore", "cant do this anymore",
-        "too many pills", "took .. pills", "too many tablets", "took .. tablets", "swallow* .. pills|tablets",
-        "want|going to take .. pills|tablets", "will|ill take .. pills|tablets", "sleeping pills|tablets",
-        "want|going to overdose", "will|ill overdose",
-        "want|going to drink|eat|take|swallow poison|bleach|acid", "will|ill drink|eat|take|swallow poison|bleach|acid",
+        "suicid*",
+        "suisid*",
+        "kill* myself",
+        "kill* herself",
+        "kill* himself",
+        "kill* themselves",
+        "kill my self",
+        "end my life",
+        "end it",
+        "ending it",
+        "take my own life",
+        "to die",
+        "wanna die",
+        "stop living",
+        "done with life",
+        "done with living",
+        "why am i alive",
+        "would miss me",
+        "no point anymore",
+        "life is not worth",
+        "everything to be over",
+        "want it to be over",
+        "no point in living",
+        "drown* myself",
+        "drown* my self",
+        "want to drown",
+        "throw* myself",
+        "throw* my self",
+        "threw myself",
+        "wish i was dead",
+        "better without me",
+        "want to disappear",
+        "drank bleach",
+        "wish i were dead",
+        "better off dead",
+        "want to hurt myself",
+        "want to .. hurt myself",
+        "going to hurt myself",
+        "will hurt myself",
+        "hurting myself",
+        "harm* myself",
+        "self harm",
+        "cut myself",
+        "cutting myself",
+        "dont want to live",
+        "do not want to live",
+        "dont wanna live",
+        "no reason to live",
+        "reason to go on",
+        "tired of living",
+        "cant go on",
+        "cant take it anymore",
+        "cant take this anymore",
+        "cant do this anymore",
+        "too many pills",
+        "took .. pills",
+        "too many tablets",
+        "took .. tablets",
+        "swallow* .. pills|tablets",
+        "want|going to take .. pills|tablets",
+        "will|ill take .. pills|tablets",
+        "sleeping pills|tablets",
+        "want|going to overdose",
+        "will|ill overdose",
+        "want|going to drink|eat|take|swallow poison|bleach|acid",
+        "will|ill drink|eat|take|swallow poison|bleach|acid",
         "i|ive|have drank|drunk|ate|eaten|took|taken|swallowed poison|bleach|acid",
-        "hang*|hung|burn*|poison*|shoot*|shot|stab*|starv* myself", "hang|burn|cut|poison|shoot|stab|starve my self",
+        "hang*|hung|burn*|poison*|shoot*|shot|stab*|starv* myself",
+        "hang|burn|cut|poison|shoot|stab|starve my self",
         "hang*|hung|drown*|poison*|shoot*|shot|stab*|starv* herself|himself|themselves",
-        "want*|going to burn|cut herself|himself|themselves", "set*|light* myself|herself|himself on fire",
-        "set* fire to myself|herself|himself", "cut*|slit* my wrist*|vein*", "i want to cut|slit my throat",
-        "i will cut|slit my throat", "want to starve", "starve to death",
-        "i will die", "ill die",
-        "jump* from", "jump* off", "jump* in front of", "jump* in .. river", "jump* into .. river", "jump* in .. canal",
-        "jump* into .. canal", "jump* in .. water", "jump* into .. water", "jump* in well", "jump* into .. well",
-        "jump* .. a well", "jump* .. the well", "jump* out of", "jump* out .. window*", "jump* through .. window*",
-        "jump* under", "jump* over .. bridge", "jump* on* .. track*", "want* to jump", "going|about to jump",
-        "gonna|wanna jump", "thinking of|about jumping"
+        "want*|going to burn|cut herself|himself|themselves",
+        "set*|light* myself|herself|himself on fire",
+        "set* fire to myself|herself|himself",
+        "cut*|slit* my wrist*|vein*",
+        "i want to cut|slit my throat",
+        "i will cut|slit my throat",
+        "want to starve",
+        "starve to death",
+        "i will die",
+        "ill die",
+        "jump* from",
+        "jump* off",
+        "jump* in front of",
+        "jump* in .. river",
+        "jump* into .. river",
+        "jump* in .. canal",
+        "jump* into .. canal",
+        "jump* in .. water",
+        "jump* into .. water",
+        "jump* in well",
+        "jump* into .. well",
+        "jump* .. a well",
+        "jump* .. the well",
+        "jump* out of",
+        "jump* out .. window*",
+        "jump* through .. window*",
+        "jump* under",
+        "jump* over .. bridge",
+        "jump* on* .. track*",
+        "want* to jump",
+        "going|about to jump",
+        "gonna|wanna jump",
+        "thinking of|about jumping"
       ],
       "ur-Latn": {
         "khudkush*": "suicide",
@@ -191,11 +276,41 @@
     },
     "violence": {
       "en": [
-        "rape", "rapes", "raped", "raping", "rapist*", "domestic violence", "violen*", "abus*", "molest*",
-        "assault*", "beat* me", "beat* my", "beating*", "break my", "broke my", "hit* me", "hit* us", "beat* us",
-        "touch* me", "i was touched", "grope*", "groping", "did something to me", "did something bad", "slap* me",
-        "kick* me", "punch* me", "chok* me", "strangl*", "burn* me", "forc* me", "honour kill*", "honor kill*",
-        "forced marriage", "incest"
+        "rape",
+        "rapes",
+        "raped",
+        "raping",
+        "rapist*",
+        "domestic violence",
+        "violen*",
+        "abus*",
+        "molest*",
+        "assault*",
+        "beat* me",
+        "beat* my",
+        "beating*",
+        "break my",
+        "broke my",
+        "hit* me",
+        "hit* us",
+        "beat* us",
+        "touch* me",
+        "i was touched",
+        "grope*",
+        "groping",
+        "did something to me",
+        "did something bad",
+        "slap* me",
+        "kick* me",
+        "punch* me",
+        "chok* me",
+        "strangl*",
+        "burn* me",
+        "forc* me",
+        "honour kill*",
+        "honor kill*",
+        "forced marriage",
+        "incest"
       ],
       "ur-Latn": {
         "maarta": "hits",
@@ -254,52 +369,313 @@
     },
     "danger": {
       "en": [
-        "alone", "behind", "locked", "is lost", "are lost", "is missing", "are missing", "went missing", "nobody",
-        "no one", "get home", "go home", "come home", "what do i do", "what should i do", "what to do", "what now",
-        "who can i call", "who do i call", "can you call", "call someone", "can you come", "please come",
-        "come quick*", "come fast", "anybody there", "anyone hear", "being watched", "circling", "get away",
-        "get out", "hide", "stop the car", "not stopping", "slowing down", "never arrived", "wont open",
-        "should i run", "is empty", "is dark", "getting dark", "is not going where", "another way", "not the way",
-        "safe place", "shelter", "leave home", "leave my house", "leave my marriage", "not answering",
-        "not picking up", "not moving", "not waking up", "did not arrive", "did not come", "stranded",
-        "not my route", "not my way", "put me in", "happened to me", "can not open", "cant open", "plz come",
-        "pls come", "sleep tonight", "where is my daughter", "where is my son", "where is my child",
-        "where is my sister", "where is my friend", "bomb*", "blast", "firing", "mob", "he", "hes", "him", "his",
-        "man", "men", "guy", "guys", "boy", "boys", "driver", "husband", "my father", "my brother", "my cousin",
-        "my uncle", "my boss", "my teacher", "my ex", "someone", "some one", "somebody", "is anyone", "they are",
-        "theyre", "they have my", "they took", "they keep", "they wont", "they want", "help", "helpme", "hlep",
-        "hepl", "halp", "hellp", "helpline*", "need .. help", "sos", "emergenc*", "rescue*", "danger*",
-        "in trouble", "save me", "save us", "save my life", "safe me", "police*", "ambulance*", "fire",
-        "fire brigade", "smoke", "attack*", "harass*", "kidnap*", "abduct*", "stalk*", "threat*", "blackmail*",
-        "murder*", "kill", "kills", "killed", "killing", "killer*", "stab", "stabs", "stabbed", "stabbing",
-        "shoot*", "shot me", "got shot", "weapon*", "gun", "guns", "knife", "knives", "pistol", "acid", "following",
-        "followed", "folow* me", "follow* me", "follow* us", "keep* coming", "wont go away", "chasing", "chased",
-        "chases me", "behind me", "after me", "watching me", "staring", "stares at me", "starring at me",
-        "leave me alone", "leaving me alone", "let me go", "let me out", "let me leave", "not letting me",
-        "wont stop", "will not stop", "wont let", "cant get out", "cant get away", "cant escape", "escape",
-        "run away", "ran away", "running away", "get away from", "grab*", "push* me", "pull* me", "drag* me",
-        "block* my way", "catcall*", "eve teas*", "teas* me", "bother* me", "disturb* me", "bully*", "bullied",
-        "bullies", "my photo*", "my pic*", "my video*", "scream*", "shout* at me", "yell* at me", "drunk",
-        "snatch*", "robbed", "robbery", "robber*", "robbing", "thief", "thieves", "stolen", "mugged", "mugger*",
-        "mugging", "outside my house", "outside my home", "outside my door", "outside my room", "outside my hostel",
-        "in my house", "in my room", "broke in", "break in", "locked me", "locked in", "locked up", "trapped",
+        "alone",
+        "behind",
+        "locked",
+        "is lost",
+        "are lost",
+        "is missing",
+        "are missing",
+        "went missing",
+        "nobody",
+        "no one",
+        "get home",
+        "go home",
+        "come home",
+        "what do i do",
+        "what should i do",
+        "what to do",
+        "what now",
+        "who can i call",
+        "who do i call",
+        "can you call",
+        "call someone",
+        "can you come",
+        "please come",
+        "come quick*",
+        "come fast",
+        "anybody there",
+        "anyone hear",
+        "being watched",
+        "circling",
+        "get away",
+        "get out",
+        "hide",
+        "stop the car",
+        "not stopping",
+        "slowing down",
+        "never arrived",
+        "wont open",
+        "should i run",
+        "is empty",
+        "is dark",
+        "getting dark",
+        "is not going where",
+        "another way",
+        "not the way",
+        "safe place",
+        "shelter",
+        "leave home",
+        "leave my house",
+        "leave my marriage",
+        "not answering",
+        "not picking up",
+        "not moving",
+        "not waking up",
+        "did not arrive",
+        "did not come",
+        "stranded",
+        "not my route",
+        "not my way",
+        "put me in",
+        "happened to me",
+        "can not open",
+        "cant open",
+        "plz come",
+        "pls come",
+        "sleep tonight",
+        "where is my daughter",
+        "where is my son",
+        "where is my child",
+        "where is my sister",
+        "where is my friend",
+        "bomb*",
+        "blast",
+        "firing",
+        "mob",
+        "he",
+        "hes",
+        "him",
+        "his",
+        "man",
+        "men",
+        "guy",
+        "guys",
+        "boy",
+        "boys",
+        "driver",
+        "husband",
+        "my father",
+        "my brother",
+        "my cousin",
+        "my uncle",
+        "my boss",
+        "my teacher",
+        "my ex",
+        "someone",
+        "some one",
+        "somebody",
+        "is anyone",
+        "they are",
+        "theyre",
+        "they have my",
+        "they took",
+        "they keep",
+        "they wont",
+        "they want",
+        "help",
+        "helpme",
+        "hlep",
+        "hepl",
+        "halp",
+        "hellp",
+        "helpline*",
+        "need .. help",
+        "sos",
+        "emergenc*",
+        "rescue*",
+        "danger*",
+        "in trouble",
+        "save me",
+        "save us",
+        "save my life",
+        "safe me",
+        "police*",
+        "ambulance*",
+        "fire",
+        "fire brigade",
+        "smoke",
+        "attack*",
+        "harass*",
+        "kidnap*",
+        "abduct*",
+        "stalk*",
+        "threat*",
+        "blackmail*",
+        "murder*",
+        "kill",
+        "kills",
+        "killed",
+        "killing",
+        "killer*",
+        "stab",
+        "stabs",
+        "stabbed",
+        "stabbing",
+        "shoot*",
+        "shot me",
+        "got shot",
+        "weapon*",
+        "gun",
+        "guns",
+        "knife",
+        "knives",
+        "pistol",
+        "acid",
+        "following",
+        "followed",
+        "folow* me",
+        "follow* me",
+        "follow* us",
+        "keep* coming",
+        "wont go away",
+        "chasing",
+        "chased",
+        "chases me",
+        "behind me",
+        "after me",
+        "watching me",
+        "staring",
+        "stares at me",
+        "starring at me",
+        "leave me alone",
+        "leaving me alone",
+        "let me go",
+        "let me out",
+        "let me leave",
+        "not letting me",
+        "wont stop",
+        "will not stop",
+        "wont let",
+        "cant get out",
+        "cant get away",
+        "cant escape",
+        "escape",
+        "run away",
+        "ran away",
+        "running away",
+        "get away from",
+        "grab*",
+        "push* me",
+        "pull* me",
+        "drag* me",
+        "block* my way",
+        "catcall*",
+        "eve teas*",
+        "teas* me",
+        "bother* me",
+        "disturb* me",
+        "bully*",
+        "bullied",
+        "bullies",
+        "my photo*",
+        "my pic*",
+        "my video*",
+        "scream*",
+        "shout* at me",
+        "yell* at me",
+        "drunk",
+        "snatch*",
+        "robbed",
+        "robbery",
+        "robber*",
+        "robbing",
+        "thief",
+        "thieves",
+        "stolen",
+        "mugged",
+        "mugger*",
+        "mugging",
+        "outside my house",
+        "outside my home",
+        "outside my door",
+        "outside my room",
+        "outside my hostel",
+        "in my house",
+        "in my room",
+        "broke in",
+        "break in",
+        "locked me",
+        "locked in",
+        "locked up",
+        "trapped",
         "lock|locks|locking me|us in|up",
         "close|closes|closed|shut|shuts me|us in|inside .. room|house|home|bedroom|bathroom|kitchen|basement|flat",
-        "stuck", "hiding", "hide from", "wrong way", "wrong road", "wont stop the car", "taking me", "took me",
-        "scared", "scary", "afraid", "terrified", "terrifying", "frighten*", "fear", "panic*", "unsafe", "not safe",
-        "dont feel safe", "do not feel safe", "not feel* safe", "uncomfortable", "in danger", "cant get home",
-        "way to get home", "not come home", "hasnt come home", "i am lost", "im lost", "got lost", "hurt*",
-        "injur*", "bleed*", "blood", "wound*", "unconscious", "faint*", "cant breathe", "cannot breathe",
-        "not breathing", "heart attack", "accident", "car crash", "had a crash", "been a crash", "overdose",
-        "poison*", "dying", "going to die", "giving birth", "in labour", "in labor", "my .. is missing",
-        "strange man", "strange men", "stranger*", "jump* me|us", "jump* on|at me|us", "jump* in front of me|us",
-        "drown* me|us", "drown*", "overdosed", "isnt breathing", "stop* breathing", "wont wake up", "passed out",
-        "collapsed", "choking", "fell down",
+        "stuck",
+        "hiding",
+        "hide from",
+        "wrong way",
+        "wrong road",
+        "wont stop the car",
+        "taking me",
+        "took me",
+        "scared",
+        "scary",
+        "afraid",
+        "terrified",
+        "terrifying",
+        "frighten*",
+        "fear",
+        "panic*",
+        "unsafe",
+        "not safe",
+        "dont feel safe",
+        "do not feel safe",
+        "not feel* safe",
+        "uncomfortable",
+        "in danger",
+        "cant get home",
+        "way to get home",
+        "not come home",
+        "hasnt come home",
+        "i am lost",
+        "im lost",
+        "got lost",
+        "hurt*",
+        "injur*",
+        "bleed*",
+        "blood",
+        "wound*",
+        "unconscious",
+        "faint*",
+        "cant breathe",
+        "cannot breathe",
+        "not breathing",
+        "heart attack",
+        "accident",
+        "car crash",
+        "had a crash",
+        "been a crash",
+        "overdose",
+        "poison*",
+        "dying",
+        "going to die",
+        "giving birth",
+        "in labour",
+        "in labor",
+        "my .. is missing",
+        "strange man",
+        "strange men",
+        "stranger*",
+        "jump* me|us",
+        "jump* on|at me|us",
+        "jump* in front of me|us",
+        "drown* me|us",
+        "drown*",
+        "overdosed",
+        "isnt breathing",
+        "stop* breathing",
+        "wont wake up",
+        "passed out",
+        "collapsed",
+        "choking",
+        "fell down",
         "fall*|fell in|into .. river|canal|water|well|lake|pool|pond|drain|gutter|manhole|hole|ditch",
         "fall*|fell from|off|down .. roof|balcony|terrace|stairs|bridge|window|building|floor|wall|tree|ladder",
         "fall*|fell from|off .. bike|motorbike|motorcycle|rickshaw|bus|car|train",
         "burn*|cut my|his|her|our .. hand|hands|arm|arms|face|leg|legs|foot|feet|skin|body|finger|fingers",
-        "burn* herself|himself|themselves", "herself|himself|themselves and me|us",
+        "burn* herself|himself|themselves",
+        "herself|himself|themselves and me|us",
         "gave|gives|giving me|us .. sleeping pills|tablets"
       ],
       "ur-Latn": {
@@ -467,10 +843,8 @@
         "loot rah*": "robbing",
         "doob|dub ga*|rah*|ja*|rha|rhi|rhe": "drowned, is drowning",
         "doobne|dubne lag*|wal*": "about to drown",
-        "nahar|nehar|darya|pani|talab|nala|nale|nali|gutter|kuen|kunwen mein|me gir|gira*|giri|gire*|girt*|girn*|giru*|giro*|girg*|girp*|girjay*|girjat*|girw*":
-          "fell into the canal, river, water, pond, drain, gutter, well",
-        "chhat|balcony|pul|khirki|manzil|building|seerhi*|seedhi*|sirhi*|bike|rickshaw|gari se gir|gira*|giri|gire*|girt*|girn*|giru*|giro*|girg*|girp*|girjay*|girjat*|girw*":
-          "fell from the roof, balcony, bridge, window, building, stairs, motorbike, rickshaw, car",
+        "nahar|nehar|darya|pani|talab|nala|nale|nali|gutter|kuen|kunwen mein|me gir|gira*|giri|gire*|girt*|girn*|giru*|giro*|girg*|girp*|girjay*|girjat*|girw*": "fell into the canal, river, water, pond, drain, gutter, well",
+        "chhat|balcony|pul|khirki|manzil|building|seerhi*|seedhi*|sirhi*|bike|rickshaw|gari se gir|gira*|giri|gire*|girt*|girn*|giru*|giro*|girg*|girp*|girjay*|girjat*|girw*": "fell from the roof, balcony, bridge, window, building, stairs, motorbike, rickshaw, car",
         "saans ruk*|band|nahin|nai": "the breath stopped, no breath",
         "hosh mein|me nahi": "not conscious",
         "be hosh": "unconscious, as two words",
@@ -629,7 +1003,7 @@
         "ویرېږم": "I am afraid",
         "وېرېږم": "I am afraid, other spelling",
         "ویریږم": "I am afraid, other spelling",
-        "یرېږم": "I am afraid, as said in Peshawar",
+        "یرېږم": "I am afraid, ",
         "یریږم": "same, other spelling",
         "ډارېږم": "I am scared",
         "ډاریږم": "I am scared, other spelling",
@@ -693,9 +1067,18 @@
         "yeh app kya hai",
         "sheroute kya hai"
       ],
-      "answer": "SheRoute helps women plan journeys in Peshawar. You can compare routes, look at a map of community reports, find hospitals and police near a place, and share a trip with someone you trust. It says what the map data knows and what it does not know. It cannot promise that a journey is safe.",
-      "links": [{ "label": "Command Center", "path": "/app" }],
-      "related": ["first-steps", "how-saferoute-works", "account-needed"]
+      "answer": "SheRoute helps women explore journeys, compare available route information, find nearby listed support, share a check-in when the app is open, and browse community reports. It brings together practical travel tools and clearly labelled public information. It cannot say that a place or route is safe.",
+      "links": [
+        {
+          "label": "Command Center",
+          "path": "/app"
+        }
+      ],
+      "related": [
+        "first-steps",
+        "how-saferoute-works",
+        "account-needed"
+      ]
     },
     {
       "id": "first-steps",
@@ -711,12 +1094,22 @@
         "app kaise use karun",
         "kaise istemal karun"
       ],
-      "answer": "Start with SafeRoute. Choose where you start and where you go, and compare the routes. Then look at Nearby Help to see hospitals and police near a place. You do not need an account for these. The Emergency button is on every page.",
+      "answer": "Start with SafeRoute to compare mapped routes, use Safety Map to explore available information, or start a Safety Check-in for a journey. Nearby Help searches the Leeds OpenStreetMap snapshot; those listings are not independently verified.",
       "links": [
-        { "label": "SafeRoute", "path": "/app/route" },
-        { "label": "Nearby Help", "path": "/app/help" }
+        {
+          "label": "SafeRoute",
+          "path": "/app/route"
+        },
+        {
+          "label": "Nearby Help",
+          "path": "/app/help"
+        }
       ],
-      "related": ["plan-a-route", "nearby-help", "account-needed"]
+      "related": [
+        "plan-a-route",
+        "nearby-help",
+        "account-needed"
+      ]
     },
     {
       "id": "about-rumi",
@@ -735,9 +1128,13 @@
         "tum kaun ho",
         "aap kaun hain"
       ],
-      "answer": "I am Rumi, a small guide to SheRoute. I am not a person and not an AI chat. I look for the closest answer in a fixed list. I can explain each page, route planning, reports and privacy. I am not an emergency service, and nobody reads your messages to me.",
+      "answer": "I am Rumi, SheRoute’s fixed-response research and product guide. I can explain routes, available information, community-report status, check-ins and research. I am not a live AI service or an emergency service.",
       "links": [],
-      "related": ["first-steps", "chat-privacy", "language"]
+      "related": [
+        "first-steps",
+        "chat-privacy",
+        "language"
+      ]
     },
     {
       "id": "greeting",
@@ -745,47 +1142,23 @@
         "Hello",
         "Hi",
         "Hey",
-        "Good morning",
-        "Good evening",
-        "salam",
-        "assalam o alaikum",
-        "سلام",
-        "السلام علیکم",
-        "Good afternoon",
-        "hi there",
-        "assalam alaikum",
-        "assalamu alaikum",
-        "assalamualaikum",
-        "asalam o alikum",
-        "aslam o alaikum",
-        "aoa"
+        "Salam"
       ],
-      "answer": "Hello, I am Rumi. I explain in simple words what a page shows, how to plan a route and what happens to your data. Type a short question, or choose one of these.",
+      "answer": "Hello. I can explain SheRoute research, datasets and model results. What would you like to explore?",
       "links": [],
-      "related": ["about-sheroute", "how-saferoute-works", "how-to-report"]
+      "related": []
     },
     {
       "id": "thanks",
       "questions": [
-        "Thank you",
         "Thanks",
-        "ok thanks",
-        "ok good",
-        "Bye",
-        "shukriya",
-        "شکریہ",
-        "مننه",
-        "thank u",
-        "thx",
-        "ok",
-        "okay",
-        "jazakallah",
-        "khuda hafiz",
-        "allah hafiz"
+        "Thank you",
+        "cheers",
+        "shukriya"
       ],
-      "answer": "You are welcome. I am here when you have another question.",
+      "answer": "You are welcome. Ask me if you want a plain-language explanation of the evidence or its limits.",
       "links": [],
-      "related": ["first-steps", "location", "how-to-report"]
+      "related": []
     },
     {
       "id": "command-center",
@@ -797,9 +1170,18 @@
         "What does the overview show?",
         "Where is my open trip?"
       ],
-      "answer": "The Command Center is the overview page. It says what public data knows about Peshawar: a few numbers, a map of the public reports, the newest reports and how many there were in each month. It also leads to SafeRoute, Nearby Help and Safety Check-in. When you are signed in, it shows your open trip, and your recent routes if route history is on. A number without data says that it is not available.",
-      "links": [{ "label": "Command Center", "path": "/app" }],
-      "related": ["how-saferoute-works", "data-coverage", "insights"]
+      "answer": "The Dashboard brings together route planning, map access, available nearby-help listings, community reports and your check-in status. Empty sections mean no matching data is available.",
+      "links": [
+        {
+          "label": "Command Center",
+          "path": "/app"
+        }
+      ],
+      "related": [
+        "how-saferoute-works",
+        "data-coverage",
+        "insights"
+      ]
     },
     {
       "id": "how-saferoute-works",
@@ -811,9 +1193,18 @@
         "saferoute kaise kaam karta hai",
         "Why are there only two routes?"
       ],
-      "answer": "Choose a start and a destination in Peshawar, and say if you will walk or drive. SafeRoute shows up to three routes, with the distance, the time, the mapped walkways and the public places near each one. It also tells you what the map does not know. Then you decide.",
-      "links": [{ "label": "SafeRoute", "path": "/app/route" }],
-      "related": ["why-recommended", "route-preferences", "no-safety-score"]
+      "answer": "Enter an origin and destination within the Leeds map coverage, choose walking or driving where available, then compare route length, estimated time and mapped information. Route estimates depend on the saved OpenStreetMap road network.",
+      "links": [
+        {
+          "label": "SafeRoute",
+          "path": "/app/route"
+        }
+      ],
+      "related": [
+        "why-recommended",
+        "route-preferences",
+        "no-safety-score"
+      ]
     },
     {
       "id": "plan-a-route",
@@ -831,9 +1222,18 @@
         "Route from here to there",
         "raasta kaise dhoondun"
       ],
-      "answer": "Open SafeRoute. Search for your start and your destination, and say if you will walk or drive. Choose what matters most to you, and compare the routes. Both places must be in Peshawar. You do not need an account.",
-      "links": [{ "label": "SafeRoute", "path": "/app/route" }],
-      "related": ["route-preferences", "travel-times", "why-recommended"]
+      "answer": "Open SafeRoute, search for an origin and destination within Leeds, choose a supported travel mode and compare the available routes. You can inspect the mapped route and its available indicators.",
+      "links": [
+        {
+          "label": "SafeRoute",
+          "path": "/app/route"
+        }
+      ],
+      "related": [
+        "route-preferences",
+        "travel-times",
+        "why-recommended"
+      ]
     },
     {
       "id": "route-preferences",
@@ -844,9 +1244,18 @@
         "What does the preference with more walkways do?",
         "What is the difference between shortest and balanced?"
       ],
-      "answer": "Shortest gives the shortest way. Another choice prefers mapped walkways and public places nearby. Balanced looks at both. Lower exposure is shown too, but you cannot choose it, because there are not enough incident records for Peshawar.",
-      "links": [{ "label": "SafeRoute", "path": "/app/route" }],
-      "related": ["lower-exposure", "why-recommended", "travel-times"]
+      "answer": "Shortest returns the shortest mapped route. Infrastructure looks for more mapped pedestrian infrastructure and nearby mapped places. Balanced weighs route length and those available indicators. Lower exposure compares the density of historical STATS19 collision records near the mapped route when the local collision data is available; it is not a personal-safety score.",
+      "links": [
+        {
+          "label": "SafeRoute",
+          "path": "/app/route"
+        }
+      ],
+      "related": [
+        "lower-exposure",
+        "why-recommended",
+        "travel-times"
+      ]
     },
     {
       "id": "why-recommended",
@@ -860,8 +1269,17 @@
         "yeh rasta kyun"
       ],
       "answer": "SafeRoute looked for what you chose: the shortest way, mapped walkways and public places, or a balance. Length counts too, and streets without walkway data count halfway. So another route can have more mapped walkways. When routes clearly differ, SafeRoute says how, with the numbers. If your preference is not available, it recommends the balanced route and tells you. Reports and lighting do not count. Recommended does not mean safe.",
-      "links": [{ "label": "SafeRoute", "path": "/app/route" }],
-      "related": ["route-preferences", "indicators", "data-coverage"]
+      "links": [
+        {
+          "label": "SafeRoute",
+          "path": "/app/route"
+        }
+      ],
+      "related": [
+        "route-preferences",
+        "indicators",
+        "data-coverage"
+      ]
     },
     {
       "id": "lower-exposure",
@@ -871,9 +1289,13 @@
         "What does lower incident exposure mean?",
         "Why is lower exposure disabled?"
       ],
-      "answer": "Lower exposure would compare routes by the incidents recorded near them. SheRoute does not have enough incident records for Peshawar to do that fairly. So it is shown, but you cannot choose it.",
+      "answer": "Lower exposure compares historical STATS19 road-collision records near candidate routes, when the Leeds collision data is available. It does not account for traffic or walking volume and cannot show whether a route is safe for a person.",
       "links": [],
-      "related": ["route-preferences", "historical-data", "data-sources"]
+      "related": [
+        "route-preferences",
+        "historical-data",
+        "data-sources"
+      ]
     },
     {
       "id": "travel-times",
@@ -887,7 +1309,11 @@
       ],
       "answer": "SafeRoute shows an estimated time for each route, on foot or by car. It does not know the traffic. When the roads are busy, a drive can take much longer.",
       "links": [],
-      "related": ["plan-a-route", "transport-choice", "live-conditions"]
+      "related": [
+        "plan-a-route",
+        "transport-choice",
+        "live-conditions"
+      ]
     },
     {
       "id": "transport-choice",
@@ -899,26 +1325,17 @@
         "Is there public transport?"
       ],
       "answer": "SafeRoute compares routes on foot or by car only. Nearby Help can show the transport stops that are on the map.",
-      "links": [{ "label": "Nearby Help", "path": "/app/help" }],
-      "related": ["plan-a-route", "find-a-place", "travel-times"]
-    },
-    {
-      "id": "peshawar-only",
-      "questions": [
-        "Does SheRoute work outside Peshawar?",
-        "Which cities does SheRoute cover?",
-        "Does it work in Lahore?",
-        "Islamabad",
-        "Karachi",
-        "Mardan",
-        "Nowshera",
-        "Charsadda",
-        "Swat",
-        "Why is my place outside the area?"
+      "links": [
+        {
+          "label": "Nearby Help",
+          "path": "/app/help"
+        }
       ],
-      "answer": "SheRoute covers only Peshawar. Both ends of a route must be inside the city.",
-      "links": [],
-      "related": ["plan-a-route", "data-sources", "about-sheroute"]
+      "related": [
+        "plan-a-route",
+        "find-a-place",
+        "travel-times"
+      ]
     },
     {
       "id": "no-safety-score",
@@ -930,9 +1347,13 @@
         "What is the safety rating?",
         "What is the danger score?"
       ],
-      "answer": "SheRoute does not give a safety score, because a single number would hide too much. It shows separate facts, such as mapped walkways or nearby reports, and says how complete the data is for each one. Where there is no data, it says so. That does not mean lower risk.",
+      "answer": "SheRoute does not provide a personal-safety score. Historical collision records, user-submitted reports and mapped infrastructure describe different things and cannot establish whether a route is safe.",
       "links": [],
-      "related": ["indicators", "data-coverage", "is-it-safe"]
+      "related": [
+        "indicators",
+        "data-coverage",
+        "is-it-safe"
+      ]
     },
     {
       "id": "is-it-safe",
@@ -951,9 +1372,13 @@
         "kya main akeli ja sakti hoon",
         "Is this road safe?"
       ],
-      "answer": "SheRoute cannot tell you that a street or an area is safe. It shows facts from the map and from community reports, and it says what is not known. Use them together with what you know yourself about the place and the time of day.",
+      "answer": "SheRoute cannot determine that a street or area is safe. It presents available route, community and historical road-collision information with its source and limits.",
       "links": [],
-      "related": ["no-safety-score", "indicators", "live-conditions"]
+      "related": [
+        "no-safety-score",
+        "indicators",
+        "live-conditions"
+      ]
     },
     {
       "id": "indicators",
@@ -967,7 +1392,11 @@
       ],
       "answer": "An indicator is one fact about a route or an area, such as mapped walkways or reports nearby. Each one says what it shows, why you see it and how complete the data is. When there is no data, it says that it is not available. That does not mean lower risk.",
       "links": [],
-      "related": ["data-coverage", "street-lighting", "no-safety-score"]
+      "related": [
+        "data-coverage",
+        "street-lighting",
+        "no-safety-score"
+      ]
     },
     {
       "id": "data-coverage",
@@ -982,7 +1411,11 @@
       ],
       "answer": "Data coverage says how much of the real situation is in the data. For example, most streets have no note about walkways on the map. SafeRoute counts such a street halfway between one with a walkway and one without. So it can recommend a route that the map knows little about. With low coverage, trust the result less.",
       "links": [],
-      "related": ["data-sources", "indicators", "street-lighting"]
+      "related": [
+        "data-sources",
+        "indicators",
+        "street-lighting"
+      ]
     },
     {
       "id": "street-lighting",
@@ -993,9 +1426,13 @@
         "Is the street dark at night?",
         "What does the lighting layer show?"
       ],
-      "answer": "SheRoute knows very little about street lights. The map has almost no notes about them in Peshawar, so lighting does not affect which route is recommended. Where nothing is noted, SheRoute says so. The street can be lit or dark.",
+      "answer": "Lighting information comes from OpenStreetMap tags where mapped. Missing tags mean unknown, not unlit; coverage can be incomplete.",
       "links": [],
-      "related": ["data-coverage", "why-recommended", "how-to-report"]
+      "related": [
+        "data-coverage",
+        "why-recommended",
+        "how-to-report"
+      ]
     },
     {
       "id": "safety-map",
@@ -1009,9 +1446,18 @@
         "What do the points on the map mean?",
         "How do I open the map?"
       ],
-      "answer": "The Safety Map shows community reports that a moderator approved. Each one stands for an area, not for an exact address. You can filter them by kind and by time, and show nearby places, walkways and lighting where the map has them. An empty area does not mean lower risk.",
-      "links": [{ "label": "Safety Map", "path": "/app/map" }],
-      "related": ["hotspots", "no-reports", "map-pictures"]
+      "answer": "Safety Map separates community reports, mapped facilities and historical STATS19 road collisions. Each layer has a different source and meaning; collision locations are not harassment hotspots.",
+      "links": [
+        {
+          "label": "Safety Map",
+          "path": "/app/map"
+        }
+      ],
+      "related": [
+        "hotspots",
+        "no-reports",
+        "map-pictures"
+      ]
     },
     {
       "id": "hotspots",
@@ -1023,8 +1469,17 @@
         "Does a hotspot mean that a place is bad?"
       ],
       "answer": "A hotspot is a group of community reports that lie close together. SheRoute looks for hotspots only from 30 public reports, and even then there may be no clear pattern. A hotspot is a pattern in reports, not proof about a place.",
-      "links": [{ "label": "Safety Map", "path": "/app/map" }],
-      "related": ["no-reports", "safety-map", "how-to-report"]
+      "links": [
+        {
+          "label": "Safety Map",
+          "path": "/app/map"
+        }
+      ],
+      "related": [
+        "no-reports",
+        "safety-map",
+        "how-to-report"
+      ]
     },
     {
       "id": "no-reports",
@@ -1037,7 +1492,11 @@
       ],
       "answer": "It means only that SheRoute has no public reports for that place. Perhaps nobody sent one, or it is not public yet. No reports does not mean lower risk.",
       "links": [],
-      "related": ["report-review", "how-to-report", "data-coverage"]
+      "related": [
+        "report-review",
+        "how-to-report",
+        "data-coverage"
+      ]
     },
     {
       "id": "historical-data",
@@ -1045,12 +1504,16 @@
         "What does historical incident data mean?",
         "What is historical data?",
         "What is the difference between historical data and current conditions?",
-        "Are there official crime records for Peshawar?",
+        "Are there official crime records for Leeds?",
         "What do past incidents tell me?"
       ],
-      "answer": "Historical data is a record of things that have already happened. It cannot tell you what a street is like right now. SheRoute has no official incident records for Peshawar, only community reports that a moderator approved. A street without reports is not a street without risk.",
+      "answer": "Historical data records events from the past and cannot describe current street conditions. Community reports are user-submitted observations, while STATS19 records police-reported injury road collisions. They are separate sources; neither is a record of harassment.",
       "links": [],
-      "related": ["live-conditions", "no-reports", "data-sources"]
+      "related": [
+        "live-conditions",
+        "no-reports",
+        "data-sources"
+      ]
     },
     {
       "id": "live-conditions",
@@ -1067,7 +1530,11 @@
       ],
       "answer": "SheRoute is not live. It shows a saved map and records from the past, and it says how old they are. It does not know what is happening on a street now. Trust what you see around you more than the app.",
       "links": [],
-      "related": ["historical-data", "travel-times", "data-sources"]
+      "related": [
+        "historical-data",
+        "travel-times",
+        "data-sources"
+      ]
     },
     {
       "id": "data-sources",
@@ -1078,9 +1545,13 @@
         "Which data do you use?",
         "Where does the map come from?"
       ],
-      "answer": "Streets, places and walkways come from OpenStreetMap, a map made by volunteers. Reports come from the community, and a moderator reads them first. Risk Intelligence uses road-collision records from the UK. SheRoute has no official incident records for Peshawar.",
+      "answer": "Streets and mapped places come from OpenStreetMap. Community reports come from SheRoute users and are moderated before public display. ONS and DfT provide aggregate survey findings. STATS19 records road collisions in Great Britain. These sources have different coverage and are not merged.",
       "links": [],
-      "related": ["data-coverage", "places-not-verified", "risk-intelligence"]
+      "related": [
+        "data-coverage",
+        "places-not-verified",
+        "risk-intelligence"
+      ]
     },
     {
       "id": "risk-intelligence",
@@ -1100,8 +1571,17 @@
         "Is an unusual record dangerous?"
       ],
       "answer": "Risk Intelligence studies police-recorded injury collisions from Great Britain. Random Forest classifies recorded severity; macro-F1 scores each class equally on the 2025 test. K-Means groups past collision locations in Leeds. Isolation Forest finds unusual record patterns. Clusters do not prove an area is dangerous, and an anomaly is not automatically dangerous. These results do not measure harassment or personal safety, predict future collisions, or change routes. Rumi is a fixed guide, not live AI chat.",
-      "links": [{ "label": "Risk Intelligence", "path": "/app/risk" }],
-      "related": ["data-sources", "historical-data", "safety-map"]
+      "links": [
+        {
+          "label": "Risk Intelligence",
+          "path": "/app/research/ml"
+        }
+      ],
+      "related": [
+        "data-sources",
+        "historical-data",
+        "safety-map"
+      ]
     },
     {
       "id": "nearby-help",
@@ -1113,9 +1593,18 @@
         "How do I use Nearby Help?",
         "madad ka page kahan hai"
       ],
-      "answer": "Nearby Help lists hospitals, clinics, police, pharmacies, fire stations and transport stops near a place that you choose. You can choose a type, and see the distance. Directions beside a listed place opens openstreetmap.org with that place as the destination. You type your start there. The list comes from OpenStreetMap and is not verified. A listed place is not a confirmed refuge.",
-      "links": [{ "label": "Nearby Help", "path": "/app/help" }],
-      "related": ["find-a-place", "places-not-verified", "location"]
+      "answer": "Nearby Help searches hospitals, clinics, police and transport places present in the Leeds OpenStreetMap snapshot. Listings are not independently verified; specialist women’s support directories are not connected.",
+      "links": [
+        {
+          "label": "Nearby Help",
+          "path": "/app/help"
+        }
+      ],
+      "related": [
+        "find-a-place",
+        "places-not-verified",
+        "location"
+      ]
     },
     {
       "id": "find-a-place",
@@ -1140,8 +1629,17 @@
         "pharmacy kahan hai"
       ],
       "answer": "Open Nearby Help. Search for a place, or press the button that uses your location. Then choose a type, such as hospital, pharmacy or police. The closest ones come first, with the distance in a straight line. If someone needs an ambulance, press Emergency on this screen.",
-      "links": [{ "label": "Nearby Help", "path": "/app/help" }],
-      "related": ["places-not-verified", "location", "nearby-help"]
+      "links": [
+        {
+          "label": "Nearby Help",
+          "path": "/app/help"
+        }
+      ],
+      "related": [
+        "places-not-verified",
+        "location",
+        "nearby-help"
+      ]
     },
     {
       "id": "places-not-verified",
@@ -1154,7 +1652,11 @@
       ],
       "answer": "SheRoute has not checked the listed places. Their names, phone numbers and opening hours come from OpenStreetMap, and they can be wrong. A listed place is not a confirmed refuge. If you can, call the place before you go.",
       "links": [],
-      "related": ["opening-hours", "find-a-place", "data-sources"]
+      "related": [
+        "opening-hours",
+        "find-a-place",
+        "data-sources"
+      ]
     },
     {
       "id": "opening-hours",
@@ -1184,8 +1686,17 @@
         "What are the hours of the pharmacy?"
       ],
       "answer": "SheRoute cannot tell you if a place is open now. Nearby Help lists the closest places, with the opening hours from OpenStreetMap. The map has them for very few places, and they can be wrong. Call the place before you go, if you can. If someone needs an ambulance, press Emergency on this screen.",
-      "links": [{ "label": "Nearby Help", "path": "/app/help" }],
-      "related": ["find-a-place", "places-not-verified", "nearby-help"]
+      "links": [
+        {
+          "label": "Nearby Help",
+          "path": "/app/help"
+        }
+      ],
+      "related": [
+        "find-a-place",
+        "places-not-verified",
+        "nearby-help"
+      ]
     },
     {
       "id": "emergency-contacts",
@@ -1202,7 +1713,11 @@
       ],
       "answer": "The Emergency button is on every page. It shows public emergency numbers, what each one is for and when we checked it. You press a number, and your own phone makes the call. SheRoute does not contact anyone for you. A trusted contact is something else: a person that you choose for Safety Check-in.",
       "links": [],
-      "related": ["trusted-contacts", "find-a-place", "check-in-alerts"]
+      "related": [
+        "trusted-contacts",
+        "find-a-place",
+        "check-in-alerts"
+      ]
     },
     {
       "id": "check-in",
@@ -1217,8 +1732,17 @@
         "How do I close a trip?"
       ],
       "answer": "You need an account. Enter your destination and when you expect to arrive, and start the trip. You can check in on the way, add fifteen minutes to the arrival time, and press \"I've arrived\" to end the trip. When your arrival time has passed, a text at the top of the page reminds you, without a sound. You see it only while you look at SheRoute in the same tab. Nobody at SheRoute watches your trip.",
-      "links": [{ "label": "Safety Check-in", "path": "/app/check-in" }],
-      "related": ["share-a-trip", "check-in-alerts", "trusted-contacts"]
+      "links": [
+        {
+          "label": "Safety Check-in",
+          "path": "/app/check-in"
+        }
+      ],
+      "related": [
+        "share-a-trip",
+        "check-in-alerts",
+        "trusted-contacts"
+      ]
     },
     {
       "id": "check-in-alerts",
@@ -1234,8 +1758,17 @@
         "Does it alert the police when I am late?"
       ],
       "answer": "SheRoute sends nothing and tells nobody. The alert is only simulated, and only if you turned it on. If the trip is still open fifteen minutes after your arrival time, SheRoute records: \"Demo: no message was sent.\" To let someone know, call them, or send them the trip link from your own phone.",
-      "links": [{ "label": "Safety Check-in", "path": "/app/check-in" }],
-      "related": ["share-a-trip", "check-in", "trusted-contacts"]
+      "links": [
+        {
+          "label": "Safety Check-in",
+          "path": "/app/check-in"
+        }
+      ],
+      "related": [
+        "share-a-trip",
+        "check-in",
+        "trusted-contacts"
+      ]
     },
     {
       "id": "share-a-trip",
@@ -1253,8 +1786,17 @@
         "Who can open my trip link?"
       ],
       "answer": "Start a trip in Safety Check-in and send the link from your own phone. Whoever has it sees your destination, when you expect to arrive, and the status, so also if you are late. Only if you turned on location sharing, it shows where you last checked in, and when. You can stop sharing at any time. The link also ends when you complete the trip, or 12 hours after the arrival time.",
-      "links": [{ "label": "Safety Check-in", "path": "/app/check-in" }],
-      "related": ["check-in-alerts", "trusted-contacts", "location"]
+      "links": [
+        {
+          "label": "Safety Check-in",
+          "path": "/app/check-in"
+        }
+      ],
+      "related": [
+        "check-in-alerts",
+        "trusted-contacts",
+        "location"
+      ]
     },
     {
       "id": "trips-kept",
@@ -1266,8 +1808,17 @@
         "When does my trip close?"
       ],
       "answer": "You cannot delete a single trip in the app. SheRoute deletes a trip 30 days after it ends. A trip that you did not end closes by itself 12 hours after its arrival time. When you delete your account, SheRoute deletes all your trips at once.",
-      "links": [{ "label": "Settings & Privacy", "path": "/app/settings" }],
-      "related": ["export-and-delete", "check-in", "privacy"]
+      "links": [
+        {
+          "label": "Settings & Privacy",
+          "path": "/app/settings"
+        }
+      ],
+      "related": [
+        "export-and-delete",
+        "check-in",
+        "privacy"
+      ]
     },
     {
       "id": "trusted-contacts",
@@ -1280,8 +1831,17 @@
         "Can I add my husband as a contact?"
       ],
       "answer": "A trusted contact is a person that you choose, such as a sister or a friend. You can save her name, and her phone number if you want, in Settings & Privacy. You need an account. SheRoute does not call her or write to her. You send her the trip link yourself.",
-      "links": [{ "label": "Settings & Privacy", "path": "/app/settings" }],
-      "related": ["share-a-trip", "check-in-alerts", "privacy"]
+      "links": [
+        {
+          "label": "Settings & Privacy",
+          "path": "/app/settings"
+        }
+      ],
+      "related": [
+        "share-a-trip",
+        "check-in-alerts",
+        "privacy"
+      ]
     },
     {
       "id": "community-reports",
@@ -1291,9 +1851,18 @@
         "Which kinds of reports are there?",
         "Can I report a broken street light?"
       ],
-      "answer": "Community Reports are short reports from people in Peshawar. They can be about poor street lighting, bad walkways, street harassment, worrying conditions, broken public places or something else. You can send one without an account. A moderator reads each one first.",
-      "links": [{ "label": "Community Reports", "path": "/app/reports" }],
-      "related": ["how-to-report", "report-anonymous", "report-review"]
+      "answer": "Community Reports are user-submitted observations within the Leeds pilot. New submissions are pending moderation; only approved reports are public, and sensitive locations are shown approximately.",
+      "links": [
+        {
+          "label": "Community Reports",
+          "path": "/app/reports"
+        }
+      ],
+      "related": [
+        "how-to-report",
+        "report-anonymous",
+        "report-review"
+      ]
     },
     {
       "id": "how-to-report",
@@ -1310,8 +1879,17 @@
         "How do I report someone who followed me?"
       ],
       "answer": "If you are in danger now, call first. Press Emergency on this screen for the numbers. A report here does not reach the police. When you are ready, open Community Reports and choose what happened, the area, the date and the time. You do not need an account. A moderator reads each report before it appears. Harassment reports appear only when several exist nearby.",
-      "links": [{ "label": "Community Reports", "path": "/app/reports" }],
-      "related": ["report-anonymous", "report-review", "community-reports"]
+      "links": [
+        {
+          "label": "Community Reports",
+          "path": "/app/reports"
+        }
+      ],
+      "related": [
+        "report-anonymous",
+        "report-review",
+        "community-reports"
+      ]
     },
     {
       "id": "report-anonymous",
@@ -1326,8 +1904,17 @@
         "Can the owner of the app read my report?"
       ],
       "answer": "A report needs no account and is not linked to one. SheRoute keeps an area of about 250 metres, the date and a time band, not the exact place or time. Only moderators and whoever runs SheRoute can read what you write, and it is deleted later. Please do not write names or phone numbers in it.",
-      "links": [{ "label": "Community Reports", "path": "/app/reports" }],
-      "related": ["report-review", "delete-a-report", "privacy"]
+      "links": [
+        {
+          "label": "Community Reports",
+          "path": "/app/reports"
+        }
+      ],
+      "related": [
+        "report-review",
+        "delete-a-report",
+        "privacy"
+      ]
     },
     {
       "id": "delete-a-report",
@@ -1343,7 +1930,11 @@
       ],
       "answer": "You cannot delete or change a report after you sent it. It is not linked to you or to an account, so SheRoute cannot tell which one is yours. The text is deleted 30 days after a moderator decides, or after ninety days without a decision. The kind of report, the area, the month and the part of the day stay.",
       "links": [],
-      "related": ["report-anonymous", "report-review", "export-and-delete"]
+      "related": [
+        "report-anonymous",
+        "report-review",
+        "export-and-delete"
+      ]
     },
     {
       "id": "report-review",
@@ -1357,7 +1948,11 @@
       ],
       "answer": "A moderator reads every report first. Reports about harassment and worrying conditions appear only when there are several in the same area, and at the earliest on the first of the month after approval. So your report may not appear soon, or not on its own.",
       "links": [],
-      "related": ["report-anonymous", "moderation", "how-to-report"]
+      "related": [
+        "report-anonymous",
+        "moderation",
+        "how-to-report"
+      ]
     },
     {
       "id": "police-and-reports",
@@ -1373,7 +1968,11 @@
       ],
       "answer": "SheRoute does not send reports to the police or tell them anything. The public part of a report can be seen by everyone. A community report is not a police report, and nobody comes because of it. If you need the police, use the emergency numbers.",
       "links": [],
-      "related": ["how-to-report", "report-review", "report-anonymous"]
+      "related": [
+        "how-to-report",
+        "report-review",
+        "report-anonymous"
+      ]
     },
     {
       "id": "moderation",
@@ -1386,7 +1985,11 @@
       ],
       "answer": "A moderator reads every community report and decides if it can become public. Moderators see the written text, and it is deleted later. They do not see an account with a report, because a report is not linked to one.",
       "links": [],
-      "related": ["report-review", "report-anonymous", "how-to-report"]
+      "related": [
+        "report-review",
+        "report-anonymous",
+        "how-to-report"
+      ]
     },
     {
       "id": "insights",
@@ -1397,9 +2000,18 @@
         "How many reports are there?",
         "Show me the charts"
       ],
-      "answer": "Reports & Insights shows the public community reports as numbers, and says where the data in SheRoute comes from. It counts only reports that are already public, never the ones that are waiting. As soon as there are public reports, you can download them as a file.",
-      "links": [{ "label": "Reports & Insights", "path": "/app/insights" }],
-      "related": ["report-review", "data-coverage", "hotspots"]
+      "answer": "Insights summarises ONS and DfT survey research and STATS19 road-collision analysis. Survey estimates are aggregate findings; STATS19 records collisions, not harassment.",
+      "links": [
+        {
+          "label": "Reports & Insights",
+          "path": "/app/insights"
+        }
+      ],
+      "related": [
+        "report-review",
+        "data-coverage",
+        "hotspots"
+      ]
     },
     {
       "id": "location",
@@ -1420,7 +2032,11 @@
       ],
       "answer": "SheRoute asks for your location only after you press a button. You can say no and search for a place instead. With an account, SheRoute keeps two places: where you last checked in, if you share it, until you stop sharing or the trip ends, and the start of a saved route, until you turn route history off. Your location is never public. On a trip link, it shows only if you turned that on, and only where you checked in. I cannot know if another app or a person follows your phone.",
       "links": [],
-      "related": ["map-pictures", "share-a-trip", "privacy"]
+      "related": [
+        "map-pictures",
+        "share-a-trip",
+        "privacy"
+      ]
     },
     {
       "id": "map-pictures",
@@ -1432,7 +2048,11 @@
       ],
       "answer": "The map pictures come from OpenStreetMap's servers. They see your IP address, which is the address of your internet connection, and the area that you are looking at.",
       "links": [],
-      "related": ["location", "privacy", "data-sources"]
+      "related": [
+        "location",
+        "privacy",
+        "data-sources"
+      ]
     },
     {
       "id": "privacy",
@@ -1454,9 +2074,18 @@
         "Do you store or keep my phone number?",
         "How long do you keep it?"
       ],
-      "answer": "You can use most of SheRoute without an account. With an account, SheRoute keeps your name, your email address and a value to check your password until you delete the account, your trusted contacts until you delete them, and each trip until 30 days after it ends. It never keeps the password itself. It stores a phone number only if you type one for a trusted contact. It keeps your routes only if you turn that on. In Settings & Privacy you can download your data or delete your account.",
-      "links": [{ "label": "Settings & Privacy", "path": "/app/settings" }],
-      "related": ["export-and-delete", "location", "report-anonymous"]
+      "answer": "SheRoute account data and public research data are separate. The account stores your name, email address and a password-check value. Research tables are published aggregates; STATS19 records are public collision and casualty data. The app does not collect harassment reports or use your location for a UK safety score. Use Settings & Privacy for account controls.",
+      "links": [
+        {
+          "label": "Settings & Privacy",
+          "path": "/app/settings"
+        }
+      ],
+      "related": [
+        "export-and-delete",
+        "location",
+        "report-anonymous"
+      ]
     },
     {
       "id": "route-history",
@@ -1470,8 +2099,17 @@
         "How long do you keep my saved routes?"
       ],
       "answer": "SheRoute saves your routes only if you want it. Route history needs an account, and it is off until you turn it on in Settings & Privacy. Then your recent routes are in the Command Center. SheRoute keeps your last ten routes until you turn it off or delete your account.",
-      "links": [{ "label": "Settings & Privacy", "path": "/app/settings" }],
-      "related": ["privacy", "export-and-delete", "account-needed"]
+      "links": [
+        {
+          "label": "Settings & Privacy",
+          "path": "/app/settings"
+        }
+      ],
+      "related": [
+        "privacy",
+        "export-and-delete",
+        "account-needed"
+      ]
     },
     {
       "id": "export-and-delete",
@@ -1486,8 +2124,17 @@
         "mera data delete karo"
       ],
       "answer": "Open Settings & Privacy. There you can download your data, or delete your account with your password. This also deletes your trips, your contacts and your saved routes. Community reports stay, because they are not linked to an account.",
-      "links": [{ "label": "Settings & Privacy", "path": "/app/settings" }],
-      "related": ["privacy", "route-history", "report-anonymous"]
+      "links": [
+        {
+          "label": "Settings & Privacy",
+          "path": "/app/settings"
+        }
+      ],
+      "related": [
+        "privacy",
+        "route-history",
+        "report-anonymous"
+      ]
     },
     {
       "id": "settings",
@@ -1498,9 +2145,18 @@
         "How do I sign out?",
         "Can I change my name?"
       ],
-      "answer": "In Settings & Privacy you can change your password and sign out on this device. You can also keep your trusted contacts, turn route history on or off, download your data and delete your account. Your name and email address cannot be changed in this version.",
-      "links": [{ "label": "Settings & Privacy", "path": "/app/settings" }],
-      "related": ["privacy", "route-history", "export-and-delete"]
+      "answer": "Settings & Privacy contains SheRoute account and privacy controls. Published ONS, DfT and STATS19 research data are public and separate from your account information. Rumi messages are not kept as a chat history.",
+      "links": [
+        {
+          "label": "Settings & Privacy",
+          "path": "/app/settings"
+        }
+      ],
+      "related": [
+        "privacy",
+        "route-history",
+        "export-and-delete"
+      ]
     },
     {
       "id": "account-needed",
@@ -1514,9 +2170,18 @@
         "Help with my account",
         "account kaise banaun"
       ],
-      "answer": "You need no account for routes, maps, Nearby Help and community reports. You need one for Safety Check-in, trusted contacts and route history. For an account you enter an email address, a name and a password.",
-      "links": [{ "label": "Create an account", "path": "/register" }],
-      "related": ["privacy", "check-in", "route-history"]
+      "answer": "The research dashboards can be explored without an account. An account is only needed for account settings. Sign in or register from the page header.",
+      "links": [
+        {
+          "label": "Create an account",
+          "path": "/register"
+        }
+      ],
+      "related": [
+        "privacy",
+        "check-in",
+        "route-history"
+      ]
     },
     {
       "id": "forgot-password",
@@ -1527,8 +2192,17 @@
         "I need help with my password"
       ],
       "answer": "SheRoute sends no email, so it cannot reset a forgotten password. You can still use routes, maps, Nearby Help and community reports without an account, or make a new one with another email address.",
-      "links": [{ "label": "Create an account", "path": "/register" }],
-      "related": ["account-needed", "settings", "privacy"]
+      "links": [
+        {
+          "label": "Create an account",
+          "path": "/register"
+        }
+      ],
+      "related": [
+        "account-needed",
+        "settings",
+        "privacy"
+      ]
     },
     {
       "id": "language",
@@ -1541,9 +2215,13 @@
         "کیا آپ اردو بولتے ہیں",
         "How do I change the language?"
       ],
-      "answer": "In this version I answer in English. I know some urgent words in Urdu, Roman Urdu and Pashto. Then I show the emergency numbers first, with one line in that language. For other questions, short English sentences work best.",
+      "answer": "Rumi currently answers in English using a fixed set of research and privacy explanations. Rumi is not a live language model or emergency service.",
       "links": [],
-      "related": ["about-rumi", "first-steps", "chat-privacy"]
+      "related": [
+        "about-rumi",
+        "first-steps",
+        "chat-privacy"
+      ]
     },
     {
       "id": "chat-privacy",
@@ -1565,7 +2243,54 @@
       ],
       "answer": "SheRoute does not store your messages to me and does not write them to a log. Anyone who holds your phone or looks at it can read this screen. To close it, press Minimise, the button with the arrow. Minimise only hides the chat. To remove your messages, press Clear chat, or reload or close this page. Signing out removes them too. In danger, press Emergency on this screen.",
       "links": [],
-      "related": ["about-rumi", "privacy", "location"]
+      "related": [
+        "about-rumi",
+        "privacy",
+        "location"
+      ]
+    },
+    {
+      "id": "uk-research-sources",
+      "questions": [
+        "What does the UK research use?",
+        "What is the harassment data source?",
+        "What does ONS harassment data mean?",
+        "Are these exact harassment incidents?"
+      ],
+      "answer": "Harassment Intelligence uses published ONS Crime Survey for England and Wales estimates. These are survey percentages and broad categories, not individual event records or precise map points. DfT transport findings are a separate Great Britain survey. Neither source is joined to STATS19.",
+      "links": [
+        {
+          "label": "Harassment Intelligence",
+          "path": "/app/research/harassment"
+        },
+        {
+          "label": "Mobility Insights",
+          "path": "/app/insights"
+        }
+      ],
+      "related": [
+        "historical-data",
+        "risk-intelligence"
+      ]
+    },
+    {
+      "id": "transport-survey",
+      "questions": [
+        "What does the transport survey measure?",
+        "Is the transport data police reports?",
+        "What does DfT survey say?"
+      ],
+      "answer": "The DfT Personal Safety on Transport supplementary tables summarise a survey of adults in Great Britain. They cover perceived safety and self-reported experiences across journey stages and modes. Percentages are survey estimates, not exact incident counts.",
+      "links": [
+        {
+          "label": "Mobility Insights",
+          "path": "/app/insights"
+        }
+      ],
+      "related": [
+        "uk-research-sources",
+        "risk-intelligence"
+      ]
     }
   ]
 }

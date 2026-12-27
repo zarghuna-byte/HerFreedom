@@ -24,7 +24,7 @@ class ReportsByMonth(BaseModel):
     available: bool
     reason: str
     months: list[MonthCount]  # the oldest first, up to `this_month`, with a zero for a month without reports
-    this_month: str  # YYYY-MM in Peshawar. It is not over yet
+    this_month: str  # YYYY-MM in Leeds. It is not over yet
     evidence: Evidence
 
 

@@ -83,7 +83,7 @@ async def compare_routes(
 ) -> RouteCompareResponse:
     history_of = user.id if user and user.route_history else None
     db.close()  # looking up the user opened a connection
-    reports = await run_in_threadpool(read_reports, db, report_service.day_in_peshawar(now))
+    reports = await run_in_threadpool(read_reports, db, report_service.day_in_leeds(now))
     comparison = await asyncio.get_running_loop().run_in_executor(
         _comparing, route_service.compare, body, store, reports
     )

@@ -1,6 +1,6 @@
 """Sorts the collisions of one city into groups with K-Means, and checks how much the groups say.
 
-UK road-collision study. Not about Peshawar and not about harassment.
+UK road-collision study. Not about harassment or personal safety.
 
 The groups come from 2021 to 2024. 2025 is used only in `check_nearby`, after every choice is made.
 """

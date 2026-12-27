@@ -1,6 +1,6 @@
 """Trains the severity models of the UK road-collision study.
 
-UK road-collision study. Not about Peshawar and not about harassment.
+UK road-collision study. Not about harassment or personal safety.
 
 The models learn from 2021 to 2023, and 2024 chooses the settings of the forest. Only `split_by_year`
 touches 2025 in this file. `backend/ml/evaluate.py` scores the finished models on it.

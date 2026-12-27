@@ -1,6 +1,6 @@
 """Turns the raw UK road-collision files (STATS19) into one table with one row per collision.
 
-UK road-collision study. Not about Peshawar and not about harassment.
+UK road-collision study. Not about harassment or personal safety.
 """
 
 from pathlib import Path
