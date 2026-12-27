@@ -4,7 +4,6 @@ import { ErrorState } from "../../components/common/ErrorState";
 import { IndicatorCard } from "../../components/common/IndicatorCard";
 import { LastCheck, timeOfCheck } from "../../components/common/LastCheck";
 import { PATTERN_NOTE } from "../../components/maps/map-words";
-import { MLSnapshot } from "./MLSnapshot";
 import { CityMapSection } from "./CityMapSection";
 import { PLACEHOLDER } from "./placeholder";
 import { RecentRoutes } from "./RecentRoutes";
@@ -41,8 +40,8 @@ export default function CommandCenter() {
     <div className="@container space-y-10 wrap-anywhere">
       <div className="space-y-6">
         <div>
-          <h1 className="text-3xl">Command Center</h1>
-          <p className="mt-2 max-w-prose">Your mobility tools and community updates, with a separate UK road-safety research snapshot.</p>
+          <h1 className="text-3xl">{me.status === "signed-in" ? `Welcome, ${me.account.display_name}` : "Welcome to SheRoute"}</h1>
+          <p className="mt-2 max-w-prose">Plan a journey, check mapped local information, or let someone know when you expect to arrive.</p>
           <LastCheck
             query={{ data: shared, dataUpdatedAt, error, isFetching }}
             countsOf={countsOf}
@@ -67,7 +66,6 @@ export default function CommandCenter() {
         />
       </div>
       <WhereNext />
-      <MLSnapshot />
       {!hasNothing && <Numbers summary={shared} />}
       <CityMapSection showNote={!shared} />
       {!hasNothing && <Reported summary={shared} />}
@@ -88,7 +86,7 @@ function Numbers({ summary }: { summary: Summary | undefined }) {
   return (
     <section aria-labelledby="numbers-heading">
       <h2 id="numbers-heading" className="text-2xl">
-        Peshawar in public data
+        Available information around Leeds
       </h2>
       <div className="mt-4 grid gap-5 *:min-w-0 @xl:grid-cols-2 @4xl:grid-cols-3">
         {summary

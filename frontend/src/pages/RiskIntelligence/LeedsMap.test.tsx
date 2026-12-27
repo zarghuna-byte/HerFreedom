@@ -64,7 +64,7 @@ test("each group is a circle as wide as its radius, with its number, and there a
     { center: [53.9, -1.381], radius: 3300, bubblingMouseEvents: false },
   ]);
   expect(container.querySelector(".leaflet-marker-icon")).toBeNull();
-  expect(container.textContent).not.toMatch(/peshawar/i);
+  expect(container.textContent).not.toMatch(/leeds/i);
 });
 
 test.each([

@@ -41,7 +41,7 @@ export function Reported({ summary }: { summary: Summary | undefined }) {
               </Link>
             </div>
             <div className="space-y-4">
-              <MonthlyReports trend={summary.trend} about="Public reports in Peshawar." why={about.why} />
+              <MonthlyReports trend={summary.trend} about="Public reports in Leeds." why={about.why} />
               <Link to="/app/insights" className={buttonClass("secondary")}>
                 All counts in Reports & Insights
               </Link>

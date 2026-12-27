@@ -96,7 +96,7 @@ test.each<[string, Reply, RegExp]>([
   stubStudy(reply);
   renderApp("/app/risk");
   expect(await screen.findByText(sign, {}, { timeout: 5000 })).toBeDefined();
-  expect(screen.getByRole("heading", { level: 1, name: "Risk Intelligence" })).toBeDefined();
+  expect(screen.getByRole("heading", { level: 1, name: "ML Intelligence" })).toBeDefined();
   expect(banner().textContent).toBe(LABEL);
 });
 
@@ -219,7 +219,7 @@ test("the Leeds collision map exposes its year and cluster filters", async () =>
   await openAllTables();
   const page = main().cloneNode(true) as HTMLElement;
   page.querySelector('[role="note"]')!.remove();
-  expect(page.outerHTML).not.toMatch(/peshawar/i); // the names of controls and titles count too
+  expect(page.outerHTML).not.toMatch(/leeds/i); // the names of controls and titles count too
   expect(within(main()).getByRole("combobox", { name: "Year" })).toBeDefined();
   expect(within(main()).getByRole("combobox", { name: "K-Means group" })).toBeDefined();
   expect(within(main()).queryByRole("button", { name: /location/i })).toBeNull();

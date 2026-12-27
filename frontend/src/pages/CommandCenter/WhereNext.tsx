@@ -4,8 +4,10 @@ import { Icon, type IconName } from "../../components/common/Icon";
 
 const WAYS: { to: string; name: string; what: string; icon: IconName }[] = [
   { to: "/app/route", name: "SafeRoute", what: "Compare up to three routes for a trip.", icon: "route" },
+  { to: "/app/map", name: "Safety Map", what: "Explore reports and available local map layers.", icon: "map" },
   { to: "/app/help", name: "Nearby Help", what: "Hospitals, pharmacies, police and transport.", icon: "help" },
   { to: "/app/check-in", name: "Safety Check-in", what: "Say when you will arrive, and check in.", icon: "check" },
+  { to: "/app/reports", name: "Community Reports", what: "Share a concern for moderation.", icon: "report" },
 ];
 
 /** The ways to what she can do now. They wait for no answer. */

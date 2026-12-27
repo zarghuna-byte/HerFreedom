@@ -6,7 +6,7 @@ type Classifier = MlResults["classifier"];
 export type Matrix = Classifier["models"]["random_forest"]["confusion_matrix"];
 
 /** Also shown without any results. The type is this one text, so another text in the API stops the type check. */
-export const LABEL: MlResults["study_label"] = "UK road-collision study. Not about Peshawar and not about harassment.";
+export const LABEL: MlResults["study_label"] = "UK road-collision study. Not about harassment or personal safety.";
 export const LABEL_ID = "study-label";
 
 /** Its first words, for each section. */

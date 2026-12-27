@@ -28,14 +28,16 @@ export function Leeds({ hotspots }: Pick<MlResults, "hotspots">) {
   const { area, years, collisions, choice, stability, groups, radius_note, severity_note } = hotspots;
   const [year, setYear] = useState<number | "all">("all");
   const [cluster, setCluster] = useState<number | "all">("all");
+  const [severity, setSeverity] = useState<number | "all">("all");
   const [anomaliesOnly, setAnomaliesOnly] = useState(false);
   const exploreYears = [...new Set([...years, hotspots.nearby_check.year])].sort();
   const params = new URLSearchParams({ area: "leeds", limit: "1500" });
   if (year !== "all") params.set("year", String(year));
   if (cluster !== "all") params.set("cluster", String(cluster));
+  if (severity !== "all") params.set("severity", String(severity));
   if (anomaliesOnly) params.set("anomalies_only", "true");
   const explorer = useQuery<Explorer, ApiError>({
-    queryKey: ["study", "explore", year, cluster, anomaliesOnly],
+    queryKey: ["study", "explore", year, cluster, severity, anomaliesOnly],
     queryFn: ({ signal }) => api.get(`/api/models/explore?${params}`, { signal, isLarge: true }),
     staleTime: Infinity,
     meta: { public: true },
@@ -57,6 +59,12 @@ export function Leeds({ hotspots }: Pick<MlResults, "hotspots">) {
             <select id="hotspot-year" value={year} onChange={(event) => setYear(event.target.value === "all" ? "all" : Number(event.target.value))} className="min-h-11 rounded-control border border-rose bg-white px-3 font-normal">
               <option value="all">All available years</option>
               {exploreYears.map((value) => <option key={value} value={value}>{value}</option>)}
+            </select>
+          </label>
+          <label className="grid gap-1 font-semibold" htmlFor="hotspot-severity">
+            Recorded severity
+            <select id="hotspot-severity" value={severity} onChange={(event) => setSeverity(event.target.value === "all" ? "all" : Number(event.target.value))} className="min-h-11 rounded-control border border-rose bg-white px-3 font-normal">
+              <option value="all">All severity categories</option><option value="1">Fatal</option><option value="2">Serious</option><option value="3">Slight</option>
             </select>
           </label>
           <label className="grid gap-1 font-semibold" htmlFor="hotspot-cluster">

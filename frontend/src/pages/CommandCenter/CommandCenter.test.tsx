@@ -84,7 +84,7 @@ function stubServer(answers: Partial<Record<Name, Reply>>) {
   };
 }
 
-/** 18:05 in Peshawar, on Friday 25 December. */
+/** 18:05 in Leeds, on Friday 25 December. */
 const NOW = Date.parse("2026-12-25T13:05:00Z");
 
 beforeEach(() => {
@@ -188,7 +188,7 @@ test("while the numbers load, the page says so one time and has no number and no
 
 test("an empty database reads as “not known”, never as good news or as a made-up number", async () => {
   await openPage();
-  const numbers = region("Peshawar in public data");
+  const numbers = region("Leeds in public data");
   const cards = numbers.getAllByRole("heading", { level: 3 }).map(textOf);
   expect(cards).toEqual([
     "Community reports",
@@ -217,7 +217,7 @@ test.each<[string, typeof NO_HOTSPOTS, number]>([
   ["nobody could look", NO_HOTSPOTS, 0],
 ])("when %s, the hotspots never stand without the remark of the API", async (_, found, times) => {
   await openPage({ summary: () => guestSummary(36, MONTHS, found) });
-  const numbers = region("Peshawar in public data");
+  const numbers = region("Leeds in public data");
   const card = within(numbers.getByText(found.plain).parentElement!);
   expect(card.getByRole("heading", { name: "Hotspots on the map" })).toBeDefined();
   expect(card.queryAllByText(PATTERN)).toHaveLength(times); // the card has only the short one
@@ -236,7 +236,7 @@ test("no sentence of the two remarks stands twice", async () => {
     evidence: { ...one.evidence, note: notes[one.key] ?? one.evidence.note },
   }));
   await openPage({ summary: () => ({ ...MANY, indicators }) });
-  const remark = region("Peshawar in public data").getByText(/^The search can miss groups\./);
+  const remark = region("Leeds in public data").getByText(/^The search can miss groups\./);
   expect(textOf(remark)).toBe(`The search can miss groups. ${shared} A report counts in its 250 m square.`);
 });
 
@@ -319,7 +319,7 @@ test.each([
 
 // Her trip
 
-test("an open trip comes first, with its arrival in Peshawar time and the way to check in", async () => {
+test("an open trip comes first, with its arrival in Leeds time and the way to check in", async () => {
   await signedIn({ current_trip: TRIP });
   const trip = inMain().getByRole("heading", { level: 2, name: "Your trip to Saddar" });
   expect(inMain().getAllByRole("heading")[1]).toBe(trip);
@@ -750,7 +750,7 @@ test("when the account cannot be checked, the public parts stay and she can chec
     me: broken,
     summary: () => herSummary({ current_trip: TRIP, recent_routes: ROUTES }),
   });
-  expect(region("Peshawar in public data").getByText("The API counts 36 reports.")).toBeDefined();
+  expect(region("Leeds in public data").getByText("The API counts 36 reports.")).toBeDefined();
   expect(words()).not.toMatch(PERSONAL);
   expect(inMain().getByText(/This does not mean that you are signed out/)).toBeDefined();
   expect(inMain().queryByText(NOBODY)).toBeNull();
@@ -870,14 +870,14 @@ test("when the newest numbers do not arrive, the page keeps the old ones and say
   expect(told()).toHaveLength(1);
   expect(inMain().getByRole("heading", { name: "Your trip to Saddar" })).toBeDefined();
   expect(inMain().getByText("in 21 minutes")).toBeDefined();
-  expect(region("Peshawar in public data").getByText("The API counts 36 reports.")).toBeDefined();
+  expect(region("Leeds in public data").getByText("The API counts 36 reports.")).toBeDefined();
 });
 
 test("while the API still looks for hotspots, the page asks again every 5 seconds, but not without end", async () => {
   vi.useFakeTimers({ now: NOW, shouldAdvanceTime: true });
   const looking = guestSummary(36, MONTHS, LOOKING);
   const { asked } = await openPage({ summary: () => looking });
-  expect(region("Peshawar in public data").getByText("The API is still looking for hotspots.")).toBeDefined();
+  expect(region("Leeds in public data").getByText("The API is still looking for hotspots.")).toBeDefined();
   expect(asked("summary")).toBe(1);
   await act(() => vi.advanceTimersByTimeAsync(5_100));
   expect(asked("summary")).toBe(2);
@@ -891,7 +891,7 @@ test("once the hotspots are there, the page tells it and asks no more", async ()
   const { answer, asked } = await openPage({ summary: () => guestSummary(36, MONTHS, LOOKING) });
   answer("summary", () => MANY);
   await act(() => vi.advanceTimersByTimeAsync(5_100));
-  expect(region("Peshawar in public data").getByText("The API found 2 hotspots.")).toBeDefined();
+  expect(region("Leeds in public data").getByText("The API found 2 hotspots.")).toBeDefined();
   expect(told()).toEqual([CHANGED]);
   await act(() => vi.advanceTimersByTimeAsync(60_000));
   expect(asked("summary")).toBe(2);
@@ -906,7 +906,7 @@ test("with too few reports for hotspots, the page does not ask again", async () 
 
 // The map
 
-const CITY = "Map of the public reports in Peshawar";
+const CITY = "Map of the public reports in Leeds";
 const theMap = () => screen.findByRole("region", { name: CITY }, { timeout: 5000 });
 const pressMap = (map: HTMLElement) => fireEvent.click(map, { clientX: 200, clientY: 150 });
 
@@ -954,7 +954,7 @@ test("while the numbers load, the groups on the map already have the whole remar
   expect(await section.findByText(/^2 groups of reports\./)).toBeDefined();
   expect(section.getByText("The API explains the groups.")).toBeDefined();
   await act(async () => finish(MANY));
-  await region("Peshawar in public data").findByText(/The API explains hotspots\./);
+  await region("Leeds in public data").findByText(/The API explains hotspots\./);
   expect(section.queryByText("The API explains the groups.")).toBeNull();
 });
 
@@ -1080,7 +1080,7 @@ test("when only the groups fail, the reports stay on the map and she can ask for
   expect(section.getByText("Not on the map, because it did not load: groups of reports.")).toBeDefined();
   expect(section.getByText("SheRoute is busy with other maps.")).toBeDefined();
   expect(screen.queryByRole("alert")).toBeNull();
-  expect(region("Peshawar in public data").getByText("The API found 2 hotspots.")).toBeDefined();
+  expect(region("Leeds in public data").getByText("The API found 2 hotspots.")).toBeDefined();
 
   answer("hotspots", () => hotspots(GROUPS));
   await user.click(section.getByRole("button", { name: "Try again" }));

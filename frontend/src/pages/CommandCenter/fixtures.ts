@@ -97,7 +97,7 @@ export const MANY = guestSummary(36, MONTHS);
 export const TRIP: OpenTrip = {
   id: "trip-1",
   destination_name: "Saddar",
-  expected_arrival: "2026-12-25T13:30:00Z", // 18:30 in Peshawar
+  expected_arrival: "2026-12-25T13:30:00Z", // 18:30 in Leeds
   status: "active",
   late: false,
 };

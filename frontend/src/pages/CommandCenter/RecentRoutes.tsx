@@ -4,7 +4,7 @@ import { buttonClass } from "../../components/common/Button";
 import { Card } from "../../components/common/Card";
 import type { components } from "../../services/api-types";
 import { serverNow } from "../../services/clock";
-import { whenOf } from "../../services/karachi-time";
+import { whenOf } from "../../services/uk-time";
 import type { Indicator } from "../../services/shared-types";
 import { PREFERENCES } from "../SafeRoute/trip";
 

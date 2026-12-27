@@ -8,7 +8,7 @@ import { TryAgain } from "../../components/common/ErrorState";
 import { Icon } from "../../components/common/Icon";
 import type { Me } from "../../hooks/useMe";
 import { useNow } from "../../hooks/useNow";
-import { duration, whenOf } from "../../services/karachi-time";
+import { duration, whenOf } from "../../services/uk-time";
 import type { OpenTrip } from "./useSummary";
 
 /** For links to the sign-in pages, which send her back here. */

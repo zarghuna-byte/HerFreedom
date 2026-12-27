@@ -18,6 +18,8 @@ import { StudyBanner } from "./StudyBanner";
 import { Unusual } from "./Unusual";
 
 export default function RiskIntelligence() {
+  const { pathname } = useLocation();
+  const view = pathname === "/app/collisions" ? "collisions" : pathname === "/app/uk-map" ? "map" : "ml";
   const { data, error, refetch } = useQuery<MlResults, ApiError>({
     queryKey: ["study"],
     queryFn: ({ signal }) => api.get("/api/models/metrics", { signal, isLarge: true }),
@@ -28,10 +30,10 @@ export default function RiskIntelligence() {
   return (
     // wrap-anywhere: with very large text on a small phone, a long word breaks instead of being cut off.
     <div className="@container space-y-6 wrap-anywhere">
-      <h1 className="text-3xl">Risk Intelligence</h1>
+      <h1 className="text-3xl">{view === "collisions" ? "Collision Explorer" : view === "map" ? "UK Safety & Mobility Map" : "ML Intelligence"}</h1>
       <StudyBanner />
       {data ? (
-        <Study study={data} />
+        <Study study={data} view={view} />
       ) : error ? (
         <>
           <ErrorState message={error.message} onRetry={() => void refetch()} />
@@ -44,7 +46,7 @@ export default function RiskIntelligence() {
   );
 }
 
-function Study({ study }: { study: MlResults }) {
+function Study({ study, view }: { study: MlResults; view: "ml" | "collisions" | "map" }) {
   const { hash } = useLocation();
   const opened = useRef(false);
   useEffect(() => {
@@ -54,6 +56,13 @@ function Study({ study }: { study: MlResults }) {
     if (hash) focusSection(hash.slice(1))?.scrollIntoView();
   }, [hash]);
   const summary = study.classifier.plain_summary;
+
+  if (view === "map") {
+    return <div className="space-y-8"><p className="max-w-prose">Leeds collision records and fitted historical clusters. ONS and DfT survey findings are aggregate and are not plotted as incident locations.</p><Leeds hotspots={study.hotspots} /></div>;
+  }
+  if (view === "collisions") {
+    return <div className="space-y-10"><Records patterns={study.patterns} dataset={study.dataset} /><Leeds hotspots={study.hotspots} /></div>;
+  }
 
   return (
     // Where a line has room for few words only, a word of ten letters or more gets a hyphen where it breaks.

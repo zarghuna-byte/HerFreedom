@@ -119,7 +119,7 @@ function MapSection({ showNote }: { showNote: boolean }) {
           <NearMapSlot className={MAP_HEIGHT}>
             <CityMap
               ref={setMap}
-              label="Map of the public reports in Peshawar"
+              label="Map of the public reports in Leeds"
               picturesFailedHint="The marks on the map still work."
               className={MAP_HEIGHT}
               squares={squares}
