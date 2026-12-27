@@ -46,6 +46,17 @@ function stubStudy(first: Reply) {
   vi.stubGlobal(
     "fetch",
     vi.fn<typeof fetch>(async (url, init) => {
+      if (typeof url === "string" && url.startsWith("/api/models/explore?")) {
+        return Response.json({
+          total: 0,
+          years: STUDY.hotspots.years,
+          year: null,
+          anomalies_only: false,
+          cluster: null,
+          records: [],
+          note: "Historical police-recorded road collisions in Great Britain.",
+        });
+      }
       if (url !== "/api/models/metrics") return others(url, init);
       asked();
       return reply();
@@ -202,14 +213,15 @@ test("the texts of the study are shown word by word", async () => {
   expect(words.split(hotspots.nearby_check.plain)).toHaveLength(2);
 });
 
-test("Peshawar is named only in the banner, also on the map", async () => {
+test("the Leeds collision map exposes its year and cluster filters", async () => {
   await openPage();
   await screen.findByRole("region", { name: "Map of the groups of collisions in Leeds" }, { timeout: 5000 });
   await openAllTables();
   const page = main().cloneNode(true) as HTMLElement;
   page.querySelector('[role="note"]')!.remove();
   expect(page.outerHTML).not.toMatch(/peshawar/i); // the names of controls and titles count too
-  expect(within(main()).queryByRole("combobox")).toBeNull();
+  expect(within(main()).getByRole("combobox", { name: "Year" })).toBeDefined();
+  expect(within(main()).getByRole("combobox", { name: "K-Means group" })).toBeDefined();
   expect(within(main()).queryByRole("button", { name: /location/i })).toBeNull();
 });
 

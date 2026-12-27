@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 
 import { render, screen } from "@testing-library/react";
 import type { ComponentProps, ReactNode } from "react";
-import { type Circle, useMap } from "react-leaflet";
+import { type Circle, type CircleMarker, useMap } from "react-leaflet";
 import { MemoryRouter } from "react-router";
 import { beforeEach, expect, test, vi } from "vitest";
 
@@ -10,6 +10,7 @@ import LeedsMap from "./LeedsMap";
 import type { MlResults } from "./study";
 
 type CircleProps = ComponentProps<typeof Circle>;
+type MarkerProps = ComponentProps<typeof CircleMarker>;
 const drawn = vi.hoisted(() => [] as unknown[]);
 const maps = vi.hoisted(() => [] as ReturnType<typeof useMap>[]);
 // jsdom cannot draw the shapes of Leaflet, so this keeps what each circle was asked to be.
@@ -19,6 +20,11 @@ vi.mock("react-leaflet", async (original) => ({
     drawn.push(props);
     maps.push(useMap());
     return <div data-testid="circle">{children}</div>;
+  },
+  CircleMarker: ({ children, ...props }: MarkerProps & { children?: ReactNode }) => {
+    drawn.push(props);
+    maps.push(useMap());
+    return <div data-testid="record-marker">{children}</div>;
   },
   Tooltip: ({ children }: { children?: ReactNode }) => <span>{children}</span>,
 }));
@@ -40,10 +46,13 @@ beforeEach(() => {
   };
 });
 
-const show = (groups: MlResults["hotspots"]["groups"] = GROUPS) =>
+const show = (
+  groups: MlResults["hotspots"]["groups"] = GROUPS,
+  records: import("../../services/api-types").components["schemas"]["CollisionRecord"][] = [],
+) =>
   render(
     <MemoryRouter>
-      <LeedsMap groups={groups} className="h-72" />
+      <LeedsMap groups={groups} records={records} className="h-72" />
     </MemoryRouter>,
   );
 
@@ -87,4 +96,27 @@ test("on a phone, each circle of the study is whole and no zoom button covers it
     const fromButtons = Math.hypot(Math.max(width - 52 - x, 0), Math.max(y - 104, 0));
     expect(fromButtons, `group ${number} is not under a button`).toBeGreaterThan(radius);
   }
+});
+
+test("actual unusual collision records appear as distinct map markers", () => {
+  show(GROUPS, [{
+    collision_index: "collision-2025-1",
+    collision_year: 2025,
+    latitude: 53.81,
+    longitude: -1.55,
+    local_authority_ons_district: "E08000035",
+    collision_severity: 2,
+    hour: 8,
+    month: 1,
+    speed_limit: 30,
+    light_conditions: 1,
+    weather_conditions: 1,
+    road_surface_conditions: 1,
+    urban_or_rural_area: 1,
+    number_of_vehicles: 2,
+    is_anomaly: true,
+    hotspot_cluster: null,
+  }]);
+  expect(screen.getByTestId("record-marker").textContent).toBe("Unusual record · 2025");
+  expect(drawn.at(-1)).toMatchObject({ center: [53.81, -1.55], radius: 5 });
 });

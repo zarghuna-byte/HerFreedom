@@ -618,6 +618,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/models/hotspots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Hotspots
+         * @description The fitted Leeds K-Means analysis and its actual centres and validation.
+         */
+        get: operations["hotspots_api_models_hotspots_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/models/anomalies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Anomalies
+         * @description Isolation Forest counts, conditions and methodological checks.
+         */
+        get: operations["anomalies_api_models_anomalies_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/models/explore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Explore
+         * @description Filter genuine collision rows for the interactive map; no population risk is implied.
+         */
+        get: operations["explore_api_models_explore_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/models/predict/severity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Predict Severity
+         * @description Use the saved temporal-holdout Random Forest; the app never trains during a request.
+         */
+        post: operations["predict_severity_api_models_predict_severity_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/chatbot/message": {
         parameters: {
             query?: never;
@@ -852,6 +932,23 @@ export interface components {
             /** Limitations */
             limitations: string[];
         };
+        /** CollisionExplorer */
+        CollisionExplorer: {
+            /** Total */
+            total: number;
+            /** Years */
+            years: number[];
+            /** Year */
+            year: number | null;
+            /** Anomalies Only */
+            anomalies_only: boolean;
+            /** Cluster */
+            cluster: number | null;
+            /** Records */
+            records: components["schemas"]["CollisionRecord"][];
+            /** Note */
+            note: string;
+        };
         /** CollisionGroup */
         CollisionGroup: {
             /** Number */
@@ -866,6 +963,44 @@ export interface components {
             collisions: number;
             /** Severity */
             severity: components["schemas"]["SeverityCount"][];
+        };
+        /**
+         * CollisionRecord
+         * @description A public STATS19 row for map exploration. It contains no personal information.
+         */
+        CollisionRecord: {
+            /** Collision Index */
+            collision_index: string;
+            /** Collision Year */
+            collision_year: number;
+            /** Latitude */
+            latitude: number;
+            /** Longitude */
+            longitude: number;
+            /** Local Authority Ons District */
+            local_authority_ons_district: string | null;
+            /** Collision Severity */
+            collision_severity: number;
+            /** Hour */
+            hour: number | null;
+            /** Month */
+            month: number | null;
+            /** Speed Limit */
+            speed_limit: number | null;
+            /** Light Conditions */
+            light_conditions: number | null;
+            /** Weather Conditions */
+            weather_conditions: number | null;
+            /** Road Surface Conditions */
+            road_surface_conditions: number | null;
+            /** Urban Or Rural Area */
+            urban_or_rural_area: number | null;
+            /** Number Of Vehicles */
+            number_of_vehicles: number | null;
+            /** Is Anomaly */
+            is_anomaly: boolean;
+            /** Hotspot Cluster */
+            hotspot_cluster: number | null;
         };
         /** Condition */
         Condition: {
@@ -978,6 +1113,10 @@ export interface components {
             };
             /** Rows Without Coordinates Removed */
             rows_without_coordinates_removed: {
+                [key: string]: number;
+            };
+            /** Rows Invalid Coordinates Removed */
+            rows_invalid_coordinates_removed: {
                 [key: string]: number;
             };
             /** Rows Kept */
@@ -2025,6 +2164,29 @@ export interface components {
             count: number;
             /** Share */
             share: number;
+        };
+        /** SeverityPrediction */
+        SeverityPrediction: {
+            /** Predicted Code */
+            predicted_code: number;
+            /** Predicted Label */
+            predicted_label: string;
+            /** Probabilities */
+            probabilities: {
+                [key: string]: number;
+            };
+            /** Note */
+            note: string;
+        };
+        /**
+         * SeverityPredictionRequest
+         * @description Contextual details available before an outcome is known.
+         */
+        SeverityPredictionRequest: {
+            /** Features */
+            features: {
+                [key: string]: number | null;
+            };
         };
         /** ShareStart */
         ShareStart: {
@@ -3315,6 +3477,115 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MlResults"];
+                };
+            };
+        };
+    };
+    hotspots_api_models_hotspots_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Hotspots"];
+                };
+            };
+        };
+    };
+    anomalies_api_models_anomalies_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Anomalies"];
+                };
+            };
+        };
+    };
+    explore_api_models_explore_get: {
+        parameters: {
+            query?: {
+                year?: number | null;
+                anomalies_only?: boolean;
+                cluster?: number | null;
+                area?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollisionExplorer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    predict_severity_api_models_predict_severity_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SeverityPredictionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeverityPrediction"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

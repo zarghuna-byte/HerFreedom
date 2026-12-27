@@ -1,8 +1,11 @@
+import { readFileSync } from "node:fs";
+
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import { ACCOUNT, listenIn, renderApp, stubMe, WAYS_TO_LOAD_AGAIN } from "../../test-utils";
 import { keepPress, readPress } from "../SafetyCheckIn/press";
+import type { components } from "../../services/api-types";
 import { FACILITIES, GROUPS, hotspots, incidents, REPORTS, SUMMARY as AREA } from "../SafetyMap/fixtures";
 import {
   EMPTY,
@@ -20,10 +23,14 @@ import {
 } from "./fixtures";
 
 type Reply = () => object | Promise<object>;
+const STUDY: components["schemas"]["MlResults"] = JSON.parse(
+  readFileSync(`${import.meta.dirname}/../../../../data/processed/ml_results.json`, "utf8"),
+);
 
 const PATHS = {
   me: "/api/auth/me",
   summary: "/api/dashboard/summary",
+  study: "/api/models/metrics",
   incidents: "/api/map/incidents",
   hotspots: "/api/map/hotspots",
   facilities: "/api/map/facilities",
@@ -51,6 +58,7 @@ function stubServer(answers: Partial<Record<Name, Reply>>) {
   const replies: Record<Name, Reply> = {
     me: guest,
     summary: () => EMPTY,
+    study: () => STUDY,
     incidents: () => incidents([], "The API has no reports for the map."),
     hotspots: () => hotspots(),
     facilities: () => FACILITIES,
@@ -1210,12 +1218,12 @@ test("a map that has no reports says so in the words of the API, and one that wa
   expect(section.queryByText(/Still loading/)).toBeNull();
 });
 
-test("the page asks for the public data, for who is there, and for nothing else", async () => {
+test("the page asks for the public data, the UK model summary and who is there", async () => {
   const report = vi.spyOn(console, "error");
   const { calls } = await signedIn({ current_trip: TRIP, recent_routes: ROUTES });
   await theMap();
   const asked = new Set(calls().map(([url]) => url as string));
-  const { facilities, hotspots: groups, incidents: reports, me, summary } = PATHS;
-  expect([...asked].sort()).toEqual([facilities, groups, reports, me, summary].sort());
+  const { facilities, hotspots: groups, incidents: reports, me, summary, study } = PATHS;
+  expect([...asked].sort()).toEqual([facilities, groups, reports, me, summary, study].sort());
   expect(report).not.toHaveBeenCalled(); // TanStack Query warns about a query that cannot ask
 });

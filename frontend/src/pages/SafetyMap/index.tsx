@@ -2,6 +2,7 @@ import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import type { Map as LeafletMap } from "leaflet";
 import { type ComponentProps, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { Link } from "react-router";
 
 import { Button } from "../../components/common/Button";
 import { ErrorState } from "../../components/common/ErrorState";
@@ -159,6 +160,10 @@ function SafetyMap() {
     // With large text on a small phone, a long word breaks instead of making the page wider than the screen.
     <div className="space-y-6 wrap-anywhere">
       <h1 className="text-3xl">Safety Map</h1>
+      <p className="max-w-prose">
+        This map shows Peshawar community reports and OpenStreetMap features. UK STATS19 collision clusters are kept
+        separate. <Link to="/app/risk#leeds" className="font-semibold text-plum underline underline-offset-4">Explore the UK historical collision map</Link>.
+      </p>
 
       <div className="space-y-2">
         {/* It has room for its longest words at each width, so that the map does not move when they change. */}

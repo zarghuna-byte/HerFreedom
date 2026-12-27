@@ -4,6 +4,7 @@ import { ErrorState } from "../../components/common/ErrorState";
 import { IndicatorCard } from "../../components/common/IndicatorCard";
 import { LastCheck, timeOfCheck } from "../../components/common/LastCheck";
 import { PATTERN_NOTE } from "../../components/maps/map-words";
+import { MLSnapshot } from "./MLSnapshot";
 import { CityMapSection } from "./CityMapSection";
 import { PLACEHOLDER } from "./placeholder";
 import { RecentRoutes } from "./RecentRoutes";
@@ -41,7 +42,7 @@ export default function CommandCenter() {
       <div className="space-y-6">
         <div>
           <h1 className="text-3xl">Command Center</h1>
-          <p className="mt-2 max-w-prose">What public data says about Peshawar, and where to go next.</p>
+          <p className="mt-2 max-w-prose">Your mobility tools and community updates, with a separate UK road-safety research snapshot.</p>
           <LastCheck
             query={{ data: shared, dataUpdatedAt, error, isFetching }}
             countsOf={countsOf}
@@ -66,6 +67,7 @@ export default function CommandCenter() {
         />
       </div>
       <WhereNext />
+      <MLSnapshot />
       {!hasNothing && <Numbers summary={shared} />}
       <CityMapSection showNote={!shared} />
       {!hasNothing && <Reported summary={shared} />}
