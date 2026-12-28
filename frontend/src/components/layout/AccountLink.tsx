@@ -63,7 +63,6 @@ function NotLoaded({ onRetry, nextRef }: NotLoadedProps) {
   const buttonRef = useRef<HTMLButtonElement>(null);
   // It is here only after a failure. So when it asks, this is a new try.
   const [hasRetried, setHasRetried] = useState(false);
-  if (!onRetry && !hasRetried) setHasRetried(true);
   useLayoutEffect(() => {
     const here = buttonRef.current!;
     return () => {
@@ -80,7 +79,10 @@ function NotLoaded({ onRetry, nextRef }: NotLoadedProps) {
         type="button"
         aria-busy={!onRetry}
         aria-disabled={!onRetry}
-        onClick={onRetry}
+        onClick={() => {
+          setHasRetried(true);
+          onRetry?.();
+        }}
         className={`${LINK} text-left text-sm aria-busy:cursor-progress`}
       >
         {!onRetry && <Icon name="spinner" className="animate-spin" />}
