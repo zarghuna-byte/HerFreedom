@@ -6,7 +6,7 @@ import { focusSection } from "./Section";
 import { MapCredit, Streets } from "./Streets";
 
 /** A way along the drawn streets, in the coordinates of the drawing. It ends under Rumi. */
-export const HERO_ROUTE = "M420 374L476 375L567 315L591 319L602 318L623 325L652 325L654 327L655 325";
+export const HERO_ROUTE = "M448 376L466 362L484 340L493 334L503 333L535 338L575 330L587 331L606 336L618 335L650 324";
 
 export function Hero() {
   return (
