@@ -41,8 +41,7 @@ export function Results({
   const shared = !others
     ? []
     : options[0]!.limitations.filter((line) => options.every(({ limitations }) => limitations.includes(line)));
-  // The form always says that this one is not available.
-  const unavailable = unavailable_preferences.filter(({ preference }) => preference !== "lower_exposure");
+  const unavailable = unavailable_preferences;
 
   return (
     <section aria-labelledby="routes-heading" className="order-last lg:order-none lg:col-start-1">

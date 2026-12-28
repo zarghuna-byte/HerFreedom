@@ -268,8 +268,6 @@ function SafeRoute() {
                   name="preference"
                   label={PREFERENCES[key].label}
                   hint={PREFERENCES[key].hint[mode]}
-                  disabled={key === "lower_exposure"}
-                  className={key === "lower_exposure" ? "**:cursor-not-allowed" : ""}
                   checked={preference === key}
                   onChange={() => setPreference(key)}
                 />

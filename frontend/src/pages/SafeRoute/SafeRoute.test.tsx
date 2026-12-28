@@ -14,7 +14,8 @@ type Answer = Schemas["RouteCompareResponse"];
 type Option = Schemas["RouteOption"];
 
 const DISCLAIMER = "This comparison uses mapped data that is incomplete. It is not a guarantee of safety.";
-const NO_EXPOSURE = "SheRoute does not have enough incident records for Leeds to compare routes this way.";
+const NO_EXPOSURE =
+  "Historical collision records are unavailable for this area, so this route preference cannot be compared.";
 const SHARED_LIMIT = "Some real roads are missing from the map data, so there may be other ways to go.";
 
 const place = (id: string, name: string, lat: number, lon: number, name_en: string | null = null) => ({
@@ -28,9 +29,9 @@ const place = (id: string, name: string, lat: number, lon: number, name_en: stri
   near_area: null,
   near_place: null,
 });
-const SADDAR = place("node-9", "Saddar", 34.002, 71.54);
-const HAYATABAD = place("node-8", "حیات آباد", 33.982, 71.44, "Hayatabad");
-const HERE = { lat: 34.0123, lon: 71.5432 };
+const SADDAR = place("node-9", "Saddar", 53.8003, -1.5475);
+const HAYATABAD = place("node-8", "حیات آباد", 53.8129, -1.5997, "Hayatabad");
+const HERE = { lat: 53.8017, lon: -1.5409 };
 
 const evidence: Schemas["Evidence"] = {
   source: "OpenStreetMap",
@@ -58,8 +59,8 @@ const segment = (name: string | null, values: Partial<Schemas["RouteSegment"]> =
   walkway: "unknown",
   lit: "unknown",
   geometry: [
-    { lat: 34.0, lon: 71.5 },
-    { lat: 34.0, lon: 71.51 },
+    { lat: 53.8003, lon: -1.5475 },
+    { lat: 53.8003, lon: -1.5409 },
   ],
   ...values,
 });
@@ -91,14 +92,14 @@ const POLICE: Schemas["FacilityOut"] = {
   name: "Tehkal Police Station",
   name_en: null,
   name_ur: null,
-  lat: 34.004,
-  lon: 71.505,
+  lat: 53.8008,
+  lon: -1.5495,
   phone: null,
   opening_hours: null,
   osm_url: "https://www.openstreetmap.org/node/1",
   label: "Tehkal Police Station",
   distance_m: 40,
-  directions_url: "https://www.openstreetmap.org/directions?to=34.0%2C71.5",
+  directions_url: "https://www.openstreetmap.org/directions?to=53.8003%2C-1.5475",
   evidence,
 };
 
@@ -236,15 +237,18 @@ test("nothing is asked before she presses Compare routes, and the page says what
   expect(browser.asked).not.toHaveBeenCalled();
 });
 
-test("lower exposure can be seen, cannot be chosen, and the page says why", async () => {
-  const { main } = await openPage();
+test("lower exposure can be chosen and describes the historical collision evidence", async () => {
+  const { main, user } = await openPage();
   const choice = main.getByRole<HTMLInputElement>("radio", { name: "Lower exposure" });
-  expect(choice.disabled).toBe(true);
-  expect(document.getElementById(choice.getAttribute("aria-describedby")!)!.textContent).toBe(`Not available. ${NO_EXPOSURE}`);
+  expect(choice.disabled).toBe(false);
+  expect(document.getElementById(choice.getAttribute("aria-describedby")!)!.textContent).toContain(
+    "police-recorded road collisions within 50 m"
+  );
+  await user.click(choice);
+  expect(choice.checked).toBe(true);
   for (const name of ["Balanced", "Shortest", "Infrastructure"]) {
     expect(main.getByRole<HTMLInputElement>("radio", { name }).disabled).toBe(false);
   }
-  expect(main.getByRole<HTMLInputElement>("radio", { name: "Balanced" }).checked).toBe(true);
 });
 
 test("the hint for Infrastructure says what the search looks for, not what every trip has", async () => {
@@ -269,8 +273,8 @@ test("the search gives both ends, with their names", async () => {
   await cards();
   expect(asked.map(({ question }) => question)).toEqual([
     {
-      origin: { lat: 34.002, lon: 71.54 },
-      destination: { lat: 33.982, lon: 71.44 },
+      origin: { lat: 53.8003, lon: -1.5475 },
+      destination: { lat: 53.8129, lon: -1.5997 },
       origin_name: "Saddar",
       destination_name: "Hayatabad",
       mode: "drive",
@@ -380,27 +384,27 @@ test("asking for her position again keeps the earlier one, under that name, unti
 });
 
 test("after 10 minutes it is her earlier position with its time, at both ends, and nothing is asked or compared", async () => {
-  vi.useFakeTimers({ now: Date.parse("2026-12-14T04:21:30Z"), toFake: ["Date"] }); // 09:21 in Leeds
+  vi.useFakeTimers({ now: Date.parse("2026-12-14T04:21:30Z"), toFake: ["Date"] }); // 04:21 in Leeds in winter
   onTestFinished(() => void vi.useRealTimers());
   const { asked, browser, cards, compare, field, main, map, press } = await openPage();
   await press("Use my location as the start");
   act(() => browser.answer(HERE, 4000));
   vi.setSystemTime(Date.parse("2026-12-14T04:29:30Z"));
   await press("Use my location as the destination");
-  act(() => browser.answer({ lat: 34.02, lon: 71.55 }));
+  act(() => browser.answer({ lat: 53.8030, lon: -1.5500 }));
   await compare();
   await cards();
   vi.setSystemTime(Date.parse("2026-12-14T04:32:00Z"));
   await comeBackToTheTab();
-  expect(field("Start").value).toBe("Your earlier position from 09:21, known to about 4 km");
+  expect(field("Start").value).toBe("Your earlier position from 04:21, known to about 4 km");
   expect(field("Destination").value).toBe("Your position");
 
   vi.setSystemTime(Date.parse("2026-12-15T04:00:00Z"));
   await comeBackToTheTab();
-  expect(field("Start").value).toBe("Your earlier position from 09:21 yesterday, known to about 4 km");
-  expect(field("Destination").value).toBe("Your earlier position from 09:29 yesterday");
-  expect(within(map).getByRole("img", { name: /^Destination: Your earlier position from 09:29/ })).toBeDefined();
-  expect(main.getByText(/^Your position was found at 09:29 yesterday/).textContent).toContain("“Use my location”");
+  expect(field("Start").value).toBe("Your earlier position from 04:21 yesterday, known to about 4 km");
+  expect(field("Destination").value).toBe("Your earlier position from 04:29 yesterday");
+  expect(within(map).getByRole("img", { name: /^Destination: Your earlier position from 04:29/ })).toBeDefined();
+  expect(main.getByText(/^Your position was found at 04:29 yesterday/).textContent).toContain("“Use my location”");
   expect(browser.asked).toHaveBeenCalledTimes(2);
   expect(asked).toHaveLength(1);
   expect(await cards()).toHaveLength(3); // the routes are still those between the two places
@@ -412,7 +416,7 @@ test("her position moves to the other end when that is what she asks for", async
   await press("Use my location as the start");
   act(() => browser.answer(HERE));
   await press("Use my location as the destination");
-  act(() => browser.answer({ lat: 34.02, lon: 71.55 }));
+  act(() => browser.answer({ lat: 53.8030, lon: -1.5500 }));
   expect([field("Start").value, field("Destination").value]).toEqual(["Your earlier position", "Your position"]);
 });
 
@@ -425,7 +429,7 @@ test("a rough position says how rough it is: in the field, on the map, after she
 
   // The message of the browser now belongs to the destination. What is known about the start stays with the start.
   await press("Use my location as the destination");
-  act(() => browser.answer({ lat: 34.02, lon: 71.55 }));
+  act(() => browser.answer({ lat: 53.8030, lon: -1.5500 }));
   expect(field("Start").value).toBe("Your earlier position, known to about 4 km");
   expect(field("Destination").value).toBe("Your position");
   await compare();
@@ -470,7 +474,7 @@ test("start and destination can be swapped, also when one is her position", asyn
   expect([field("Start").value, field("Destination").value]).toEqual(["Hayatabad", "Your position"]);
   await compare();
   await cards();
-  expect(points(asked[0]!.question)).toEqual([{ lat: 33.982, lon: 71.44 }, HERE]);
+  expect(points(asked[0]!.question)).toEqual([{ lat: 53.8129, lon: -1.5997 }, HERE]);
 });
 
 test("a swap while the browser is asking takes the answer along", async () => {
@@ -1002,7 +1006,7 @@ test("her start, her destination and her choices are not in the address, the his
   await page.cards();
   expect(page.asked).toHaveLength(1);
 
-  const secrets = /34\.0123|Hayatabad|balanced|recommended_id/;
+  const secrets = /53\.8017|Hayatabad|balanced|recommended_id/;
   expect(window.history.length).toBe(entries);
   expect(window.location.href).toMatch(/\/app\/route$/);
   expect(JSON.stringify([window.history.state, page.router.state.location.state])).not.toMatch(secrets);
@@ -1015,7 +1019,7 @@ test("her start, her destination and her choices are not in the address, the his
 });
 
 test.each([
-  ["a place", (page: Page) => page.search("Destination", "hayat"), { name: "Hayatabad", lat: 33.982, lon: 71.44 }],
+  ["a place", (page: Page) => page.search("Destination", "hayat"), { name: "Hayatabad", lat: 53.8129, lon: -1.5997 }],
   [
     "her position",
     async (page: Page) => (await page.press("Use my location as the destination"), act(() => page.browser.answer(HERE))),

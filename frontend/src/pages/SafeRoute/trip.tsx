@@ -54,10 +54,9 @@ export function EndSign({ end }: { end: End }) {
 }
 
 const HELPFUL_PLACES = "hospitals, clinics, police stations and transport stops";
-// The reason is the same sentence as `NO_EXPOSURE_DATA` in the backend, and a test compares them. The page needs it
-// before the first comparison.
+// The reason is the same sentence as `NO_EXPOSURE_DATA` in the backend, and a test compares them.
 const NO_EXPOSURE_DATA =
-  "Not available until the local historical collision records load. This indicator is not a personal safety score.";
+  "Historical collision records are unavailable for this area, so this route preference cannot be compared.";
 
 type PreferenceText = {
   /** The word that the API uses in its sentences. */
@@ -98,8 +97,14 @@ export const PREFERENCES: Record<Preference, PreferenceText> = {
   },
   lower_exposure: {
     label: "Lower exposure",
-    hint: { walk: NO_EXPOSURE_DATA, drive: NO_EXPOSURE_DATA },
-    looksFor: { walk: "", drive: "" }, // the search cannot do this, so no route matches it
+    hint: {
+      walk: `Looks for fewer police-recorded road collisions within 50 m of the route in the 2021–2025 Leeds dataset. This is historical road-collision evidence, not a personal safety score. ${NO_EXPOSURE_DATA}`,
+      drive: `Looks for fewer police-recorded road collisions within 50 m of the route in the 2021–2025 Leeds dataset. This is historical road-collision evidence, not a personal safety score. ${NO_EXPOSURE_DATA}`,
+    },
+    looksFor: {
+      walk: "fewer police-recorded road collisions within 50 m in the 2021–2025 Leeds dataset, when those records are available",
+      drive: "fewer police-recorded road collisions within 50 m in the 2021–2025 Leeds dataset, when those records are available",
+    },
   },
 };
 
