@@ -12,7 +12,7 @@ import pytest
 
 from backend.api import body_limit, map, routes
 from backend.config import REPO_ROOT
-from backend.geo import area, build_peshawar
+from backend.geo import area, build_leeds
 from backend.services import (
     auth_service,
     chatbot_service,
@@ -134,7 +134,7 @@ def test_the_settings_of_the_methods_are_the_ones_in_the_code():
         "EXTRA_COST": f"Infrastructure {cost['infrastructure']}, Balanced {cost['balanced']}, Shortest {cost['shortest']}",
         "cost_factor": f"{1 - share_nearby:.0%} the walkway, {share_nearby:.0%} a place nearby",
         # test_geo_store.py holds on to the half.
-        "NEAR_FACILITY_METRES": f"Half of the street within {build_peshawar.NEAR_FACILITY_METRES} m",
+        "NEAR_FACILITY_METRES": f"Half of the street within {build_leeds.NEAR_FACILITY_METRES} m",
         "MAX_TIMES_LONGER": f"{route_service.MAX_TIMES_LONGER} times the shortest one",
         "CELL_DEGREES": f"{area.CELL_DEGREES} degrees, about 250 m",
         "MIN_SENSITIVE_IN_CELL": f"{report_service.MIN_SENSITIVE_IN_CELL}",

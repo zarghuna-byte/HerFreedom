@@ -169,7 +169,7 @@ IPv6 addresses are counted in blocks of the size that one connection usually get
 | Walking speed | 4.5 km/h | `WALKING_KPH`, same file |
 | Extra cost of a metre without any infrastructure | Infrastructure 100%, Balanced 50%, Shortest 0% | `EXTRA_COST`, same file |
 | What counts as infrastructure when walking | 70% the walkway, 30% a place nearby | `cost_factor`, same file |
-| What counts as a place nearby | Half of the street within 150 m | `NEAR_FACILITY_METRES`, `near_facility` in `backend/geo/build_peshawar.py` |
+| What counts as a place nearby | Half of the street within 150 m | `NEAR_FACILITY_METRES`, `near_facility` in `backend/geo/build_leeds.py` |
 | Longest route that is still shown | 1.5 times the shortest one | `MAX_TIMES_LONGER` in `backend/services/route_service.py` |
 | Side of a map square | 0.0025 degrees, about 250 m | `CELL_DEGREES` in `backend/geo/area.py` |
 | Sensitive reports that must be in one square | 3 | `MIN_SENSITIVE_IN_CELL` in `backend/services/report_service.py` |
