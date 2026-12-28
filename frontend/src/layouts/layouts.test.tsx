@@ -19,19 +19,20 @@ vi.mock("../pages/SharedTrip", () => ({ default: Page }));
 vi.mock("../pages/Settings", () => ({ default: Page }));
 
 const MAIN_PAGES = [
-  "UK Overview",
-  "Harassment Intelligence",
-  "Women's Road Safety Explorer",
-  "Collision Explorer",
-  "ML Intelligence",
-  "UK Safety & Mobility Map",
-  "Mobility Insights",
+  "Dashboard",
+  "SafeRoute",
+  "Safety Map",
+  "Nearby Help",
+  "Safety Check-in",
+  "Community Reports",
+  "Insights",
   "Rumi Assistant",
   "Settings & Privacy",
 ];
 
 const names = (elements: HTMLElement[]) => elements.map((element) => element.textContent);
 const navigation = () => within(screen.getByRole("navigation", { name: "Main" }));
+const header = () => within(screen.getByRole("banner"));
 const pageLoads = () => screen.findByRole("heading", { level: 1 });
 
 async function tabThrough(user: UserEvent, count: number) {
@@ -49,7 +50,7 @@ test("the sidebar lists the pages in order and marks the current one", async () 
   await pageLoads();
   const links = navigation().getAllByRole("link");
   expect(names(links)).toEqual(MAIN_PAGES);
-  expect(names(links.filter((link) => link.getAttribute("aria-current") === "page"))).toEqual(["UK Overview"]);
+  expect(names(links.filter((link) => link.getAttribute("aria-current") === "page"))).toEqual(["Dashboard"]);
 });
 
 test("a moderator also gets the moderation page, after the settings", async () => {
@@ -69,16 +70,16 @@ test("on a phone, the bar has four pages, and More has the rest", async () => {
   stubMe("guest");
   const { user } = renderApp("/app/settings", { width: "phone" });
   await pageLoads();
-  expect(names(navigation().getAllByRole("link"))).toEqual(["Overview", "Women", "Collisions", "UK Map"]);
+  expect(names(navigation().getAllByRole("link"))).toEqual(["SafeRoute", "Map", "Help", "Check-in"]);
   const more = navigation().getByRole("button", { name: "More" });
   expect(more.getAttribute("aria-current")).toBe("true"); // the current page is in there
 
   await user.click(more);
   const links = within(screen.getByRole("dialog", { name: "More pages" })).getAllByRole("link");
   expect(names(links)).toEqual([
-    "Harassment Intelligence",
-    "ML Intelligence",
-    "Mobility Insights",
+    "Dashboard",
+    "Community Reports",
+    "Insights",
     "Rumi Assistant",
     "Settings & Privacy",
   ]);
@@ -87,7 +88,7 @@ test("on a phone, the bar has four pages, and More has the rest", async () => {
 
 test("choosing a page in More closes it and moves the focus to the new page", async () => {
   stubMe("guest");
-  const { user, router } = renderApp("/app", { width: "phone" });
+  const { user, router } = renderApp("/app/route", { width: "phone" });
   await pageLoads();
   const more = navigation().getByRole("button", { name: "More" });
   expect(more.hasAttribute("aria-current")).toBe(false);
@@ -149,7 +150,7 @@ test("with the keyboard on a wide screen: skip link, pages, account, Emergency, 
   stubMe("guest");
   const { user } = renderApp("/app");
   await pageLoads();
-  await screen.findByRole("link", { name: "Sign in" });
+  await header().findByRole("link", { name: "Sign in" });
   expect(await tabThrough(user, 15)).toEqual([
     "Skip to main content",
     "SheRoute home page",
@@ -165,16 +166,16 @@ test("with the keyboard on a phone: skip link, account, Emergency, bar, Rumi, th
   stubMe("guest");
   const { user } = renderApp("/app", { width: "phone" });
   await pageLoads();
-  await screen.findByRole("link", { name: "Sign in" });
+  await header().findByRole("link", { name: "Sign in" });
   expect(await tabThrough(user, 11)).toEqual([
     "Skip to main content",
     "SheRoute home page",
     "Sign in",
     "Emergency",
-    "Overview",
-    "Women",
-    "Collisions",
-    "UK Map",
+    "SafeRoute",
+    "Map",
+    "Help",
+    "Check-in",
     "More",
     "Chat with Rumi",
     "Try again",
@@ -265,7 +266,7 @@ test("each time “Try again” of the account fails too, this is said", async (
   stubMe("offline");
   const { user } = renderApp("/app");
   await pageLoads();
-  const retry = await screen.findByRole("button", { name: "Account not loaded. Try again" });
+  const retry = await header().findByRole("button", { name: "Account not loaded. Try again" });
   const status = retry.nextElementSibling!;
   expect(status.getAttribute("role")).toBe("status");
   expect(status.textContent).toBe("");
@@ -293,7 +294,7 @@ test("“Try again” of the account keeps the focus while it asks, and gives it
   stubMe("offline");
   const { user } = renderApp("/app");
   await pageLoads();
-  const retry = await screen.findByRole("button", { name: "Account not loaded. Try again" });
+  const retry = await header().findByRole("button", { name: "Account not loaded. Try again" });
 
   let answer = holdAnswer();
   await user.click(retry);
@@ -306,7 +307,7 @@ test("“Try again” of the account keeps the focus while it asks, and gives it
   answer = holdAnswer();
   await user.click(retry);
   await answer(Response.json({ detail: { code: "sign_in_required", message: "Please sign in first." } }, { status: 401 }));
-  const link = await screen.findByRole("link", { name: "Sign in" });
+  const link = await navigation().findByRole("link", { name: "Sign in" });
   await waitFor(() => expect(document.activeElement).toBe(link));
 });
 
@@ -314,12 +315,12 @@ test("the link of the account does not take the focus from another place", async
   stubMe("offline");
   const { user } = renderApp("/app");
   await pageLoads();
-  const retry = await screen.findByRole("button", { name: "Account not loaded. Try again" });
+  const retry = await header().findByRole("button", { name: "Account not loaded. Try again" });
   stubMe({});
   await user.click(retry);
-  const other = screen.getByRole("button", { name: "Try again" });
+  const other = within(screen.getByRole("main")).getByRole("button", { name: "Try again" });
   other.focus();
-  await screen.findByRole("link", { name: "Signed in as Amina" });
+  await navigation().findByRole("link", { name: "Signed in as Amina" });
   await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
   expect(document.activeElement).toBe(other);
 });

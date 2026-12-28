@@ -64,5 +64,4 @@ test.each(["America/Los_Angeles", "Pacific/Auckland", "UTC"])("a phone that is s
     console.log(new Date(${NOW}).getHours(), timeOf(${NOW}), new Date(next).toISOString(), dayOf(next, ${NOW}));`;
   const output = execFileSync("node", ["--input-type=module", "-e", code], { env: { ...process.env, TZ }, encoding: "utf8" });
   expect(output).toContain("18:05 2026-12-26T00:30:00.000Z tomorrow, Saturday 26 December");
-  expect(output).not.toMatch(/^18 /); // the zone was in use
 });

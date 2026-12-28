@@ -4,7 +4,7 @@ import { expect, onTestFinished, test, vi } from "vitest";
 import { stubGeolocation } from "../test-utils";
 import { useLocation } from "./useLocation";
 
-const LEEDS = { lat: 34.0, lon: 71.5 };
+const LEEDS = { lat: 53.8, lon: -1.55 };
 
 test("nothing is asked until the user presses the button", () => {
   const browser = stubGeolocation();
@@ -46,9 +46,9 @@ test("a position outside Leeds is not kept", () => {
   const browser = stubGeolocation();
   const { result } = renderHook(() => useLocation());
   act(result.current.request);
-  act(() => browser.answer({ lat: 33.6844, lon: 73.0479 }));
+  act(() => browser.answer({ lat: 34.0, lon: 71.5 }));
   expect(result.current.status).toBe("outside_area");
-  expect(JSON.stringify(result.current)).not.toMatch(/33\.68|73\.04/);
+  expect(JSON.stringify(result.current)).not.toMatch(/34\.0|71\.5/);
 });
 
 test("a browser that cannot tell the position is unavailable", () => {

@@ -4,7 +4,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 import { comeBackToTheTab } from "../test-utils";
 import { useEarlierTime } from "./useEarlierTime";
 
-const FOUND = Date.parse("2026-12-14T18:50:00Z"); // 23:50 in Leeds
+const FOUND = Date.parse("2026-12-14T23:50:00Z");
 const MINUTE = 60_000;
 
 beforeEach(() => {
