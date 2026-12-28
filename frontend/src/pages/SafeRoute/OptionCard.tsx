@@ -9,11 +9,14 @@ import { WhyDialog } from "../../components/common/WhyDialog";
 import { FACILITY_TYPES, FacilitySign } from "../../components/maps/facility-types";
 import { RouteSample } from "../../components/maps/route-lines";
 import { distance } from "../../services/area";
-import { duration, lightingOf, type Option, PREFERENCES, type Question, streetName, walkwayOf } from "./trip";
+import { KeyFacts } from "./Ranking";
+import { duration, lightingOf, type Option, PREFERENCES, type Question, type Ranked, streetName, walkwayOf } from "./trip";
 
 type OptionCardProps = {
   option: Option;
   question: Question;
+  /** Its place in the order, when she gave weights. */
+  ranked: Ranked | undefined;
   /** How many other routes there are. */
   others: number;
   /** The limits that belong to this route. Those that all routes share are written above the cards. */
@@ -32,6 +35,7 @@ type OptionCardProps = {
 export function OptionCard({
   option,
   question,
+  ranked,
   others,
   limitations,
   selected,
@@ -59,20 +63,25 @@ export function OptionCard({
         <RouteSample id={id} />
       </div>
       <p className="mt-2">
-        <Badge tone="neutral">{match}</Badge>
+        <Badge tone="neutral">
+          {ranked ? (ranked.rank === 1 ? "First for your choices" : `Number ${ranked.rank} for your choices`) : match}
+        </Badge>
       </p>
-      {matches && <p className="mt-1 text-sm">This match says nothing about safety.</p>}
+      {matches && !ranked && <p className="mt-1 text-sm">This match says nothing about safety.</p>}
       <p className="mt-3 flex flex-wrap items-baseline gap-x-3">
         <strong className="font-heading text-2xl">{length}</strong>
         <span>{time}</span>
       </p>
+      {ranked && <p className="mt-2 font-semibold">{ranked.reason}</p>}
+      <KeyFacts option={option} ranked={ranked} />
 
+      <Fold title="All the evidence for this route">
       {others > 0 && (
         <Part title="How it differs">
           {option.why.length ? <Lines lines={option.why} /> : <p>{noDifference(question, others)}</p>}
         </Part>
       )}
-      <Part title="What the map and the reports show">
+      <Part title="What the data shows">
         <dl className="space-y-2">
           {indicators.map(({ key, label, available, plain }) => (
             <div key={key}>
@@ -88,6 +97,26 @@ export function OptionCard({
           <Lines lines={limitations} />
         </Part>
       )}
+      {option.collisions && (option.collisions.groups.length > 0 || option.collisions.unusual > 0) && (
+        <Part title="From the road-collision study">
+          <Lines
+            lines={[
+              ...(option.collisions.groups.length
+                ? [
+                    `The records near this route belong to ${option.collisions.groups.length === 1 ? "K-Means group" : "K-Means groups"} ${option.collisions.groups.join(", ")} of the Leeds study. A group is a large part of the city, not a danger spot.`,
+                  ]
+                : []),
+              ...(option.collisions.unusual
+                ? [
+                    `${option.collisions.unusual} of them ${option.collisions.unusual === 1 ? "has" : "have"} a rare combination of details (Isolation Forest). Rare does not mean dangerous.`,
+                  ]
+                : []),
+              "Neither changes the order of the routes. The Random Forest of the study is not used here, because it cannot reliably tell how severe a collision was.",
+            ]}
+          />
+        </Part>
+      )}
+      </Fold>
 
       <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-1">
         <Button variant="secondary" aria-pressed={selected} className="aria-pressed:border-plum!" onClick={onShow}>
@@ -104,10 +133,32 @@ export function OptionCard({
               OpenStreetMap.
             </>
           }
-          why={reason}
+          why={
+            ranked ? (
+              <>
+                Number {ranked.rank} for what matters to you. {ranked.reason} The order says nothing about safety. “How
+                this order was made”, under the routes, has every number.
+              </>
+            ) : (
+              reason
+            )
+          }
           reliability={<Reliability indicators={indicators} />}
         />
       </div>
+
+      <Fold title={`Directions (${option.directions.length})`}>
+        <ol className="mt-1 list-decimal space-y-2 pl-6">
+          {option.directions.map(({ text, distance_m }, index) => (
+            <li key={index}>
+              <span dir="auto">{text}</span>, <span className="whitespace-nowrap">{distance(distance_m)}</span>
+            </li>
+          ))}
+        </ol>
+        <p className="mt-2 text-sm">
+          Worked out from the map. A turn can be missing or not allowed, so please look at the signs on the street.
+        </p>
+      </Fold>
 
       <Fold title={`Streets on this route (${segments.length})`}>
         <p className="text-sm">

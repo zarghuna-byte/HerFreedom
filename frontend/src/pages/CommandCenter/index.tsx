@@ -1,13 +1,12 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { Link } from "react-router";
 
 import { ErrorState } from "../../components/common/ErrorState";
-import { IndicatorCard } from "../../components/common/IndicatorCard";
 import { LastCheck, timeOfCheck } from "../../components/common/LastCheck";
-import { PATTERN_NOTE } from "../../components/maps/map-words";
-import { CityMapSection } from "./CityMapSection";
-import { PLACEHOLDER } from "./placeholder";
+import { PlanJourney } from "./PlanJourney";
 import { RecentRoutes } from "./RecentRoutes";
 import { Reported } from "./Reported";
+import { SupportSection } from "./SupportSection";
 import { type Summary, useSummary } from "./useSummary";
 import { WhereNext } from "./WhereNext";
 import { YourTrip } from "./YourTrip";
@@ -30,22 +29,23 @@ export default function CommandCenter() {
       ? `Your trip is shown as it was at ${timeOfCheck(tripUpdatedAt)}, so it may be out of date. `
       : "";
   const title = shared
-    ? "The newest numbers did not load"
+    ? "The newest reports did not load"
     : accountId && !trip
-      ? "Your trip and the numbers did not load"
-      : "The numbers did not load";
+      ? "Your trip and the reports did not load"
+      : "The reports did not load";
   return (
     // wrap-anywhere: with very large text on a small phone, a long word breaks instead of being cut off.
     // @container: the parts stand side by side only where there is room for both, also with large text.
     <div className="@container space-y-10 wrap-anywhere">
       <div className="space-y-6">
         <div>
-          <h1 className="text-3xl">{me.status === "signed-in" ? `Welcome, ${me.account.display_name}` : "Welcome to SheRoute"}</h1>
-          <p className="mt-2 max-w-prose">Plan a journey, check mapped local information, or let someone know when you expect to arrive.</p>
+          <h1 className="text-3xl">
+            {me.status === "signed-in" ? `Welcome, ${me.account.display_name}` : "Welcome to SheRoute"}
+          </h1>
           <LastCheck
             query={{ data: shared, dataUpdatedAt, error, isFetching }}
             countsOf={countsOf}
-            loading="Loading the numbers."
+            loading="Loading the newest reports."
           />
         </div>
         {failed && (
@@ -56,58 +56,67 @@ export default function CommandCenter() {
             onRetry={tryAgain}
           />
         )}
-        <YourTrip
-          me={me}
-          accountId={accountId}
-          trip={trip}
-          sessionHasEnded={sessionHasEnded}
-          isSomeoneElse={isSomeoneElse}
-          failed={failed}
-        />
+        {/* On her way, the trip matters most. The keys keep what she has typed when the order changes. */}
+        {(trip ? ["trip", "plan"] : ["plan", "trip"]).map((part) =>
+          part === "plan" ? (
+            <PlanJourney key="plan" />
+          ) : (
+            <YourTrip
+              key="trip"
+              me={me}
+              accountId={accountId}
+              trip={trip}
+              sessionHasEnded={sessionHasEnded}
+              isSomeoneElse={isSomeoneElse}
+              failed={failed}
+            />
+          ),
+        )}
       </div>
-      <WhereNext />
-      {!hasNothing && <Numbers summary={shared} />}
-      <CityMapSection showNote={!shared} />
-      {!hasNothing && <Reported summary={shared} />}
       {hers && (
         <RecentRoutes
           routes={hers.recent_routes}
           options={hers.indicators.find(({ key }) => key === "route_options")}
         />
       )}
+      <WhereNext />
+      <SupportSection />
+      {!hasNothing && <Reported summary={shared} />}
+      <About />
     </div>
   );
 }
 
-/** `summary` is undefined while it loads. */
-function Numbers({ summary }: { summary: Summary | undefined }) {
-  // In this order, so that the remark about the search stays whole.
-  const notes = ["hotspots", "reports"].map((key) => summary?.indicators.find((one) => one.key === key)?.evidence.note);
+/** What SheRoute is, for someone who opens it for the first time. */
+function About() {
   return (
-    <section aria-labelledby="numbers-heading">
-      <h2 id="numbers-heading" className="text-2xl">
-        Available information around Leeds
+    <section aria-labelledby="about-heading">
+      <h2 id="about-heading" className="text-2xl">
+        How SheRoute helps
       </h2>
-      <div className="mt-4 grid gap-5 *:min-w-0 @xl:grid-cols-2 @4xl:grid-cols-3">
-        {summary
-          ? summary.indicators.map((indicator) => (
-              <IndicatorCard
-                key={indicator.key}
-                indicator={indicator}
-                remark={indicator.key === "hotspots" && indicator.value !== null ? PATTERN_NOTE : undefined}
-              />
-            ))
-          : Array.from({ length: 6 }, (_, card) => <div key={card} aria-hidden className={`h-64 ${PLACEHOLDER}`} />)}
-      </div>
-      {/* Never the hotspots without it: only this says that the search can miss a group. */}
-      {summary && <p className="mt-4">{eachSentenceOnce(notes)}</p>}
+      <ol className="mt-4 grid gap-4 *:min-w-0 @2xl:grid-cols-3">
+        {[
+          ["Compare", "See the ways to your destination with their time, past road collisions and mapped walkways."],
+          ["Decide", "Say what matters to you. SheRoute shows how that puts the routes in order, with every number."],
+          ["Tell someone", "Start a check-in, share your trip with a link, and end it when you arrive."],
+        ].map(([title, text]) => (
+          <li key={title} className="rounded-card bg-blush p-4">
+            <h3 className="text-lg">{title}</h3>
+            <p className="mt-1">{text}</p>
+          </li>
+        ))}
+      </ol>
+      <p className="mt-4 max-w-prose">
+        SheRoute shows what is known and says what is not. It cannot tell you that a street is safe, and no data is not a
+        good sign. The research behind it is in{" "}
+        <Link to="/app/insights" className="font-semibold underline decoration-berry decoration-2 underline-offset-4">
+          Insights
+        </Link>
+        .
+      </p>
     </section>
   );
 }
-
-/** The API ends the notes about the hotspots and about the reports with the same sentences. */
-const eachSentenceOnce = (notes: (string | undefined)[]) =>
-  [...new Set(notes.flatMap((note) => note?.match(/\S.*?(?:\.(?= )|$)/g) ?? []))].join(" ");
 
 /** Only what comes from the reports. Her own routes are no news about the city, and the map data does not change. */
 const countsOf = ({ indicators, recent_reports, trend }: Summary) =>

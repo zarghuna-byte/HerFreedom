@@ -51,7 +51,7 @@ function useFakeTime() {
 }
 
 test("without a centre the map shows the middle of its area, which is Leeds by default", () => {
-  expect(view(renderMap().map)).toEqual(["34.000", "71.520", 13]);
+  expect(view(renderMap().map)).toEqual(["53.815", "-1.565", 13]);
 });
 
 test("another area can be given", () => {
@@ -78,11 +78,11 @@ test("a press gives the point, and a press outside the area says why nothing hap
   fireEvent.click(container, { clientX: 200, clientY: 150 });
   expect(onPick).toHaveBeenCalledOnce();
   const { lat, lon } = onPick.mock.calls[0]![0];
-  expect(lat).toBeCloseTo(34, 2);
-  expect(lon).toBeCloseTo(71.52, 2);
+  expect(lat).toBeCloseTo(53.815, 2);
+  expect(lon).toBeCloseTo(-1.565, 2);
   expect(String(lat).length).toBeLessThanOrEqual(8); // about one metre is exact enough
 
-  expect(map.getBounds().getWest()).toBeLessThan(71.38);
+  expect(map.getBounds().getWest()).toBeLessThan(-1.68);
   fireEvent.click(container, { clientX: 1, clientY: 1 });
   expect(onPick).toHaveBeenCalledOnce();
   expect(screen.getByRole("status").textContent).toContain("outside the area");
@@ -95,44 +95,44 @@ test("a press gives the point, and a press outside the area says why nothing hap
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 500)));
 
 test("new data does not move the map, also not a moment later", async () => {
-  const { map, container, update } = renderMap({ center: { lat: 34, lon: 71.5 } });
-  act(() => void map.setView([34.002, 71.503], 13, { animate: false }));
+  const { map, container, update } = renderMap({ center: { lat: 53.8, lon: -1.55 } });
+  act(() => void map.setView([53.802, -1.547], 13, { animate: false }));
   const moved = view(map);
-  update({ center: { lat: 34, lon: 71.5 }, children: <MapPin point={{ lat: 34, lon: 71.5 }} label="New data" /> });
+  update({ center: { lat: 53.8, lon: -1.55 }, children: <MapPin point={{ lat: 53.8, lon: -1.55 }} label="New data" /> });
   await settle();
   expect(view(map)).toEqual(moved);
   expect(screen.getByRole("region", { name: "Map of the test" })).toBe(container);
 });
 
 test("a new centre keeps the zoom that she chose, and a new zoom counts", async () => {
-  const { map, update } = renderMap({ center: { lat: 34, lon: 71.5 }, zoom: 13 });
-  act(() => void map.setView([34.01, 71.55], 17, { animate: false }));
-  update({ center: { lat: 34.01, lon: 71.552 } });
+  const { map, update } = renderMap({ center: { lat: 53.8, lon: -1.55 }, zoom: 13 });
+  act(() => void map.setView([53.81, -1.50], 17, { animate: false }));
+  update({ center: { lat: 53.81, lon: -1.538 } });
   await settle();
-  expect(view(map)).toEqual(["34.010", "71.552", 17]);
+  expect(view(map)).toEqual(["53.810", "-1.538", 17]);
 
-  update({ center: { lat: 34.01, lon: 71.552 }, zoom: 14 });
+  update({ center: { lat: 53.81, lon: -1.538 }, zoom: 14 });
   await settle();
   expect(map.getZoom()).toBe(14);
 });
 
 test("a page can say itself when its zoom counts", async () => {
-  const center = { lat: 34, lon: 71.5 };
+  const center = { lat: 53.8, lon: -1.55 };
   const { map, update } = renderMap({ center, zoom: 13, zoomKey: "first" });
-  act(() => void map.setView([34.01, 71.55], 17, { animate: false }));
-  update({ center: { lat: 34.01, lon: 71.552 }, zoom: 11, zoomKey: "first" });
+  act(() => void map.setView([53.81, -1.50], 17, { animate: false }));
+  update({ center: { lat: 53.81, lon: -1.538 }, zoom: 11, zoomKey: "first" });
   await settle();
-  expect(view(map)).toEqual(["34.010", "71.552", 17]);
+  expect(view(map)).toEqual(["53.810", "-1.538", 17]);
 
-  update({ center: { lat: 34.01, lon: 71.552 }, zoom: 11, zoomKey: "second" });
+  update({ center: { lat: 53.81, lon: -1.538 }, zoom: 11, zoomKey: "second" });
   await settle();
   expect(map.getZoom()).toBe(11);
 
   // The same place again: she moved away, and the map comes back.
-  act(() => void map.setView([34, 71.45], 15, { animate: false }));
-  update({ center: { lat: 34.01, lon: 71.552 }, zoom: 11, zoomKey: "third" });
+  act(() => void map.setView([53.8, -1.60], 15, { animate: false }));
+  update({ center: { lat: 53.81, lon: -1.538 }, zoom: 11, zoomKey: "third" });
   await settle();
-  expect(view(map)).toEqual(["34.010", "71.552", 11]);
+  expect(view(map)).toEqual(["53.810", "-1.538", 11]);
 });
 
 test.each([
@@ -149,11 +149,11 @@ test.each([
     );
   }
   render(<Page />);
-  act(() => void ref.current!.setView([34.01, 71.55], before, { animate: false }));
+  act(() => void ref.current!.setView([53.81, -1.50], before, { animate: false }));
   fireEvent.click(screen.getByRole("region", { name: "Map of the test" }), { clientX: 200, clientY: 150 });
   await settle();
   expect(ref.current!.getZoom()).toBe(after);
-  expect(ref.current!.getCenter().lng).toBeCloseTo(71.55, 2);
+  expect(ref.current!.getCenter().lng).toBeCloseTo(-1.50, 2);
 });
 
 test("the zoom buttons and the keyboard work", async () => {
@@ -192,13 +192,13 @@ test("with reduced motion the map jumps without an animation", () => {
   const { map } = renderMap();
   expect(map.options).toMatchObject({ zoomAnimation: false, fadeAnimation: false, inertia: false });
   act(() => void map.panBy([50, 0]));
-  expect(map.getCenter().lng).toBeGreaterThan(71.521); // at once, not a quarter of a second later
+  expect(map.getCenter().lng).toBeGreaterThan(-1.564); // at once, not a quarter of a second later
 });
 
 const FAILED = "The map pictures could not be loaded.";
 
 test("when no picture arrives the map says so once and keeps its markers", async () => {
-  const facility = { id: "node-1", type: "police", name: "Tehkal", label: "Tehkal", lat: 34, lon: 71.52 } as const;
+  const facility = { id: "node-1", type: "police", name: "Tehkal", label: "Tehkal", lat: 53.8, lon: -1.53 } as const;
   const onSelect = vi.fn();
   const { container, user } = renderMap({
     picturesFailedHint: "The list below still works.",
@@ -243,8 +243,8 @@ test("pictures that never answer count as failed after a while", () => {
 test("a marker has a name and an icon, and shows when it is chosen", async () => {
   const onPick = vi.fn();
   const facilities = [
-    { id: "way-1", type: "hospital", name: "City Hospital", label: "City Hospital", lat: 34, lon: 71.52 },
-    { id: "node-2", type: "transport", name: null, label: "Transport stop (no name on the map)", lat: 34.001, lon: 71.521 },
+    { id: "way-1", type: "hospital", name: "City Hospital", label: "City Hospital", lat: 53.8, lon: -1.53 },
+    { id: "node-2", type: "transport", name: null, label: "Transport stop (no name on the map)", lat: 53.801, lon: -1.529 },
   ] as const;
   const { user, update } = renderMap({ onPick });
   const markers = (selectedId: string | null, onSelect = vi.fn()) => (
@@ -282,7 +282,7 @@ test("the reply to a press comes into view, and nothing else moves the page", as
   };
   onTestFinished(() => void delete (Element.prototype as Partial<Element>).scrollIntoView);
   const moment = () => act(() => new Promise((resolve) => setTimeout(resolve, 20)));
-  const facility = { id: "node-1", type: "police", name: "Tehkal", label: "Tehkal", lat: 34, lon: 71.6 } as const;
+  const facility = { id: "node-1", type: "police", name: "Tehkal", label: "Tehkal", lat: 53.8, lon: -1.45 } as const;
   const { map, container, user, update } = renderMap({
     onPick: () => {},
     zoom: 10,
@@ -334,8 +334,8 @@ test("a double tap on the map chooses one place, also when the page moved in bet
   const onPick = vi.fn();
   const onSelect = vi.fn();
   const places = [
-    { id: "node-1", type: "police", name: "Tehkal", label: "Tehkal", lat: 34, lon: 71.6 },
-    { id: "node-2", type: "police", name: "Hayatabad", label: "Hayatabad", lat: 34, lon: 71.45 },
+    { id: "node-1", type: "police", name: "Tehkal", label: "Tehkal", lat: 53.8, lon: -1.45 },
+    { id: "node-2", type: "police", name: "Hayatabad", label: "Hayatabad", lat: 53.8, lon: -1.60 },
   ] as const;
   const { container } = renderMap({
     onPick,
@@ -412,6 +412,6 @@ test("each quick press on a zoom button counts", () => {
 });
 
 test("a marker without a press is a picture with a name", () => {
-  renderMap({ children: <MapPin point={{ lat: 34, lon: 71.52 }} label="Your position" /> });
+  renderMap({ children: <MapPin point={{ lat: 53.8, lon: -1.53 }} label="Your position" /> });
   expect(screen.getByRole("img", { name: "Your position" })).toBeDefined();
 });

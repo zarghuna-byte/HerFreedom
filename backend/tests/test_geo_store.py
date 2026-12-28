@@ -1,4 +1,4 @@
-"""The committed Peshawar snapshot, and the rules that build it. Nothing here uses the network."""
+"""The committed Leeds snapshot, and the rules that build it. Nothing here uses the network."""
 
 import json
 import math
@@ -15,9 +15,9 @@ from pydantic import ValidationError
 from shapely.geometry import LineString, Point as Spot, box
 
 from backend.config import REPO_ROOT
-from backend.geo import build_peshawar
-from backend.geo.area import PESHAWAR_BBOX, in_peshawar
-from backend.geo.build_peshawar import (
+from backend.geo import build_leeds
+from backend.geo.area import LEEDS_BBOX, in_leeds
+from backend.geo.build_leeds import (
     SVG_FILE,
     ReviewedEntry,
     agree,
@@ -74,22 +74,22 @@ def test_the_walk_network_is_large(store):
 
 def test_there_are_enough_facilities(store):
     types = [facility.type for facility in store.facilities]
-    assert types.count("hospital") + types.count("clinic") >= 60
-    assert types.count("police") >= 12
+    assert types.count("hospital") + types.count("clinic") >= 30
+    assert types.count("police") >= 8
     assert set(types) == {"hospital", "clinic", "police", "pharmacy", "transport", "fire_station"}
 
 
-def test_everything_is_inside_peshawar(store):
+def test_everything_is_inside_leeds(store):
     for item in [*store.facilities, *store.places]:
-        assert in_peshawar(Point(lat=item.lat, lon=item.lon)), item
-    left, bottom, right, top = PESHAWAR_BBOX
+        assert in_leeds(Point(lat=item.lat, lon=item.lon)), item
+    left, bottom, right, top = LEEDS_BBOX
     for mode in MODES:
         for _, node in store.graph(mode).nodes(data=True):
             assert left <= node["x"] <= right and bottom <= node["y"] <= top
 
 
-def test_almost_no_lighting_is_mapped(store):
-    assert 0 < store.manifest.coverage.lit < 0.05
+def test_most_lighting_is_not_mapped(store):
+    assert 0.1 < store.manifest.coverage.lit < 0.2
 
 
 def test_the_files_are_small():
@@ -136,8 +136,9 @@ def test_no_route_can_use_the_bus_only_road(store, mode):
 
 
 def test_paths_and_tracks_earn_no_walkway_credit(store):
-    status = {edge["walkway"] for edge in edges_of(store, "walk") if edge["highway"] in ("path", "track")}
-    assert "yes" not in status
+    # A few paths are mapped as the sidewalk or the crossing of a street, and those are walkways.
+    status = [edge["walkway"] for edge in edges_of(store, "walk") if edge["highway"] in ("path", "track")]
+    assert status.count("yes") < 0.01 * len(status) and "no" not in status
 
 
 def test_walking_has_one_speed(store):
@@ -147,7 +148,7 @@ def test_walking_has_one_speed(store):
 
 def test_near_facility_agrees_with_the_listed_facilities(store):
     # A second way to measure: the share of evenly spaced points on the edge that are close enough.
-    scale = 111_195 * math.cos(math.radians(34)), 111_195
+    scale = 111_195 * math.cos(math.radians(53.8)), 111_195
     helpful = [f for f in store.facilities if f.type in ("hospital", "clinic", "police", "transport")]
     spots = shapely.MultiPoint([(f.lon * scale[0], f.lat * scale[1]) for f in helpful])
     edges = edges_of(store, "walk")
@@ -166,7 +167,7 @@ def test_the_manifest_describes_the_files(store):
     manifest = store.manifest
     assert manifest.osm_timestamp.utcoffset() is not None
     assert manifest.osm_timestamp.year >= 2026
-    assert manifest.bbox == PESHAWAR_BBOX
+    assert manifest.bbox == LEEDS_BBOX
     assert manifest.counts["places"] == len(store.places)
     for mode in MODES:
         assert manifest.counts[f"{mode}_nodes"] == len(store.graph(mode))
@@ -193,11 +194,11 @@ def test_ids_are_unique_and_fit_in_a_web_address(store):
 
 def test_places_that_cannot_help_are_left_out(store):
     left_out = {osm_id: entry for osm_id, entry in read_reviewed_entries().items() if entry.show_as is None}
-    assert len(left_out) >= 29
+    assert len(left_out) == 3
     assert [facility for facility in store.facilities if facility.id in left_out] == []
     listed = [place for place in store.places if place.id in left_out]
     assert {place.id for place in listed} == {osm_id for osm_id, entry in left_out.items() if entry.keep_as_place}
-    assert {place.kind for place in listed} == {"office"}
+    assert listed == []  # a part of another hospital, or no hospital at all
 
 
 def named_as_small_health_centres(facilities: list[Facility]) -> list[str]:
@@ -218,26 +219,19 @@ def test_small_health_centres_are_not_listed_as_hospitals(store):
     ("key", "name"), [("name", "Skin Clinic"), ("name_en", "City Dispensary"), ("name_ur", "سکن کلینک")]
 )
 def test_each_name_of_a_small_health_centre_is_read(store, key, name):
-    hospital = next(f for f in store.facilities if f.name == "Lady Reading Hospital")
+    hospital = next(f for f in store.facilities if f.name == "Leeds General Infirmary")
     assert named_as_small_health_centres([hospital, hospital.model_copy(update={key: name})]) == [hospital.id]
 
 
 def test_entries_shown_as_another_type_have_it_in_both_files(store):
     shown_as = {osm_id: entry.show_as for osm_id, entry in read_reviewed_entries().items() if entry.show_as}
-    assert len(shown_as) >= 10
+    assert set(shown_as.values()) == {"clinic"}
     assert {f.id: f.type for f in store.facilities if f.id in shown_as} == shown_as
     assert {place.id: place.kind for place in store.places if place.id in shown_as} == shown_as
 
 
-def test_good_entries_next_to_an_excluded_one_stay(store):
-    # A police station, a clinic and a bus station, each within 60 m of an excluded entry.
-    good = {"node-4515365490", "node-6450693687", "way-851309847"}
-    assert good <= {facility.id for facility in store.facilities}
-
-
-def test_the_central_jail_is_one_place(store):
-    jails = [(place.id, place.kind) for place in store.places if "Central Jail" in place.name]
-    assert jails == [("way-1238332921", "prison")]
+def test_the_hospital_beside_the_excluded_buildings_stays(store):
+    assert {"node-249263546", "way-147096365"} <= {facility.id for facility in store.facilities}
 
 
 def test_a_place_that_is_a_facility_has_the_same_id(store):
@@ -256,23 +250,16 @@ def test_places_have_names_and_cover_every_group(store):
     } <= {place.kind for place in store.places}
 
 
-def test_urdu_names_are_kept_and_missing_details_stay_empty(store):
-    assert any(re.search(r"[\u0600-\u06ff]", f.name or "") for f in store.facilities)
+def test_missing_details_stay_empty(store):
     for key in ("name", "name_en", "name_ur", "phone", "opening_hours"):
         values = [getattr(facility, key) for facility in store.facilities]
         assert None in values
         assert "" not in values and "nan" not in values
 
 
-def test_the_largest_hospital_has_its_urdu_name(store):
-    for items in (store.facilities, store.places):
-        [hospital] = [item for item in items if item.name == "Lady Reading Hospital"]
-        assert hospital.name_ur == "لیڈی ریڈنگ ہسپتال"
-
-
 def test_large_hospitals_appear_once(store):
     names = [f.name for f in store.facilities if f.type == "hospital"]
-    for name in ("Lady Reading Hospital", "Hayatabad Medical Complex"):
+    for name in ("Leeds General Infirmary", "Chapel Allerton Hospital"):
         assert names.count(name) == 1
 
 
@@ -348,7 +335,7 @@ def raw_graph(*ways: tuple[list[int], dict]) -> nx.MultiDiGraph:
     for osm_id, (nodes, tags) in enumerate(ways, start=1):
         for start, end in zip(nodes, nodes[1:]):
             for node in (start, end):
-                graph.add_node(node, x=71.5 + (node % 10) / 1000, y=34.0 + (node // 10) / 1000)
+                graph.add_node(node, x=-1.55 + (node % 10) / 1000, y=53.8 + (node // 10) / 1000)
             directions = [(start, end)] if tags.get("oneway") == "yes" else [(start, end), (end, start)]
             for u, v in directions:
                 graph.add_edge(u, v, osmid=osm_id, length=100.0, **{"highway": "residential", **tags})
@@ -447,11 +434,11 @@ def features(*rows: tuple[str, object, dict]) -> gpd.GeoDataFrame:
 
 
 def area(x: float, y: float, size: float = 0.002):
-    return box(71.5 + x, 34.0 + y, 71.5 + x + size, 34.0 + y + size)
+    return box(-1.55 + x, 53.8 + y, -1.55 + x + size, 53.8 + y + size)
 
 
 def spot(x: float, y: float) -> Spot:
-    return Spot(71.5 + x, 34.0 + y)
+    return Spot(-1.55 + x, 53.8 + y)
 
 
 HOSPITAL = {"amenity": "hospital"}
@@ -462,7 +449,7 @@ def test_facility_details_are_copied_and_never_guessed():
         features(("node/7", spot(0, 0), {**HOSPITAL, "name": " لیڈی ریڈنگ ہسپتال ", "phone": "091 123"}))
     )
     assert facility == Facility(
-        id="node-7", type="hospital", name="لیڈی ریڈنگ ہسپتال", name_en=None, name_ur=None, lat=34.0, lon=71.5,
+        id="node-7", type="hospital", name="لیڈی ریڈنگ ہسپتال", name_en=None, name_ur=None, lat=53.8, lon=-1.55,
         phone="091 123", opening_hours=None, osm_url="https://www.openstreetmap.org/node/7",
     )
 
@@ -515,7 +502,7 @@ def test_an_area_gets_a_point_inside_it():
 
 
 def test_a_facility_outside_the_area_is_left_out():
-    assert find_facilities(features(("node/1", Spot(72.5, 34.0), HOSPITAL))) == []
+    assert find_facilities(features(("node/1", Spot(72.5, 53.8), HOSPITAL))) == []
 
 
 def test_a_facility_without_a_name_stays():
@@ -528,7 +515,7 @@ def test_a_facility_without_a_name_stays():
     [
         # The point lies inside the building.
         (("way/1", area(0, 0), {"name": "Mission Hospital"}),
-         ("node/2", spot(0.001, 0.001), {"name": "mission hospital peshawar"}), ["way-1"]),
+         ("node/2", spot(0.001, 0.001), {"name": "mission hospital leeds"}), ["way-1"]),
         (("way/1", area(0, 0), {}), ("node/2", spot(0.001, 0.001), {"name": "Mission Hospital"}), ["node-2"]),
         (("way/1", area(0, 0), {"name": "Mission Hospital"}), ("node/2", spot(0.001, 0.001), {}), ["way-1"]),
         # A department has its own name and stays.
@@ -623,7 +610,7 @@ def reviewed_list(tmp_path, monkeypatch):
         usual = {"osm_id": "node/1", "name": "Name", "reason": "Reason", "keep_as_place": False}
         file = tmp_path / "exclusions.json"
         file.write_text(json.dumps([usual | entry for entry in entries]), encoding="utf-8")
-        monkeypatch.setattr(build_peshawar, "EXCLUSIONS_FILE", file)
+        monkeypatch.setattr(build_leeds, "EXCLUSIONS_FILE", file)
 
     return write
 
@@ -715,10 +702,10 @@ def roads(*rows: tuple[int, str | None, str | None, LineString]) -> gpd.GeoDataF
 
 
 def test_a_road_is_one_place_on_the_road():
-    line = LineString([(71.500, 34.0), (71.505, 34.0), (71.505, 34.005)])
+    line = LineString([(-1.550, 53.8), (-1.545, 53.8), (-1.545, 53.805)])
     [road] = find_roads(roads(
         (9, "ریلوے روڈ", None, line),
-        (4, "ریلوے روڈ", "Railway Road", LineString([(71.505, 34.005), (71.505, 34.006)])),
+        (4, "ریلوے روڈ", "Railway Road", LineString([(-1.545, 53.805), (-1.545, 53.806)])),
         (5, None, None, line),
     ))
     assert (road.id, road.kind, road.name, road.name_en) == ("road-4", "road", "ریلوے روڈ", "Railway Road")
@@ -733,22 +720,22 @@ def test_a_road_keeps_its_urdu_name():
 
 
 def test_streets_that_share_a_name_in_two_places_stay_apart():
-    near = LineString([(71.50, 34.0), (71.501, 34.0)])
-    far = LineString([(71.52, 34.0), (71.521, 34.0)])
+    near = LineString([(-1.55, 53.8), (-1.549, 53.8)])
+    far = LineString([(-1.53, 53.8), (-1.529, 53.8)])
     assert len(find_roads(roads((1, "Street 3", None, near), (2, "Street 3", None, far)))) == 2
 
 
 def facility_at(kind: str, metres_east: float, metres_north: float) -> Facility:
     return Facility(
         id="node-1", type=kind, name=None, name_en=None, name_ur=None,
-        lat=34.0 + metres_north / 110_920, lon=71.5 + metres_east / 92_400,
+        lat=53.8 + metres_north / 111_301, lon=-1.55 + metres_east / 65_890,
         phone=None, opening_hours=None, osm_url="",
     )
 
 
 def street(metres: float) -> gpd.GeoDataFrame:
-    """A straight street that starts at 71.5, 34.0 and runs east."""
-    return roads((1, "A", None, LineString([(71.5, 34.0), (71.5 + metres / 92_400, 34.0)])))
+    """A straight street that starts at -1.55, 53.8 and runs east."""
+    return roads((1, "A", None, LineString([(-1.55, 53.8), (-1.55 + metres / 65_890, 53.8)])))
 
 
 def test_near_facility_needs_the_right_type_within_150_metres():
@@ -774,8 +761,8 @@ def test_near_facility_needs_half_of_the_edge(metres, facilities, expected):
 
 
 def test_the_street_picture_shows_main_streets_only():
-    line = LineString([(71.40, 34.0), (71.60, 34.02)])
-    edges = roads((1, "Warsak Road", None, line), (2, "Street 3", None, LineString([(71.4, 34.05), (71.6, 34.05)])))
+    line = LineString([(-1.65, 53.8), (-1.45, 53.82)])
+    edges = roads((1, "Warsak Road", None, line), (2, "Street 3", None, LineString([(-1.65, 53.85), (-1.45, 53.85)])))
     edges["highway"] = ["primary", "residential"]
     paths = ET.fromstring(street_svg(edges)).findall("{http://www.w3.org/2000/svg}path")
     assert [path.get("d", "").count("M") for path in paths] == [1]

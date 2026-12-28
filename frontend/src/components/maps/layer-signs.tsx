@@ -98,6 +98,31 @@ export const GROUP_LEGEND: LegendItem = {
   label: "Group of reports",
 };
 
+export const COLLISION_LEGEND: LegendItem[] = [
+  {
+    sign: (
+      <span className="mx-1 flex size-5 rotate-45 items-center justify-center rounded-[4px] bg-plum text-[11px] font-semibold text-white">
+        <span className="-rotate-45">9</span>
+      </span>
+    ),
+    label: "Several past collisions",
+  },
+  ...(
+    [
+      ["Fatal", 8, "fill-plum"],
+      ["Serious", 6.5, "fill-rose"],
+      ["Slight", 5, "fill-white"],
+    ] as const
+  ).map(([label, radius, fill]) => ({
+    sign: (
+      <svg viewBox="0 0 20 20" aria-hidden="true" className="size-5 shrink-0">
+        <circle cx="10" cy="10" r={radius} className={`${fill} stroke-plum`} strokeWidth="2.5" />
+      </svg>
+    ),
+    label: `${label} collision`,
+  })),
+];
+
 export const AREA_LEGEND: LegendItem = {
   sign: (
     <svg viewBox="0 0 20 20" aria-hidden="true" className="size-5 shrink-0" fill="none">

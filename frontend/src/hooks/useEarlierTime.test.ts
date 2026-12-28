@@ -19,16 +19,16 @@ test("a position is hers for 10 minutes, and after that it has a time, while the
   pass(9.9);
   expect(result.current).toBeNull();
   pass(0.1);
-  expect(result.current).toBe("23:50 yesterday"); // it is midnight now
+  expect(result.current).toBe("18:50"); // it is still the same day in Leeds
 });
 
 test("the day goes with it when it was not today", () => {
   const { result } = renderHook(() => useEarlierTime(FOUND - 60 * MINUTE));
-  expect(result.current).toBe("22:50");
+  expect(result.current).toBe("17:50");
   pass(24 * 60);
-  expect(result.current).toBe("22:50 yesterday");
+  expect(result.current).toBe("17:50 yesterday");
   pass(24 * 60);
-  expect(result.current).toBe("22:50 on Monday 14 December");
+  expect(result.current).toBe("17:50 on Monday 14 December");
 });
 
 test("it is right as soon as she comes back, although the browser stops the timers of a tab in the background", async () => {
@@ -36,7 +36,7 @@ test("it is right as soon as she comes back, although the browser stops the time
   vi.setSystemTime(FOUND + 8 * 60 * MINUTE);
   expect(result.current).toBeNull();
   await comeBackToTheTab();
-  expect(result.current).toBe("23:50 yesterday");
+  expect(result.current).toBe("18:50 yesterday");
 });
 
 test("a point that no device found has no time", () => {

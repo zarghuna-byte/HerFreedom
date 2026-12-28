@@ -54,7 +54,7 @@ export default function Register() {
           Go on without an account
         </Link>
         <p className="mt-3 rounded-control bg-blush p-4">
-          SheRoute sends no email, so it does not confirm your address, and a forgotten password cannot be reset in this
+          SheRoute sends no email to you, so it does not confirm your address, and a forgotten password cannot be reset in this
           version.
         </p>
         <Link to="/app/settings#privacy" className={`${LINK} mt-2 inline-flex min-h-11 items-center`}>

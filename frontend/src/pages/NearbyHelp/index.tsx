@@ -19,6 +19,7 @@ import { NOT_ASKED, useLocation } from "../../hooks/useLocation";
 import { api, type ApiError } from "../../services/api";
 import type { components } from "../../services/api-types";
 import { distance, type Point } from "../../services/area";
+import { Directory } from "./Directory";
 import { type Facility, FacilityCard, facilityHeadingId } from "./FacilityCard";
 
 const NearbyMap = lazyMap(() => import("./NearbyMap"));
@@ -321,8 +322,6 @@ function NearbyHelp() {
   return (
     <div className="space-y-6">
       <h1 className="text-3xl">Nearby Help</h1>
-      <p className="max-w-prose rounded-card bg-blush px-4 py-3 text-sm">Listings come from OpenStreetMap and are not independently verified. This Leeds pilot does not yet include a verified directory of specialist women’s or sexual-violence support services. Check contact details and opening hours with the provider.</p>
-
       {/* Here and below: with large text on a narrow phone, the words go under the sign. */}
       <p className="flex flex-wrap gap-3 rounded-card bg-red-soft px-[min(1rem,5vw)] py-4 font-semibold text-red">
         <Icon name="phone" className="mt-0.5" />
@@ -331,6 +330,22 @@ function NearbyHelp() {
         </span>
       </p>
 
+      <p className="max-w-prose">
+        Support services that we checked against their own pages come first. Below them, you can look for hospitals,
+        pharmacies, police and transport close to a place.
+      </p>
+
+      <Directory />
+
+      <div>
+        <h2 id="near-heading" className="text-2xl">
+          Places close to you
+        </h2>
+        <p className="mt-1 max-w-prose">
+          These come from OpenStreetMap, a map made by volunteers. SheRoute has not checked them, and none of them is
+          listed as a support service for women.
+        </p>
+      </div>
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:grid-rows-[auto_1fr] lg:gap-8">
         <section key="position" aria-labelledby="position-heading">
           <h2 id="position-heading" className="text-xl">

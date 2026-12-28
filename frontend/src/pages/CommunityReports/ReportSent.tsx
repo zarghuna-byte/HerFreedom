@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 
 import { Button } from "../../components/common/Button";
 import { EmergencyContactList } from "../../components/common/EmergencyPanel";
+import { SupportCalls } from "../../components/support/SupportCalls";
 import { type Category, isSensitive } from "../../services/reports";
 
 type ReportSentProps = {
@@ -44,6 +45,7 @@ export function ReportSent({ message, category, onAnother }: ReportSentProps) {
             Press a number to call. SheRoute does not contact these services for you, and it cannot say how fast they
             answer.
           </p>
+          <SupportCalls />
           <EmergencyContactList />
         </section>
       )}

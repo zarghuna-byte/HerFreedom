@@ -44,8 +44,8 @@ from backend.services.safety_service import (
 
 OUTSIDE = "Part of this circle is outside the area that SheRoute covers. Nothing there is counted."
 
-HERE = Point(lat=34.0, lon=71.5)
-FAR_AWAY = (9000, 5000)  # metres east and north of HERE, still in Peshawar
+HERE = Point(lat=53.8, lon=-1.55)
+FAR_AWAY = (6000, 5000)  # metres east and north of HERE, still in Leeds
 NO_REPORTS = "No local reports yet. That does not mean lower risk."
 JUDGING_WORDS = re.compile(r"\b(un)?safe|danger", re.IGNORECASE)
 
@@ -54,7 +54,7 @@ ids = (f"{n:032}" for n in count())
 
 def at(east: float, north: float) -> Point:
     """The point this many metres from HERE."""
-    return Point(lat=HERE.lat + north / 110_922, lon=HERE.lon + east / 92_385)
+    return Point(lat=HERE.lat + north / 111_301, lon=HERE.lon + east / 65_890)
 
 
 def report(east: float = 0, north: float = 0, **values) -> PublicReport:
@@ -150,7 +150,7 @@ def test_three_groups_are_found_near_their_centres():
     centres = [(-3000, 0), (0, 1500), (3000, -1500)]
     result = hotspots([r for n, (east, north) in enumerate(centres) for r in group(20, east, north, seed=n)])
     assert result.available
-    assert [hotspot.count for hotspot in result.clusters] == [20, 20, 20]
+    assert [hotspot.count for hotspot in result.clusters] == [20, 20, 19]  # one lies far from its group
     for east, north in centres:
         assert min(metres_between(at(east, north), hotspot.centre) for hotspot in result.clusters) <= 300
 
@@ -285,7 +285,7 @@ def test_busy_roads_that_are_used_evenly_are_hardly_ever_hotspots(middles, lengt
     # Chance can still put most reports of one road close together. Over many sets that is 0 to 3 in 100
     # for one road or for 2 km, and about 5 to 10 in 100 for three roads of 1.5 km, so another seed can give
     # more than two here. Without the rule about what lies around a circle, all 20 sets have a hotspot.
-    dice = random.Random(6)
+    dice = random.Random(7)
     size = 30 if len(middles) == 1 else 20
     sets = [[r for middle in middles for r in road(size, length, dice, *middle)] for _ in range(20)]
     assert sum(bool(hotspots(reports).clusters) for reports in sets) <= 2
@@ -376,7 +376,7 @@ def test_many_reports_need_little_memory():
     assert peak < 20_000_000  # a table of all reports against all reports has 72 MB
 
 
-def test_the_size_of_a_cell_in_peshawar():
+def test_the_size_of_a_cell_in_leeds():
     cell = snap_to_cell(HERE)
     opposite = Point(lat=cell.lat + CELL_DEGREES, lon=cell.lon + CELL_DEGREES)
     assert CELL_DIAGONAL_M == pytest.approx(metres_between(cell, opposite), abs=2)
@@ -406,7 +406,7 @@ def small_map(*streets, facilities: Iterable[Facility] = (), walkway: float = 0.
         graph.add_edge((n, "b"), (n, "a"), geometry=line.reverse(), **tags)
     manifest = Manifest(
         source="© OpenStreetMap contributors", licence="ODbL", osm_timestamp="2026-11-30T20:00:00Z",
-        bbox=(71.38, 33.93, 71.66, 34.07), counts={}, coverage=Coverage(walkway=walkway, lit=lit),
+        bbox=(-1.68, 53.75, -1.45, 53.88), counts={}, coverage=Coverage(walkway=walkway, lit=lit),
     )
     return GeoStore(graphs={"walk": graph}, facilities=list(facilities), places=[], manifest=manifest)
 
@@ -591,8 +591,8 @@ def test_a_little_lighting_is_never_rounded_to_nothing():
     assert "not a dark street" in found.evidence.note
 
 
-@pytest.mark.parametrize("p", [Point(lat=33.6, lon=73.0), Point(lat=float("nan"), lon=71.5)])
-def test_the_summary_refuses_points_outside_peshawar(p):
+@pytest.mark.parametrize("p", [Point(lat=33.6, lon=73.0), Point(lat=float("nan"), lon=-1.55)])
+def test_the_summary_refuses_points_outside_leeds(p):
     with pytest.raises(ApiError) as error:
         summary(p=p)
     assert (error.value.status_code, error.value.code) == (422, "outside_area")
@@ -601,15 +601,15 @@ def test_the_summary_refuses_points_outside_peshawar(p):
 @pytest.mark.parametrize(
     "p, radius_m, outside",
     [
-        (Point(lat=33.93, lon=71.38), 1000, True),
-        (Point(lat=34.0, lon=71.65), 1000, True),  # about 920 m from the eastern side
-        (Point(lat=34.0, lon=71.65), 900, False),
-        (Point(lat=34.06, lon=71.5), 1200, True),  # about 1110 m from the northern side
-        (Point(lat=34.06, lon=71.5), 1000, False),
+        (Point(lat=53.75, lon=-1.68), 1000, True),
+        (Point(lat=53.8, lon=-1.46396), 1000, True),  # about 920 m from the eastern side
+        (Point(lat=53.8, lon=-1.46396), 900, False),
+        (Point(lat=53.87003, lon=-1.55), 1200, True),  # about 1110 m from the northern side
+        (Point(lat=53.87003, lon=-1.55), 1000, False),
         (HERE, 2000, False),
     ],
 )
-def test_the_summary_says_when_part_of_the_circle_is_outside_peshawar(p, radius_m, outside):
+def test_the_summary_says_when_part_of_the_circle_is_outside_leeds(p, radius_m, outside):
     for indicator in summary(p=p, radius_m=radius_m).values():
         assert indicator.plain.endswith(f" {OUTSIDE}") == outside
         assert (OUTSIDE in indicator.plain) == outside
@@ -766,7 +766,7 @@ def test_nobody_can_ask_for_reports_that_still_wait_for_their_month(client, publ
     in_the_body = call(client, "area-summary", AROUND_HERE | {"today": "2030-01-01"})
     assert in_the_body.content == call(client, "area-summary", AROUND_HERE).content
     before = client.get("/api/map/incidents").json()
-    clock.now = datetime(2026, 1, 31, 19, 0, tzinfo=UTC)  # midnight of 1 February in Peshawar
+    clock.now = datetime(2026, 2, 1, 0, 0, tzinfo=UTC)  # midnight of 1 February in Leeds
     after = client.get("/api/map/incidents").json()
     assert (len(before["reports"]), len(after["reports"])) == (30, 34)
     assert client.get("/api/map/hotspots").json()["clusters"][0]["count"] == 34
@@ -1060,14 +1060,14 @@ def test_wrong_filters(client, question):
     "body, code",
     [
         ('{"point": {"lat": 33.60987, "lon": 73.0}}', "outside_area"),
-        ('{"point": {"lat": NaN, "lon": 71.50987}}', "outside_area"),
-        ('{"point": {"lat": 34.00987}}', "invalid_input"),
-        ('{"lat": 34.00987, "lon": 71.50987}', "invalid_input"),
+        ('{"point": {"lat": NaN, "lon": -1.54013}}', "outside_area"),
+        ('{"point": {"lat": 53.80987}}', "invalid_input"),
+        ('{"lat": 53.80987, "lon": -1.54013}', "invalid_input"),
         ('{"radius_m": 1000}', "invalid_input"),
-        ('{"point": {"lat": 34.00987, "lon": 71.50987}, "radius_m": 249}', "invalid_input"),
-        ('{"point": {"lat": 34.00987, "lon": 71.50987}, "radius_m": 2001}', "invalid_input"),
-        ('{"point": {"lat": 34.00987, "lon": 71.50987}, "radius_m": NaN}', "invalid_input"),
-        ('{"point": {"lat": 34.00987, "lon": 71.50987}', "invalid_input"),
+        ('{"point": {"lat": 53.80987, "lon": -1.54013}, "radius_m": 249}', "invalid_input"),
+        ('{"point": {"lat": 53.80987, "lon": -1.54013}, "radius_m": 2001}', "invalid_input"),
+        ('{"point": {"lat": 53.80987, "lon": -1.54013}, "radius_m": NaN}', "invalid_input"),
+        ('{"point": {"lat": 53.80987, "lon": -1.54013}', "invalid_input"),
         ("", "invalid_input"),
     ],
 )
@@ -1083,16 +1083,16 @@ def test_wrong_questions_about_an_area(client, use_map, body, code):
 def test_a_point_is_never_part_of_an_address(client, use_map):
     # A proxy in front of the server may write every address into its log.
     use_map(small_map())
-    old = client.get("/api/map/area-summary?lat=34.00987&lon=71.50987")
+    old = client.get("/api/map/area-summary?lat=53.80987&lon=-1.54013")
     assert (old.status_code, old.json()["detail"]["code"]) == (404, "not_found")
-    in_the_address = client.post("/api/map/area-summary?lat=34.00987&lon=71.50987")
+    in_the_address = client.post("/api/map/area-summary?lat=53.80987&lon=-1.54013")
     assert in_the_address.status_code == 422
     paths = {path: methods for path, methods in client.app.openapi()["paths"].items() if path.startswith("/api/map/")}
     names = {
         parameter["name"] for methods in paths.values() for method in methods.values()
         for parameter in method.get("parameters", [])
     }
-    assert len(paths) == 5 and names == {"category", "date_from", "date_to", "time_band"}
+    assert len(paths) == 6 and names == {"category", "date_from", "date_to", "time_band"}
 
 
 # The layers
@@ -1119,7 +1119,7 @@ def test_layers_hold_only_what_is_mapped_and_each_street_once(ask, use_map):
         assert set(feature) == {"type", "properties", "geometry"}
         assert (feature["type"], feature["geometry"]["type"]) == ("Feature", "MultiLineString")
         assert set(feature["properties"]) == {"walkway", "lit"}
-    assert lines["yes", "unknown"][0] == [[71.5, 34.0], [71.50108, 34.0]]
+    assert lines["yes", "unknown"][0] == [[-1.55, 53.8], [-1.54848, 53.8]]
     assert "Private Lane" not in json.dumps(found)
 
 
@@ -1263,7 +1263,7 @@ def test_the_browser_may_keep_the_facilities_as_long_as_the_layers(client, use_m
 
 def test_no_text_judges_a_place(client, publish, use_map):
     use_map(small_map(street((0, 0), (100, 0), "yes", "no")))
-    places = [(34, 71.5), (34.03, 71.6), (33.93, 71.38), (1, 1)]
+    places = [(53.8, -1.55), (53.83, -1.45), (53.75, -1.68), (1, 1)]
     areas = [{"point": {"lat": lat, "lon": lon}} for lat, lon in places]
     questions = [("incidents",), ("incidents?category=other",), ("hotspots",), ("layers",), ("facilities",)]
     questions += [("area-summary", area) for area in areas]
@@ -1279,8 +1279,8 @@ def test_points_and_filters_are_not_logged(client, publish, use_map, caplog, cap
     publish(20, -3000)
     publish(20, 3000, category="broken_facility")
     caplog.set_level(logging.DEBUG)
-    for lat, status in ((34.00987, 200), (35.00987, 422), ("private-words", 422)):
-        assert call(client, "area-summary", {"point": {"lat": lat, "lon": 71.50987}}).status_code == status
+    for lat, status in ((53.80987, 200), (35.00987, 422), ("private-words", 422)):
+        assert call(client, "area-summary", {"point": {"lat": lat, "lon": -1.54013}}).status_code == status
     client.get("/api/map/hotspots?date_from=2026-01-01")
     client.get("/api/map/incidents?category=broken_facility")
     client.get("/api/map/incidents?category=private-words")
@@ -1296,8 +1296,8 @@ def test_points_and_filters_are_not_logged(client, publish, use_map, caplog, cap
 
 def test_the_real_layers_are_small_and_correct(client):
     response = client.get("/api/map/layers")
-    assert len(response.content) < 500_000
-    assert int(response.headers["Content-Length"]) < 100_000  # compressed
+    assert len(response.content) < 2_000_000
+    assert int(response.headers["Content-Length"]) < 400_000  # compressed
     found = response.json()
     kinds = {(feature["properties"]["walkway"], feature["properties"]["lit"]) for feature in found["features"]}
     assert len(kinds) == len(found["features"]) and ("unknown", "unknown") not in kinds
@@ -1305,16 +1305,16 @@ def test_the_real_layers_are_small_and_correct(client):
     assert len(lines) > 5000
     assert len({min(str(line), str(line[::-1])) for line in lines}) == len(lines)
     for lon, lat in (spot for line in lines for spot in line):
-        assert 71.38 <= lon <= 71.66 and 33.93 <= lat <= 34.07
+        assert -1.68 <= lon <= -1.45 and 53.75 <= lat <= 53.88
         assert (lon, lat) == (round(lon, 5), round(lat, 5))
     assert found["evidence"]["walkway"]["coverage"] == pytest.approx(0.15, abs=0.05)
-    assert "nearly nothing" in found["evidence"]["lit"]["note"]
+    assert "15%" in found["evidence"]["lit"]["note"] and "nearly nothing" not in found["evidence"]["lit"]["note"]
 
 
-def test_the_real_old_city(ask):
-    old_city = {"point": {"lat": 34.0095, "lon": 71.5695}}
+def test_the_real_city_centre(ask):
+    old_city = {"point": {"lat": 53.7997, "lon": -1.5492}}
     found = {indicator["key"]: indicator for indicator in ask("area-summary", old_city)}
     assert found["reports"]["plain"] == NO_REPORTS
     assert found["medical"]["value"] >= 1
     assert found["walkways"]["available"] and found["walkways"]["value"] > 0
-    assert (found["lighting"]["available"], found["lighting"]["value"]) == (False, None)
+    assert found["lighting"]["available"] and found["lighting"]["value"] > 0

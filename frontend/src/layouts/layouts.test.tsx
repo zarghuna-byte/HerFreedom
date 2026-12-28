@@ -15,17 +15,18 @@ const { Page } = vi.hoisted(() => ({
 }));
 vi.mock("../pages/LandingPage", () => ({ default: Page }));
 vi.mock("../pages/SafeRoute", () => ({ default: Page }));
+vi.mock("../pages/CommandCenter", () => ({ default: Page }));
 vi.mock("../pages/SharedTrip", () => ({ default: Page }));
 vi.mock("../pages/Settings", () => ({ default: Page }));
 
 const MAIN_PAGES = [
-  "UK Overview",
-  "Harassment Intelligence",
-  "Women's Road Safety Explorer",
-  "Collision Explorer",
-  "ML Intelligence",
-  "UK Safety & Mobility Map",
-  "Mobility Insights",
+  "Dashboard",
+  "SafeRoute",
+  "Safety Map",
+  "Nearby Help",
+  "Safety Check-in",
+  "Community Reports",
+  "Insights",
   "Rumi Assistant",
   "Settings & Privacy",
 ];
@@ -49,7 +50,7 @@ test("the sidebar lists the pages in order and marks the current one", async () 
   await pageLoads();
   const links = navigation().getAllByRole("link");
   expect(names(links)).toEqual(MAIN_PAGES);
-  expect(names(links.filter((link) => link.getAttribute("aria-current") === "page"))).toEqual(["UK Overview"]);
+  expect(names(links.filter((link) => link.getAttribute("aria-current") === "page"))).toEqual(["Dashboard"]);
 });
 
 test("a moderator also gets the moderation page, after the settings", async () => {
@@ -69,16 +70,16 @@ test("on a phone, the bar has four pages, and More has the rest", async () => {
   stubMe("guest");
   const { user } = renderApp("/app/settings", { width: "phone" });
   await pageLoads();
-  expect(names(navigation().getAllByRole("link"))).toEqual(["Overview", "Women", "Collisions", "UK Map"]);
+  expect(names(navigation().getAllByRole("link"))).toEqual(["SafeRoute", "Map", "Help", "Check-in"]);
   const more = navigation().getByRole("button", { name: "More" });
   expect(more.getAttribute("aria-current")).toBe("true"); // the current page is in there
 
   await user.click(more);
   const links = within(screen.getByRole("dialog", { name: "More pages" })).getAllByRole("link");
   expect(names(links)).toEqual([
-    "Harassment Intelligence",
-    "ML Intelligence",
-    "Mobility Insights",
+    "Dashboard",
+    "Community Reports",
+    "Insights",
     "Rumi Assistant",
     "Settings & Privacy",
   ]);
@@ -90,7 +91,7 @@ test("choosing a page in More closes it and moves the focus to the new page", as
   const { user, router } = renderApp("/app", { width: "phone" });
   await pageLoads();
   const more = navigation().getByRole("button", { name: "More" });
-  expect(more.hasAttribute("aria-current")).toBe(false);
+  expect(more.getAttribute("aria-current")).toBe("true"); // the Dashboard is in there
   await user.click(more);
   await user.click(screen.getByRole("link", { name: "Settings & Privacy" }));
   await waitFor(() => expect(router.state.location.pathname).toBe("/app/settings"));
@@ -157,7 +158,7 @@ test("with the keyboard on a wide screen: skip link, pages, account, Emergency, 
     "Sign in",
     "Emergency",
     "Chat with Rumi",
-    "Try again",
+    "Something to do",
   ]);
 });
 
@@ -171,13 +172,13 @@ test("with the keyboard on a phone: skip link, account, Emergency, bar, Rumi, th
     "SheRoute home page",
     "Sign in",
     "Emergency",
-    "Overview",
-    "Women",
-    "Collisions",
-    "UK Map",
+    "SafeRoute",
+    "Map",
+    "Help",
+    "Check-in",
     "More",
     "Chat with Rumi",
-    "Try again",
+    "Something to do",
   ]);
 });
 
@@ -188,7 +189,7 @@ test.each(["/app", "/"])("the skip link on %s jumps over the navigation", async 
   await user.tab();
   await user.keyboard("{Enter}");
   expect(document.activeElement).toBe(screen.getByRole("main"));
-  expect(await tabThrough(user, 1)).toEqual([path === "/" ? "Something to do" : "Try again"]);
+  expect(await tabThrough(user, 1)).toEqual(["Something to do"]);
 });
 
 test("the public pages link to the app and to signing in, without the app's navigation", async () => {
@@ -317,7 +318,7 @@ test("the link of the account does not take the focus from another place", async
   const retry = await screen.findByRole("button", { name: "Account not loaded. Try again" });
   stubMe({});
   await user.click(retry);
-  const other = screen.getByRole("button", { name: "Try again" });
+  const other = screen.getByRole("button", { name: "Something to do" });
   other.focus();
   await screen.findByRole("link", { name: "Signed in as Amina" });
   await act(() => new Promise((resolve) => setTimeout(resolve, 20)));

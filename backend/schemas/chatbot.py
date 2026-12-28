@@ -2,14 +2,14 @@
 
 from typing import Annotated, Literal, get_args
 
-from pydantic import BaseModel, BeforeValidator, StringConstraints
+from pydantic import BaseModel, BeforeValidator, Field, StringConstraints
 
 from backend.schemas.common import whole_characters
 from backend.schemas.facilities import EmergencyContact
 
 AppPath = Literal[
     "/", "/app", "/app/route", "/app/map", "/app/help", "/app/check-in", "/app/reports",
-    "/app/insights", "/app/rumi", "/app/settings", "/app/research/ml", "/app/research/women",
+    "/app/insights", "/app/insights/reports", "/app/insights/transport", "/app/rumi", "/app/settings", "/app/research/ml", "/app/research/women",
     "/app/research/harassment", "/app/moderation", "/sign-in", "/register",
 ]
 APP_PATHS: tuple[str, ...] = get_args(AppPath)
@@ -20,6 +20,30 @@ def known_page(value: object) -> object:
     return value if value in APP_PATHS else None
 
 
+Text = Annotated[str, StringConstraints(max_length=700)]
+
+
+class RouteFact(BaseModel):
+    label: Annotated[str, StringConstraints(max_length=60)]
+    value: Annotated[str, StringConstraints(max_length=160)]
+
+
+class RouteOnScreen(BaseModel):
+    id: Literal["A", "B", "C"]
+    reason: Text
+    distance_m: Annotated[float, Field(ge=0, le=200_000)]
+    facts: Annotated[list[RouteFact], Field(max_length=6)]
+
+
+class RouteFacts(BaseModel):
+    """The comparison that she looks at, as `/api/routes/compare` gave it. It holds no place and is never stored."""
+
+    chosen: Literal["A", "B", "C"]
+    mode: Literal["walk", "drive"]
+    summary: Text
+    options: Annotated[list[RouteOnScreen], Field(min_length=1, max_length=3)]
+
+
 class ChatMessage(BaseModel):
     message: Annotated[
         str,
@@ -27,6 +51,7 @@ class ChatMessage(BaseModel):
         BeforeValidator(whole_characters),
     ]
     page: Annotated[str | None, BeforeValidator(known_page)] = None  # the path of the page she is on
+    route: RouteFacts | None = None
 
 
 class ChatLink(BaseModel):

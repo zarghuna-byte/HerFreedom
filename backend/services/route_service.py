@@ -10,8 +10,7 @@ from collections.abc import Callable, Container, Hashable, Iterator, Sequence
 from functools import cached_property, lru_cache
 from heapq import heappop, heappush
 from itertools import chain, combinations, count, groupby
-from math import cos, floor, inf, radians
-from pathlib import Path
+from math import atan2, cos, degrees, floor, inf, radians
 from threading import Lock
 from typing import Any, NamedTuple
 
@@ -28,10 +27,18 @@ from backend.geo.store import Facility, FacilityType, GeoStore, Mode
 from backend.schemas.common import Evidence, Indicator, Point, UnavailablePreference, evidence_level
 from backend.schemas.facilities import FacilityOut
 from backend.schemas.reports import PublicReport
-from backend.schemas.routes import RouteCompareRequest, RouteCompareResponse, RouteOption, RouteSegment
+from backend.schemas.routes import (
+    CollisionEvidence,
+    RouteSource,
+    RouteCompareRequest,
+    RouteCompareResponse,
+    RouteOption,
+    RouteSegment,
+    RouteStep,
+)
+from backend.services import collision_service, ranking_service
+from backend.services.collision_service import NearRoute
 from backend.services.safety_service import whole_percent
-
-REPO_ROOT = Path(__file__).resolve().parents[2]
 
 DISCLAIMER = "This comparison uses mapped data that is incomplete. It is not a guarantee of safety."
 
@@ -47,6 +54,11 @@ WALKING_KPH = 4.5
 WALKWAY_CREDIT = {"yes": 1.0, "unknown": 0.5, "no": 0.0}
 # How much longer a metre without any infrastructure feels, for the preferences that we can offer.
 EXTRA_COST: dict[Preference, float] = {"shortest": 0.0, "infrastructure": 1.0, "balanced": 0.5}
+ORDER_OF_PREFERENCES: list[Preference] = [*EXTRA_COST, "lower_exposure"]
+# To look for a way with fewer past collisions, each record within 30 m of a street counts like 25 m more of it. A
+# street never counts more than double. This only finds options. `ranking_service` compares them by the real records.
+METRES_TO_RECORD = 30
+METRES_FOR_A_RECORD = 25
 
 # Two lines look like one on the map when nearly all of the longer one is this close to the other.
 # The distance grows with the length. Measured on the real map: on trips under 500 m, 15 m joins the
@@ -55,6 +67,7 @@ NEARLY_ALL = 0.9
 CLOSE_SHARE_OF_LENGTH = 0.03
 CLOSE_METRES = (15, 35)  # at least and at most
 
+MAX_OPTIONS = 3
 MAX_TIMES_LONGER = 1.5
 USED_STREET_COST = 1.5  # makes the search look for other streets
 TRIES_FOR_ANOTHER_ROUTE = 2
@@ -140,6 +153,8 @@ class RoadNetwork:
             for preference in EXTRA_COST
         }
 
+        self.time_costs: list[float] = [tags["length"] / tags["speed_kph"] for tags in self.tags]
+
         # The same street in the other direction, or None for a one-way street.
         numbers = {(*ends, line): road for road, (ends, line) in enumerate(zip(self.ends, shapely.to_wkb(lines)))}
         self.back: list[int | None] = [
@@ -151,6 +166,16 @@ class RoadNetwork:
         for road, (tail, head) in enumerate(self.ends):
             self._leaving.setdefault(tail, []).append((head, Piece(road, 0, 1)))
         self._tree = shapely.STRtree(self.lines)
+
+    @cached_property
+    def exposure_costs(self) -> list[float] | None:
+        """Costs that lead around streets with many past collisions, or None without the records."""
+        records = collision_service.count_by_line(self.lines, METRES_TO_RECORD)
+        if records is None:
+            return None
+        return [
+            length + min(length, METRES_FOR_A_RECORD * number) for length, number in zip(self.lengths, records.tolist())
+        ]
 
     def nearest(self, p: Point) -> Stop | None:
         """The nearest place on any road, or None when it is too far away."""
@@ -259,30 +284,7 @@ def road_network(store: GeoStore, mode: Mode) -> RoadNetwork:
 def prepare_networks(store: GeoStore) -> None:
     """Builds both networks before the first visitor needs them."""
     for mode in store.graphs:
-        road_network(store, mode)
-
-
-@lru_cache(maxsize=2)
-def _leeds_collision_index(path: str, modified: int) -> shapely.STRtree:
-    """A spatial index of actual Leeds STATS19 collision points; loaded once per artifact version."""
-    del modified
-    import pandas as pd
-
-    table = pd.read_parquet(path, columns=["latitude", "longitude", "local_authority_ons_district"])
-    local = table[table["local_authority_ons_district"] == "E08000035"].dropna(subset=["latitude", "longitude"])
-    xy = local[["longitude", "latitude"]].to_numpy() * METRES_PER_DEGREE
-    return shapely.STRtree(shapely.points(xy))
-
-
-def collision_exposure(route: "Route") -> tuple[int, float] | None:
-    """Historic collisions within a 50 m route corridor, per route kilometre; no population risk implied."""
-    path = REPO_ROOT / "data" / "processed" / "collision_explorer.parquet"
-    try:
-        tree = _leeds_collision_index(str(path), path.stat().st_mtime_ns)
-    except (OSError, ValueError, KeyError):
-        return None
-    count_near = int(len(tree.query(route.line.buffer(50))))
-    return count_near, count_near / (route.length / 1000)
+        _ = road_network(store, mode).exposure_costs
 
 
 # Routes
@@ -355,6 +357,11 @@ class Route:
         return shapely.LineString(np.concatenate([self.network.shape(piece) for piece in self.pieces]))
 
     @cached_property
+    def collisions(self) -> NearRoute | None:
+        """Past collisions within 50 m, or None when the records are not there."""
+        return collision_service.near_line(self.line)
+
+    @cached_property
     def facilities(self) -> list[tuple[float, Facility]]:
         """Hospitals, clinics, police and transport by the route, in its order, with their distance from it."""
         helpful = [facility for facility in self.store.facilities if facility.type in FACILITY_WORDS]
@@ -393,6 +400,77 @@ class Route:
         return segments
 
 
+# Directions
+
+LEAST_STEP_METRES = 25  # a shorter piece without a name is a corner or a crossing, and no step of its own
+BEARING_METRES = 15  # a bend right at the junction must not decide the turn
+KINDS = {
+    "footway": "the footpath", "path": "the path", "steps": "the steps", "pedestrian": "the pedestrian street",
+    "cycleway": "the cycleway", "track": "the track", "service": "the service road",
+}
+TURNS = [
+    (20, "straight", "straight"), (50, "slight_{}", "slightly {}"), (130, "{}", "{}"), (165, "sharp_{}", "sharply {}"),
+]
+
+
+def bearing(line: shapely.LineString, at_end: bool) -> float:
+    """The direction of travel in degrees, at the start or at the end of a line."""
+    reach = min(BEARING_METRES, line.length)
+    here, there = (line.length - reach, line.length) if at_end else (0, reach)
+    (x, y), (to_x, to_y) = (line.interpolate(place).coords[0] for place in (here, there))
+    return degrees(atan2(to_x - x, to_y - y))
+
+
+def turn_between(before: shapely.LineString, after: shapely.LineString) -> tuple[str, str]:
+    """The key of the turn, and its words after "Turn"."""
+    angle = (bearing(after, at_end=False) - bearing(before, at_end=True) + 180) % 360 - 180
+    side = "right" if angle > 0 else "left"
+    for most, key, words in TURNS:
+        if abs(angle) < most:
+            return key.format(side), words.format(side)
+    return "back", "back"
+
+
+def make_directions(route: Route) -> list[RouteStep]:
+    """The way in steps, like "Turn left onto Otley Road". Neighbouring streets with one name are one step."""
+    steps: list[tuple[str, float, list[np.ndarray]]] = []
+    for piece, length in zip(route.pieces, route.lengths):
+        shape, tags = route.network.shape(piece), route.network.tags[piece.road]
+        if len(shape) < 2 or not length:
+            continue
+        name = tags["name"] or KINDS.get(tags["highway"], "the street without a name")
+        is_corner = not tags["name"] and length < LEAST_STEP_METRES
+        if steps and is_corner:
+            # Its length counts, but its direction must not look like the end of the street before.
+            before, metres_before, shapes = steps[-1]
+            steps[-1] = before, metres_before + length, shapes
+        elif steps and steps[-1][0] == name:
+            before, metres_before, shapes = steps[-1]
+            steps[-1] = before, metres_before + length, [*shapes, shape]
+        else:
+            steps.append((name, length, [shape]))
+    # Joining the corners can leave two steps with one name next to each other.
+    joined_steps: list[tuple[str, float, list[np.ndarray]]] = []
+    for name, metres, shapes in steps:
+        if joined_steps and joined_steps[-1][0] == name:
+            _, metres_before, shapes_before = joined_steps[-1]
+            joined_steps[-1] = name, metres_before + metres, [*shapes_before, *shapes]
+        else:
+            joined_steps.append((name, metres, shapes))
+
+    lines = [shapely.LineString(np.concatenate(shapes)) for _, _, shapes in joined_steps]
+    found = []
+    for number, ((name, metres, _), line) in enumerate(zip(joined_steps, lines)):
+        if number == 0:
+            turn, text = "start", f"Start on {name}"
+        else:
+            turn, words = turn_between(lines[number - 1], line)
+            text = f"Go straight on along {name}" if turn == "straight" else f"Turn {words} onto {name}"
+        lon, lat = (np.array(line.coords[0]) / METRES_PER_DEGREE).round(6).tolist()
+        found.append(RouteStep(turn=turn, text=text, distance_m=round(metres, 1), point=Point(lat=lat, lon=lon)))
+    return found
+
+
 def look_alike(one: Route, other: Route) -> bool:
     """True when the two are so close to each other, nearly all the way, that they look like one on the map."""
     if one.pieces == other.pieces:
@@ -426,19 +504,26 @@ def find_routes(
             )
         return Route(network, pieces, store, preferences)
 
-    found = {preference: search(network.costs[preference], preference) for preference in EXTRA_COST}
+    found: dict[str, Route] = {name: search(network.costs[name], name) for name in EXTRA_COST}
     longest = MAX_TIMES_LONGER * found["shortest"].length
+    if mode == "drive":  # on foot, the shortest way is the quickest one too
+        quickest = search(network.time_costs)
+        if quickest.length <= longest:
+            found["quickest"] = quickest
+    if network.exposure_costs is not None:
+        fewer = search(network.exposure_costs, "lower_exposure")
+        # The search only looks for such a way. The records along each route decide which one has the fewest.
+        candidates = [route for route in (fewer, *found.values()) if route.length <= longest]
+        fewest = min(candidates, key=lambda route: (route.collisions.total, route.length))
+        if fewest is fewer:
+            found["lower_exposure"] = fewer
+        else:
+            fewest.preferences.append("lower_exposure")
     too_long = found["infrastructure"].length > longest
     if too_long:
         del found["infrastructure"]  # `balanced` can never be this long, by its cost
 
-    recommended = found.get(asked, found["balanced"])
-    if asked == "lower_exposure":
-        measured = [(route, collision_exposure(route)) for route in found.values()]
-        available = [(route, result) for route, result in measured if result is not None]
-        if available:
-            recommended, _ = min(available, key=lambda item: (item[1][1], item[0].length))
-            recommended.preferences.append("lower_exposure")
+    recommended = next((route for route in found.values() if asked in route.preferences), found["balanced"])
     routes = [recommended]
     for route in found.values():
         if route is recommended:
@@ -464,7 +549,11 @@ def find_routes(
             routes.append(other)
             break
         avoid = [other]
-    return [recommended, *sorted(routes[1:], key=lambda route: route.length)], too_long
+    others = sorted(routes[1:], key=lambda route: route.length)
+    if len(others) >= MAX_OPTIONS:
+        # The one between the others tells least. The shortest and the one with the fewest collisions stay.
+        others = [others[0], next((r for r in others[1:] if "lower_exposure" in r.preferences), others[-1])]
+    return [recommended, *others], too_long
 
 
 # Words
@@ -606,7 +695,8 @@ def make_indicators(route: Route, reports: list[PublicReport]) -> list[Indicator
         unit="%",
         plain=about_lighting,
         why=(
-            "Almost no street in Leeds has lighting details on the map, so we cannot compare routes by light. "
+            "The map has lighting details for only a small part of the streets in Leeds, so light does not change the "
+            "order of the routes. "
             "Not mapped does not mean dark, and it does not mean lit."
         ),
         evidence=from_the_map(lit_known, tags_note),
@@ -677,28 +767,27 @@ def make_indicators(route: Route, reports: list[PublicReport]) -> list[Indicator
         ),
         evidence=from_the_map(known, tags_note),
     )
-    historical = collision_exposure(route)
+    near_records = route.collisions
     exposure = Indicator(
         key="historical_collision_exposure",
-        label="Historical collision records near this route",
-        available=historical is not None,
-        value=round(historical[1], 2) if historical is not None else None,
-        unit="records per route km",
+        label="Past road collisions near this route",
+        available=near_records is not None,
+        value=near_records.total if near_records is not None else None,
+        unit="record" if near_records is not None and near_records.total == 1 else "records",
         plain=(
-            f"{historical[0]} police-recorded injury collisions were within 50 m of this route in the 2021–2025 dataset "
-            f"({historical[1]:.2f} records per route kilometre)."
-            if historical is not None
-            else "STATS19 route-corridor data are unavailable for this comparison."
+            f"The police recorded {near_records.total} injury {'collision' if near_records.total == 1 else 'collisions'} "
+            f"within {collision_service.CORRIDOR_METRES} m of this route from {collision_service.YEARS}: "
+            f"{near_records.fatal} fatal, {near_records.serious} serious and {near_records.slight} slight."
+            if near_records is not None
+            else "The historical collision records are not available on this server."
         ),
         why=(
-            "This is a count of past recorded road collisions near the route, divided by route length. It is not "
-            "adjusted for traffic or pedestrian volumes, does not describe harassment, and does not predict future "
-            "collisions or personal safety."
+            "This counts past road collisions. It does not know how many people walk or drive there, so a busy street "
+            "has more. It does not describe harassment, and it does not predict collisions or personal safety."
         ),
         evidence=Evidence(
-            source="UK STATS19 collision records, 2021–2025", collected_on=None, coverage=None,
-            level=evidence_level(None),
-            note="Police-recorded injury collisions are incomplete evidence and the route corridor is a simple spatial filter.",
+            source=collision_service.SOURCE, collected_on=None, coverage=None, level=evidence_level(None),
+            note="Only collisions with an injury that the police recorded. Many are never reported.",
         ),
     )
     return [reports_indicator, lighting, pedestrian, facilities, coverage, exposure]
@@ -842,6 +931,56 @@ def about_the_recommendation(asked: Preference, is_available: bool) -> str:
 # The comparison
 
 
+def facts_of(route: Route, verified: list[PublicReport], mode: Mode) -> ranking_service.Facts:
+    near = route.collisions
+    return ranking_service.Facts(
+        seconds=route.seconds(mode),
+        collisions=near.total if near else None,
+        fatal_or_serious=near.fatal_or_serious if near else None,
+        infrastructure=(
+            route.share("walkway", "yes") if mode == "walk" else route.share_where(lambda tags: tags["near_facility"])
+        ),
+        verified_reports=count_reports(route, verified),
+    )
+
+
+def collision_evidence(route: Route) -> CollisionEvidence | None:
+    near = route.collisions
+    if near is None:
+        return None
+    return CollisionEvidence(**near._asdict(), per_km=round(near.total / (route.length / 1000), 1))
+
+
+def data_sources(store: GeoStore, reports: list[PublicReport], options: list[RouteOption]) -> list[RouteSource]:
+    """Where the comparison comes from, how new it is and how much is missing."""
+    known = [next(one.value for one in option.indicators if one.key == "coverage") or 0 for option in options]
+    has_records = any(option.collisions for option in options)
+    return [
+        RouteSource(
+            name="OpenStreetMap", used_for="Streets, walkways, lighting and places",
+            as_of=store.manifest.osm_timestamp.date(), period=None,
+            coverage=(
+                "Walkway and lighting details are mapped for "
+                + (f"{min(known):.0f}%" if round(min(known)) == round(max(known)) else f"{min(known):.0f}% to {max(known):.0f}%")
+                + " of these routes. The rest is not known."
+            ),
+        ),
+        RouteSource(
+            name="STATS19 road collisions", used_for="Past road collisions",
+            as_of=None, period=collision_service.YEARS if has_records else None,
+            coverage=(
+                "Only collisions with an injury that the police recorded. It has nothing about harassment."
+                if has_records else "Not available on this server."
+            ),
+        ),
+        RouteSource(
+            name="Community reports", used_for="Concerns that people sent and a moderator approved",
+            as_of=None, period=f"Newest from {max(report.month for report in reports)}" if reports else None,
+            coverage=f"{len(reports)} public reports in Leeds. Most things that happen are never reported.",
+        ),
+    ]
+
+
 def find_stop(network: RoadNetwork, p: Point, words: str) -> Stop:
     stop = network.nearest(p)
     if stop is None:
@@ -873,7 +1012,7 @@ def compare(req: RouteCompareRequest, store: GeoStore, reports: list[PublicRepor
 
     found, infrastructure_too_long = find_routes(network, start, end, req.preference, req.mode, store)
     unavailable = (
-        [] if collision_exposure(next(iter(found.values()))) is not None
+        [] if network.exposure_costs is not None
         else [UnavailablePreference(preference="lower_exposure", reason=NO_EXPOSURE_DATA)]
     )
     if infrastructure_too_long:
@@ -882,6 +1021,15 @@ def compare(req: RouteCompareRequest, store: GeoStore, reports: list[PublicRepor
         )
 
     routes = dict(zip("ABC", found))
+    ranking = None
+    if req.priorities:
+        verified = [report for report in reports if report.verification == "verified"]
+        facts = {id: facts_of(route, verified, req.mode) for id, route in routes.items()}
+        first = ranking_service.rank(facts, req.priorities, req.mode, len(verified))
+        # The letters follow the order, so option A is always the first one.
+        routes = dict(zip("ABC", (routes[option.id] for option in first.options)))
+        facts = dict(zip("ABC", (facts[option.id] for option in first.options)))
+        ranking = ranking_service.rank(facts, req.priorities, req.mode, len(verified))
     neighbours: dict[str, list[str]] = {id: [] for id in routes}
     for one, other in combinations(routes, 2):
         if look_alike(routes[one], routes[other]):
@@ -890,24 +1038,25 @@ def compare(req: RouteCompareRequest, store: GeoStore, reports: list[PublicRepor
     options = [
         RouteOption(
             id=id,
-            matched_preferences=sorted(route.preferences, key=list(EXTRA_COST).index),
+            matched_preferences=sorted(set(route.preferences), key=ORDER_OF_PREFERENCES.index),
             distance_m=round(route.length, 1),
             duration_s=round(route.seconds(req.mode)),
             indicators=make_indicators(route, reports),
             why=[
                 *make_reasons(id, routes, req.mode),
-                *(["This option had the lowest measured historical collision-record density among the routes found."]
-                  if req.preference == "lower_exposure" and route is recommended else []),
                 *(f"This route runs close to option {other} for most of the way." for other in neighbours[id]),
             ],
             limitations=make_limitations(route, start, end, req.mode),
             segments=route.segments(),
+            directions=make_directions(route),
+            collisions=collision_evidence(route),
             facilities=facilities_to_list(route.facilities, store),
         )
         for id, route in routes.items()
     ]
-    is_available = req.preference in options[0].matched_preferences
-    options[0].limitations.insert(0, about_the_recommendation(req.preference, is_available))
+    if not ranking:  # else the ranking itself explains the order
+        is_available = req.preference in options[0].matched_preferences
+        options[0].limitations.insert(0, about_the_recommendation(req.preference, is_available))
     if len(options) == 1:
         options[0].limitations.append("We found no other route that is different enough and not much longer.")
     return RouteCompareResponse(
@@ -915,4 +1064,6 @@ def compare(req: RouteCompareRequest, store: GeoStore, reports: list[PublicRepor
         recommended_id=options[0].id,
         unavailable_preferences=unavailable,
         disclaimer=DISCLAIMER,
+        ranking=ranking,
+        sources=data_sources(store, reports, options),
     )

@@ -2,7 +2,6 @@ import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import type { Map as LeafletMap } from "leaflet";
 import { type ComponentProps, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { Link } from "react-router";
 
 import { Button } from "../../components/common/Button";
 import { ErrorState } from "../../components/common/ErrorState";
@@ -12,7 +11,8 @@ import { AreaSummary } from "../../components/maps/AreaSummary";
 import { ChosenOnMap } from "../../components/maps/ChosenOnMap";
 import type { PublicPlace, Selected } from "../../components/maps/details";
 import { FACILITY_TYPE_KEYS, facilityLegend, type FacilityType } from "../../components/maps/facility-types";
-import { AREA_LEGEND, GROUP_LEGEND, SQUARE_LEGEND, streetLegend } from "../../components/maps/layer-signs";
+import { ALL_COLLISIONS, collisionsOf, collisionsQuery } from "../../components/maps/collisions";
+import { AREA_LEGEND, COLLISION_LEGEND, GROUP_LEGEND, SQUARE_LEGEND, streetLegend } from "../../components/maps/layer-signs";
 import { Legend } from "../../components/maps/Legend";
 import { facilitiesQuery, hotspotsQuery, incidentsQuery } from "../../components/maps/map-queries";
 import { asOfNow, PATTERN_NOTE, squaresOf } from "../../components/maps/map-words";
@@ -25,7 +25,9 @@ import type { components } from "../../services/api-types";
 import type { Point } from "../../services/area";
 import { type Filters, NO_FILTERS, reportsQuery } from "./filters";
 import { GroupsInList, PlacesInList, ReportsInList, type ShowOnMap, StreetsInList } from "./LayerList";
+import { CollisionsInList } from "./CollisionsInList";
 import { ReportFilters } from "./ReportFilters";
+import { FullViewButton, LayerChips, PanelButton, useFullView } from "./Workspace";
 
 const CityMap = lazyMap(() => import("../../components/maps/CityMap"));
 
@@ -34,8 +36,8 @@ type Schemas = components["schemas"];
 const NO_PLACES: PublicPlace[] = []; // always the same one, so that nothing is drawn again because of it
 const WAIT_FOR_GROUPS_MS = 3_000;
 
-// On a laptop, a short answer to a press fits on the screen under the map.
-const MAP_HEIGHT = "h-[clamp(14rem,50dvh,24rem)] lg:h-[clamp(14rem,calc(100dvh-29.5rem),34rem)]";
+/** Below `lg` the map has a height of its own. From there on it fills the window beside the panel. */
+const MAP_HEIGHT = "h-[clamp(16rem,58svh,34rem)] lg:h-full";
 
 type Place = {
   point: Point;
@@ -53,7 +55,10 @@ function SafetyMap() {
   // What she typed, chose and moved to lives here and in the parts that stay on the screen. None of it comes from
   // a query, so it is still there after her session ends or the data loads again.
   const [filters, setFilters] = useState(NO_FILTERS);
-  const [shown, setShown] = useState({ reports: true, groups: true, walkways: false, lighting: false });
+  const [shown, setShown] = useState({ reports: true, groups: true, walkways: false, lighting: false, collisions: false });
+  const [collisionFilters, setCollisionFilters] = useState(ALL_COLLISIONS);
+  const [panelOpen, setPanelOpen] = useState(true);
+  const fullView = useFullView();
   // More than half of all places are transport stops, and they would hide the others.
   const [ticked, setTicked] = useState<FacilityType[]>(FACILITY_TYPE_KEYS.filter((type) => type !== "transport"));
   const [selected, setSelected] = useState<Selected | null>(null);
@@ -76,6 +81,12 @@ function SafetyMap() {
     meta: { public: true },
   });
 
+  const collisions = useQuery({ ...collisionsQuery, enabled: shown.collisions });
+  const shownCollisions = useMemo(
+    () => collisionsOf(shown.collisions ? collisions.data : undefined, collisionFilters),
+    [shown.collisions, collisions.data, collisionFilters],
+  );
+
   const squares = useMemo(() => (incidents.data ? squaresOf(incidents.data.reports) : []), [incidents.data]);
   const allFacilities = places.data?.facilities ?? NO_PLACES;
   const tickedPlaces = useMemo(
@@ -92,6 +103,7 @@ function SafetyMap() {
     { name: "public places", isOn: ticked.length > 0, query: places },
     { name: "walkways", isOn: shown.walkways, query: streets },
     { name: "lighting", isOn: shown.lighting, query: streets },
+    { name: "past road collisions", isOn: shown.collisions, query: collisions },
   ].filter(({ isOn }) => isOn);
   const notOnMap = layersOn.filter(({ query }) => query.data === undefined);
   const loading = notOnMap.filter(({ query }) => !query.isError).map(({ name }) => name);
@@ -142,6 +154,9 @@ function SafetyMap() {
     placeHeading.current!.focus(); // the button goes away
   }
 
+  // Leaflet does not see that its box has another size.
+  useEffect(() => void map?.invalidateSize(), [map, panelOpen, fullView.isOn]);
+
   const onShow = useMemo<ShowOnMap>(
     () =>
       map &&
@@ -156,18 +171,111 @@ function SafetyMap() {
     [map],
   );
 
-  return (
-    // With large text on a small phone, a long word breaks instead of making the page wider than the screen.
-    <div className="space-y-6 wrap-anywhere">
-      <h1 className="text-3xl">Safety Map</h1>
-      <p className="max-w-prose">
-        This map shows Leeds community reports and OpenStreetMap features. UK STATS19 collision clusters are kept
-        separate. <Link to="/app/risk#leeds" className="font-semibold text-plum underline underline-offset-4">Explore the UK historical collision map</Link>.
-      </p>
+  const legend = [
+    ...(shown.reports ? [SQUARE_LEGEND] : []),
+    ...(groups.length > 0 ? [GROUP_LEGEND] : []),
+    ...facilityLegend(ticked),
+    ...(shown.collisions ? COLLISION_LEGEND : []),
+    ...(shown.walkways && streets.data ? streetLegend("walkway") : []),
+    ...(shown.lighting && streets.data ? streetLegend("lit") : []),
+    ...(place ? [AREA_LEGEND] : []),
+  ];
+  const showsHelp = ticked.some((type) => type !== "transport");
 
+  return (
+    // The map takes the window from `lg` on, about three quarters of it, and the panel beside it scrolls alone.
+    // With large text on a small phone, a long word breaks instead of making the page wider than the screen.
+    <div
+      className={`overflow-x-clip wrap-anywhere lg:flex lg:h-dvh ${
+        fullView.isOn ? "fixed inset-0 z-[1050] overflow-y-auto bg-pearl lg:overflow-hidden" : "lg:-mb-(--page-end)"
+      }`}
+    >
+      <section aria-labelledby="map-heading" className="flex min-w-0 flex-col gap-2 p-3 lg:h-full lg:flex-1 lg:pb-1">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+          <h1 className="text-2xl">Safety Map</h1>
+          <h2 id="map-heading" className="sr-only">
+            Map
+          </h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="quiet" className="-mx-4 lg:hidden" onClick={() => listHeading.current!.focus()}>
+              Go to the lists
+            </Button>
+            <PanelButton open={panelOpen} onChange={setPanelOpen} />
+          </div>
+        </div>
+        <LayerChips
+          layers={[
+            { name: "Reports", icon: "report", on: shown.reports, onChange: show("reports") },
+            {
+              name: "Help places",
+              icon: "help",
+              on: showsHelp,
+              onChange: (on) => {
+                setTicked(FACILITY_TYPE_KEYS.filter((type) => (type === "transport" ? ticked.includes(type) : on)));
+                setSelected(null);
+              },
+            },
+            { name: "Transport", icon: "bus", on: ticked.includes("transport"), onChange: () => tick("transport") },
+            { name: "Walkways", icon: "route", on: shown.walkways, onChange: show("walkways") },
+            { name: "Lighting", icon: "info", on: shown.lighting, onChange: show("lighting") },
+            { name: "Past road collisions", icon: "alert", on: shown.collisions, onChange: show("collisions") },
+          ]}
+        />
+        <div className="lg:min-h-0 lg:flex-1">
+          <MapSlot fill className={MAP_HEIGHT}>
+            <CityMap
+              ref={setMap}
+              label="Safety map of Leeds"
+              picturesFailedHint="The marks on the map and the lists still work."
+              className={MAP_HEIGHT}
+              squares={shown.reports ? squares : []}
+              groups={groups}
+              facilities={tickedPlaces}
+              walkways={shown.walkways ? features : []}
+              lighting={shown.lighting ? features : []}
+              collisions={shownCollisions}
+              landmarks={allFacilities}
+              selected={chosen}
+              place={place}
+              center={center}
+              onSelect={setSelected}
+              onPick={(point) =>
+                choosePlace({ point, label: "The point you pressed", name: "the point you pressed" })
+              }
+              fill
+              controls={<FullViewButton view={fullView} />}
+              overlay={
+                <details className="mt-3 rounded-control border border-rose bg-white/95 p-3 lg:shadow-raised">
+                  <summary className="cursor-pointer text-sm font-semibold">Legend</summary>
+                  <div className="mt-2 max-h-56 overflow-y-auto">
+                    <Legend items={legend} />
+                    <p className="mt-2 text-sm empty:hidden">{leftOut(ticked)}</p>
+                  </div>
+                </details>
+              }
+              answer={
+                <ChosenOnMap
+                  selected={selected}
+                  chosen={chosen}
+                  isFiltered={filterQuery !== ""}
+                  place={place}
+                  facilities={allFacilities}
+                  onGoToSummary={() => summaryHeading.current!.focus()}
+                />
+              }
+            />
+          </MapSlot>
+        </div>
+      </section>
+
+      <aside
+        id="map-panel"
+        aria-label="Map details"
+        className={`space-y-6 p-4 lg:relative lg:h-full lg:w-[clamp(20rem,27vw,27rem)] lg:shrink-0 lg:overflow-y-auto lg:border-l lg:border-blush lg:bg-white lg:pb-[calc(var(--dock-height)+1rem)] ${panelOpen ? "" : "lg:hidden"}`}
+      >
+        <h2 className="text-xl">What the map shows</h2>
       <div className="space-y-2">
-        {/* It has room for its longest words at each width, so that the map does not move when they change. */}
-        <div className="flex min-h-44 flex-col justify-center rounded-card bg-amber-soft p-4 text-amber min-[22rem]:min-h-38 min-[24rem]:min-h-32 sm:min-h-26 lg:min-h-20">
+        <div className="flex flex-col justify-center rounded-card bg-amber-soft p-3 text-sm text-amber">
           <p role="status" className="font-semibold">
             {!shown.reports
               ? "You turned the reports off, so the map does not show them."
@@ -192,22 +300,10 @@ function SafetyMap() {
         )}
       </div>
 
-      <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start">
-        <section
-          aria-labelledby="map-heading"
-          className="[&_.leaflet-container]:scroll-mt-4 lg:sticky lg:top-5 lg:-m-1 lg:max-h-[calc(100dvh-2.5rem)] lg:overflow-y-auto lg:p-1"
-        >
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4">
-            <h2 id="map-heading" className="text-xl">
-              Map
-            </h2>
-            <Button variant="quiet" className="-mx-4 lg:hidden" onClick={() => listHeading.current!.focus()}>
-              Go to the lists
-            </Button>
-          </div>
-          {/* Room for the longest words here too. Next to the words about groups, the first two lines are short. */}
+
+        <div className="space-y-2">
           <div
-            className={`mb-2 flex min-h-46 flex-col justify-center rounded-control px-3 py-2 min-[22.5rem]:min-h-40 sm:min-h-28 lg:min-h-34 xl:min-h-28 ${
+            className={`flex flex-col justify-center rounded-control px-3 py-2 text-sm ${
               notOnMap.length + old.length > 0 ? "bg-amber-soft text-amber" : "bg-blush"
             }`}
           >
@@ -248,53 +344,7 @@ function SafetyMap() {
           {/* The line at the top tells it for the reports. The key: groups from memory for other filters are not the
               newest, after groups that did not load. */}
           <NewestHaveLoaded key={filterQuery} parts={layersOn.filter(({ name }) => name !== "reports")} />
-          <MapSlot className={MAP_HEIGHT}>
-            <CityMap
-              ref={setMap}
-              label="Safety map of Leeds"
-              picturesFailedHint="The marks on the map and the lists still work."
-              className={MAP_HEIGHT}
-              squares={shown.reports ? squares : []}
-              groups={groups}
-              facilities={tickedPlaces}
-              walkways={shown.walkways ? features : []}
-              lighting={shown.lighting ? features : []}
-              landmarks={allFacilities}
-              selected={chosen}
-              place={place}
-              center={center}
-              onSelect={setSelected}
-              onPick={(point) =>
-                choosePlace({ point, label: "The point you pressed", name: "the point you pressed" })
-              }
-              answer={
-                <ChosenOnMap
-                  selected={selected}
-                  chosen={chosen}
-                  isFiltered={filterQuery !== ""}
-                  place={place}
-                  facilities={allFacilities}
-                  onGoToSummary={() => summaryHeading.current!.focus()}
-                />
-              }
-            />
-          </MapSlot>
-          <div className="mt-3">
-            <Legend
-              items={[
-                ...(shown.reports ? [SQUARE_LEGEND] : []),
-                ...(groups.length > 0 ? [GROUP_LEGEND] : []),
-                ...facilityLegend(ticked),
-                ...(shown.walkways && streets.data ? streetLegend("walkway") : []),
-                ...(shown.lighting && streets.data ? streetLegend("lit") : []),
-                ...(place ? [AREA_LEGEND] : []),
-              ]}
-            />
-            <p className="mt-2 text-sm empty:hidden">{leftOut(ticked)}</p>
-          </div>
-        </section>
-
-        <div className="space-y-8">
+        </div>
           <section aria-labelledby="place-heading">
             <h2 id="place-heading" ref={placeHeading} tabIndex={-1} className="scroll-mt-6 text-xl">
               Look at one place
@@ -359,6 +409,17 @@ function SafetyMap() {
               onChange={show("reports")}
               onShow={onShow}
             />
+            <CollisionsInList
+              query={collisions}
+              shown={shown.collisions}
+              onChange={show("collisions")}
+              filters={collisionFilters}
+              onFilter={(next) => {
+                setCollisionFilters(next);
+                setSelected(null);
+              }}
+              count={shownCollisions.length}
+            />
             <GroupsInList
               query={hotspots}
               toldAbove={shown.reports && (incidents.isFetching || incidents.isError)}
@@ -385,8 +446,7 @@ function SafetyMap() {
               onShow={onShow}
             />
           </section>
-        </div>
-      </div>
+      </aside>
     </div>
   );
 }
@@ -462,6 +522,8 @@ function pointOf(selected: Selected): Point {
       return selected.facility;
     case "street":
       return selected.street.point;
+    case "collision":
+      return selected.collision;
   }
 }
 

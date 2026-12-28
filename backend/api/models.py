@@ -1,5 +1,6 @@
 """Saved outputs and CPU-friendly inference for the UK road-collision study."""
 
+import json
 import logging
 import math
 from functools import lru_cache
@@ -12,12 +13,12 @@ from backend.config import REPO_ROOT
 from backend.schemas.ml import (
     RESULTS_FILE, Anomalies, CollisionExplorer, Hotspots, MlResults, SeverityPrediction, SeverityPredictionRequest,
 )
-from backend.ml.casualty_analysis import casualty_summary
 
 router = APIRouter(prefix="/api/models", tags=["models"])
 logger = logging.getLogger(__name__)
 
 EXPLORER_FILE = Path("processed") / "collision_explorer.parquet"
+CASUALTY_FILE = Path("processed") / "casualty_summary.json"
 MODELS_DIR = Path("models")
 SEVERITY_FILE = MODELS_DIR / "severity_classifier.joblib"
 
@@ -72,12 +73,12 @@ def anomalies(request: Request) -> Anomalies:
 @router.get("/casualties")
 def casualties(request: Request) -> dict:
     """Aggregated casualty-level STATS19 sex/age summaries; unknown codes stay separate."""
+    file = request.app.state.settings.data_dir / CASUALTY_FILE
     try:
-        data_dir = request.app.state.settings.data_dir
-        return casualty_summary(data_dir / "raw", data_dir / "processed" / EXPLORER_FILE)
+        return json.loads(file.read_bytes())
     except (OSError, ValueError) as error:
-        logger.warning("Cannot read STATS19 casualty files (%s). Run `make ml` to download them.", type(error).__name__)
-        raise ApiError(503, "results_missing", "Casualty analysis is unavailable until STATS19 data are downloaded.") from None
+        logger.warning("Cannot use %s (%s). Run `make ml` to write it again.", CASUALTY_FILE.name, type(error).__name__)
+        raise ApiError(503, "results_missing", "The casualty totals are not available on this server.") from None
 
 
 @router.get("/explore", response_model=CollisionExplorer)

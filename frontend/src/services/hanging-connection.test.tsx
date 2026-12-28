@@ -35,8 +35,8 @@ function stubSlowServer(...props: Parameters<typeof stubServer>) {
 test.each([
   { page: "Safety Check-in", path: "/app/check-in", hangs: "GET /api/trips/current" },
   { page: "Settings", path: "/app/settings", hangs: "GET /api/contacts" },
-  { page: "Reports & Insights", path: "/app/insights", hangs: "GET /api/insights" },
-  { page: "Command Center", path: "/app", hangs: "GET /api/dashboard/summary" },
+  { page: "Reports in numbers", path: "/app/insights/reports", hangs: "GET /api/insights" },
+  { page: "Dashboard", path: "/app", hangs: "GET /api/dashboard/summary" },
 ])("$page stops loading after 15 seconds and can try again", async ({ path, hangs }) => {
   const slow = stubSlowServer(ACCOUNT, { [hangs]: never });
   renderApp(path);
@@ -74,7 +74,7 @@ test("the Command Center waits for two replies one after the other, and stops lo
     });
   const asked = () => server.sent.filter(({ request }) => request === "GET /api/dashboard/summary").length;
   const { user } = renderApp("/app");
-  await main().findByRole("heading", { level: 1, name: "Command Center" }); // the file of the page is here
+  await main().findByRole("heading", { level: 1, name: /^Welcome/ }); // the file of the page is here
   await later(15_000);
   await waitFor(() => expect(asked()).toBe(1));
   expect(loading()).not.toHaveLength(0);
@@ -93,10 +93,11 @@ test("the Command Center waits for two replies one after the other, and stops lo
 
 test("Nearby Help stops loading after 15 seconds, keeps her position and can try again", async () => {
   const browser = stubGeolocation();
-  const slow = stubSlowServer(null, { "POST /api/facilities/nearby": never });
+  const directory = { services: [], note: "Checked by hand." };
+  const slow = stubSlowServer(null, { "POST /api/facilities/nearby": never, "GET /api/support-directory": () => directory });
   const { user } = renderApp("/app/help");
   await user.click(await screen.findByRole("button", { name: "Use my location" }));
-  act(() => browser.answer({ lat: 34, lon: 71.5 }));
+  act(() => browser.answer({ lat: 53.8, lon: -1.55 }));
   await slow.waitFor("POST /api/facilities/nearby");
   await waitFor(() => expect(loading()).toHaveLength(0));
   slow.server.answers["POST /api/facilities/nearby"] = () => [];

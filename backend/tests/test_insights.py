@@ -20,7 +20,7 @@ from backend.api.errors import ApiError
 from backend.api.geo_deps import get_store
 from backend.config import REPO_ROOT
 from backend.database.reports import Report
-from backend.geo.area import PESHAWAR_BBOX
+from backend.geo.area import LEEDS_BBOX
 from backend.geo.store import GeoStore
 from backend.schemas.common import Point
 from backend.schemas.ml import STUDY_LABEL, MlResults
@@ -38,8 +38,8 @@ INDICATORS = ["reports", "hotspots", "facilities", "route_options", "walkway_cov
 HER_DESTINATION = "Private Bazaar"
 # "Safety" is allowed, as in Safety Map. No text may call a place or a route safe or unsafe.
 JUDGING_WORDS = re.compile(r"\b(un)?safe(?!ty)|danger", re.IGNORECASE)
-# The clock fixture says 15 January 2026, 12:00 in Peshawar.
-FEBRUARY = datetime(2026, 1, 31, 19, 0, tzinfo=UTC)  # the first moment of February in Peshawar
+# The clock fixture says 15 January 2026, 07:00 in Leeds.
+FEBRUARY = datetime(2026, 2, 1, 0, 0, tzinfo=UTC)  # the first moment of February in Leeds
 
 
 @pytest.fixture(autouse=True)
@@ -88,7 +88,7 @@ def start_trip(clock):
     def start_trip(browser: TestClient, **more) -> dict:
         details = {
             "destination_name": HER_DESTINATION,
-            "destination": {"lat": 34.0086, "lon": 71.5785},
+            "destination": {"lat": 53.8086, "lon": -1.4715},
             "expected_arrival": (clock.now + timedelta(hours=1)).isoformat(),
         }
         response = browser.post("/api/trips/start", json=details | more)
@@ -101,7 +101,7 @@ def start_trip(clock):
 @pytest.fixture
 def save_route(db, clock):
     def save_route(browser: TestClient, option_count: int, **more) -> None:
-        points = {"origin": Point(lat=34.0, lon=71.5), "destination": Point(lat=34.01, lon=71.51)}
+        points = {"origin": Point(lat=53.8, lon=-1.55), "destination": Point(lat=53.81, lon=-1.54)}
         request = RouteCompareRequest(**points, **more)
         recent_route_service.save_recent_route(db, browser.her_id, request, option_count, clock.now)
         db.commit()
@@ -151,7 +151,7 @@ def test_every_kind_of_facility_is_named(use_map, indicator):
     facilities = indicator("facilities")
     assert facilities["value"] == 9
     assert facilities["plain"] == (
-        "9 facilities in Peshawar on OpenStreetMap: 2 hospitals or clinics, 2 police stations, 1 pharmacy, "
+        "9 facilities in Leeds on OpenStreetMap: 2 hospitals or clinics, 2 police stations, 1 pharmacy, "
         "3 transport stops, 1 fire station."
     )
 
@@ -527,7 +527,7 @@ def test_her_trip_without_its_link_and_her_position(ask, member, start_trip, clo
     started = start_trip(
         her, share_enabled=True, share_location=True, notify_contact=True, contact_id=contact["id"],
     )
-    her.post("/api/trips/checkin", json={"location": {"lat": 34.00111, "lon": 71.54022}})
+    her.post("/api/trips/checkin", json={"location": {"lat": 53.80111, "lon": -1.50978}})
     summary = ask(browser=her)
     assert summary["current_trip"] == {
         "id": started["id"], "destination_name": HER_DESTINATION, "expected_arrival": "2026-01-15T08:00:00Z",
@@ -535,7 +535,7 @@ def test_her_trip_without_its_link_and_her_position(ask, member, start_trip, clo
     }
     text = json.dumps(summary)
     token = started["share_url"].rpartition("/")[2]
-    for private in (token, "/t/", "34.00111", "71.54022", contact["id"], "Private Sana"):
+    for private in (token, "/t/", "53.80111", "-1.50978", contact["id"], "Private Sana"):
         assert private not in text
 
     clock.now += timedelta(hours=1)
@@ -680,8 +680,8 @@ def test_the_file_of_reports(client, publish):
     assert response.content.startswith(b"\xef\xbb\xbfcategory,")  # with this mark, Excel reads it as UTF-8
     assert csv_rows(response.text) == [
         ["category", "cell_lat", "cell_lon", "month", "time_band", "verification"],
-        ["broken_facility", "34.00125", "71.50125", "2026-01", "evening", "verified"],
-        ["poor_lighting", "34.00125", "71.50125", "2025-12", "night", "unverified"],
+        ["broken_facility", "53.80125", "-1.54875", "2026-01", "evening", "verified"],
+        ["poor_lighting", "53.80125", "-1.54875", "2025-12", "night", "unverified"],
     ]
 
 
@@ -713,17 +713,17 @@ def test_the_order_of_the_file_depends_only_on_what_is_in_it(client, db, publish
 def test_a_cell_can_never_be_a_formula(start):
     trick = f'{start}HYPERLINK("https://evil.example";"x"),1'
     tricky = PublicReport.model_construct(
-        id="1", category=trick, cell=Point(lat=34.0, lon=71.5), month=trick, time_band=trick, verification=trick,
+        id="1", category=trick, cell=Point(lat=53.8, lon=-1.55), month=trick, time_band=trick, verification=trick,
     )
     _, row = csv_rows(insight_service.as_csv([tricky]))
-    assert row == [f"'{trick}", "34.0", "71.5", f"'{trick}", f"'{trick}", f"'{trick}"]
+    assert row == [f"'{trick}", "53.8", "-1.55", f"'{trick}", f"'{trick}", f"'{trick}"]
 
 
 def test_the_escape_cannot_change_a_coordinate():
-    # Only a negative number would begin with one of the signs, and Peshawar has none.
-    left, bottom, _, _ = PESHAWAR_BBOX
-    assert left > 0 and bottom > 0
-    assert (insight_service.csv_cell(left), insight_service.csv_cell(bottom)) == ("71.38", "33.93")
+    # Leeds is west of Greenwich, so its longitudes begin with one of the signs.
+    left, bottom, _, _ = LEEDS_BBOX
+    assert left < 0 < bottom
+    assert (insight_service.csv_cell(left), insight_service.csv_cell(bottom)) == ("-1.68", "53.75")
 
 
 # Words, and many visitors

@@ -34,7 +34,7 @@ export function Sources({ sources, reports }: Insights) {
             {study.label}
           </p>
           <SourceCard source={study} />
-          <Link to="/app/risk" className={buttonClass("secondary")}>
+          <Link to="/app/research/ml" className={buttonClass("secondary")}>
             See the study in Risk Intelligence
           </Link>
         </section>

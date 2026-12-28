@@ -369,7 +369,8 @@ def find_roads(edges: gpd.GeoDataFrame) -> list[Place]:
                     lon=round(middle.x, 6),
                 )
             )
-    return sorted(roads, key=lambda road: road.id)
+    # One long way can reach into two zones, and both would have its number. The first one stays.
+    return sorted({road.id: road for road in reversed(roads)}.values(), key=lambda road: road.id)
 
 
 # Street picture

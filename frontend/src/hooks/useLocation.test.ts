@@ -4,7 +4,7 @@ import { expect, onTestFinished, test, vi } from "vitest";
 import { stubGeolocation } from "../test-utils";
 import { useLocation } from "./useLocation";
 
-const LEEDS = { lat: 34.0, lon: 71.5 };
+const LEEDS = { lat: 53.8, lon: -1.55 };
 
 test("nothing is asked until the user presses the button", () => {
   const browser = stubGeolocation();

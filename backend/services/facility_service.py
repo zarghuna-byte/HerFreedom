@@ -13,9 +13,10 @@ from backend.config import REPO_ROOT
 from backend.geo.area import in_leeds
 from backend.geo.store import Facility, FacilityType, GeoStore, Place
 from backend.schemas.common import Evidence, Point, evidence_level
-from backend.schemas.facilities import EmergencyContact, FacilityOut, PlaceOut
+from backend.schemas.facilities import EmergencyContact, FacilityOut, PlaceOut, SupportDirectory, SupportService
 
 CONTACTS_FILE = REPO_ROOT / "frontend" / "src" / "content" / "emergency-contacts.json"
+SUPPORT_FILE = REPO_ROOT / "backend" / "content" / "support_directory.json"
 
 EARTH_RADIUS_M = 6_371_009
 AREA_KINDS = {"town", "suburb", "quarter", "neighbourhood", "village", "hamlet"}
@@ -74,7 +75,7 @@ def undouble(text: str) -> str:
 
 
 # These do not count when the query has other words.
-CITY_NAMES = {"leeds"}
+CITY_NAMES = {normalise(name) for name in ("Leeds", "لیڈز")}
 JOINING_WORDS = {
     spelling
     for word in "of the in at near and ka ki ke me mein paas qareeb کا کی کے میں پاس قریب اور آف".split()
@@ -121,6 +122,8 @@ class SearchEntry(NamedTuple):
 
 def search_entry(place: Place, type: FacilityType | None) -> SearchEntry:
     names = {normalise(name) for name in (place.name, place.name_en, place.name_ur) if name}
+    if place.kind == "railway_station":
+        names |= {f"{name} station" for name in names if not name.endswith("station")}  # the map says only "Leeds"
     types = TYPE_WORDS.keys() & {type, place.kind}
     type_words = {word for type in types for words in TYPE_WORDS[type] for word in words.split()}
     detail = (
@@ -179,7 +182,7 @@ def word_rank(words: list[str], entry: SearchEntry) -> int | None:
 
 
 def kind_rank(kind: str) -> int:
-    if kind == "road":
+    if kind in ("road", "transport"):  # a stop often has the name of the place that it is for
         return 2
     return 0 if kind in AREA_KINDS or kind in ("city", "hospital") else 1
 
@@ -283,7 +286,9 @@ class FacilityService:
                 lacks_city = not CITY_NAMES.isdisjoint(typed) and CITY_NAMES.isdisjoint(entry.words)
                 # Every stop matches the word "brt" by its type. Those with the word in their name come first.
                 missing = sum(not starts_one(word, entry.joined) for word in words)
-                if wanted_type in entry.types:
+                if wanted_type in entry.types and " ".join(typed) in entry.names:
+                    order = (-1,)  # "leeds station" is also the name of a place, and not only any station in Leeds
+                elif wanted_type in entry.types:
                     order = (0, missing, *entry.detail, lacks_city)
                 else:
                     order = (1, rank, missing + lacks_city, lacks_city, kind_rank(place.kind), length)
@@ -345,3 +350,16 @@ class FacilityService:
 def emergency_contacts() -> list[EmergencyContact]:
     """The numbers in the frontend's content file, which is the only copy."""
     return [EmergencyContact(**contact) for contact in json.loads(CONTACTS_FILE.read_text(encoding="utf-8"))]
+
+
+@cache
+def support_directory() -> SupportDirectory:
+    """The services that were checked by hand. They are separate from the places on OpenStreetMap."""
+    services = [SupportService(**one) for one in json.loads(SUPPORT_FILE.read_text(encoding="utf-8"))]
+    return SupportDirectory(
+        services=services,
+        note=(
+            "We checked each entry against the page that it links to, on the date shown. Hours and numbers can change "
+            "after that, and this list does not have every service."
+        ),
+    )

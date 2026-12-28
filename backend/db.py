@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from fastapi import Request
-from sqlalchemy import DateTime, Dialect, Engine, create_engine, event, make_url
+from sqlalchemy import DateTime, Dialect, Engine, create_engine, event, inspect, make_url, text
 from sqlalchemy.orm import DeclarativeBase, Session
 from sqlalchemy.pool import QueuePool
 from sqlalchemy.types import TypeDecorator
@@ -65,6 +65,24 @@ def make_engine(database_url: str) -> Engine:
             file.chmod(0o600)
 
     return engine
+
+
+def add_missing_columns(engine: Engine) -> None:
+    """Adds new columns to the tables of an older database. It only ever adds, and never changes or removes."""
+    known = inspect(engine)
+    quote = engine.dialect.identifier_preparer.quote
+    with engine.begin() as connection:
+        for table in Base.metadata.sorted_tables:
+            present = {column["name"] for column in known.get_columns(table.name)}
+            for column in table.columns:
+                # A column that must have a value needs a default for the rows that are there already.
+                if column.name in present or not (column.nullable or column.server_default is not None):
+                    continue
+                kind = column.type.compile(engine.dialect)
+                default = f" DEFAULT '{column.server_default.arg}' NOT NULL" if column.server_default is not None else ""
+                connection.execute(
+                    text(f"ALTER TABLE {quote(table.name)} ADD COLUMN {quote(column.name)} {kind}{default}")
+                )
 
 
 def get_db(request: Request) -> Iterator[Session]:

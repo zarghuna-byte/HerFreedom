@@ -82,7 +82,7 @@ function State({ me, accountId, trip, sessionHasEnded, isSomeoneElse, failed }: 
             {/* With large text there is no room beside the sign, and this goes under it. */}
             <div className="min-w-0 grow basis-48">
               <p className="font-semibold">Your arrival time has passed</p>
-              <p>SheRoute has told nobody. If someone should know, tell them yourself.</p>
+              <p>If someone should know, tell them yourself. Safety Check-in shows whether SheRoute sent an email.</p>
             </div>
           </div>
         )}

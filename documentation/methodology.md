@@ -7,34 +7,48 @@ How SheRoute gets from data to what it shows. The numbers here are results, and 
 SheRoute describes what is recorded. It does not judge a place.
 
 - **No verdict.** No route, street or area is called safe or unsafe, and there is no safety score.
-- **Missing data is not shown as good news.** A street without a mapped street light is "not mapped", not "unlit" and not "lit". No reports does not mean lower risk. There is one exception, [when routes are compared](#comparing-routes): a street where nobody mapped a walkway counts halfway between a street with one and a street that is marked as having none. So SheRoute can recommend a route that the map knows little about.
+- **Missing data is not shown as good news.** A street without a mapped street light is "not mapped", not "unlit" and not "lit". No reports does not mean lower risk. There is one exception, [in the search for ways](#comparing-routes): a street where nobody mapped a walkway counts halfway between a street with one and a street that is marked as having none. The comparison after that counts only what is mapped.
 - **Each result says how much is known.** Under "Why am I seeing this?" or beside the result stand the source, the date, how complete the data is, and what is missing.
 - **Completeness is rounded down,** so that it never looks better than it is.
 
 ## Comparing routes
 
-The street network of Peshawar comes from OpenStreetMap and is saved in the project. There is one network for walking and one for driving.
+The street network of Leeds comes from OpenStreetMap and is saved in the project. There is one network for walking and one for driving.
 
 ```mermaid
 flowchart LR
-  A[Start and destination] --> B[Nearest street to each]
-  B --> C[Search for the way with the lowest cost, once for each choice]
+  A[Start, destination and what matters to her] --> B[Nearest street to each end]
+  B --> C[Search for several ways, each for another aim]
   C --> D[Leave out ways that are nearly the same or much longer]
-  D --> E[Up to three options, with facts about each]
+  D --> E[Measure each way: time, past collisions, mapped infrastructure, reports]
+  E --> F[Put them in order by her weights, and show every number]
 ```
 
 In words:
 
-1. SheRoute looks for the nearest street to the start and to the destination. When one is too far from any street, or outside Peshawar, it says so and compares nothing.
-2. It searches the network with Dijkstra's method, which finds the way with the lowest total cost. What a metre costs depends on the choice:
+1. SheRoute looks for the nearest street to the start and to the destination. When one is too far from any street, or outside Leeds, it says so and compares nothing.
+2. It searches the network with Dijkstra's method, which finds the way with the lowest total cost. It does this several times, and what a metre costs is different each time:
    - **Shortest:** every metre counts the same.
    - **Infrastructure:** a metre costs more on a street without a mapped walkway and without a hospital, clinic, police station or transport stop close by. When driving, only these places count.
    - **Balanced:** the same, but half as strong.
-   - **Lower exposure:** always turned off. SheRoute does not have enough incident records for Peshawar to compare routes this way, and says so.
+   - **Fewer past collisions:** a street with past injury collisions close to it counts as longer, at most as double.
 3. Ways that look the same on a map become one option. A way that is much longer than the shortest one is left out.
-4. Each option gets its length, a time, and facts: how much of it has a mapped walkway, how much has mapped lighting, which places are close by and which public reports are near it.
+4. Each option gets a time, its length, directions, and facts: past collisions within a corridor along the way, how much of it has a mapped walkway, which places are close by and which public reports are near it.
 
-**Community reports and lighting never change the order of the routes.** They are shown next to a route. There are too few of them, and planted reports could otherwise move people from one street to another.
+### The order of the options
+
+There is no safety score. She gives each of four things a weight, from "not used" to "matters most": travel time, past road collisions, mapped infrastructure and verified community reports.
+
+1. For each thing, every option gets its **gap** to the best option of this comparison. The best one has no gap. For time and collisions, the gap is how much more the option has, as a share of the best. Half of the gap for collisions comes from all records, and half from the fatal and serious ones. For infrastructure, it is the difference between the two shares.
+2. The gap times the weight, divided by the sum of the weights, gives **points**. The option with the fewest points comes first.
+3. A small difference counts as none, because it can be chance or rounding. When the first two are very close, the page says that it is a close call.
+4. **What is not known counts for nobody.** Without the collision records, collisions do not count for any option. Community reports count only when there are enough verified ones in all of Leeds. Below that, a difference says more about who sends reports than about a street.
+
+The page shows the gap and the points of every option. The points compare these options with each other, and nothing else.
+
+**What the collisions mean.** They are injury collisions in traffic that the police recorded. A busy street has more of them because more people use it, and nobody counted how many. They say nothing about harassment and do not predict anything. The three models of the [study](#uk-road-collision-study) do not change the order: K-Means groups and unusual records are only mentioned beside a route, and the random forest is not used, because it is too weak.
+
+**Lighting never changes the order.** Too little of it is mapped. It is shown next to a route.
 
 A street whose walkway is not mapped gets half of the credit, between "yes" and "no". Walking time uses one walking speed. Driving time uses the speed limit on the map, or the average limit for that kind of road where none is mapped. It leaves out traffic.
 
@@ -42,18 +56,18 @@ How much the map knows:
 
 | Number | Value | Place in `data/geographic/manifest.json` |
 |---|---|---|
-| Pieces of street in the walking network, each direction counted | 79,282 | `counts.walk_edges` |
-| Pieces of street in the driving network, each direction counted | 60,777 | `counts.drive_edges` |
-| Share of the walking network where the map says if there is a walkway | 14.95% | `coverage.walkway` |
-| Share of the walking network where the map says if there is street lighting | 0.023% | `coverage.lit` |
-| Hospitals | 40 | `counts.hospital` |
-| Clinics | 24 | `counts.clinic` |
-| Police stations | 14 | `counts.police` |
-| Pharmacies | 20 | `counts.pharmacy` |
-| Transport stops | 133 | `counts.transport` |
-| Fire stations | 1 | `counts.fire_station` |
+| Pieces of street in the walking network, each direction counted | 180,942 | `counts.walk_edges` |
+| Pieces of street in the driving network, each direction counted | 48,843 | `counts.drive_edges` |
+| Share of the walking network where the map says if there is a walkway | 11.31% | `coverage.walkway` |
+| Share of the walking network where the map says if there is street lighting | 15.116% | `coverage.lit` |
+| Hospitals | 14 | `counts.hospital` |
+| Clinics | 23 | `counts.clinic` |
+| Police stations | 9 | `counts.police` |
+| Pharmacies | 105 | `counts.pharmacy` |
+| Transport stops | 2,125 | `counts.transport` |
+| Fire stations | 8 | `counts.fire_station` |
 
-So for most streets, the walkway is unknown, and for nearly all of them, the lighting is.
+So for most streets, both the walkway and the lighting are unknown.
 
 ## Community reports
 
@@ -83,16 +97,17 @@ Otherwise the page says: "No clear concentration in the reports. That does not m
 
 Rumi is a list of prepared questions and answers in [rumi_kb.json](../backend/content/rumi_kb.json). It is not a language model. It cannot make up an answer, and it cannot understand everything.
 
-1. First, Rumi looks for words about danger, violence or self-harm, in English, Roman Urdu, Urdu and Pashto. When it finds them, the emergency numbers come first.
+1. First, Rumi looks for words about danger, violence or self-harm, in English, Roman Urdu, Urdu and Pashto. When it finds them, the emergency numbers come first. After words about violence or self-harm, support services from the checked list follow, all of them open day and night.
 2. Otherwise it compares the message with its questions. It counts the words they share and gives rare words more weight (TF-IDF with cosine similarity).
 3. When one question is close enough, Rumi gives its answer. When one is only a little close, it asks if you meant that question.
 4. When nothing fits, it says that it does not know, and shows the emergency numbers.
+5. When she has compared routes, a question about them is answered with the numbers on her screen. The page sends these numbers with the question, without any place, and the server does not keep them.
 
 ## UK road-collision study
 
-**UK road-collision study. Not about Peshawar and not about harassment.**
+**UK road-collision study. Not about harassment or personal safety.**
 
-This is a separate piece of work about machine learning. It plays no part in routes, maps or reports. It has its own page, Risk Intelligence, and five [notebooks](../notebooks) that go through it step by step. [data/README.md](../data/README.md) describes the cleaning and every method in detail.
+This is a separate piece of work about machine learning. Its models play no part in the order of routes. SafeRoute and the Safety Map use only the records that it cleaned. It has its own page, "The three models" under Insights, and five [notebooks](../notebooks) that go through it step by step. [data/README.md](../data/README.md) describes the cleaning and every method in detail.
 
 The records are STATS19, the police records of road collisions in Great Britain in which someone was hurt.
 
@@ -114,16 +129,16 @@ The main score is **macro-F1**. It goes from zero to one, and it is high only wh
 
 | Number | Value | Place in `data/processed/ml_results.json` |
 |---|---|---|
-| Random forest: macro-F1 | 0.397 | `classifier.models.random_forest.macro_f1` |
+| Random forest: macro-F1 | 0.396 | `classifier.models.random_forest.macro_f1` |
 | Logistic regression: macro-F1 | 0.344 | `classifier.models.logistic_regression.macro_f1` |
 | Always the most common severity: macro-F1 | 0.283 | `classifier.models.majority_class.macro_f1` |
-| Random forest: balanced accuracy | 0.483 | `classifier.models.random_forest.balanced_accuracy` |
-| Logistic regression: balanced accuracy | 0.500 | `classifier.models.logistic_regression.balanced_accuracy` |
+| Random forest: balanced accuracy | 0.484 | `classifier.models.random_forest.balanced_accuracy` |
+| Logistic regression: balanced accuracy | 0.501 | `classifier.models.logistic_regression.balanced_accuracy` |
 | Always the most common severity: balanced accuracy | 0.333 | `classifier.models.majority_class.balanced_accuracy` |
 | Fatal collisions that the forest found | 36% | `classifier.models.random_forest.per_class.0.recall` |
 | Share of its "fatal" answers that were right | 6.2% | `classifier.models.random_forest.per_class.0.precision` |
 
-The comparison of the two models favours the forest a little. The forest could choose from twelve settings, and the best one was at the edge of what was tried. Logistic regression had one fixed setting.
+The comparison of the two models favours the forest a little. The forest could choose from six settings, and the best one was at the edge of what was tried. Logistic regression had one fixed setting.
 
 **The model is weak.** It is better than both simple methods on macro-F1, but it cannot reliably tell which severity the police recorded. When it says "fatal", it is nearly always wrong. Nobody should use it for a decision.
 

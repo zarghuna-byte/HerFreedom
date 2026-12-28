@@ -12,7 +12,7 @@ const BUSHRA: Account = { ...ACCOUNT, id: "account-2", email: "bushra@example.co
 const TRIP = {
   id: "trip-1",
   destination_name: "Saddar",
-  destination: { lat: 34.002, lon: 71.54 },
+  destination: { lat: 53.802, lon: -1.51 },
   expected_arrival: new Date(Date.now() + 25 * 60_000).toISOString(),
   status: "active",
   share_enabled: true,
@@ -40,7 +40,7 @@ const words = () => notice()?.querySelector("[role=alert]")?.textContent;
 const close = () => userEvent.click(screen.getByRole("button", { name: "Close this message" }));
 const aMoment = () => act(() => new Promise((resolve) => setTimeout(resolve, 30)));
 async function goTo(page: string) {
-  await userEvent.click(screen.getByRole("link", { name: page }));
+  await userEvent.click(within(screen.getByRole("navigation", { name: "Main" })).getByRole("link", { name: page }));
   await screen.findByRole("heading", { level: 1, name: page });
 }
 
@@ -110,7 +110,7 @@ test.each(PRESSES)("“$button” fails after she has left the page: every page 
   await answer(noNetwork);
   await waitFor(() => expect(words()).toBe(`${one.unclear} Open Check-in to look.`));
 
-  await goTo("Risk Intelligence");
+  await goTo("Insights");
   expect(words()).toContain(one.unclear);
   await userEvent.click(within(notice()!).getByRole("link", { name: "Open Check-in" }));
   await screen.findByRole("heading", { name: "Your trip to Saddar" });
@@ -228,7 +228,7 @@ test.each([
   ["gets no answer", noNetwork, "We do not know whether your trip started. Open Check-in to look."],
 ])("“Start trip” %s after she has left the page: every page says so", async (_, reply, text) => {
   const { hold, press, server, state } = await openApp("/app/check-in", null);
-  const saddar = { id: "node-9", kind: "suburb", name: "صدر", name_en: "Saddar", name_ur: "صدر", lat: 34.002, lon: 71.54 };
+  const saddar = { id: "node-9", kind: "suburb", name: "صدر", name_en: "Saddar", name_ur: "صدر", lat: 53.802, lon: -1.51 };
   server.answers["GET /api/places/search?q=sadd"] = () => [{ ...saddar, near_area: "Cantonment", near_place: null }];
   const answer = hold("POST /api/trips/start");
   await fillInAndStart(press);
@@ -265,14 +265,14 @@ test.each([
   await goTo("Nearby Help");
   await waitFor(() => expect(words()).toBe(`${NO_POSITION} Open Check-in to try again.`));
   await answer(() => WITH_POSITION);
-  await act(async () => phone.answer({ lat: 34, lon: 71.5 }));
+  await act(async () => phone.answer({ lat: 53.8, lon: -1.55 }));
   await aMoment();
   expect(sent()).toBe(1); // without the position
   expect(words()).toContain(NO_POSITION);
 
   await goTo("Safety Check-in");
   await press("I'm OK");
-  await act(async () => phone.answer({ lat: 34, lon: 71.5 }));
+  await act(async () => phone.answer({ lat: 53.8, lon: -1.55 }));
   await main().findByText(/your position is on the link/);
   expect(notice()).toBeNull();
 });

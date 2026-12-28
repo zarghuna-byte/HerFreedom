@@ -24,8 +24,8 @@ const facility = (id: string, values: Partial<Facility>): Facility => ({
   name: null,
   name_en: null,
   name_ur: null,
-  lat: 34.0,
-  lon: 71.5,
+  lat: 53.8,
+  lon: -1.55,
   phone: null,
   opening_hours: null,
   osm_url: `https://www.openstreetmap.org/${id.replace("-", "/")}`,
@@ -48,21 +48,21 @@ const POLICE = facility("node-1", {
   name_ur: "تھانہ تہکال",
   phone: "091 5278269",
   opening_hours: "24/7",
-  lat: 34.004,
+  lat: 53.804,
 });
-const UNNAMED = facility("way-2", { distance_m: 1234, lat: 34.006 });
+const UNNAMED = facility("way-2", { distance_m: 1234, lat: 53.806 });
 const SADDAR = {
   id: "node-9",
   kind: "suburb",
   name: "Saddar",
   name_en: null,
   name_ur: null,
-  lat: 34.002,
-  lon: 71.54,
+  lat: 53.802,
+  lon: -1.51,
   near_area: "Cantonment",
   near_place: null,
 };
-const HERE = { lat: 34.0, lon: 71.5 };
+const HERE = { lat: 53.8, lon: -1.55 };
 const ALL_BUT_TRANSPORT = ["hospital", "clinic", "pharmacy", "police", "fire_station"];
 
 const signInRequired = () =>
@@ -86,6 +86,7 @@ function stubApi({
       return signInRequired();
     }
     let reply: Reply = signInRequired();
+    if (url.pathname === "/api/support-directory") return Response.json({ services: [], note: "Checked by hand." });
     if (url.pathname === "/api/places/search") reply = [SADDAR];
     if (url.pathname === "/api/facilities/nearby" && init?.method === "POST") {
       const search: Search = JSON.parse(String(init.body));
@@ -191,7 +192,7 @@ test("the position is not in an address, the history or the storage of the brows
   const { browser, entries, fetchMock, pressLocation, router } = await openPage();
   const entriesBefore = window.history.length;
   await pressLocation();
-  act(() => browser.answer({ lat: 34.0123, lon: 71.5432 }));
+  act(() => browser.answer({ lat: 53.8123, lon: -1.5068 }));
   await entries();
   // The servers on the way write addresses to their logs.
   expect(fetchMock.mock.calls.map(([url]) => String(url)).join()).not.toMatch(/34\.0123|71\.5432/);
@@ -218,7 +219,7 @@ test.each(FAILURES)("%s: the page explains it, and the search works", async (_, 
   await searchSaddar();
   expect(await entries()).toHaveLength(2);
   expect(line(/within 2 km of Saddar/)).toBeDefined();
-  expect(asked).toMatchObject([{ point: { lat: 34.002, lon: 71.54 }, radius_m: 2000 }]);
+  expect(asked).toMatchObject([{ point: { lat: 53.802, lon: -1.51 }, radius_m: 2000 }]);
 });
 
 test.each(FAILURES)("%s: a press on the map works, and so does asking again", async (_, answer, explanation) => {
@@ -228,7 +229,7 @@ test.each(FAILURES)("%s: a press on the map works, and so does asking again", as
   pressMap();
   expect(await entries()).toHaveLength(2);
   expect(line(/within 2 km of the point you pressed/)).toBeDefined();
-  expect(asked[0]!.point.lat).toBeCloseTo(34, 2);
+  expect(asked[0]!.point.lat).toBeCloseTo(53.815, 2);
 
   await pressLocation();
   act(() => browser.answer(HERE));
@@ -262,24 +263,24 @@ test("asking again keeps the list, under the name of an earlier position, also w
   expect(asked).toHaveLength(1);
 
   await pressLocation();
-  act(() => browser.answer({ lat: 34.02, lon: 71.55 }));
+  act(() => browser.answer({ lat: 53.82, lon: -1.50 }));
   expect(await findLine(/within 2 km of your position/)).toBeDefined();
   expect(asked).toHaveLength(2);
 });
 
 test("after 10 minutes it is her earlier position with its time, and only a press asks again", async () => {
-  vi.useFakeTimers({ now: Date.parse("2026-12-14T04:21:30Z"), toFake: ["Date"] }); // 09:21 in Leeds
+  vi.useFakeTimers({ now: Date.parse("2026-12-14T09:21:30Z"), toFake: ["Date"] }); // 09:21 in Leeds
   onTestFinished(() => void vi.useRealTimers());
   const { asked, browser, entries, main, map, pressLocation, user } = await openPage();
   await pressLocation();
   act(() => browser.answer(HERE, 3400));
   await entries();
-  vi.setSystemTime(Date.parse("2026-12-14T04:31:00Z"));
+  vi.setSystemTime(Date.parse("2026-12-14T09:31:00Z"));
   await comeBackToTheTab();
   expect(line(/^2 places within 2 km of your position, closest first/)).toBeDefined();
   const topButton = main.getByRole("button", { name: "Use my location" });
 
-  vi.setSystemTime(Date.parse("2026-12-14T12:21:30Z"));
+  vi.setSystemTime(Date.parse("2026-12-14T17:21:30Z"));
   await comeBackToTheTab();
   expect(line(/^2 places within 2 km of your earlier position from 09:21, closest first/)).toBeDefined();
   expect(within(map).getByRole("img", { name: "Your earlier position from 09:21" })).toBeDefined();
@@ -303,26 +304,26 @@ test("after 10 minutes it is her earlier position with its time, and only a pres
   act(() => browser.fail(2));
   expect(line(/^2 places within 2 km of your earlier position from 09:21, closest first/)).toBeDefined();
   await user.click(topButton);
-  act(() => browser.answer({ lat: 34.02, lon: 71.55 }));
+  act(() => browser.answer({ lat: 53.82, lon: -1.50 }));
   expect(await findLine(/^2 places within 2 km of your position, closest first/)).toBeDefined();
   expect(main.getAllByRole("button", { name: "Use my location" })).toEqual([topButton]);
 });
 
 test("a list without a place also says that the position is an old one", async () => {
-  vi.useFakeTimers({ now: Date.parse("2026-12-14T18:50:00Z"), toFake: ["Date"] }); // 23:50 in Leeds
+  vi.useFakeTimers({ now: Date.parse("2026-12-14T23:50:00Z"), toFake: ["Date"] }); // 23:50 in Leeds
   onTestFinished(() => void vi.useRealTimers());
   const { browser, main, pressLocation } = await openPage({ nearby: () => [] });
   await pressLocation();
   act(() => browser.answer(HERE, 3400));
   await main.findByText(/^Nothing is on the map within 2 km/);
-  vi.setSystemTime(Date.parse("2026-12-15T04:00:00Z"));
+  vi.setSystemTime(Date.parse("2026-12-15T09:00:00Z"));
   await comeBackToTheTab();
   expect(main.getByText(/^Your earlier position from 23:50 yesterday is not exact/)).toBeDefined();
   expect(main.getAllByRole("button", { name: "Use my location" })).toHaveLength(2);
 });
 
 test("a search that failed is sent again when she comes back, but not with an old position", async () => {
-  vi.useFakeTimers({ now: Date.parse("2026-12-14T04:21:30Z"), toFake: ["Date"] });
+  vi.useFakeTimers({ now: Date.parse("2026-12-14T09:21:30Z"), toFake: ["Date"] });
   onTestFinished(() => void vi.useRealTimers());
   const { asked, browser, main, pressLocation, user } = await openPage({ nearby: () => new Response("", { status: 500 }) });
   await pressLocation();
@@ -332,7 +333,7 @@ test("a search that failed is sent again when she comes back, but not with an ol
   await waitFor(() => expect(asked).toHaveLength(2));
   await main.findByRole("button", { name: "Try again" });
 
-  vi.setSystemTime(Date.parse("2026-12-14T12:21:30Z"));
+  vi.setSystemTime(Date.parse("2026-12-14T17:21:30Z"));
   await comeBackToTheTab();
   await act(async () => void window.dispatchEvent(new Event("online")));
   expect(asked).toHaveLength(2);
@@ -362,7 +363,7 @@ test("an entry that she marks while the browser is asking is not named once it i
   await entries();
   await pressLocation();
   await user.click(main.getByRole("button", { name: "Show Tehkal Police Station on the map" }));
-  act(() => browser.answer({ lat: 34.02, lon: 71.58 }));
+  act(() => browser.answer({ lat: 53.82, lon: -1.47 }));
   await main.findByRole("article", { name: "Hospital (no name on the map)" });
   expect(main.queryByText(/^Marked on the map:/)).toBeNull();
 });
@@ -384,7 +385,7 @@ test("a rough position says so again above the list, and the map shows how rough
   expect(main.getByText(/distances can be wrong by about 3\.4 km/)).toBeDefined();
   expect(circle()).not.toBeNull();
 
-  act(() => browser.answer({ lat: 34.001, lon: 71.501 }, 30));
+  act(() => browser.answer({ lat: 53.801, lon: -1.549 }, 30));
   expect(await findLine(/of your position/)).toBeDefined();
   expect(main.queryByText(/distances can be wrong/)).toBeNull();
 
@@ -451,7 +452,7 @@ test("a press keeps the zoom that she chose. A search and a found position bring
 test("the map shows the whole circle of a rough position, and goes back to its zoom afterwards", async () => {
   const { entries, findHer, main, pressMap, searchSaddar, user, zoom } = await openStillPage();
   await findHer(3400);
-  expect(zoom()).toBe(12); // at 13, the circle is larger than the map
+  expect(zoom()).toBe(11); // at 12, the circle is larger than the map
   await findHer(20);
   expect(zoom()).toBe(13);
 
@@ -679,7 +680,7 @@ test.each(WAYS_TO_LOAD_AGAIN)("the focus goes to the heading of the list when %s
   await loadAgain(button);
   const heading = main.getByRole("heading", { name: "Listed places" });
   await waitFor(() => expect(document.activeElement).toBe(heading));
-  const told = () => main.getAllByRole("status").map((status) => status.textContent).filter(Boolean);
+  const told = () => main.getAllByRole("status").map((status) => status.textContent).filter((text) => text && text !== "0 services");
   expect(told()).toEqual(["Loading nearby places"]);
   await act(async () => finish([POLICE]));
   expect(await entries()).toHaveLength(1);

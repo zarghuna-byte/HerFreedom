@@ -9,7 +9,7 @@ from backend.schemas.common import CONTROL
 
 WORD = rf"[^@\s{CONTROL}]+"
 
-# SheRoute sends no email, so this only catches typing mistakes.
+# This only catches typing mistakes. SheRoute does not check that an address exists.
 Email = Annotated[
     str,
     StringConstraints(strip_whitespace=True, to_lower=True, max_length=254, pattern=rf"^{WORD}@{WORD}\.{WORD}$"),

@@ -1,6 +1,6 @@
 """Compares the numbers of a notebook with the saved results of the study.
 
-UK road-collision study. Not about Peshawar and not about harassment.
+UK road-collision study. Not about harassment or personal safety.
 """
 
 import json

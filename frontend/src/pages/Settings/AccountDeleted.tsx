@@ -22,7 +22,7 @@ export function AccountDeleted() {
       </p>
       <p>You can go on using SheRoute without an account.</p>
       <Link to="/app" className={buttonClass("primary")}>
-        Open Command Center
+        Open the Dashboard
       </Link>
     </div>
   );

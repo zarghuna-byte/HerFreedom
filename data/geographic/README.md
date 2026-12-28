@@ -1,6 +1,6 @@
-# Peshawar map snapshot
+# Leeds map snapshot
 
-**© OpenStreetMap contributors.** The files in this folder, and the street picture `frontend/src/content/peshawar-streets.svg`, are made from [OpenStreetMap](https://www.openstreetmap.org/copyright) data. The data is available under the [Open Database License (ODbL) 1.0](https://opendatacommons.org/licenses/odbl/1-0/). If you share a changed version of this data, credit OpenStreetMap contributors and use the same licence. A page that shows this data must show the credit too.
+**© OpenStreetMap contributors.** The files in this folder, and the street picture `frontend/src/content/leeds-streets.svg`, are made from [OpenStreetMap](https://www.openstreetmap.org/copyright) data. The data is available under the [Open Database License (ODbL) 1.0](https://opendatacommons.org/licenses/odbl/1-0/). If you share a changed version of this data, credit OpenStreetMap contributors and use the same licence. A page that shows this data must show the credit too.
 
 ## Files
 
@@ -33,7 +33,7 @@ Most streets have no mapped lighting and no mapped sidewalk. `unknown` means tha
 ## What we changed
 
 - Roads closed to the public and the bus-only road of the BRT are left out.
-- Only the largest connected part of each network is kept. This drops some real roads, so **the network is not complete**. For example, part of the Peshawar Northern Bypass is missing from the driving network, because the map shows the bridges at both ends of that part as under construction.
+- Only the largest connected part of each network is kept. This drops some real roads, so **the network is not complete**. For example, a road that is cut off by the edge of the area can be missing from the driving network, because the map shows the bridges at both ends of that part as under construction.
 - Pieces of road between two junctions are joined. When the pieces disagree, `walkway` and `lit` become `unknown`.
 - A facility mapped as an area gets one point inside the area.
 - A real place that is mapped twice with the same kind appears once. A place that is mapped twice with different kinds, such as a bank and its cash machine, can still appear twice.

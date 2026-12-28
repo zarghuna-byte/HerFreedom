@@ -110,7 +110,7 @@ The explorer serves at most 2,000 rows per request, in a repeatable shuffled ord
 
 The question is which severity the police recorded: fatal, serious or slight. It is not about how risky a place or a person is.
 
-- **Years.** The models learn from 2021 to 2023. The scores on 2024 choose the settings of the random forest. 2025 is used only to score the finished models; it is held out from training and tuning.
+- **Years.** The models learn from 2021 to 2023. The scores on 2024 choose the settings of the random forest. 2025 is used only to score the finished models: 2025 was held out for the final evaluation.
 - **Comparison.** The random forest stands beside two simple methods that read the same inputs: logistic regression, and always giving the most common severity.
 - **Missing values.** The main models fill a missing value with the most common value from 2021 to 2023, so that a blank is not a clue. A side check keeps "missing" as a category of its own. Its result is saved under `blanks_kept` and never replaces the main one.
 

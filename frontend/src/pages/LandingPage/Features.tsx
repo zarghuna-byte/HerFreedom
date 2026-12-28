@@ -28,12 +28,12 @@ const GROUPS: { title: string; modules: Module[] }[] = [
     modules: [
       {
         to: "/app/map",
-        text: "Approved community reports, public places and mapped walkways on one map. Filter the reports by type, month and time of day.",
+        text: "Approved community reports, public places, mapped walkways and past road collisions on one map. Filter the reports by type, month and time of day.",
         limit: "SheRoute looks for patterns only from 30 public reports, and it may find none.",
       },
       {
         to: "/app",
-        text: "Your starting page, with the city map, the latest approved reports, and your trip if you have started one.",
+        text: "Your starting page. Type where you are going, and see your trip if you have started one.",
         limit: "Trips and saved routes need an account.",
       },
     ],
@@ -44,11 +44,11 @@ const GROUPS: { title: string; modules: Module[] }[] = [
       {
         to: "/app/check-in",
         text: "Set an arrival time, check in on the way, and send a link to your trip to someone you trust, from your own phone.",
-        limit: "Alerts are simulated. Nobody is contacted.",
+        limit: "SheRoute can send one email if you are late, but only where email is set up. It is not an emergency service.",
       },
       {
         to: "/app/help",
-        text: "Hospitals, clinics, police stations, pharmacies and bus stops near a point you choose, with directions.",
+        text: "Support services for women, each checked against its own page. Also hospitals, police and bus stops near a point you choose.",
         limit: "A listed place is not a confirmed refuge. Call ahead when you can.",
       },
     ],

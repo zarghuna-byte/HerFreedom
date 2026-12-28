@@ -21,7 +21,7 @@ test("a map that arrives after a rough position shows the whole circle", async (
   stubMe("guest");
   const { user } = renderApp("/app/help");
   await user.click(await screen.findByRole("button", { name: "Use my location" }));
-  act(() => browser.answer({ lat: 34, lon: 71.5 }, 15_000));
+  act(() => browser.answer({ lat: 53.8, lon: -1.55 }, 15_000));
 
   file.arrive();
   const map = await screen.findByRole("region", { name: "Map of nearby help" }, { timeout: 5000 });

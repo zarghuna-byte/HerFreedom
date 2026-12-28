@@ -16,9 +16,9 @@ from backend.schemas.trips import TripStart
 from backend.services import auth_service, housekeeping, trip_service
 from backend.tests.test_auth import count, delete_account, register
 
-BAZAAR = {"lat": 34.0086, "lon": 71.5785}
-ON_THE_WAY = {"lat": 34.0011, "lon": 71.5402}
-FURTHER_ON = {"lat": 34.0052, "lon": 71.5613}
+BAZAAR = {"lat": 53.8086, "lon": -1.4715}
+ON_THE_WAY = {"lat": 53.8011, "lon": -1.5098}
+FURTHER_ON = {"lat": 53.8052, "lon": -1.4887}
 LONDON = {"lat": 51.5, "lon": -0.1}
 NO_MESSAGE = "Demo: no message was sent."
 ORIGIN = "http://localhost:8010"
@@ -85,7 +85,7 @@ def history(browser):
     return response.json()
 
 
-def add_contact(browser, name="Sana", phone="0301 2345678"):
+def add_contact(browser, name="Sana", phone="07700 900123"):
     response = browser.post("/api/contacts", json={"name": name, "phone": phone})
     assert response.status_code == 201
     return response.json()
@@ -150,13 +150,13 @@ def test_there_is_no_current_trip_before_the_start(her):
 
 
 def test_a_trip_past_midnight(her, start, clock):
-    clock.now = datetime(2026, 1, 15, 18, 50, tzinfo=UTC)  # 23:50 in Peshawar
-    response = start(expected_arrival="2026-01-16T00:20:00+05:00")
+    clock.now = datetime(2026, 1, 15, 23, 50, tzinfo=UTC)  # 23:50 in Leeds
+    response = start(expected_arrival="2026-01-16T00:20:00+00:00")
     assert response.status_code == 201
-    assert response.json()["expected_arrival"] == "2026-01-15T19:20:00Z"
-    clock.now = datetime(2026, 1, 15, 19, 19, 59, tzinfo=UTC)
+    assert response.json()["expected_arrival"] == "2026-01-16T00:20:00Z"
+    clock.now = datetime(2026, 1, 16, 0, 19, 59, tzinfo=UTC)
     assert current(her)["status"] == "active"
-    clock.now = datetime(2026, 1, 15, 19, 20, tzinfo=UTC)
+    clock.now = datetime(2026, 1, 16, 0, 20, tzinfo=UTC)
     assert current(her)["status"] == "overdue"
 
 
@@ -183,7 +183,7 @@ def test_a_trip_may_take_24_hours(start, clock):
     assert start(expected_arrival=(clock.now + DAY).isoformat()).status_code == 201
 
 
-def test_a_destination_outside_peshawar_is_refused(start, db):
+def test_a_destination_outside_leeds_is_refused(start, db):
     assert_error(start(destination=LONDON), 422, "outside_area")
     assert count(db, Trip) == 0
 
@@ -384,7 +384,7 @@ def test_check_in_refuses_a_point_that_is_not_on_earth(her, start, change):
 def test_check_in_refuses_a_point_that_is_not_a_number(her, start):
     start(share_enabled=True, share_location=True)
     for number in ("NaN", "Infinity"):
-        body = f'{{"location": {{"lat": {number}, "lon": 71.5}}}}'
+        body = f'{{"location": {{"lat": {number}, "lon": -1.55}}}}'
         response = her.post("/api/trips/checkin", content=body, headers={"Content-Type": "application/json"})
         assert_error(response, 422, "invalid_input")
 
@@ -658,7 +658,7 @@ def test_the_alert_is_recorded_15_minutes_after_the_arrival_time(her, start_with
     assert current(her)["demo_notification"] is None
     clock.now += timedelta(seconds=1)
     keep_house()
-    notice = {"message": NO_MESSAGE, "recorded_at": "2026-01-15T08:15:00Z"}
+    notice = {"message": NO_MESSAGE, "recorded_at": "2026-01-15T08:15:00Z", "status": "not_sent"}
     assert current(her)["demo_notification"] == notice
     clock.now += MINUTE
     keep_house()
@@ -721,7 +721,7 @@ def test_a_later_arrival_time_moves_the_alert(her, start_with_alert, db, clock, 
 
 def test_a_contact_id_that_is_not_real_text_is_refused(her, start):
     body = '{"contact_id": "\\ud800", "destination_name": "Khyber Bazaar", "expected_arrival": "2026-01-15T08:00:00Z",'
-    body += ' "destination": {"lat": 34.0086, "lon": 71.5785}}'
+    body += ' "destination": {"lat": 53.8086, "lon": -1.4715}}'
     response = her.post("/api/trips/start", content=body, headers={"Content-Type": "application/json"})
     assert_error(response, 422, "invalid_input")
 
@@ -809,14 +809,14 @@ def test_an_old_trip_is_deleted_also_when_the_app_was_off(start, db, clock, keep
 
 def test_contacts(her):
     sana = add_contact(her)
-    assert sana | {"id": ""} == {"id": "", "name": "Sana", "phone": "+923012345678"}
+    assert sana | {"id": ""} == {"id": "", "name": "Sana", "phone": "+447700900123", "email": None}
     amna = add_contact(her, name="  Amna ", phone=None)
     assert (amna["name"], amna["phone"]) == ("Amna", None)
     assert her.get("/api/contacts").json() == [amna, sana]
 
-    changed = her.put(f"/api/contacts/{sana['id']}", json={"name": "Sana K", "phone": "+44 7700 900123"})
+    changed = her.put(f"/api/contacts/{sana['id']}", json={"name": "Sana K", "phone": "+44 7700 900124", "email": " Sana@Example.org "})
     assert changed.status_code == 200
-    assert changed.json() == {"id": sana["id"], "name": "Sana K", "phone": "+447700900123"}
+    assert changed.json() == {"id": sana["id"], "name": "Sana K", "phone": "+447700900124", "email": "sana@example.org"}
     assert her.delete(f"/api/contacts/{amna['id']}").status_code == 204
     assert her.get("/api/contacts").json() == [changed.json()]
 
@@ -824,12 +824,12 @@ def test_contacts(her):
 @pytest.mark.parametrize(
     "typed, stored",
     [
-        ("0301 2345678", "+923012345678"),
-        ("0301-2345678", "+923012345678"),
-        ("(091) 9211234", "+92919211234"),
+        ("07700 900123", "+447700900123"),
+        ("07700-900123", "+447700900123"),
+        ("(0113) 496 0000", "+441134960000"),
         ("+92 301 2345678", "+923012345678"),
         ("0092 301 2345678", "+923012345678"),
-        ("۰۳۰۱ ۲۳۴۵۶۷۸", "+923012345678"),
+        ("۰۷۷۰۰ ۹۰۰۱۲۳", "+447700900123"),
         ("\u202a+92\u00a0301\u20112345678\u202c", "+923012345678"),  # pasted from a phone's contact list
         ("+1 (202) 555-0123", "+12025550123"),
         ("", None),
@@ -843,8 +843,8 @@ def test_phone_numbers_are_stored_in_one_form(her, typed, stored):
 
 @pytest.mark.parametrize(
     "typed",
-    ["1122", "hello", "0301 234567", "0301 23456789", "3012345678", "0301 2345678 home", "+", "+92 0301 2345678",
-     "+0 301 2345678", "+1234567890123456", "0301+2345678", "x" * 500, 3012345678],
+    ["1122", "hello", "07700 9001", "07700 9001234", "7700900123", "07700 900123 home", "+", "+44 07700 900123",
+     "+0 301 2345678", "+1234567890123456", "0770+0900123", "x" * 500, 3012345678],
 )
 def test_what_cannot_be_a_phone_number_is_refused(her, db, typed):
     contact = add_contact(her)

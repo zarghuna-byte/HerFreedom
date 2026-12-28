@@ -1,0 +1,2024 @@
+{
+ "source": "ONS Crime Survey for England and Wales harassment tables",
+ "geography": "England and Wales",
+ "period": "Year ending March 2026",
+ "unit": "Survey prevalence estimates (%) and unweighted bases",
+ "tables": {
+  "Table 1": {
+   "title": "Table 1: Prevalence of harassment experienced in the last year among people aged 16 and over, by type and personal characteristics",
+   "rows": [
+    [
+     "Table 1: Prevalence of harassment experienced in the last year among people aged 16 and over, by type and personal characteristics",
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     "England and Wales, year ending March 2026  [note 1][note 2] [note 3]",
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     "This worksheet contains one table. Some cells refer to notes which can be found on the Notes worksheet.",
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     "Link to Notes page",
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     "Some shorthand is used in this table. [u] denotes that data are not reported because the unweighted base is fewer than 50 and [c] denotes suppressed figures for CSEW estimates because of disclosure constraints.",
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     "Link to Table of contents",
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     "Source: Crime Survey for England and Wales from the Office for National Statistics",
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     "Personal characteristic [note 4]",
+     "Personal characteristics breakdown",
+     "Experience of non-sexual harassment [note 5]",
+     "Experience of sexual harassment [note 6]",
+     "Experience of any harassment [note 7]",
+     "Unweighted base - number of people aged 16 and over [note 8]",
+     null,
+     null
+    ],
+    [
+     "All people aged 16 and over",
+     "All people",
+     7.845580907815434,
+     3.8780273990555236,
+     10.013014087993975,
+     31222,
+     null,
+     null
+    ],
+    [
+     "Age",
+     "16 to 24",
+     12.005533487072917,
+     9.910657361620048,
+     16.794205828942,
+     1688,
+     null,
+     null
+    ],
+    [
+     "Age",
+     "25 to 34",
+     10.029307001601119,
+     5.5567747548315,
+     13.121927422808598,
+     4214,
+     null,
+     null
+    ],
+    [
+     "Age",
+     "35 to 44",
+     7.879883361484059,
+     3.1083828034648993,
+     9.818315815355295,
+     5436,
+     null,
+     null
+    ],
+    [
+     "Age",
+     "45 to 54",
+     8.185947697856811,
+     2.9267932586878027,
+     9.715841973896863,
+     4443,
+     null,
+     null
+    ],
+    [
+     "Age",
+     "55 to 64",
+     8.170470370425893,
+     2.8890015534541607,
+     10.022060414093819,
+     5280,
+     null,
+     null
+    ],
+    [
+     "Age",
+     "65 to 74",
+     4.9795685096710525,
+     1.9058535828005607,
+     6.224502446413929,
+     5109,
+     null,
+     null
+    ],
+    [
+     "Age",
+     "75 years and over",
+     2.5210088254317187,
+     0.9580360083129901,
+     3.209170130416451,
+     5052,
+     null,
+     null
+    ],
+    [
+     "Males",
+     "Males",
+     6.728569783677878,
+     1.8019919569742784,
+     7.88551405616715,
+     15012,
+     null,
+     null
+    ],
+    [
+     "Males",
+     "16 to 24",
+     10.333790704261677,
+     3.714648330865745,
+     12.071771159622802,
+     843,
+     null,
+     null
+    ],
+    [
+     "Males",
+     "25 to 34",
+     7.623297940409382,
+     1.9155784541569163,
+     8.924344748541605,
+     1969,
+     null,
+     null
+    ],
+    [
+     "Males",
+     "35 to 44",
+     7.214988817890447,
+     1.6324756695884517,
+     8.29954314222119,
+     2602,
+     null,
+     null
+    ],
+    [
+     "Males",
+     "45 to 54",
+     6.915393613205749,
+     1.6656221225569654,
+     7.947011908913586,
+     2139,
+     null,
+     null
+    ],
+    [
+     "Males",
+     "55 to 64",
+     7.039281842038117,
+     1.4984306114466805,
+     8.056602584978563,
+     2595,
+     null,
+     null
+    ],
+    [
+     "Males",
+     "65 to 74",
+     4.404842922048586,
+     1.0829930704107436,
+     5.343029066247458,
+     2496,
+     null,
+     null
+    ],
+    [
+     "Males",
+     "75 years and over",
+     2.1299347978076786,
+     1.0334718657336095,
+     3.108550768840262,
+     2368,
+     null,
+     null
+    ],
+    [
+     "Females",
+     "Females",
+     8.92613002793649,
+     5.8862959346781,
+     12.071067260224451,
+     16210,
+     null,
+     null
+    ],
+    [
+     "Females",
+     "16 to 24",
+     13.77809941833392,
+     16.480348961683028,
+     21.80145149706126,
+     845,
+     null,
+     null
+    ],
+    [
+     "Females",
+     "25 to 34",
+     12.517900740055259,
+     9.322952721697831,
+     17.463589359297824,
+     2245,
+     null,
+     null
+    ],
+    [
+     "Females",
+     "35 to 44",
+     8.532579185484863,
+     4.557002175388995,
+     11.309223796045588,
+     2834,
+     null,
+     null
+    ],
+    [
+     "Females",
+     "45 to 54",
+     9.425676539302998,
+     4.157366793768919,
+     11.441757992481081,
+     2304,
+     null,
+     null
+    ],
+    [
+     "Females",
+     "55 to 64",
+     9.25005588214608,
+     4.21630240278763,
+     11.897857191518789,
+     2685,
+     null,
+     null
+    ],
+    [
+     "Females",
+     "65 to 74",
+     5.511436296528644,
+     2.6670812262807533,
+     7.040243568751071,
+     2613,
+     null,
+     null
+    ],
+    [
+     "Females",
+     "75 years and over",
+     2.844761089946329,
+     0.8955527662253439,
+     3.292468288471657,
+     2684,
+     null,
+     null
+    ],
+    [
+     "Ethnic group",
+     "White",
+     7.843512789151556,
+     4.115635223736388,
+     10.181645847976522,
+     25912,
+     null,
+     null
+    ],
+    [
+     "Ethnic group",
+     "   English/Welsh/Scottish/Northern Irish/British",
+     7.746700910851962,
+     4.177874219523059,
+     10.146078008832024,
+     23589,
+     null,
+     null
+    ],
+    [
+     "Ethnic group",
+     "   Irish",
+     10.518288097759818,
+     3.6344762414401077,
+     13.070199109105898,
+     245,
+     null,
+     null
+    ],
+    [
+     "Ethnic group",
+     "   Gypsy or Irish Traveller",
+     "[u]",
+     "[u]",
+     "[u]",
+     16,
+     null,
+     null
+    ],
+    [
+     "Ethnic group",
+     "   Any other white background",
+     8.550274159065387,
+     3.5441379308818486,
+     10.239546617760851,
+     2062,
+     null,
+     null
+    ],
+    [
+     "Ethnic group",
+     "Mixed/Multiple",
+     14.321592163121155,
+     7.865226870032445,
+     18.352390591580438,
+     524,
+     null,
+     null
+    ],
+    [
+     "Ethnic group",
+     "   White and Black Caribbean",
+     12.211902927234314,
+     11.667147033593738,
+     19.449185295037246,
+     146,
+     null,
+     null
+    ],
+    [
+     "Ethnic group",
+     "   White and Black African",
+     12.769118118847311,
+     2.9663042543834197,
+     13.959419255991138,
+     99,
+     null,
+     null
+    ],
+    [
+     "Ethnic group",
+     "   White and Asian",
+     10.263218396044993,
+     6.631984488373825,
+     13.162008681139078,
+     126,
+     null,
+     null
+    ],
+    [
+     "Ethnic group",
+     "   Any other Mixed/Multiple ethnic background",
+     20.31552373472819,
+     8.81717519627786,
+     24.4486571535748,
+     153,
+     null,
+     null
+    ],
+    [
+     "Ethnic group",
+     "Asian/Asian British",
+     6.636018045862663,
+     1.8795354183850634,
+     7.718378535065791,
+     2831,
+     null,
+     null
+    ],
+    [
+     "Ethnic group",
+     "   Indian",
+     6.634386159371224,
+     1.8971225398761817,
+     7.8350540111821285,
+     1110,
+     null,
+     null
+    ],
+    [
+     "Ethnic group",
+     "   Pakistani",
+     7.430709547189342,
+     2.267293563202925,
+     8.163203580915814,
+     605,
+     null,
+     null
+    ],
+    [
+     "Ethnic group",
+     "   Bangladeshi",
+     6.788771703067256,
+     1.0779045090745591,
+     7.66325885986458,
+     253,
+     null,
+     null
+    ],
+    [
+     "Ethnic group",
+     "   Chinese",
+     7.417582312475615,
+     1.0745230373912507,
+     7.917585499106852,
+     282,
+     null,
+     null
+    ],
+    [
+     "Ethnic group",
+     "   Any other Asian background",
+     5.281631283170514,
+     2.1419228805374155,
+     6.897968405006336,
+     581,
+     null,
+     null
+    ],
+    [
+     "Ethnic group",
+     "Black/African/Caribbean/Black British",
+     7.823404727274342,
+     4.118159521540757,
+     9.705654517159836,
+     1438,
+     null,
+     null
+    ],
+    [
+     "Ethnic group",
+     "   African",
+     7.707256561680919,
+     3.442279624226051,
+     9.899611495279931,
+     1066,
+     null,
+     null
+    ],
+    [
+     "Ethnic group",
+     "   Caribbean",
+     9.743339827093827,
+     6.774756641266042,
+     10.505709185199825,
+     252,
+     null,
+     null
+    ],
+    [
+     "Ethnic group",
+     "   Any other Black/African/Caribbean background",
+     4.817909803398335,
+     4.891827742189191,
+     6.132845982952547,
+     120,
+     null,
+     null
+    ],
+    [
+     "Ethnic group",
+     "Other ethnic group",
+     9.847069849269847,
+     2.3077407528192464,
+     10.676696018355688,
+     437,
+     null,
+     null
+    ],
+    [
+     "Ethnic group",
+     "   Arab",
+     16.104868070439355,
+     2.5447021585606024,
+     16.44603305463538,
+     155,
+     null,
+     null
+    ],
+    [
+     "Ethnic group",
+     "   Any other ethnic group",
+     6.726724554926559,
+     2.1895839537002386,
+     7.799913636377364,
+     282,
+     null,
+     null
+    ],
+    [
+     "Country of birth",
+     "Born in the UK",
+     7.89591744495329,
+     4.205847319069821,
+     10.282100357958438,
+     24806,
+     null,
+     null
+    ],
+    [
+     "Country of birth",
+     "Not born in the UK",
+     7.7317440714939885,
+     2.7913063926044956,
+     9.164457840994642,
+     6319,
+     null,
+     null
+    ],
+    [
+     "Marital status",
+     "Married/civil partnered",
+     6.134926749942002,
+     2.0633182956166656,
+     7.467113963298696,
+     13728,
+     null,
+     null
+    ],
+    [
+     "Marital status",
+     "Cohabiting",
+     9.985665529284825,
+     5.607712450887972,
+     13.107045985289744,
+     2685,
+     null,
+     null
+    ],
+    [
+     "Marital status",
+     "Single",
+     10.473804431183929,
+     6.847751026518188,
+     13.94308731675413,
+     8283,
+     null,
+     null
+    ],
+    [
+     "Marital status",
+     "Separated",
+     11.23991585124479,
+     5.705653108389438,
+     13.537748752366708,
+     696,
+     null,
+     null
+    ],
+    [
+     "Marital status",
+     "Divorced/legally dissolved partnership",
+     10.226007914325082,
+     4.364038061357931,
+     12.747529325166328,
+     2665,
+     null,
+     null
+    ],
+    [
+     "Marital status",
+     "Widowed",
+     3.1272822518244365,
+     1.361028346589827,
+     4.190428070997419,
+     2979,
+     null,
+     null
+    ],
+    [
+     "Respondent's employment status",
+     "In employment",
+     8.751697891713121,
+     4.2662329352816295,
+     11.20209133940703,
+     17296,
+     null,
+     null
+    ],
+    [
+     "Respondent's employment status",
+     "Unemployed",
+     17.55833786033615,
+     9.276703030161707,
+     20.65624657881344,
+     421,
+     null,
+     null
+    ],
+    [
+     "Respondent's employment status",
+     "Economically inactive",
+     5.867833872473996,
+     2.9734793697489894,
+     7.513255922761047,
+     13439,
+     null,
+     null
+    ],
+    [
+     "Respondent's employment status",
+     "Economically inactive: Student",
+     9.175305065578337,
+     7.225828780983111,
+     12.745621116554084,
+     624,
+     null,
+     null
+    ],
+    [
+     "Respondent's employment status",
+     "Economically inactive: Looking after family/home",
+     6.6159576914090055,
+     3.0425041744179055,
+     8.190866806426076,
+     1061,
+     null,
+     null
+    ],
+    [
+     "Respondent's employment status",
+     "Economically inactive: Long-term/temporarily sick/ill",
+     11.598793702521364,
+     4.835174022128609,
+     13.933192462311325,
+     1873,
+     null,
+     null
+    ],
+    [
+     "Respondent's employment status",
+     "Economically inactive: Retired",
+     3.665940588952124,
+     1.537691262534372,
+     4.755517091312796,
+     9435,
+     null,
+     null
+    ],
+    [
+     "Respondent's employment status",
+     "Economically inactive: Other inactive",
+     9.944251459907914,
+     5.611838799955873,
+     12.060886514976087,
+     446,
+     null,
+     null
+    ],
+    [
+     "Respondent's occupation",
+     "Managerial and professional occupations",
+     8.636333393552,
+     3.884248106641885,
+     11.00804045131765,
+     11749,
+     null,
+     null
+    ],
+    [
+     "Respondent's occupation",
+     "Intermediate occupations",
+     6.66249937022099,
+     3.483066744635723,
+     8.938629489526543,
+     6724,
+     null,
+     null
+    ],
+    [
+     "Respondent's occupation",
+     "Routine and manual occupations",
+     6.77605716626588,
+     3.142866507239744,
+     8.297870118874073,
+     10017,
+     null,
+     null
+    ],
+    [
+     "Respondent's occupation",
+     "Never worked and long-term unemployed",
+     6.955521177328564,
+     1.8050557779804897,
+     7.904809048448788,
+     1141,
+     null,
+     null
+    ],
+    [
+     "Respondent's occupation",
+     "Full-time students",
+     11.713045262014015,
+     8.635920230878284,
+     15.625575135730298,
+     1182,
+     null,
+     null
+    ],
+    [
+     "Respondent's occupation",
+     "Not classified",
+     5.744927202375112,
+     2.5769047737027533,
+     6.8714993539398215,
+     409,
+     null,
+     null
+    ],
+    [
+     "Highest qualification",
+     "Degree or diploma",
+     9.0370721221503,
+     4.413062378466997,
+     11.553896957025406,
+     14846,
+     null,
+     null
+    ],
+    [
+     "Highest qualification",
+     "Apprenticeship or A/AS level",
+     8.9872670192433,
+     5.0973229115390755,
+     11.52752978094256,
+     5032,
+     null,
+     null
+    ],
+    [
+     "Highest qualification",
+     "O level/GCSE",
+     6.8777455355249435,
+     3.15344548145038,
+     8.748366151659543,
+     4828,
+     null,
+     null
+    ],
+    [
+     "Highest qualification",
+     "Other",
+     4.6582220764768785,
+     2.043663550290282,
+     5.820620969839394,
+     1540,
+     null,
+     null
+    ],
+    [
+     "Highest qualification",
+     "None",
+     3.669174194425777,
+     1.6207485370430816,
+     4.682513987219263,
+     4754,
+     null,
+     null
+    ],
+    [
+     "Disability [note 9]",
+     "Disabled",
+     12.08488660146563,
+     6.636746630069588,
+     15.218607674844678,
+     7806,
+     null,
+     null
+    ],
+    [
+     "Disability [note 9]",
+     "Not disabled",
+     6.740250675564446,
+     3.1642441490347113,
+     8.657367247810285,
+     23268,
+     null,
+     null
+    ],
+    [
+     "Receiving care at home [note 10]",
+     "Receives care",
+     11.559913317375479,
+     5.258073920041083,
+     13.795793160378489,
+     2343,
+     null,
+     null
+    ],
+    [
+     "Receiving care at home [note 10]",
+     "Does not receive care",
+     7.979645824608136,
+     4.357585421870056,
+     10.213550115568358,
+     12011,
+     null,
+     null
+    ],
+    [
+     "Religion",
+     "No religion",
+     8.986123976490495,
+     5.3547886717531705,
+     11.940509801688473,
+     12749,
+     null,
+     null
+    ],
+    [
+     "Religion",
+     "Christian",
+     6.839415430894728,
+     2.9538251527444204,
+     8.568811472308159,
+     15265,
+     null,
+     null
+    ],
+    [
+     "Religion",
+     "Buddhist",
+     4.520131219660992,
+     4.400722712542039,
+     7.0735144007897555,
+     199,
+     null,
+     null
+    ],
+    [
+     "Religion",
+     "Hindu",
+     6.052448357593388,
+     1.8398652693508397,
+     7.126324549999313,
+     632,
+     null,
+     null
+    ],
+    [
+     "Religion",
+     "Jewish",
+     12.424812895271593,
+     1.3953730932375563,
+     12.424812895271593,
+     135,
+     null,
+     null
+    ],
+    [
+     "Religion",
+     "Muslim",
+     7.072258329549944,
+     1.928840242405975,
+     8.12725501201907,
+     1668,
+     null,
+     null
+    ],
+    [
+     "Religion",
+     "Sikh",
+     8.610780978180454,
+     "[c]",
+     9.146738634468608,
+     185,
+     null,
+     null
+    ],
+    [
+     "Religion",
+     "Other",
+     17.91262051299581,
+     11.007782694969192,
+     20.7810476743631,
+     198,
+     null,
+     null
+    ],
+    [
+     "Sexual orientation [note 11]",
+     "Heterosexual/straight",
+     7.40628219568745,
+     3.535802992502511,
+     9.481453780856684,
+     26556,
+     null,
+     null
+    ],
+    [
+     "Sexual orientation [note 11]",
+     "Gay/Lesbian",
+     21.47318801490077,
+     8.302135774997785,
+     24.321418984634043,
+     504,
+     null,
+     null
+    ],
+    [
+     "Sexual orientation [note 11]",
+     "Bisexual",
+     22.2069161110818,
+     17.78445265537212,
+     29.511327721568147,
+     592,
+     null,
+     null
+    ],
+    [
+     "Sexual orientation [note 11]",
+     "Other",
+     10.004983692504696,
+     19.573158059621882,
+     25.00963402601234,
+     149,
+     null,
+     null
+    ],
+    [
+     "Gender identity [note 12]",
+     "Gender identity the same as sex registered at birth",
+     8.091026264614044,
+     4.163054253220906,
+     10.4325624247895,
+     26299,
+     null,
+     null
+    ],
+    [
+     "Gender identity [note 12]",
+     "Gender identity different from sex registered at birth",
+     21.437401323146126,
+     19.65277857534505,
+     33.350688193731905,
+     160,
+     null,
+     null
+    ],
+    [
+     "Experiences of homelessness",
+     "Have ever experienced homelessness",
+     20.574460234127336,
+     9.422308141215172,
+     23.903847538819065,
+     1703,
+     null,
+     null
+    ],
+    [
+     "Experiences of homelessness",
+     "Have not experienced homelessness",
+     7.310370240509135,
+     3.6483551120721636,
+     9.432744551608147,
+     29427,
+     null,
+     null
+    ],
+    [
+     "Experiences of homelessness",
+     "Have experienced homelessness in the last 12 months",
+     19.419063974072543,
+     12.395018512079215,
+     21.29165322187945,
+     129,
+     null,
+     null
+    ],
+    [
+     "Experiences of homelessness",
+     "Have not experienced homelessness in the last 12 months",
+     7.831316223011543,
+     3.8654753799423918,
+     10.004830823302058,
+     31001,
+     null,
+     null
+    ],
+    [
+     "Experiences of care as a child [note 13]",
+     "Have experienced care",
+     19.87388547536893,
+     7.682036495420438,
+     22.769957002595753,
+     488,
+     null,
+     null
+    ],
+    [
+     "Experiences of care as a child [note 13]",
+     "Have not experienced care",
+     7.709091916891075,
+     3.840640727618876,
+     9.873992904023046,
+     30641,
+     null,
+     null
+    ],
+    [
+     "Hours out of home on an average weekday",
+     "Less than 3 hours",
+     6.155877043407722,
+     2.844408559543166,
+     7.9608662870065485,
+     12565,
+     null,
+     null
+    ],
+    [
+     "Hours out of home on an average weekday",
+     "3 hours or more but less than 7 hours",
+     8.896284136921572,
+     4.6494189716175915,
+     11.240884794281447,
+     8753,
+     null,
+     null
+    ],
+    [
+     "Hours out of home on an average weekday",
+     "7 hours or longer",
+     8.639890648921307,
+     4.334414799163579,
+     11.050050946188708,
+     9700,
+     null,
+     null
+    ],
+    [
+     "Number of evening visits to pub or bar in the last month",
+     "None",
+     6.539961439724921,
+     2.578689400933075,
+     8.00001494154999,
+     18927,
+     null,
+     null
+    ],
+    [
+     "Number of evening visits to pub or bar in the last month",
+     "Less than once a week",
+     7.908482852635196,
+     4.649253888533455,
+     10.562559862088749,
+     8585,
+     null,
+     null
+    ],
+    [
+     "Number of evening visits to pub or bar in the last month",
+     "Once a week or more often",
+     13.443316989820268,
+     7.855154817579422,
+     17.612388780132026,
+     3675,
+     null,
+     null
+    ],
+    [
+     "Number of visits to a nightclub in the last month",
+     "None",
+     7.385439703950264,
+     3.4820891710214106,
+     9.43060420279301,
+     30119,
+     null,
+     null
+    ],
+    [
+     "Number of visits to a nightclub in the last month",
+     "1 to 3 times a month",
+     14.110965306597784,
+     9.861205397981948,
+     18.822022023644788,
+     943,
+     null,
+     null
+    ],
+    [
+     "Number of visits to a nightclub in the last month",
+     "4 or more times a month",
+     30.004579456450784,
+     19.755959338331955,
+     33.50703926593659,
+     145,
+     null,
+     null
+    ]
+   ]
+  },
+  "Table 3": {
+   "title": "Table 3: Prevalence of non-sexual harassment experienced in the last year among people aged 16 and over, by type of harassment, age and sex",
+   "rows": [
+    [
+     "Table 3: Prevalence of non-sexual harassment experienced in the last year among people aged 16 and over, by type of harassment, age and sex",
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     "England and Wales, year ending March 2026 [note 1][note 2]",
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     "This worksheet contains one table. Some cells refer to notes which can be found on the Notes worksheet.",
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     "Link to Notes page",
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     "Some shorthand is used in this table. [c] denotes suppressed figures for CSEW estimates because of disclosure constraints.",
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     "Link to Table of contents",
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     "Source: Crime Survey for England and Wales from the Office for National Statistics",
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     "Personal characteristic",
+     "Personal characteristics breakdown",
+     "Unwanted touching in a non-sexual way\n",
+     "Comments or behaviour of a threatening, hurtful or abusive nature directed at you in public\n ",
+     "Messages or calls of a threatening, hurtful or abusive nature (including things posted online)\n",
+     "Experience of graffiti about you",
+     "Unweighted base -  number of people aged 16 and over [note 14]",
+     null
+    ],
+    [
+     "All people aged 16 and over",
+     "All people",
+     0.8520804349171239,
+     6.335984335636495,
+     1.7065452668053427,
+     0.1353703710693527,
+     31232,
+     null
+    ],
+    [
+     "Age",
+     "16 to 24",
+     3.140917039090427,
+     9.453978491073544,
+     2.3364122871888116,
+     0.09919748967849566,
+     1688,
+     null
+    ],
+    [
+     "Age",
+     "25 to 34",
+     1.4605705933415238,
+     7.7299744815636995,
+     2.3047203295746748,
+     0.0832973518152644,
+     4214,
+     null
+    ],
+    [
+     "Age",
+     "35 to 44",
+     0.4366049115161108,
+     6.48338322526245,
+     1.8540100778199522,
+     0.14741086791170452,
+     5437,
+     null
+    ],
+    [
+     "Age",
+     "45 to 54",
+     0.2694073625458815,
+     6.899957290357175,
+     1.759515232908263,
+     0.2555481046065565,
+     4443,
+     null
+    ],
+    [
+     "Age",
+     "55 to 64",
+     0.47428941462104524,
+     6.663625043809934,
+     2.0621365603618087,
+     0.1769661223590379,
+     5282,
+     null
+    ],
+    [
+     "Age",
+     "65 to 74",
+     0.31043652819492285,
+     4.058331240442087,
+     0.8405176108819037,
+     0.07393587959892788,
+     5112,
+     null
+    ],
+    [
+     "Age",
+     "75 years and over",
+     "[c]",
+     2.1239576753971265,
+     0.3658291561663766,
+     "[c]",
+     5056,
+     null
+    ],
+    [
+     "Males",
+     "Males",
+     0.46693676930342054,
+     5.846189967881971,
+     1.2230459536991611,
+     0.15276144719401377,
+     15018,
+     null
+    ],
+    [
+     "Males",
+     "16 to 24",
+     1.7035926811926392,
+     9.356383491370742,
+     1.9960372346984656,
+     "[c]",
+     843,
+     null
+    ],
+    [
+     "Males",
+     "25 to 34",
+     0.9159480807505554,
+     6.242734276639341,
+     1.36922774155445,
+     0.07712805252609022,
+     1969,
+     null
+    ],
+    [
+     "Males",
+     "35 to 44",
+     0.32405180156243923,
+     6.28632656500886,
+     1.2699690202801466,
+     0.2292057779644789,
+     2602,
+     null
+    ],
+    [
+     "Males",
+     "45 to 54",
+     "[c]",
+     6.30169250593925,
+     0.8957695286474253,
+     0.2733487500714481,
+     2139,
+     null
+    ],
+    [
+     "Males",
+     "55 to 64",
+     0.15736181160461055,
+     5.886630338891206,
+     1.7649235069753173,
+     0.18379105936488924,
+     2596,
+     null
+    ],
+    [
+     "Males",
+     "65 to 74",
+     0.06427036583726134,
+     3.8556530526724586,
+     0.6591931010058782,
+     0.0689557449114387,
+     2498,
+     null
+    ],
+    [
+     "Males",
+     "75 years and over",
+     "[c]",
+     1.8468103413724861,
+     0.2831244564351927,
+     "[c]",
+     2371,
+     null
+    ],
+    [
+     "Females",
+     "Females",
+     1.2246520633527793,
+     6.810170856269092,
+     2.1746373317695467,
+     0.11853348109976142,
+     16214,
+     null
+    ],
+    [
+     "Females",
+     "16 to 24",
+     4.664926722384484,
+     9.55745946512843,
+     2.6973154285685963,
+     "[c]",
+     845,
+     null
+    ],
+    [
+     "Females",
+     "25 to 34",
+     2.0238869151776977,
+     9.270086927260515,
+     3.273470214695166,
+     0.08968597322626859,
+     2245,
+     null
+    ],
+    [
+     "Females",
+     "35 to 44",
+     0.5470770487575323,
+     6.677070034325159,
+     2.4280634929692195,
+     0.06701472649073725,
+     2835,
+     null
+    ],
+    [
+     "Females",
+     "45 to 54",
+     0.50787882964745,
+     7.483980912109842,
+     2.6027002366294476,
+     0.23817118772174653,
+     2304,
+     null
+    ],
+    [
+     "Females",
+     "55 to 64",
+     0.7767970134449199,
+     7.40586152915695,
+     2.3460540320618524,
+     0.17044649330124495,
+     2686,
+     null
+    ],
+    [
+     "Females",
+     "65 to 74",
+     0.5381646605509846,
+     4.246366625626271,
+     1.0087420480207738,
+     0.07855621666892147,
+     2614,
+     null
+    ],
+    [
+     "Females",
+     "75 years and over",
+     "[c]",
+     2.353171145718684,
+     0.434229710348149,
+     "[c]",
+     2685,
+     null
+    ]
+   ]
+  },
+  "Table 4": {
+   "title": "Table 4: Prevalence of sexual harassment experienced in the last year among people aged 16 and over, by type of harassment, age and sex",
+   "rows": [
+    [
+     "Table 4: Prevalence of sexual harassment experienced in the last year among people aged 16 and over, by type of harassment, age and sex ",
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     "England and Wales, year ending March 2026 [note 1][note 2]",
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     "This worksheet contains one table. Some cells refer to notes which can be found on the Notes worksheet.",
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     "Link to Notes page",
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     "Link to Table of contents",
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     "Source: Crime Survey for England and Wales from the Office for National Statistics",
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     "Personal characteristic",
+     "Personal characteristics breakdown",
+     "Unwanted messages or calls of a sexual nature\n",
+     "Inappropriate sexual jokes, comments or gestures\n",
+     "Unwanted relationship attempts ",
+     "Unweighted base - number of people aged 16 and over [note 15]",
+     null,
+     null
+    ],
+    [
+     "All people aged 16 and over",
+     "All people",
+     1.471485153173157,
+     2.481221482130287,
+     1.1225245199410836,
+     31232,
+     null,
+     null
+    ],
+    [
+     "Age",
+     "16 to 24",
+     3.7933631002722863,
+     7.624739605635265,
+     2.730876458367722,
+     1688,
+     null,
+     null
+    ],
+    [
+     "Age",
+     "25 to 34",
+     1.767972537250314,
+     3.8492809563679913,
+     1.3688951079245344,
+     4214,
+     null,
+     null
+    ],
+    [
+     "Age",
+     "35 to 44",
+     1.2789516137558568,
+     1.853006625429008,
+     0.8055357787854303,
+     5437,
+     null,
+     null
+    ],
+    [
+     "Age",
+     "45 to 54",
+     1.2031728962013077,
+     1.739408714106964,
+     0.9363198493046807,
+     4443,
+     null,
+     null
+    ],
+    [
+     "Age",
+     "55 to 64",
+     1.217156091592068,
+     1.3676041653902868,
+     0.9115146230441608,
+     5282,
+     null,
+     null
+    ],
+    [
+     "Age",
+     "65 to 74",
+     0.6046118682536065,
+     0.9402437145766074,
+     0.785605248143982,
+     5112,
+     null,
+     null
+    ],
+    [
+     "Age",
+     "75 years and over",
+     0.4898211966853967,
+     0.17523748783494317,
+     0.4133411190669877,
+     5056,
+     null,
+     null
+    ],
+    [
+     "Males",
+     "Males",
+     0.9447670791941524,
+     0.6717324076508477,
+     0.557556638222553,
+     15018,
+     null,
+     null
+    ],
+    [
+     "Males",
+     "16 to 24",
+     2.3142053721428537,
+     1.7844138665152465,
+     1.1005408743259117,
+     843,
+     null,
+     null
+    ],
+    [
+     "Males",
+     "25 to 34",
+     0.7875689278887893,
+     0.6630744456690484,
+     0.6350070985339347,
+     1969,
+     null,
+     null
+    ],
+    [
+     "Males",
+     "35 to 44",
+     0.7394163269680514,
+     0.6509705846619699,
+     0.3840632188727018,
+     2602,
+     null,
+     null
+    ],
+    [
+     "Males",
+     "45 to 54",
+     0.7154282932801329,
+     0.6363132388763241,
+     0.45563119819225545,
+     2139,
+     null,
+     null
+    ],
+    [
+     "Males",
+     "55 to 64",
+     0.9049682571528054,
+     0.42092673585256996,
+     0.6740966564376308,
+     2596,
+     null,
+     null
+    ],
+    [
+     "Males",
+     "65 to 74",
+     0.5740790586582516,
+     0.3492765535689765,
+     0.2685486425831621,
+     2498,
+     null,
+     null
+    ],
+    [
+     "Males",
+     "75 years and over",
+     0.6490525162095445,
+     0.16132925709881363,
+     0.3432915207377866,
+     2371,
+     null,
+     null
+    ],
+    [
+     "Females",
+     "Females",
+     1.9810098528359508,
+     4.231644379625142,
+     1.6690504594766884,
+     16214,
+     null,
+     null
+    ],
+    [
+     "Females",
+     "16 to 24",
+     5.361729132895244,
+     13.817296582147193,
+     4.45953791424996,
+     845,
+     null,
+     null
+    ],
+    [
+     "Females",
+     "25 to 34",
+     2.7820278551494155,
+     7.144851908216216,
+     2.1279733401533796,
+     2245,
+     null,
+     null
+    ],
+    [
+     "Females",
+     "35 to 44",
+     1.8085115368281344,
+     3.032818453990733,
+     1.219215813938053,
+     2835,
+     null,
+     null
+    ],
+    [
+     "Females",
+     "45 to 54",
+     1.6790842004155973,
+     2.815741703023164,
+     1.405346387992783,
+     2304,
+     null,
+     null
+    ],
+    [
+     "Females",
+     "55 to 64",
+     1.5151395782918606,
+     2.271208374504765,
+     1.138130223301809,
+     2686,
+     null,
+     null
+    ],
+    [
+     "Females",
+     "65 to 74",
+     0.6328577475334355,
+     1.4869469924401872,
+     1.263933926541505,
+     2614,
+     null,
+     null
+    ],
+    [
+     "Females",
+     "75 years and over",
+     0.3579304828264996,
+     0.18675762398519632,
+     0.4713629426427637,
+     2685,
+     null,
+     null
+    ]
+   ]
+  },
+  "Table 6": {
+   "title": "Table 6: Setting and location of harassment experienced among people aged 16 and over who said they had experienced harassment in the last 12 months, by type of harassment",
+   "rows": [
+    [
+     "Table 6: Setting and location of harassment experienced among people aged 16 and over who said they had experienced harassment in the last 12 months, by type of harassment ",
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     "England and Wales, year ending March 2026 [note 1][note 2][note 3]",
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     "This worksheet contains one table. Some cells refer to notes which can be found on the Notes worksheet.",
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     "Link to Notes page",
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     "Link to Table of contents",
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     "Source: Crime Survey for England and Wales from the Office for National Statistics",
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     "Setting of harassment",
+     "Experience of non-sexual harassment [note 5][note 16]",
+     "Experience of sexual harassment [note 6][note 16]",
+     "Experience of any harassment [note 7][note 16]",
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     "In person",
+     86.18779521594318,
+     65.53629363550797,
+     78.38102735050573,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     "At home",
+     17.348766997530145,
+     15.816346994776595,
+     16.607594908096207,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     "At the home of a friend or relative",
+     3.0628248079761917,
+     6.354688131973337,
+     3.564135167870603,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     "At my place of work",
+     18.351633166010313,
+     30.500964465832173,
+     19.883148343325907,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     "In a public space",
+     73.67622523925755,
+     69.76372235278937,
+     72.1274937766865,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     "On public transport",
+     9.214907009174473,
+     16.328905168024658,
+     9.282947348497002,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     "Somewhere else",
+     1.9328240077147465,
+     2.1162789501570702,
+     1.702661372596294,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     "Online",
+     18.00599464126923,
+     38.497573780569,
+     23.27488116368077,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     "By phone or text",
+     12.823867569855123,
+     18.19787876218237,
+     13.238540821119285,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     "Some other way",
+     0.3009536194045089,
+     1.241263055112495,
+     0.710797406346879,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     "Unweighted base - number of victims aged 16 and over [note 17][note 18]",
+     1187,
+     592,
+     1522,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ]
+   ]
+  }
+ }
+}

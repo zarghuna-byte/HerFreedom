@@ -1,5 +1,27 @@
 [
-  {"id":"uk-research-sources","question":"What does the ONS harassment survey show?","answer":"The ONS publishes survey prevalence estimates and broad categories for England and Wales. They are not individual incident records or precise map locations."},
-  {"id":"transport-survey","question":"What does the DfT transport survey measure?","answer":"The DfT tables summarise perceived safety and self-reported experiences by journey stage and mode in Great Britain. Percentages are survey estimates, not police counts."},
-  {"id":"risk-intelligence","question":"What is the ML research?","answer":"Random Forest classifies recorded collision severity, K-Means groups historical Leeds collision locations, and Isolation Forest flags unusual collision records. None predicts harassment or personal safety."}
+  {
+    "id": "how-saferoute-works",
+    "question": "How does SafeRoute work?",
+    "answer": "Enter a start and a destination in Leeds, choose walking or driving, and say what matters to you: time, fewer past road collisions, mapped infrastructure or community reports. SafeRoute finds up to three ways, compares them on those things and explains the order. It also gives directions. It compares what is known and cannot promise that a way is safe."
+  },
+  {
+    "id": "no-safety-score",
+    "question": "What does this safety score mean?",
+    "answer": "SheRoute does not give a safety score. Past collision records, community reports and mapped walkways describe different things, and none of them can say that a route is safe. When you give weights in SafeRoute, the points only put your routes in order."
+  },
+  {
+    "id": "why-recommended",
+    "question": "Why is this route recommended?",
+    "answer": "For each thing you gave a weight, every route gets its gap to the best route of the comparison. The gap times your weight gives points, and the route with the fewest points comes first. What is not known does not count for any route. Open \"How this order was made\" under the routes to see every number. When you have compared routes, ask me again and I explain yours."
+  },
+  {
+    "id": "how-to-report",
+    "question": "How can I report an incident?",
+    "answer": "If you are in danger now, call first. Press Emergency on this screen for the numbers. A report here does not reach the police. When you are ready, open Community Reports and choose what happened, the area, the date and the time. You do not need an account. A moderator reads each report before it appears. Harassment reports appear only when several exist nearby."
+  },
+  {
+    "id": "historical-data",
+    "question": "What does historical incident data mean?",
+    "answer": "Historical data records events from the past and cannot describe current street conditions. Community reports are user-submitted observations, while STATS19 records police-reported injury road collisions. They are separate sources; neither is a record of harassment."
+  }
 ]

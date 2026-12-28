@@ -1,6 +1,6 @@
 {
-  "study_label": "UK road-collision study. Not about Peshawar and not about harassment.",
-  "generated_on": "2026-12-27",
+  "study_label": "UK road-collision study. Not about harassment or personal safety.",
+  "generated_on": "2026-12-29",
   "dataset": {
     "name": "STATS19 road safety open data",
     "publisher": "Department for Transport",
@@ -1709,22 +1709,22 @@
       "logistic_regression": {
         "key": "logistic_regression",
         "label": "Logistic regression",
-        "macro_f1": 0.3442,
-        "balanced_accuracy": 0.5003,
+        "macro_f1": 0.3443,
+        "balanced_accuracy": 0.5006,
         "per_class": [
           {
             "code": 1,
             "label": "Fatal",
             "precision": 0.0368,
-            "recall": 0.6304,
-            "f1": 0.0695,
+            "recall": 0.6311,
+            "f1": 0.0696,
             "support": 1453
           },
           {
             "code": 2,
             "label": "Serious",
-            "precision": 0.3062,
-            "recall": 0.3469,
+            "precision": 0.3063,
+            "recall": 0.3468,
             "f1": 0.3253,
             "support": 25190
           },
@@ -1732,26 +1732,26 @@
             "code": 3,
             "label": "Slight",
             "precision": 0.8154,
-            "recall": 0.5236,
-            "f1": 0.6377,
+            "recall": 0.5238,
+            "f1": 0.6379,
             "support": 74880
           }
         ],
         "confusion_matrix": [
           [
-            916,
-            308,
-            229
+            917,
+            306,
+            230
           ],
           [
-            7806,
-            8738,
-            8646
+            7802,
+            8737,
+            8651
           ],
           [
-            16183,
-            19487,
-            39210
+            16178,
+            19477,
+            39225
           ]
         ]
       },
@@ -1974,7 +1974,7 @@
       },
       "plain": "In 2021 to 2023, 87% of the collisions with a blank detail were slight, against 76% of the others. So a blank is a clue about the severity, but it shows how the form was filled in, not what happened. The main result fills in the blanks first, so it cannot use them. When the forest may use them, the score goes up a little, from 0.396 to 0.401."
     },
-    "plain_summary": "The main model in this study is weak. It cannot reliably tell which severity the police recorded. Three methods were tested on 101,523 collisions in Great Britain in 2025 that they had not seen before. Each one had to say which severity the police recorded: fatal, serious or slight. The main score, macro-F1, goes from 0 to 1. It is high only when a method finds most collisions of each severity and is usually right when it names one. The main model, a random forest, scores 0.396. That is better than both simple methods: logistic regression (0.344) and always answering the most common severity (0.283). A second score, balanced accuracy, is the share of collisions that a method finds, averaged over the three severities. Always giving one answer scores 0.333. The forest gets 0.484. Logistic regression gets more: 0.500. The forest was right for 57% of the collisions. Always answering the most common severity was right more often (74%), but that is useless here, because it finds no fatal or serious collision. The forest found 527 of the 1,453 fatal collisions (36%). It answered \"fatal\" for 8,505 collisions, and only 6.2% of those were fatal. Severity is what the police recorded after a collision. These results say nothing about how risky a place or a person is.",
+    "plain_summary": "The main model in this study is weak. It cannot reliably tell which severity the police recorded. Three methods were tested on 101,523 collisions in Great Britain in 2025 that they had not seen before. Each one had to say which severity the police recorded: fatal, serious or slight. The main score, macro-F1, goes from 0 to 1. It is high only when a method finds most collisions of each severity and is usually right when it names one. The main model, a random forest, scores 0.396. That is better than both simple methods: logistic regression (0.344) and always answering the most common severity (0.283). A second score, balanced accuracy, is the share of collisions that a method finds, averaged over the three severities. Always giving one answer scores 0.333. The forest gets 0.484. Logistic regression gets more: 0.501. The forest was right for 57% of the collisions. Always answering the most common severity was right more often (74%), but that is useless here, because it finds no fatal or serious collision. The forest found 527 of the 1,453 fatal collisions (36%). It answered \"fatal\" for 8,505 collisions, and only 6.2% of those were fatal. Severity is what the police recorded after a collision. These results say nothing about how risky a place or a person is.",
     "limitations": [
       "Severity is what the police recorded after a collision, and so are the details that the models read. The results describe records. They cannot tell anyone what will happen on a road.",
       "The files hold only collisions that the police recorded and in which someone was hurt.",

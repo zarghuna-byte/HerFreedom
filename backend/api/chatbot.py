@@ -12,4 +12,4 @@ router = APIRouter(prefix="/api/chatbot", tags=["chatbot"])
 # messages with a limit or use it up. `async` as for the emergency contacts: an urgent message must not wait for a map.
 @router.post("/message")
 async def message(body: ChatMessage) -> ChatReply:
-    return chatbot_service.answer(body.message, body.page)
+    return chatbot_service.answer(body.message, body.page, body.route)

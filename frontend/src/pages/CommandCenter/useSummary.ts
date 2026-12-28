@@ -11,11 +11,6 @@ export type Summary = Schemas["DashboardSummary"];
 export type HerSummary = Schemas["MyDashboardSummary"];
 export type OpenTrip = Pick<Schemas["OpenTrip"], "id" | "destination_name" | "expected_arrival" | "status">;
 
-/** The API looks for hotspots beside its work, and only from this number of public reports on. */
-const ENOUGH_FOR_HOTSPOTS = 30;
-const ASK_AGAIN_MS = 5_000;
-const MOST_TIMES = 6;
-
 /** What Safety Check-in heard so shortly before she opened this page counts as of now. */
 const A_MOMENT_MS = 60_000;
 
@@ -48,12 +43,7 @@ async function askFor(accountId: string | null | undefined, signal: AbortSignal,
   return { whose, shared: { indicators: ofEveryone, recent_reports, trend } };
 }
 
-const isLookingForHotspots = ({ indicators }: Summary) => {
-  const find = (key: string) => indicators.find((indicator) => indicator.key === key);
-  return !find("hotspots")?.available && (find("reports")?.value ?? 0) >= ENOUGH_FOR_HOTSPOTS;
-};
-
-/** Everything on this page that is not the map. Nothing personal comes out of it for a person who is not known. */
+/** What this page asks the server for. Nothing personal comes out of it for a person who is not known. */
 export function useSummary() {
   const client = useQueryClient();
   const me = useMe();
@@ -68,7 +58,7 @@ export function useSummary() {
     queryFn: ({ signal }) => askFor(accountId, signal, accountId === undefined ? limitAfterCheck(openedAt) : undefined),
     enabled: hasChecked,
   });
-  const { data, dataUpdatedAt, errorUpdateCount, refetch } = summary;
+  const { data, dataUpdatedAt, errorUpdateCount } = summary;
   const { shared, hers } = data ?? {};
 
   // She signed in or out somewhere else, or someone else did, and this tab does not know it yet.
@@ -104,18 +94,6 @@ export function useSummary() {
     },
     [client], // an effect of its own, or each answer that changes something above would start one more check
   );
-
-  const timesAsked = useRef(0);
-  const isLooking = shared !== undefined && isLookingForHotspots(shared);
-  useEffect(() => {
-    if (!isLooking) timesAsked.current = 0;
-    if (!isLooking || timesAsked.current === MOST_TIMES) return;
-    const timer = setTimeout(() => {
-      timesAsked.current += 1;
-      void refetch();
-    }, ASK_AGAIN_MS);
-    return () => clearTimeout(timer);
-  }, [isLooking, dataUpdatedAt, refetch]);
 
   // What Safety Check-in knows of her trip can be newer, and it is there while the summary loads or when it fails.
   const checkIn = useQuery({ ...tripQuery(accountId ?? ""), enabled: false });

@@ -112,7 +112,7 @@ test("the route in the first section follows the drawn streets to Rumi, and says
   const spots = [...HERO_ROUTE.matchAll(/(\d+) (\d+)/g)].map(([, x, y]): Spot => [Number(x), Number(y)]);
   for (const [i, spot] of spots.slice(1).entries()) expect(drawn, `${spots[i]} to ${spot}`).toContain(`${spots[i]} ${spot}`);
   expect(spots.length).toBeGreaterThan(5);
-  expect(spots.at(-1)).toEqual([655, 325]); // under Rumi
+  expect(spots.at(-1)).toEqual([640, 485]); // under Rumi
 });
 
 test("the streets behind the white text of the last section stay pale", async () => {
@@ -129,16 +129,16 @@ test("the seven modules and Rumi have the names and addresses of the app's navig
     section.getAllByRole("link").map((link) => [link.textContent, link.getAttribute("href")]),
   );
   expect(modules).toEqual({
-    "Command Center": "/app",
+    Dashboard: "/app",
     SafeRoute: "/app/route",
     "Safety Map": "/app/map",
-    "Risk Intelligence": "/app/risk",
+    Insights: "/app/insights",
     "Nearby Help": "/app/help",
     "Safety Check-in": "/app/check-in",
     "Community Reports": "/app/reports",
     Rumi: "/#rumi",
   });
-  expect(pageText()).toContain("UK road-collision study. Not about harassment or personal safety.");
+  expect(pageText()).toContain("Collision models do not measure harassment or personal safety.");
 
   expect(pageText()).toContain("SheRoute looks for patterns only from 30 public reports, and it may find none.");
   expect(pageText()).toContain("Rumi is a guide with prepared answers, not a person and not an emergency service.");
@@ -160,14 +160,14 @@ test("what SheRoute covers today is said plainly", async () => {
   for (const fact of [
     /Leeds/,
     /OpenStreetMap/,
-    /Some are missing or wrong/,
-    /lighting.*Almost never mapped/i,
+    /records can be incomplete or outdated/,
+    /lighting.*Mostly not mapped/i,
     /Community reports.*Only after approval/,
-    /There may be none yet, and no reports does not mean lower risk/,
-    /Official incident records.*None/,
-    /Alerts.*Simulated/,
+    /The feed may be empty; no reports do not mean a place has lower risk/,
+    /STATS19 road collisions.*Separate evidence.*does not measure harassment/,
+    /Alerts.*Only if you turn one on/,
     /Reminders work only while SheRoute is open/,
-    /If you turn on the alert, it is a demo: no message is sent and nobody is contacted/,
+    /one email can go to a contact that you chose, but only where email is set up/,
   ]) {
     expect(text).toMatch(fact);
   }
@@ -175,7 +175,7 @@ test("what SheRoute covers today is said plainly", async () => {
 
 test("each of Rumi's questions opens its fixed answer", async () => {
   const { main, user } = await openLandingPage();
-  expect(main.getByText(/^Hello, I am Rumi/)).toBeDefined();
+  expect(main.getByText(/^Hello\. I can explain your routes/)).toBeDefined();
   const [first, ...others] = samples;
   expect(main.getByText(first!.answer).closest("details")!.open).toBe(true);
 
@@ -214,9 +214,8 @@ test("Rumi's questions are the blueprint's five, and the answers stay short", ()
 test("the answers say no more than the services do", () => {
   const answerTo = (question: RegExp) => samples.find((sample) => question.test(sample.question))!.answer;
   const why = answerTo(/recommended/);
-  expect(why).toMatch(/So another route can have more mapped walkways\./);
-  expect(why).toMatch(/When routes clearly differ, SafeRoute says how, with the numbers/);
-  expect(why).toMatch(/not available, it recommends the balanced route and tells you/);
+  expect(why).toMatch(/the route with the fewest points comes first/);
+  expect(why).toMatch(/What is not known does not count for any route/);
   expect(answerTo(/report an incident/)).toMatch(/Harassment reports appear only when several exist nearby/);
 });
 
@@ -224,14 +223,14 @@ test("someone in danger is told to call, not to use the app", async () => {
   const report = samples.find((sample) => sample.question.includes("report an incident"))!;
   expect(report.answer).toMatch(/^If you are in danger now, call first\. Press Emergency on this screen/);
   // The numbers come from emergency-contacts.json only.
-  for (const { answer } of samples) expect(answer).not.toMatch(/\d/);
+  for (const { answer } of samples) expect(answer.replaceAll("STATS19", "")).not.toMatch(/\d/);
 
   const { main, user } = await openLandingPage();
   expect(screen.getByRole("button", { name: "Emergency" })).toBeDefined();
   const rumi = within(main.getByRole("heading", { name: "Meet Rumi, your guide" }).closest("section")!);
   expect(rumi.getByText(/not an emergency service/)).toBeDefined();
   await user.click(rumi.getByRole("button", { name: "See emergency numbers" }));
-  expect(within(screen.getByRole("dialog")).getByRole("link", { name: /1122/ })).toBeDefined();
+  expect(within(screen.getByRole("dialog")).getByRole("link", { name: /999/ })).toBeDefined();
 });
 
 test("the privacy section names what others can see and claims nothing that is not there", async () => {
@@ -272,7 +271,7 @@ test("the page has no invented numbers, quotes, people or partners", async () =>
   expect(pageText()).not.toMatch(/trusted by|loved by|as seen in|partner|testimonial|rated/i);
 
   // Every number has a source: the steps are 1 to 3, and the others are limits in the backend.
-  const limits = ["12 hours after your arrival", "30 public reports", "30 days after a moderator decides", "90 days if nobody"];
+  const limits = ["12 hours after your arrival", "30 public reports", "30 days after a moderator decides", "90 days if nobody", "STATS19"];
   let text = pageText();
   for (const limit of limits) {
     expect(text).toContain(limit);

@@ -6,7 +6,7 @@ import { focusSection } from "./Section";
 import { MapCredit, Streets } from "./Streets";
 
 /** A way along the drawn streets, in the coordinates of the drawing. It ends under Rumi. */
-export const HERO_ROUTE = "M420 374L476 375L567 315L591 319L602 318L623 325L652 325L654 327L655 325";
+export const HERO_ROUTE = "M449 417L454 419L477 434L487 444L504 465L518 496L520 500L526 495L557 494L576 497L597 495L610 485L617 468L640 485";
 
 export function Hero() {
   return (
@@ -46,12 +46,12 @@ export function Hero() {
           {/* The route line is a visual illustration; mapped route information lives in SafeRoute. */}
           <div
             aria-hidden="true"
-            className="streets-appear absolute top-[95%] left-1/2 w-[max(80rem,150vw)] -translate-x-[54.58%] -translate-y-[45.01%] max-lg:mask-t-from-70%"
+            className="streets-appear absolute top-[95%] left-1/2 w-[max(80rem,150vw)] -translate-x-[53.33%] -translate-y-[42.28%] max-lg:mask-t-from-70%"
           >
             <Streets className="[&_svg]:stroke-white" />
             {/* Text can lie over this line, so it is rose. On berry the text would be hard to read. */}
             <svg
-              viewBox="0 0 1200 722"
+              viewBox="0 0 1200 1147"
               className="absolute inset-0 fill-none stroke-rose"
               strokeWidth="6"
               strokeLinecap="round"

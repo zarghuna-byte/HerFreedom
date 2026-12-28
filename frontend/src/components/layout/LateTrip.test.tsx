@@ -32,7 +32,7 @@ const NOW = Date.parse("2026-12-25T13:05:00Z");
 const TRIP = {
   id: "trip-1",
   destination_name: "Saddar",
-  destination: { lat: 34.002, lon: 71.54 },
+  destination: { lat: 53.802, lon: -1.51 },
   expected_arrival: "2026-12-25T13:30:00Z",
   status: "active",
   share_enabled: false,

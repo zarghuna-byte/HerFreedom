@@ -28,6 +28,7 @@ from backend.schemas.trips import (
     TripStart,
     TripStatus,
 )
+from backend.services import notification_service
 from backend.services.auth_service import AccountChanged, register_erase, register_export
 from backend.services.housekeeping import register_job
 
@@ -233,14 +234,14 @@ def shared_trip_out(trip: Trip, now: datetime) -> SharedTripOut:
 
 
 def process_trips(db: Session, now: datetime) -> list[DemoNotification]:
-    """Records simulated alerts, closes forgotten trips and deletes old ones. Returns the new alerts."""
+    """Records alerts for overdue trips, closes forgotten trips and deletes old ones. Returns the new alerts."""
     hold_other_changes(db)
     open_trips = db.scalars(select(Trip).where(Trip.ended_at.is_(None))).all()
     alerts = []
     for trip in open_trips:
         wants_alert = trip.notify_contact and trip.demo_notification is None
         if wants_alert and status_of(trip, now) == "overdue" and now >= trip.expected_arrival + ALERT_AFTER:
-            trip.demo_notification = DemoNotification(recorded_at=now)
+            trip.demo_notification = notification_service.new_alert(db, trip, now)
             alerts.append(trip.demo_notification)
     close_forgotten_trips(open_trips, now)
     db.flush()
@@ -249,23 +250,26 @@ def process_trips(db: Session, now: datetime) -> list[DemoNotification]:
 
 
 register_job(process_trips)
+register_job(notification_service.deliver_alerts)  # after the one above, so that a new alert goes out at once
 
 
 # Contacts
 
 # What people put between digits, and the invisible marks that phones copy along with a number.
 BETWEEN_DIGITS = re.compile(r"[\s().\-\u2010-\u2015\u200e\u200f\u202a-\u202e]")
-# the UKi mobile, other the UKi number, number from another country.
-E164 = re.compile(r"\+(923[0-9]{9}|92[124-9][0-9]{7,9}|(?!0|92)[0-9]{8,15})")
+# A UK number has 10 digits after the country code, or 9 for a few old area codes. Then any other country.
+E164 = re.compile(r"\+(44[1-9][0-9]{8,9}|(?!0|44)[0-9]{8,15})")
 
 
 def to_e164(typed: str) -> str | None:
-    """0301 2345678 becomes +923012345678. None when this cannot be a phone number."""
+    """07700 900123 becomes +447700900123. None when this cannot be a phone number."""
+    # "+44 (0)113 ..." is a common way to write a UK number. The zero is not dialled after the country code.
+    typed = re.sub(r"^(\s*(?:\+|00)44)\s*\(0\)", r"\1", typed)
     number = "".join(str(decimal(sign, sign)) for sign in BETWEEN_DIGITS.sub("", typed))  # Urdu digits too
     if number.startswith("00"):
         number = "+" + number[2:]
     elif number.startswith("0"):
-        number = "+92" + number[1:]
+        number = "+44" + number[1:]
     return number if E164.fullmatch(number) else None
 
 

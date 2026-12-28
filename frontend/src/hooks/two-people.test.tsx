@@ -17,8 +17,8 @@ const SADDAR = {
   name: "Saddar",
   name_en: null,
   name_ur: null,
-  lat: 34.002,
-  lon: 71.54,
+  lat: 53.802,
+  lon: -1.51,
   near_area: null,
   near_place: null,
 };
@@ -34,6 +34,8 @@ const COMPARISON = {
       indicators: [],
       why: [],
       limitations: [],
+      directions: [],
+      collisions: null,
       segments: [
         {
           name: "Jamrud Road",
@@ -42,8 +44,8 @@ const COMPARISON = {
           walkway: "unknown",
           lit: "unknown",
           geometry: [
-            { lat: 34.0, lon: 71.5 },
-            { lat: 34.0, lon: 71.51 },
+            { lat: 53.8, lon: -1.55 },
+            { lat: 53.8, lon: -1.54 },
           ],
         },
       ],
@@ -52,6 +54,8 @@ const COMPARISON = {
   ],
   recommended_id: "A",
   unavailable_preferences: [],
+  ranking: null,
+  sources: [],
   disclaimer: "The map data is incomplete.",
 };
 const CLINIC = {
@@ -60,8 +64,8 @@ const CLINIC = {
   name: "Clinic beside her",
   name_en: null,
   name_ur: null,
-  lat: 34.0,
-  lon: 71.5,
+  lat: 53.8,
+  lon: -1.55,
   phone: null,
   opening_hours: null,
   osm_url: "https://www.openstreetmap.org/node/1",
@@ -99,7 +103,7 @@ const PAGES = [
       await search(tab, "Start");
       // Other letters, because the answer for the first field goes at a moment when the second one could be showing it.
       await search(tab, "Destination", "sadd");
-      await press(tab, "Compare routes");
+      await press(tab, "Find routes");
       await tab.findByRole("article", { name: "Option A" });
     },
     hers: ["Saddar", "Option A"],
@@ -110,7 +114,7 @@ const PAGES = [
     async fill(tab: Tab) {
       const browser = stubGeolocation();
       await press(tab, "Use my location");
-      act(() => browser.answer({ lat: 34.0, lon: 71.5 }));
+      act(() => browser.answer({ lat: 53.8, lon: -1.55 }));
       await tab.findByRole("article");
     },
     hers: ["Clinic beside her"],
@@ -134,18 +138,16 @@ const PAGES = [
     hers: ["Saddar"],
   },
   {
-    page: "Command Center",
+    page: "Dashboard",
     path: "/app",
     async fill(tab: Tab) {
-      await waitFor(() => expect(tab.getByRole("button", { name: "Use the middle of the map" })).toBeDefined());
-      await press(tab, "Use the middle of the map");
-      await tab.findByRole("heading", { name: "Within 1 km of the middle of the map" });
+      await search(tab, "Destination in Leeds");
     },
-    hers: ["Within 1 km of the middle of the map"],
+    hers: ["Saddar"],
   },
   {
     page: "The chat",
-    path: "/app/risk",
+    path: "/app/research/ml",
     async fill(tab: Tab) {
       await press(tab, "Chat with Rumi");
       const box = await tab.findByRole("textbox", { name: "Your question" });

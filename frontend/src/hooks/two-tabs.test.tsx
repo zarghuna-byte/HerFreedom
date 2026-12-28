@@ -13,7 +13,7 @@ const BUSHRA: Account = { ...ACCOUNT, id: "account-2", email: "bushra@example.co
 const tripTo = (destination_name: string, id: string) => ({
   id,
   destination_name,
-  destination: { lat: 34.002, lon: 71.54 },
+  destination: { lat: 53.802, lon: -1.51 },
   expected_arrival: new Date(Date.now() + 25 * 60_000).toISOString(),
   status: "active",
   share_enabled: true,

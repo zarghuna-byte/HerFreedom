@@ -15,8 +15,8 @@ const evidence = (note: string, values: Partial<Evidence> = {}): Evidence => ({
   ...values,
 });
 
-const WEST = { lat: 34.00125, lon: 71.50125 };
-const EAST = { lat: 34.00625, lon: 71.50625 };
+const WEST = { lat: 53.80125, lon: -1.54875 };
+const EAST = { lat: 53.80625, lon: -1.54375 };
 
 export const REPORTS: PublicReport[] = [
   { id: "r1", category: "poor_lighting", cell: WEST, month: "2026-11", time_band: "evening", verification: "verified" },
@@ -65,17 +65,17 @@ const place = (id: string, values: Partial<Schemas["MapFacility"]>): Schemas["Ma
   name_en: null,
   name_ur: null,
   label: values.name ?? "Hospital (no name on the map)",
-  lat: 34.0,
-  lon: 71.5,
+  lat: 53.8,
+  lon: -1.55,
   ...values,
 });
 
 export const FACILITIES: Schemas["MapFacilities"] = {
   facilities: [
-    place("node-1", { name: "City Hospital", lat: 34.004, lon: 71.504 }),
-    place("node-2", { lat: 34.02 }),
-    place("node-3", { type: "police", name: "Tehkal Police Station", lat: 34.01, lon: 71.51 }),
-    place("node-4", { type: "transport", name: "Board Bazaar Stop", lat: 34.0, lon: 71.49 }),
+    place("node-1", { name: "City Hospital", lat: 53.804, lon: -1.546 }),
+    place("node-2", { lat: 53.82 }),
+    place("node-3", { type: "police", name: "Tehkal Police Station", lat: 53.81, lon: -1.54 }),
+    place("node-4", { type: "transport", name: "Board Bazaar Stop", lat: 53.8, lon: -1.56 }),
   ],
   evidence: evidence("The API explains the places."),
 };
@@ -91,10 +91,10 @@ const street = (walkway: Status, lit: Status, ...lines: [number, number][][]): S
 export const STREETS: Schemas["MapLayers"] = {
   type: "FeatureCollection",
   features: [
-    street("yes", "unknown", [[71.5, 34.0], [71.51, 34.0]], [[71.5, 34.01], [71.51, 34.01]]),
-    street("no", "unknown", [[71.5, 34.005], [71.51, 34.005]]),
-    street("unknown", "yes", [[71.505, 34.0045], [71.506, 34.0045]]),
-    street("no", "no", [[71.5, 34.015], [71.501, 34.015]]),
+    street("yes", "unknown", [[-1.55, 53.8], [-1.54, 53.8]], [[-1.55, 53.81], [-1.54, 53.81]]),
+    street("no", "unknown", [[-1.55, 53.805], [-1.54, 53.805]]),
+    street("unknown", "yes", [[-1.545, 53.8045], [-1.544, 53.8045]]),
+    street("no", "no", [[-1.55, 53.815], [-1.549, 53.815]]),
   ],
   evidence: {
     walkway: evidence("The API says how many walkways are mapped.", { coverage: 0.15, level: "low" }),
@@ -126,8 +126,8 @@ export const SADDAR = {
   name: "Saddar",
   name_en: null,
   name_ur: null,
-  lat: 34.002,
-  lon: 71.54,
+  lat: 53.802,
+  lon: -1.51,
   near_area: "Cantonment",
   near_place: null,
 };

@@ -12,10 +12,12 @@ import pytest
 
 from backend.api import body_limit, map, routes
 from backend.config import REPO_ROOT
-from backend.geo import area, build_peshawar
+from backend.geo import area, build_leeds
 from backend.services import (
     auth_service,
     chatbot_service,
+    collision_service,
+    ranking_service,
     report_service,
     route_service,
     safety_service,
@@ -26,7 +28,9 @@ from backend.services.insight_service import REPORTS_LICENCE
 from backend.tests.test_copy import BANNED_PHRASES, find
 
 DOCUMENTS = ["README.md"] + [
-    f"documentation/{name}.md" for name in ("architecture", "methodology", "data-sources", "privacy", "limitations")
+    f"documentation/{name}.md" for name in (
+        "architecture", "methodology", "data-sources", "privacy", "limitations", "implementation-status",
+    )
 ]
 QUOTING = re.compile(r"^\|[^|\n]+\|[^|\n]+\| Place in `([^`]+)` \|\n\|[- |]+\|\n((?:\|.*\|\n)+)", re.MULTILINE)
 
@@ -76,11 +80,11 @@ def test_the_methodology_has_no_number_outside_these_tables():
 
 def test_the_methodology_says_that_the_forest_had_more_settings_to_choose_from():
     tuning = json.loads(read("data/processed/ml_results.json"))["classifier"]["tuning"]
-    assert len(tuning["candidates"]) == 12
+    assert len(tuning["candidates"]) == 6
     trees = [candidate["n_estimators"] for candidate in tuning["candidates"]]
     assert tuning["chosen"]["n_estimators"] == max(trees)
     text = read("documentation/methodology.md")
-    assert "choose from twelve settings, and the best one was at the edge of what was tried" in text
+    assert "choose from six settings, and the best one was at the edge of what was tried" in text
     assert "Logistic regression had one fixed setting" in text
 
 
@@ -134,7 +138,9 @@ def test_the_settings_of_the_methods_are_the_ones_in_the_code():
         "EXTRA_COST": f"Infrastructure {cost['infrastructure']}, Balanced {cost['balanced']}, Shortest {cost['shortest']}",
         "cost_factor": f"{1 - share_nearby:.0%} the walkway, {share_nearby:.0%} a place nearby",
         # test_geo_store.py holds on to the half.
-        "NEAR_FACILITY_METRES": f"Half of the street within {build_peshawar.NEAR_FACILITY_METRES} m",
+        "NEAR_FACILITY_METRES": f"Half of the street within {build_leeds.NEAR_FACILITY_METRES} m",
+        "CORRIDOR_METRES": f"{collision_service.CORRIDOR_METRES} m",
+        "LEAST_VERIFIED_REPORTS": f"{ranking_service.LEAST_VERIFIED_REPORTS}",
         "MAX_TIMES_LONGER": f"{route_service.MAX_TIMES_LONGER} times the shortest one",
         "CELL_DEGREES": f"{area.CELL_DEGREES} degrees, about 250 m",
         "MIN_SENSITIVE_IN_CELL": f"{report_service.MIN_SENSITIVE_IN_CELL}",

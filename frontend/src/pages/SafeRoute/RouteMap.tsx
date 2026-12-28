@@ -1,5 +1,5 @@
 import { type FitBoundsOptions, latLngBounds, type Map as LeafletMap } from "leaflet";
-import { type Ref, useEffect, useState } from "react";
+import { type ReactNode, type Ref, useEffect, useState } from "react";
 import { Pane, useMap } from "react-leaflet";
 
 import { BaseMap } from "../../components/maps/BaseMap";
@@ -20,6 +20,11 @@ type RouteMapProps = {
   /** Without it, a press on the map does nothing. */
   onPick?: (point: Point) => void;
   places: MapFacility[];
+  /** As for `BaseMap`. */
+  fill?: boolean;
+  controls?: ReactNode;
+  overlay?: ReactNode;
+  answer?: ReactNode;
   className: string;
   ref: Ref<LeafletMap>;
 };
@@ -33,6 +38,10 @@ export default function RouteMap({
   onSelect,
   onPick,
   places,
+  fill,
+  controls,
+  overlay,
+  answer,
   className,
   ref,
 }: RouteMapProps) {
@@ -45,6 +54,7 @@ export default function RouteMap({
       onPick={onPick}
       picturesFailedHint="The search and the routes still work."
       className={className}
+      {...{ fill, controls, overlay, answer }}
     >
       <ShowRoutes options={options} />
       {options.length === 0 && <ShowStops points={chosen} />}

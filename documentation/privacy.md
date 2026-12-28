@@ -10,8 +10,8 @@ This is about everyone who uses SheRoute, with or without an account.
 |---|---|---|
 | Your account | Your name, your email address, if route history is on, and if you are a moderator. The password itself is not stored, only a value that the server uses to check it | Until you delete the account |
 | Your sign-in | One cookie in the browser. The server keeps a check value of it, and no name of your device and no internet address | 7 days, or until you sign out. The server deletes its entry some time after the 7 days |
-| Trusted contacts | The name, and the phone number if you type one. SheRoute never contacts them | Until you delete the contact or the account |
-| Trips in Safety Check-in | The destination, the times, if you arrived, the contact that you chose, its simulated alert and your last check-in. A place is saved only when you share your location, and only the last one. Of the trip link, only a value that the server uses to check it | The place of a check-in is deleted when you stop sharing or the trip ends, and the last check-in when the trip ends. The rest is deleted 30 days after that. A trip that you do not end closes 12 hours after its arrival time. When you delete the account, its trips are deleted at once |
+| Trusted contacts | The name, and the phone number and email address if you type them. SheRoute writes to a contact only when you turn on the overdue alert for a trip and email is set up on the server | Until you delete the contact or the account |
+| Trips in Safety Check-in | The destination, the times, if you arrived, the contact that you chose, what came of its overdue alert and your last check-in. A place is saved only when you share your location, and only the last one. Of the trip link, only a value that the server uses to check it | The place of a check-in is deleted when you stop sharing or the trip ends, and the last check-in when the trip ends. The rest is deleted 30 days after that. A trip that you do not end closes 12 hours after its arrival time. When you delete the account, its trips are deleted at once |
 | Route history, only while you have turned it on | Your last 10 routes: the exact start and destination and their names, how you travel, what matters most to you, how many options there were, and the time. The start can be the place where you were | Until you turn route history off or delete the account |
 | Community reports | What happened, an area of about 250 m, the date, a time band, your text, the day that you sent it and what the moderator decided. If too many reports came from one internet address, a mark for that, but not the address | The text is deleted 30 days after the decision, or after 90 days without one. The day that you sent it goes too, and of the date only the month is kept. The rest stays |
 
@@ -19,7 +19,7 @@ A report is not linked to an account, also when you are signed in. So SheRoute c
 
 ## What SheRoute does not store
 
-- What you write to Rumi. It is used for the answer and then forgotten.
+- What you write to Rumi, and the numbers of the routes on your screen that go with it. They are used for the answer and then forgotten.
 - Places that you search for, and routes that you compare while route history is off.
 - Your location when you look for help near you.
 
@@ -37,6 +37,7 @@ The browser finds the position, not SheRoute. To do that, a browser or a phone m
 
 | Who | What |
 |---|---|
+| Your contact, only with the overdue alert and only when email is set up | One email 15 minutes after your arrival time, with your name, your destination and the arrival time. It never has your position. The mail services on the way can read it |
 | Everyone | Of a public report: its type, its rough area, the month, the time of day, and whether a moderator checked it against a second source. Reports of harassment and other sensitive reports appear only when several exist close together, and not before the first of the month after approval. Others may download all this as a file and reuse it, if they name SheRoute as the source (licence [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). The text of a report is never in the file. Copies that others have downloaded cannot be taken back |
 | Moderators | Every report, also one that waits or was rejected, and a sensitive one before the public sees it. They see its area, its text, its date and the day that it was sent, until the text and the days are deleted. They also see a mark when more reports than usual came from one internet connection. It does not show the address, but a moderator who uses the same connection could guess from it who sent the report |
 | People with your trip link | Your destination, your arrival time and whether you are late. If you share your location when you check in, also the last place and its time. The link stops when you end the sharing or the trip, and by itself 12 hours after your arrival time |

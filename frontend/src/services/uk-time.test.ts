@@ -57,7 +57,8 @@ test.each([
   expect(duration(ms)).toBe(text);
 });
 
-test.each(["America/Los_Angeles", "Pacific/Auckland", "UTC"])("a phone that is set to %s shows the same", (TZ) => {
+// Not UTC, because in December that is the time in Leeds.
+test.each(["America/Los_Angeles", "Pacific/Auckland", "Asia/Tokyo"])("a phone that is set to %s shows the same", (TZ) => {
   const code = `
     import { dayOf, nextTime, timeOf } from "./src/services/uk-time.ts";
     const next = nextTime("00:30", ${NOW});

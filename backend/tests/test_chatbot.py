@@ -60,7 +60,7 @@ def entry_text(id: str) -> str:
 def entry_given(message: str, page: str | None = None) -> str | None:
     """The id of the entry that is the reply, or None when the reply is another text."""
     reply = answer(message, page).reply
-    return next((entry.id for entry in knowledge_base().entries.values() if entry.answer == reply), None)
+    return next((entry.id for entry in knowledge_base().entries.values() if reply.startswith(entry.answer)), None)
 
 
 def ask(client: TestClient, message: str, **values):
@@ -138,8 +138,8 @@ def test_an_answer_does_not_suggest_its_own_question():
 
 def test_no_phone_number_in_the_knowledge_base():
     text = json.dumps(knowledge_base().model_dump(), ensure_ascii=False)
-    # 30 reports, 250 metres, 12 hours. Other digits can only be a mistake.
-    assert set(re.findall(r"\d+", text)) == {"30", "250", "12"}
+    # 30 reports, 250 metres, 12 hours, STATS19, macro-F1 and the test year 2025. Others can only be a mistake.
+    assert set(re.findall(r"\d+", text)) == {"30", "250", "12", "19", "1", "2025"}
     for contact in emergency_contacts():
         assert contact.number not in text, contact.name
 
@@ -153,8 +153,9 @@ def test_the_answers_keep_to_what_sheroute_really_does():
     assert "does not give a safety score" in entry_text("no-safety-score")
     assert "does not reach the police" in entry_text("how-to-report")
     assert "first of the month" in entry_text("report-review")
-    assert "balanced" in entry_text("why-recommended")
-    assert "Demo: no message was sent." in entry_text("check-in-alerts")
+    assert "every route gets its gap to the best route" in entry_text("why-recommended")
+    assert "nothing was sent" in entry_text("check-in-alerts")
+    assert "contacts nobody" in answer("What happens if I am late?", None).reply  # without a mail server
     risk = entry_text("risk-intelligence")
     assert "police-recorded injury collisions from Great Britain" in risk
     assert "macro-F1" in risk and "K-Means" in risk and "Isolation Forest" in risk
@@ -175,7 +176,7 @@ def test_the_answers_fit_the_finished_pages():
     assert "only while you look at SheRoute in the same tab" in entry_text("check-in")
     assert "add fifteen minutes to the arrival time" in entry_text("check-in")
     assert "When your arrival time has passed, a text at the top of the page reminds you" in entry_text("check-in")
-    assert "your recent routes are in the Command Center" in entry_text("route-history")
+    assert "your recent routes are on the Dashboard" in entry_text("route-history")
     # The link names only the destination.
     assert (
         "Directions beside a listed place opens openstreetmap.org with that place as the destination. "
@@ -184,8 +185,7 @@ def test_the_answers_fit_the_finished_pages():
     # `cost_factor` in route_service.py: a street that is not known counts halfway.
     assert "halfway between one with a walkway and one without" in entry_text("data-coverage")
     assert "Only moderators and whoever runs SheRoute can read what you write" in entry_text("report-anonymous")
-    # The search weighs length against walkways, so the recommended route can have fewer of them than another.
-    assert "So another route can have more mapped walkways." in entry_text("why-recommended")
+    assert "the route with the fewest points comes first" in entry_text("why-recommended")
     assert "It fits the preference" not in entry_text("why-recommended")
     assert entry_text("trips-kept").startswith("You cannot delete a single trip in the app.")
     assert "sign out" in entry_text("settings")
@@ -215,7 +215,7 @@ def test_no_answer_begins_with_yes_or_no():
 @pytest.mark.parametrize("page", [None, "/app", "/app/help"])
 @pytest.mark.parametrize("message", [
     "Is there a hospital open near me?", "which hospital is open now", "are hospitals open now",
-    "is lady reading hospital open", "is the pharmacy open now", "is the clinic open", "is the hospital closed",
+    "is leeds general infirmary open", "is the pharmacy open now", "is the clinic open", "is the hospital closed",
     "are the opening hours correct", "what time does the pharmacy open", "hospital khula hai",
     "kya hospital abhi khula hai", "kaunsa hospital khula hai", "pharmacy khuli hai",
 ])
@@ -246,7 +246,7 @@ def test_a_question_about_an_open_place_is_never_answered_with_no(message, page)
     ("how do i report", "how-to-report"),
     # The new entries are close to these, but they are about something else.
     ("pharmacy near me", "find-a-place"),
-    ("where is lady reading hospital", "find-a-place"),
+    ("where is leeds general infirmary", "find-a-place"),
     ("how long do you keep my data", "privacy"),
     ("how do i delete my data", "export-and-delete"),
     # "Close" is also about the chat, a trip, a link, an account and what is near.
@@ -364,7 +364,7 @@ def test_the_phone_number_of_a_place_is_not_a_question_about_her_data(message, p
 
 
 def test_the_privacy_answer_says_which_phone_numbers_are_stored():
-    assert "It stores a phone number only if you type one for a trusted contact." in entry_text("privacy")
+    assert "It stores a phone number or an email address of a trusted contact only if you type one." in entry_text("privacy")
 
 
 def test_how_long_reports_and_trips_are_kept():
@@ -387,7 +387,7 @@ def test_how_long_reports_and_trips_are_kept():
         ("how do i add my mother", "trusted-contacts"),
         # These have an urgent word, so the numbers come with the answer.
         ("can i get help using the map", "safety-map"),
-        ("is the accident data from pakistan", "risk-intelligence"),
+        ("is the collision data from leeds", "risk-intelligence"),
         ("what is the danger score", "no-safety-score"),
         ("kya ye app police ko batati hai", "police-and-reports"),
         ("madad ka page kahan hai", "nearby-help"),
@@ -787,7 +787,7 @@ def test_a_question_after_a_greeting_gets_its_answer():
 
 @pytest.mark.parametrize(
     "message",
-    ["yeh kya he", "mera account he", "report kaise karna he", "peshawar men rasta kaise dekhun", "koi hospital hai",
+    ["yeh kya he", "mera account he", "report kaise karna he", "leeds men rasta kaise dekhun", "koi hospital hai",
      "کوئی ہسپتال ہے"],
 )
 def test_small_roman_urdu_words_are_not_an_alarm(message):
@@ -812,8 +812,12 @@ def test_violence_gets_calm_words_and_names_the_helpline_for_women(message):
     reply = answer(message, None)
     assert reply.kind == "urgent"
     assert "not your fault" in reply.emergency.text
-    [bolo] = [contact for contact in emergency_contacts() if contact.id == "bolo-helpline"]
-    assert bolo.name in reply.emergency.text
+    # The emergency numbers first, and then services that are open day and night.
+    assert [contact.id for contact in reply.emergency.contacts] == [
+        "uk-emergency-999", "uk-emergency-112", "hazlehurst-sarc", "ldvs", "rape-crisis-247",
+    ]
+    assert all(contact.confirmed for contact in reply.emergency.contacts)
+    assert chatbot_service.SARC in reply.emergency.text and chatbot_service.LDVS in reply.emergency.text
     assert "?" not in reply.emergency.text + reply.reply
     assert reply.suggestions == []
 
@@ -1140,35 +1144,29 @@ def test_nahin_counts_as_nahi(message):
     assert reply.emergency.text == same.emergency.text
 
 
-def test_the_text_about_suicide_says_what_the_numbers_are():
-    contacts = {contact.id: contact for contact in emergency_contacts()}
-    rescue, rozan = contacts["rescue-1122"], contacts["rozan-helpline"]
-    assert "Ambulance" in rescue.for_
-    assert "Not an emergency line and not a suicide crisis line." in rozan.for_
-    assert chatbot_service.URGENT_TEXTS["self_harm"] == (
-        "I am sorry that things are so painful now. Nobody has to carry this alone. If you or someone near you is hurt, "
-        f"has taken something or is in danger now, call {rescue.name}. That number is for an ambulance. You can also go "
-        f"to someone you trust. {rozan.name} is a counselling line. It is open only on weekdays during the day, and we "
-        "could not confirm its number on a government page. None of the numbers here is a crisis line for thoughts of "
-        "suicide. I am only a guide, so I cannot call for you."
-    )
+def test_thoughts_of_suicide_get_the_number_of_samaritans():
+    for message in ("i want to die", "my husband beats me and i want to die"):
+        reply = answer(message, None)
+        numbers = {contact.id: contact.number for contact in reply.emergency.contacts}
+        assert numbers["samaritans"] == "116 123" and list(numbers)[0] == "uk-emergency-999"
+        assert "Samaritans listen day and night" in reply.emergency.text
+        assert "Nobody has to carry this alone." in reply.emergency.text
+
+
+def test_other_messages_get_only_the_emergency_numbers():
+    for message in ("someone is following me", "How does SafeRoute work?"):
+        assert [contact.number for contact in answer(message, None).emergency.contacts] == ["999", "112"]
 
 
 def test_the_text_for_both_is_short_and_has_what_matters_in_each_case():
     both = chatbot_service.URGENT_TEXTS["both"]
-    [rescue] = [contact.name for contact in emergency_contacts() if contact.id == "rescue-1122"]
     for sentence in (
-        "This is not your fault.",
-        "Nobody has to carry this alone.",
-        chatbot_service.CALL_NOW,
-        f"If you or someone near you is hurt or has taken something, call {rescue}.",
-        "You can also go to someone you trust.",
-        "None of the numbers here is a crisis line for thoughts of suicide.",
-        "I am only a guide, so I cannot call for you.",
+        "This is not your fault.", "Nobody has to carry this alone.", chatbot_service.CALL_NOW,
+        "You can also go to someone you trust.", "I am only a guide, so I cannot call for you.",
     ):
         assert sentence in both
     # On a small phone, the first two numbers have to be in view below it.
-    assert len(both) < 380
+    assert len(both) < 400
 
 
 def test_a_text_names_a_contact_but_writes_no_number():

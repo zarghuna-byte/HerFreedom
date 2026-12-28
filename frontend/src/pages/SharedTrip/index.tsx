@@ -183,7 +183,7 @@ function Trip({ trip, now, checkedAt, error, isFresh }: TripProps) {
       </Card>
 
       <p className="text-sm">
-        All times are in Leeds, Pakistan. This page looks for changes every 30 seconds while it is open. Last checked at{" "}
+        All times are UK time. This page looks for changes every 30 seconds while it is open. Last checked at{" "}
         {whenOf(checkedAt, now)}.
       </p>
     </>

@@ -4,6 +4,7 @@ import { isRough } from "../../components/maps/LocationMessage";
 import type { RouteId } from "../../components/maps/route-lines";
 import { distance } from "../../services/area";
 import { Lines, OptionCard } from "./OptionCard";
+import { RankingTable, Sources } from "./Ranking";
 import { type Answer, type End, END_LABELS, ENDS, type Preference, PREFERENCES, type Question, type Stop } from "./trip";
 
 type ResultsProps = {
@@ -21,7 +22,7 @@ type ResultsProps = {
 
 /** The routes in words. Everything that the map shows is also here. */
 export function Results({
-  answer: { options: found, unavailable_preferences, disclaimer },
+  answer: { options: found, unavailable_preferences, disclaimer, ranking, sources },
   question,
   stops,
   selectedId,
@@ -41,24 +42,29 @@ export function Results({
   const shared = !others
     ? []
     : options[0]!.limitations.filter((line) => options.every(({ limitations }) => limitations.includes(line)));
-  // The form always says that this one is not available.
-  const unavailable = unavailable_preferences.filter(({ preference }) => preference !== "lower_exposure");
+  // The ranking already says which weight could not count.
+  const unavailable = ranking ? [] : unavailable_preferences;
 
   return (
-    <section aria-labelledby="routes-heading" className="order-last lg:order-none lg:col-start-1">
+    <section aria-labelledby="routes-heading" >
       <h2 id="routes-heading" ref={headingRef} tabIndex={-1} className="scroll-mt-6 text-xl">
         Routes
       </h2>
-      {/* A wide screen shows the disclaimer next to the map. A screen reader comes to the map only after the cards. */}
+      {ranking && (
+        <div className="mt-3 rounded-card border-2 border-plum bg-white p-4">
+          <p className="font-semibold">Why this order</p>
+          <p className="mt-1">{ranking.summary}</p>
+        </div>
+      )}
       <div
-        className={`mt-3 rounded-control bg-amber-soft px-4 py-3 text-amber ${shared.length ? "" : "lg:sr-only"}`}
+        className="mt-3 rounded-control bg-amber-soft px-4 py-3 text-amber"
       >
-        <p className="font-semibold lg:sr-only">{disclaimer}</p>
+        <p className="font-semibold">{disclaimer}</p>
         {shared.length > 0 && (
-          <div className="mt-2 text-sm lg:mt-0">
-            <p className="mb-1 font-semibold">For each of these routes:</p>
+          <details className="mt-1 text-sm">
+            <summary className="min-h-8 cursor-pointer content-center font-semibold">What is not known for these routes</summary>
             <Lines lines={shared} />
-          </div>
+          </details>
         )}
       </div>
       {ENDS.map((end) => {
@@ -82,6 +88,7 @@ export function Results({
           <li key={option.id}>
             <OptionCard
               option={option}
+              ranked={ranking?.options.find(({ id }) => id === option.id)}
               question={question}
               others={others}
               limitations={option.limitations.filter((line) => !shared.includes(line))}
@@ -93,7 +100,10 @@ export function Results({
           </li>
         ))}
       </ul>
-      <p className="mt-4 rounded-control bg-amber-soft px-4 py-3 font-semibold text-amber lg:hidden">{disclaimer}</p>
+      <div className="mt-4 space-y-3">
+        {ranking && options.length > 1 && <RankingTable ranking={ranking} />}
+        <Sources sources={sources} />
+      </div>
       {children}
     </section>
   );

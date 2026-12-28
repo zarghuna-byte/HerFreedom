@@ -1,6 +1,7 @@
 """Trips, the contacts a user keeps, and simulated alerts."""
 
 from datetime import datetime
+from typing import Literal
 from uuid import uuid4
 
 from sqlalchemy import ForeignKey, Index, String, text
@@ -11,6 +12,8 @@ from backend.schemas.common import Point
 from backend.schemas.trips import LastLocation
 
 DEMO_MESSAGE = "Demo: no message was sent."
+# not_sent: there is no email service, or the contact has no address. pending: the next delivery run sends it.
+AlertStatus = Literal["not_sent", "pending", "sent", "failed"]
 
 
 class Contact(Base):
@@ -20,7 +23,8 @@ class Contact(Base):
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=lambda: uuid4().hex)
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     name: Mapped[str] = mapped_column(String(80))
-    phone: Mapped[str | None] = mapped_column(String(16))  # E.164, such as +923012345678
+    phone: Mapped[str | None] = mapped_column(String(16))  # E.164, such as +447700900123
+    email: Mapped[str | None] = mapped_column(String(254))
 
 
 class Trip(Base):
@@ -72,10 +76,12 @@ class Trip(Base):
 
 
 class DemoNotification(Base):
-    """An alert that a real service would have sent. One trip has at most one."""
+    """The alert of an overdue trip, and what really came of it. One trip has at most one."""
 
     __tablename__ = "demo_notifications"
 
     trip_id: Mapped[str] = mapped_column(ForeignKey("trips.id", ondelete="CASCADE"), primary_key=True)
     recorded_at: Mapped[datetime] = mapped_column(UTCDateTime)
     message: Mapped[str] = mapped_column(String(80), default=DEMO_MESSAGE)
+    status: Mapped[AlertStatus] = mapped_column(String(10), default="not_sent", server_default="not_sent")
+    attempts: Mapped[int] = mapped_column(default=0, server_default="0")

@@ -6,6 +6,7 @@ import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import { roomForSign } from "../../components/maps/room";
 import { api } from "../../services/api";
 import type { components } from "../../services/api-types";
+import { routeOnScreen } from "../../components/chatbot/route-facts";
 import { ACCOUNT, comeBackToTheTab, largeText, renderApp, stubGeolocation, stubMe } from "../../test-utils";
 
 type Schemas = components["schemas"];
@@ -28,9 +29,9 @@ const place = (id: string, name: string, lat: number, lon: number, name_en: stri
   near_area: null,
   near_place: null,
 });
-const SADDAR = place("node-9", "Saddar", 34.002, 71.54);
-const HAYATABAD = place("node-8", "حیات آباد", 33.982, 71.44, "Hayatabad");
-const HERE = { lat: 34.0123, lon: 71.5432 };
+const SADDAR = place("node-9", "Saddar", 53.802, -1.51);
+const HAYATABAD = place("node-8", "حیات آباد", 53.782, -1.61, "Hayatabad");
+const HERE = { lat: 53.8123, lon: -1.5068 };
 
 const evidence: Schemas["Evidence"] = {
   source: "OpenStreetMap",
@@ -58,8 +59,8 @@ const segment = (name: string | null, values: Partial<Schemas["RouteSegment"]> =
   walkway: "unknown",
   lit: "unknown",
   geometry: [
-    { lat: 34.0, lon: 71.5 },
-    { lat: 34.0, lon: 71.51 },
+    { lat: 53.8, lon: -1.55 },
+    { lat: 53.8, lon: -1.54 },
   ],
   ...values,
 });
@@ -81,6 +82,8 @@ function option(id: Option["id"], values: Partial<Option> = {}): Option {
     limitations: [`Limit of ${id}.`, SHARED_LIMIT],
     segments: [segment(`Street of ${id}`)],
     facilities: [],
+    directions: [],
+    collisions: null,
     ...values,
   };
 }
@@ -91,8 +94,8 @@ const POLICE: Schemas["FacilityOut"] = {
   name: "Tehkal Police Station",
   name_en: null,
   name_ur: null,
-  lat: 34.004,
-  lon: 71.505,
+  lat: 53.804,
+  lon: -1.545,
   phone: null,
   opening_hours: null,
   osm_url: "https://www.openstreetmap.org/node/1",
@@ -127,6 +130,8 @@ const answerOf = (options: Option[], values: Partial<Answer> = {}): Answer => ({
   recommended_id: "A",
   unavailable_preferences: [{ preference: "lower_exposure", reason: NO_EXPOSURE }],
   disclaimer: DISCLAIMER,
+  ranking: null,
+  sources: [],
   ...values,
 });
 
@@ -199,7 +204,7 @@ async function openPage(answers: Parameters<typeof stubApi>[0] = {}, options?: P
       fireEvent.click(map, { clientX: 100, clientY: 150 });
       fireEvent.click(map, { clientX: 300, clientY: 150 });
     },
-    compare: () => press("Compare routes"),
+    compare: () => press("Find routes"),
     cards: () => main.findAllByRole("article"),
   };
 }
@@ -236,26 +241,103 @@ test("nothing is asked before she presses Compare routes, and the page says what
   expect(browser.asked).not.toHaveBeenCalled();
 });
 
-test("lower exposure can be seen, cannot be chosen, and the page says why", async () => {
-  const { main } = await openPage();
-  const choice = main.getByRole<HTMLInputElement>("radio", { name: "Lower exposure" });
-  expect(choice.disabled).toBe(true);
-  expect(document.getElementById(choice.getAttribute("aria-describedby")!)!.textContent).toBe(`Not available. ${NO_EXPOSURE}`);
-  for (const name of ["Balanced", "Shortest", "Infrastructure"]) {
-    expect(main.getByRole<HTMLInputElement>("radio", { name }).disabled).toBe(false);
+const preset = (main: ReturnType<typeof within>, name: string) => main.getByRole("button", { name });
+const isOn = (button: HTMLElement) => button.getAttribute("aria-pressed") === "true";
+
+test("a quick choice sets all four weights, and each one can be changed", async () => {
+  const { asked, chooseBoth, compare, main, user } = await openPage();
+  expect(isOn(preset(main, "Balanced"))).toBe(true);
+  await user.click(preset(main, "Fewer past collisions"));
+  await user.click(main.getByText("Set each one yourself"));
+  const weight = (name: string) => main.getByRole<HTMLInputElement>("slider", { name });
+  expect(weight("Fewer past road collisions").getAttribute("aria-valuetext")).toBe("Matters most");
+  expect(weight("Community reports").getAttribute("aria-valuetext")).toBe("Not used");
+  fireEvent.change(weight("Community reports"), { target: { value: "2" } });
+  for (const name of ["Balanced", "Quickest", "Fewer past collisions", "More infrastructure"]) {
+    expect(isOn(preset(main, name))).toBe(false);
   }
-  expect(main.getByRole<HTMLInputElement>("radio", { name: "Balanced" }).checked).toBe(true);
+  chooseBoth();
+  await compare();
+  expect(asked[0]!.question).toMatchObject({
+    preference: "lower_exposure", // for her list of recent routes
+    priorities: { time: 1, collisions: 3, infrastructure: 1, community: 2 },
+  });
 });
 
-test("the hint for Infrastructure says what the search looks for, not what every trip has", async () => {
+test("the hint for infrastructure says what it is for each way to travel", async () => {
   const { main, user } = await openPage();
-  for (const [mode, hint] of [
-    ["Walk", "Looks for more mapped walkways, and more hospitals, clinics, police stations and transport stops close by."],
-    ["Drive", "Looks for more hospitals, clinics, police stations and transport stops close by."],
-  ] as const) {
-    await user.click(main.getByRole("radio", { name: mode }));
-    expect(main.getByText(`${hint} It can be longer.`)).toBeDefined();
-  }
+  await user.click(main.getByText("Set each one yourself"));
+  expect(main.getByText("How much of the way has a walkway on the map.")).toBeDefined();
+  await user.click(main.getByRole("radio", { name: "Drive" }));
+  expect(main.getByText("How much of the way is near a mapped hospital, clinic, police station or stop.")).toBeDefined();
+});
+
+const factor = (key: "time" | "collisions" | "infrastructure" | "community", value: string, points: number, note: string | null = null) => ({
+  key, label: `Label of ${key}`, weight: 2, counts: note === null, value, gap: points, points, is_best: points === 0, note,
+});
+const RANKING: Answer["ranking"] = {
+  summary: "You asked for travel time (matters). On that, option A comes first.",
+  method: "The method in words. They are not a safety score.",
+  is_close: false,
+  options: (["A", "B", "C"] as const).map((id, n) => ({
+    id, rank: n + 1, points: n / 4, reason: `Reason for ${id}.`,
+    factors: [factor("time", `${50 + n} min`, n / 4), factor("community", "0 reports", 0, "Too few verified reports.")],
+  })),
+};
+
+test("the order comes with its reason, every number and what could not count", async () => {
+  const { main, user } = await openWithAnswer({ compare: () => answerOf([A, B, C], { ranking: RANKING }) });
+  expect(main.getByText(RANKING!.summary)).toBeDefined();
+  expect(card("A").getByText("First for your choices")).toBeDefined();
+  expect(card("B").getByText("Number 2 for your choices")).toBeDefined();
+  expect(card("C").getByText("Reason for C.")).toBeDefined();
+  await user.click(main.getByText("How this order was made"));
+  const table = within(main.getByRole("table"));
+  expect(table.getByRole("columnheader", { name: "Option B" })).toBeDefined();
+  expect(table.getAllByText("51 min")).toHaveLength(1);
+  expect(table.getByText("Gap 0.25, 0.25 points")).toBeDefined();
+  expect(main.getByText(/not a safety score/)).toBeDefined();
+  expect(main.getByText(/Too few verified reports/)).toBeDefined();
+  expect(pageText()).not.toMatch(/\b(best|better|safer|safest)\b/i);
+});
+
+test("past collisions, directions and the sources are there in words", async () => {
+  const collisions = { total: 54, fatal: 1, serious: 20, slight: 33, per_km: 12.9, unusual: 2, groups: [1, 2] };
+  const directions = [
+    { turn: "start" as const, text: "Start on Boar Lane", distance_m: 120, point: { lat: 53.8, lon: -1.55 } },
+    { turn: "left" as const, text: "Turn left onto Vicar Lane", distance_m: 230, point: { lat: 53.8, lon: -1.54 } },
+  ];
+  const sources = [{ name: "OpenStreetMap", used_for: "Streets", as_of: "2026-12-27", period: null, coverage: "Half is not known." }];
+  const { main } = await openWithAnswer({ compare: () => answerOf([{ ...A, collisions, directions }, B], { sources }) });
+  expect(card("A").getByText("54").parentElement!.textContent).toBe("54 within 50 m, 21 fatal or serious");
+  expect(card("B").getAllByText("Not available").length).toBeGreaterThan(0); // never a zero
+  expect(card("A").getByText("Turn left onto Vicar Lane")).toBeDefined();
+  expect(card("A").getByText(/K-Means groups 1, 2/)).toBeDefined();
+  expect(main.getByText(/as of 27 December 2026/)).toBeDefined();
+});
+
+test("Rumi gets the numbers on the screen, without a place, and only while they are there", async () => {
+  const { chooseBoth, main, user } = await openWithAnswer({ compare: () => answerOf([A, B, C], { ranking: RANKING }) });
+  const facts = routeOnScreen()!;
+  expect(facts).toMatchObject({ chosen: "A", mode: "walk", summary: RANKING!.summary });
+  expect(facts.options.map(({ id, reason }) => [id, reason])).toEqual([["A", "Reason for A."], ["B", "Reason for B."], ["C", "Reason for C."]]);
+  expect(JSON.stringify(facts)).not.toMatch(/53\.|-1\.|Jamrud/);
+  await user.click(main.getByRole("radio", { name: "Drive" }));
+  expect(routeOnScreen()).toBeNull();
+  chooseBoth();
+});
+
+test("the panel can be hidden for more map, and an answer shows it again", async () => {
+  const { chooseBoth, compare, cards, press } = await openPage();
+  const panel = document.getElementById("map-panel")!;
+  await press("Hide details");
+  expect(panel.className).toContain("lg:hidden");
+  await press("Show details");
+  expect(panel.className).not.toContain("lg:hidden");
+  chooseBoth();
+  await compare();
+  await cards();
+  expect(panel.className).not.toContain("lg:hidden");
 });
 
 test("the search gives both ends, with their names", async () => {
@@ -264,17 +346,18 @@ test("the search gives both ends, with their names", async () => {
   await search("Destination", "hayat");
   expect(field("Destination").value).toBe("Hayatabad");
   await user.click(main.getByRole("radio", { name: "Drive" }));
-  await user.click(main.getByRole("radio", { name: "Shortest" }));
+  await user.click(main.getByRole("button", { name: "Quickest" }));
   await compare();
   await cards();
   expect(asked.map(({ question }) => question)).toEqual([
     {
-      origin: { lat: 34.002, lon: 71.54 },
-      destination: { lat: 33.982, lon: 71.44 },
+      origin: { lat: 53.802, lon: -1.51 },
+      destination: { lat: 53.782, lon: -1.61 },
       origin_name: "Saddar",
       destination_name: "Hayatabad",
       mode: "drive",
       preference: "shortest",
+      priorities: { time: 3, collisions: 0, infrastructure: 0, community: 0 },
     },
   ]);
 });
@@ -310,7 +393,7 @@ test("with both ends set, a stray press on the map changes nothing until she ask
   pressMap(200, 250);
   expect(main.queryByRole("article")).toBeNull();
   expect(field("Destination").value).toBe("Point on the map");
-  await press("Compare routes");
+  await press("Find routes");
   await main.findAllByRole("article");
   expect(asked[1]!.question.origin).toEqual(asked[0]!.question.origin);
   expect(asked[1]!.question.destination).not.toEqual(asked[0]!.question.destination);
@@ -380,22 +463,22 @@ test("asking for her position again keeps the earlier one, under that name, unti
 });
 
 test("after 10 minutes it is her earlier position with its time, at both ends, and nothing is asked or compared", async () => {
-  vi.useFakeTimers({ now: Date.parse("2026-12-14T04:21:30Z"), toFake: ["Date"] }); // 09:21 in Leeds
+  vi.useFakeTimers({ now: Date.parse("2026-12-14T09:21:30Z"), toFake: ["Date"] }); // 09:21 in Leeds
   onTestFinished(() => void vi.useRealTimers());
   const { asked, browser, cards, compare, field, main, map, press } = await openPage();
   await press("Use my location as the start");
   act(() => browser.answer(HERE, 4000));
-  vi.setSystemTime(Date.parse("2026-12-14T04:29:30Z"));
+  vi.setSystemTime(Date.parse("2026-12-14T09:29:30Z"));
   await press("Use my location as the destination");
-  act(() => browser.answer({ lat: 34.02, lon: 71.55 }));
+  act(() => browser.answer({ lat: 53.82, lon: -1.50 }));
   await compare();
   await cards();
-  vi.setSystemTime(Date.parse("2026-12-14T04:32:00Z"));
+  vi.setSystemTime(Date.parse("2026-12-14T09:32:00Z"));
   await comeBackToTheTab();
   expect(field("Start").value).toBe("Your earlier position from 09:21, known to about 4 km");
   expect(field("Destination").value).toBe("Your position");
 
-  vi.setSystemTime(Date.parse("2026-12-15T04:00:00Z"));
+  vi.setSystemTime(Date.parse("2026-12-15T09:00:00Z"));
   await comeBackToTheTab();
   expect(field("Start").value).toBe("Your earlier position from 09:21 yesterday, known to about 4 km");
   expect(field("Destination").value).toBe("Your earlier position from 09:29 yesterday");
@@ -412,7 +495,7 @@ test("her position moves to the other end when that is what she asks for", async
   await press("Use my location as the start");
   act(() => browser.answer(HERE));
   await press("Use my location as the destination");
-  act(() => browser.answer({ lat: 34.02, lon: 71.55 }));
+  act(() => browser.answer({ lat: 53.82, lon: -1.50 }));
   expect([field("Start").value, field("Destination").value]).toEqual(["Your earlier position", "Your position"]);
 });
 
@@ -425,7 +508,7 @@ test("a rough position says how rough it is: in the field, on the map, after she
 
   // The message of the browser now belongs to the destination. What is known about the start stays with the start.
   await press("Use my location as the destination");
-  act(() => browser.answer({ lat: 34.02, lon: 71.55 }));
+  act(() => browser.answer({ lat: 53.82, lon: -1.50 }));
   expect(field("Start").value).toBe("Your earlier position, known to about 4 km");
   expect(field("Destination").value).toBe("Your position");
   await compare();
@@ -470,7 +553,7 @@ test("start and destination can be swapped, also when one is her position", asyn
   expect([field("Start").value, field("Destination").value]).toEqual(["Hayatabad", "Your position"]);
   await compare();
   await cards();
-  expect(points(asked[0]!.question)).toEqual([{ lat: 33.982, lon: 71.44 }, HERE]);
+  expect(points(asked[0]!.question)).toEqual([{ lat: 53.782, lon: -1.61 }, HERE]);
 });
 
 test("a swap while the browser is asking takes the answer along", async () => {
@@ -511,7 +594,7 @@ test("three options show their numbers, their differences and what is not known"
     expect(card("A").getByText(text)).toBeDefined();
   }
 
-  expect(card("B").getByText("Matches another choice: Shortest")).toBeDefined();
+  expect(card("B").getByText("Matches another choice: Quickest")).toBeDefined();
   expect(card("B").queryByText(/what you asked for/)).toBeNull();
   // C matches nothing. It may be worse in every number, so nothing recommends it.
   expect(card("C").getByText("Another way to compare with")).toBeDefined();
@@ -522,22 +605,10 @@ const isBefore = (one: Node, two: Node) =>
   !!(one.compareDocumentPosition(two) & Node.DOCUMENT_POSITION_FOLLOWING);
 const disclaimers = () => screen.getAllByText(DISCLAIMER).filter((it) => !isInaccessible(it));
 
-test("on a phone the disclaimer is above the cards, and once more after the last one", async () => {
-  await openWithAnswer({}, { width: "phone" });
-  const [above, after, ...more] = disclaimers();
-  const cards = screen.getAllByRole("article");
-  expect(isBefore(above!, cards[0]!)).toBe(true);
-  expect(isBefore(cards.at(-1)!, after!)).toBe(true);
-  expect(more).toEqual([]);
-});
-
-test("on a wide screen the disclaimer is in the column of the map, which stays on the screen", async () => {
-  const { main } = await openWithAnswer();
-  const [forScreenReaders, byTheMap, ...more] = disclaimers();
-  expect(main.getByRole("region", { name: "Map" }).contains(byTheMap!)).toBe(true);
-  // The map comes after the cards in the page, so a screen reader needs it before them too.
-  expect(isBefore(forScreenReaders!, screen.getAllByRole("article")[0]!)).toBe(true);
-  expect(forScreenReaders!.className).toContain("lg:sr-only");
+test.each(["phone", "wide"] as const)("%s: the disclaimer is above the cards, one time", async (width) => {
+  await openWithAnswer({}, width === "phone" ? { width } : undefined);
+  const [above, ...more] = disclaimers();
+  expect(isBefore(above!, screen.getAllByRole("article")[0]!)).toBe(true);
   expect(more).toEqual([]);
 });
 
@@ -609,11 +680,11 @@ test("when her choice is not available here, the page says why and does not call
         ],
       }),
   });
-  await user.click(main.getByRole("radio", { name: "Infrastructure" }));
+  await user.click(main.getByRole("button", { name: "More infrastructure" }));
   chooseBoth();
   await compare();
   await cards();
-  expect(main.getByText(new RegExp(reason)).textContent).toContain("“Infrastructure” is not available for this trip.");
+  expect(main.getByText(new RegExp(reason)).textContent).toContain("“More infrastructure” is not available for this trip.");
   expect(main.queryByText(/what you asked for/)).toBeNull();
   expect(card("A").getByText("Matches another choice: Balanced")).toBeDefined();
 });
@@ -628,14 +699,14 @@ test("Why am I seeing this? tells what is shown, why, and how complete the data 
   expect(dialog.textContent).toContain("25 December 2026");
 });
 
-test.each(["Balanced", "Shortest", "Infrastructure"])(
+test.each(["Balanced", "Quickest", "Fewer past collisions", "More infrastructure"])(
   "the longer answer for %s says what the search looks for, and never that the route has it",
   async (preference) => {
     // The only route: no mapped walkway, and no place close by.
     const { cards, chooseBoth, compare, main, user } = await openPage({
       compare: (question) => answerOf([option("A", { matched_preferences: [question.preference], why: [] })]),
     });
-    await user.click(main.getByRole("radio", { name: preference }));
+    await user.click(main.getByRole("button", { name: preference }));
     for (const mode of ["Walk", "Drive"]) {
       await user.click(main.getByRole("radio", { name: mode }));
       if (mode === "Walk") chooseBoth();
@@ -662,7 +733,7 @@ test("after the answer, the focus goes to the routes, unless she is somewhere el
   await act(async () => waiting[0]!(answerOf([A])));
   expect(document.activeElement).toBe(await main.findByRole("heading", { name: "Routes" }));
 
-  await user.click(main.getByRole("radio", { name: "Shortest" }));
+  await user.click(main.getByRole("button", { name: "Quickest" }));
   await compare();
   await user.click(field("Start"));
   await act(async () => waiting[1]!(answerOf([A])));
@@ -677,7 +748,7 @@ test("while a comparison runs, the page says so, one press counts, and the form 
   chooseBoth();
   await compare();
   expect(main.getByText(/^Comparing routes\. This can take several seconds\./)).toBeDefined();
-  expect(main.getByRole("button", { name: "Compare routes" }).getAttribute("aria-busy")).toBe("true");
+  expect(main.getByRole("button", { name: "Find routes" }).getAttribute("aria-busy")).toBe("true");
   await compare();
   expect(asked).toHaveLength(1);
   expect(main.getByRole<HTMLInputElement>("radio", { name: "Drive" }).disabled).toBe(false);
@@ -686,7 +757,7 @@ test("while a comparison runs, the page says so, one press counts, and the form 
 type Page = Awaited<ReturnType<typeof openPage>>;
 const CHANGES: [string, (page: Page) => unknown][] = [
   ["the way of travel", ({ main, user }) => user.click(main.getByRole("radio", { name: "Drive" }))],
-  ["the preference", ({ main, user }) => user.click(main.getByRole("radio", { name: "Shortest" }))],
+  ["the preference", ({ main, user }) => user.click(main.getByRole("button", { name: "Quickest" }))],
   ["the text of the start", ({ field, user }) => user.type(field("Start"), "x")],
   ["the order of the ends", ({ press }) => press("Swap start and destination")],
   ["a point on the map", async ({ press, pressMap }) => (await press("Start"), pressMap(150, 60))],
@@ -717,13 +788,13 @@ test.each(CHANGES)("a late answer to the question before a change of %s is never
   await act(async () => answer(answerOf([A, B, C])));
   await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
   expect(page.main.queryByRole("article")).toBeNull();
-  expect(page.main.getByRole("button", { name: "Compare routes" }).getAttribute("aria-busy")).not.toBe("true");
+  expect(page.main.getByRole("button", { name: "Find routes" }).getAttribute("aria-busy")).not.toBe("true");
 });
 
 test("an old answer does not come back when she changes her choice and changes it back", async () => {
   const { asked, main, user } = await openWithAnswer();
-  await user.click(main.getByRole("radio", { name: "Shortest" }));
-  await user.click(main.getByRole("radio", { name: "Balanced" }));
+  await user.click(main.getByRole("button", { name: "Quickest" }));
+  await user.click(main.getByRole("button", { name: "Balanced" }));
   expect(main.queryByRole("article")).toBeNull();
   expect(asked).toHaveLength(1);
 });
@@ -763,12 +834,12 @@ test.each(ERRORS)("%s: its message is there and the form keeps every value", asy
   await search("Start", "saddar");
   pressMap(100);
   await user.click(main.getByRole("radio", { name: "Drive" }));
-  await user.click(main.getByRole("radio", { name: "Infrastructure" }));
+  await user.click(main.getByRole("button", { name: "More infrastructure" }));
   await compare();
   expect((await main.findByRole("alert")).textContent).toContain(message);
   expect([field("Start").value, field("Destination").value]).toEqual(["Saddar", "Point on the map"]);
   expect(main.getByRole<HTMLInputElement>("radio", { name: "Drive" }).checked).toBe(true);
-  expect(main.getByRole<HTMLInputElement>("radio", { name: "Infrastructure" }).checked).toBe(true);
+  expect(isOn(preset(main, "More infrastructure"))).toBe(true);
   expect(main.queryByRole("article")).toBeNull();
 
   // Never by itself: only when she asks for it.
@@ -802,7 +873,7 @@ test("an answer that never comes ends with a message that does not blame her con
   page.chooseBoth();
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   onTestFinished(() => void vi.useRealTimers());
-  fireEvent.click(page.main.getByRole("button", { name: "Compare routes" }));
+  fireEvent.click(page.main.getByRole("button", { name: "Find routes" }));
   await act(() => vi.advanceTimersByTimeAsync(40_000)); // a busy server can take this long
   expect(page.main.getByText(/^Comparing routes/)).toBeDefined();
   expect(page.main.queryByRole("alert")).toBeNull();
@@ -827,7 +898,7 @@ test("an error comes into view while she waits for it, and does not pull her awa
   await act(async () => waiting[0]!());
   expect(broughtIntoView().at(-1)!.contains(await main.findByRole("alert"))).toBe(true);
 
-  await user.click(main.getByRole("radio", { name: "Shortest" }));
+  await user.click(main.getByRole("button", { name: "Quickest" }));
   await compare();
   await user.click(field("Start"));
   const before = broughtIntoView().length;
@@ -1015,7 +1086,7 @@ test("her start, her destination and her choices are not in the address, the his
 });
 
 test.each([
-  ["a place", (page: Page) => page.search("Destination", "hayat"), { name: "Hayatabad", lat: 33.982, lon: 71.44 }],
+  ["a place", (page: Page) => page.search("Destination", "hayat"), { name: "Hayatabad", lat: 53.782, lon: -1.61 }],
   [
     "her position",
     async (page: Page) => (await page.press("Use my location as the destination"), act(() => page.browser.answer(HERE))),

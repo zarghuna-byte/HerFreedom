@@ -48,6 +48,8 @@ export function lazyMap<Props extends object>(load: () => Promise<{ default: Com
 type MapSlotProps = {
   /** The height of the map, the same as `className` of `BaseMap`. So nothing moves when the map arrives. */
   className?: string;
+  /** The same as for `BaseMap`. */
+  fill?: boolean;
   children: ReactNode;
 };
 
@@ -70,10 +72,10 @@ export class MapSlot extends Component<MapSlotProps, { failed: boolean; attempt:
   };
 
   render() {
-    const { className = "h-72", children } = this.props;
+    const { className = "h-72", fill = false, children } = this.props;
     const { failed, attempt } = this.state;
     return (
-      <div ref={this.box} tabIndex={-1}>
+      <div ref={this.box} tabIndex={-1} className={fill ? "lg:h-full" : undefined}>
         {failed ? (
           <InPlaceOfMap>
             <div className={`max-h-(--free-height) overflow-y-auto rounded-card bg-amber-soft p-5 text-amber ${className}`}>

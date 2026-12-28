@@ -11,7 +11,7 @@ export function NotFound() {
       <p className="max-w-prose">There is no page at this address. The link may be old or have a typing mistake.</p>
       <div className="flex flex-wrap gap-3">
         <Link to="/app" className={buttonClass("primary")}>
-          Open Command Center
+          Open the Dashboard
         </Link>
         <Link to="/" className={buttonClass("secondary")}>
           Go to the home page

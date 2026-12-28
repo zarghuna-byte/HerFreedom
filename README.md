@@ -1,31 +1,34 @@
 # SheRoute
 
-**Women’s mobility and safety, explored through evidence.**
+**A journey planner for women in Leeds that shows its evidence.**
 
-SheRoute is a UK women’s safety and mobility research platform combining published harassment surveys, transport-safety research, historical road collisions and machine learning. ONS harassment estimates, DfT transport survey results and STATS19 records are separate evidence sources with different geographies and units. Survey findings are aggregate, not incident points; STATS19 does not measure harassment or personal safety.
+Say where you are going and what matters to you. SheRoute finds the ways there, compares them on travel time, past road collisions, mapped walkways and community reports, and explains the order with every number. Along the way it offers checked support services, a map, community reports and a check-in that you can share.
 
-This version runs on one computer, to try it out. Read [the limitations](documentation/limitations.md) before you let other people use it.
+It does not say that a route is safe. Nobody has the data for that, and SheRoute says so.
+
+This version runs on one computer, to try it out. Read [the limitations](documentation/limitations.md) before you let other people use it. [The implementation status](documentation/implementation-status.md) says what is finished and what is not.
 
 ## What it does
 
 | Page | What you can do there |
 |---|---|
-| UK Overview | Review the research sources, coverage and entry points |
-| Harassment Intelligence | Explore published ONS harassment estimates and broad settings |
-| Women’s Road Safety Explorer | Compare STATS19 casualty-level recorded sex, age and severity summaries |
-| Collision Explorer | Explore historical collision records and Leeds clusters |
-| ML Intelligence | Review Random Forest, K-Means and Isolation Forest experiments |
-| UK Safety & Mobility Map | Open the Leeds-focused collision map; aggregate survey results are not mapped as incidents |
-| Mobility Insights | Explore DfT survey tables about transport safety and mobility |
-| Rumi Assistant | Ask for plain-language explanations of sources, models and limitations |
-| Settings & Privacy | Manage account settings and review stored information |
+| Dashboard | Type a destination, see your open trip and recent routes, find support services that are open day and night |
+| SafeRoute | Compare up to three ways on foot or by car, weigh what matters to you, see why one comes first, read directions |
+| Safety Map | See reports, help places, transport, walkways, lighting and past road collisions, each as its own layer |
+| Nearby Help | Support services that were checked against official pages, and places close to you from OpenStreetMap |
+| Safety Check-in | Set an arrival time, share a link, check in, arrive or cancel. One email to a contact if you are late, where email is set up |
+| Community Reports | Report a concern without an account. A moderator reads it first |
+| Insights | The research behind it: reports in numbers, ONS and DfT surveys, and the road-collision study with its three models |
+| Rumi Assistant | A guide with prepared answers. After a comparison it explains your routes with their real numbers |
+| Settings & Privacy | Account, trusted contacts, route history, your data as a file, and what is stored for how long |
 
-An Emergency button with phone numbers is on every page. Rumi, a small helper, answers simple questions about the app.
+An Emergency button with phone numbers is on every page.
 
 ## What it does not do
 
 - **It does not call any route or place safe or unsafe.** There is too little data for that. When something is not known, SheRoute says so.
-- **It does not contact anybody.** It sends no messages, no email and no alerts, and it cannot call for help. In an emergency, call one of the numbers yourself.
+- **It does not call for help.** Without an email server it contacts nobody at all. In an emergency, call 999 yourself.
+- **It does not mix its sources.** Road collisions are about traffic, not harassment. Survey results are never points on a map.
 - **It does not invent data.** A new copy has no reports. The map of reports is empty until people send some and a moderator approves them.
 - **Rumi is a guide, not an emergency service** and not a language model.
 
@@ -33,7 +36,7 @@ An Emergency button with phone numbers is on every page. Rumi, a small helper, a
 
 You need:
 
-- a Mac or a Linux computer. SheRoute was only tried on a Mac
+- a Mac, a Linux computer or Windows. On Windows, see [below](#windows)
 - [uv](https://docs.astral.sh/uv/getting-started/installation/). It also downloads Python 3.13 if your computer does not have it
 - [Node.js](https://nodejs.org/) 26, or a current 24 or 22 release
 - `git` and `make`. On a Mac, `xcode-select --install` installs both
@@ -48,6 +51,17 @@ make setup
 ```
 
 The address is behind the **Code** button on the page of this repository. `make setup` installs the packages in the project folder, in `.venv` and `frontend/node_modules`, and creates `.env` with a random secret key. It never replaces an existing `.env`. Two things are outside the folder: Python itself, and the downloads that uv and npm keep in your home folder.
+
+### Windows
+
+Windows has no `make`. The script `scripts/windows.ps1` does the same with Python 3.12 or 3.13 and Node.js. In PowerShell, in the project folder:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\windows.ps1 setup
+powershell -ExecutionPolicy Bypass -File scripts\windows.ps1 start
+```
+
+Then open http://localhost:8010. Keep the project in a short path, such as `C:\SheRoute`. Windows cannot load some packages from a very long one. The other words are `test`, `ml` and `research`.
 
 ## Run
 
@@ -75,7 +89,9 @@ Your `.env` and your database stay as they are. SheRoute does not change the tab
 
 ## First steps in the app
 
-Open **Harassment Intelligence** for ONS survey estimates, **Mobility Insights** for DfT public transport survey tables, and **Women's Road Safety Explorer** for casualty-level STATS19 comparisons. Use **Collision Explorer** and **ML Intelligence** for historical collision records and model evaluation. Survey evidence is aggregate; it is not plotted as individual incidents.
+Open **SafeRoute**, choose a start and a destination in Leeds, and press **Find routes**. Then open "How this order was made" under the routes.
+
+To read reports as a moderator, make a moderator account in the terminal: `.venv/bin/python -m backend.cli create-moderator you@example.org`. On Windows, the Python is `.venv\Scripts\python.exe`. Then **Moderation** is in the menu.
 
 ## Commands
 
@@ -95,6 +111,8 @@ Open **Harassment Intelligence** for ONS survey estimates, **Mobility Insights**
 ## Settings
 
 They are in `.env`, and [.env.example](.env.example) explains them. Never share `.env` or put it into git.
+
+**Emails for overdue trips.** Set `SHEROUTE_SMTP_HOST`, `SHEROUTE_SMTP_FROM` and, if your provider needs them, the user name and the password. Without them SheRoute contacts nobody, and the pages say so.
 
 ### Behind a proxy
 
@@ -117,13 +135,13 @@ Each run starts a new server with its real limits, for example five reports an h
 
 ## Build the data again
 
-The evaluation results and compact collision explorer are in the repository, so the dashboard and hotspot map work without training. Saved model bundles are generated locally under the ignored `models/` folder. Run `make ml` to create them before using the severity prediction endpoint; the app explains when that endpoint is unavailable.
+The evaluation results, the collision records for the map, the casualty totals and the survey tables are in the repository, so every page works without training. Saved model bundles are generated locally under the ignored `models/` folder. Run `make ml` to create them before using the severity prediction endpoint; the app explains when that endpoint is unavailable.
 
 **The map.** `make geo` builds the streets, facilities and place names again. It downloads them from OpenStreetMap the first time and keeps the downloads in `data/raw/osm`. For newer map data, delete that folder first. [data/geographic/README.md](data/geographic/README.md) explains the files.
 
 **The study.** `make ml` downloads about 250 MB of official records, preprocesses them, trains and evaluates the models, then writes `data/processed/ml_results.json`, `data/processed/collision_explorer.parquet` and saved model artifacts in `models/`. Model bundles are ignored by git because the Random Forest bundle is about 92 MB. Keep the generated `models/` folder on the machine running SheRoute. The app loads these artifacts and never trains during a page request. [data/README.md](data/README.md) explains the schemas, temporal split, exclusions and limitations.
 
-**Women's experience research.** `make research-data` downloads the ONS harassment workbook (England and Wales, year ending March 2026) and DfT Personal Safety on Transport supplementary tables (Great Britain survey fieldwork in 2025). Their aggregate estimates are served separately from STATS19. They contain no precise harassment incident locations and are never turned into map pins. The published workbook tables and suppression marks are preserved for the dashboards.
+**Women's experience research.** `make research-data` downloads the ONS harassment workbook (England and Wales, year ending March 2026) and DfT Personal Safety on Transport supplementary tables (Great Britain survey fieldwork in 2025). It writes the tables that the pages show to `data/processed`. Their aggregate estimates are served separately from STATS19. They contain no precise harassment incident locations and are never turned into map pins. The published workbook tables and suppression marks are preserved for the dashboards.
 
 The UK collision map shows historical road-safety evidence only. Survey findings remain aggregate. No model or map layer tells a person whether a location or route is safe.
 

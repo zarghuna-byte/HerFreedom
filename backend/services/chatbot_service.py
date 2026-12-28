@@ -15,8 +15,10 @@ from typing import Literal
 from pydantic import BaseModel, Field, field_validator
 
 from backend.config import REPO_ROOT
-from backend.schemas.chatbot import AppPath, ChatLink, ChatReply, EmergencyNote, LocalLine
-from backend.services.facility_service import emergency_contacts, normalise
+from backend.schemas.chatbot import AppPath, ChatLink, ChatReply, EmergencyNote, LocalLine, RouteFacts
+from backend.schemas.facilities import EmergencyContact, SupportService
+from backend.services import notification_service
+from backend.services.facility_service import emergency_contacts, normalise, support_directory
 
 KNOWLEDGE_FILE = REPO_ROOT / "backend" / "content" / "rumi_kb.json"
 
@@ -33,27 +35,55 @@ Language = Literal["en", "ur-Latn", "ur", "ps"]
 # What Rumi says when a message is urgent
 
 CALL_NOW = "If you are in danger now, press one of these numbers to call."
-CONTACT_NAMES = {contact.id: contact.name for contact in emergency_contacts()}
 NOT_HER_FAULT = "I am sorry. This is not your fault."
 NOT_ALONE = "Nobody has to carry this alone."
 SOMEONE_YOU_TRUST = "You can also go to someone you trust."
-NO_CRISIS_LINE = "None of the numbers here is a crisis line for thoughts of suicide."
 ONLY_A_GUIDE = "I am only a guide, so I cannot call for you."
+# The services of Nearby Help that belong to an urgent message, all open day and night. They come after the emergency
+# numbers, because those are for danger now.
+URGENT_SERVICES: dict[Urgency, tuple[str, ...]] = {
+    "danger": (),
+    "violence": ("hazlehurst-sarc", "ldvs", "rape-crisis-247"),
+    "self_harm": ("samaritans",),
+    "both": ("samaritans", "ldvs", "hazlehurst-sarc"),
+}
+SERVICES = {service.id: service for service in support_directory().services}
+SARC, LDVS = SERVICES["hazlehurst-sarc"].name, SERVICES["ldvs"].name
 URGENT_TEXTS: dict[Urgency, str] = {
     "danger": f"{CALL_NOW} {ONLY_A_GUIDE}",
-    "violence": f"{NOT_HER_FAULT} {CALL_NOW} If someone is in immediate danger in the UK, call 999 or 112. {ONLY_A_GUIDE}",
+    "violence": (
+        f"{NOT_HER_FAULT} {CALL_NOW} You can also talk to people who help after violence, day and night: {SARC} after "
+        f"rape or sexual assault, and {LDVS} when someone at home hurts you. You do not need the police for that. "
+        f"{ONLY_A_GUIDE}"
+    ),
     "self_harm": (
         f"I am sorry that things are so painful now. {NOT_ALONE} If you or someone near you is hurt, has taken "
-        "something or is in immediate danger now in the UK, call 999 or 112. "
-        f"{SOMEONE_YOU_TRUST} "
-        f"{NO_CRISIS_LINE} {ONLY_A_GUIDE}"
+        "something or is in immediate danger now, call the emergency services. Samaritans listen day and night, "
+        f"whatever you are going through. {SOMEONE_YOU_TRUST} {ONLY_A_GUIDE}"
     ),
     # Short, so that the first numbers are in view below it on a small phone.
     "both": (
-        f"{NOT_HER_FAULT} {NOT_ALONE} {CALL_NOW} If you or someone near you is hurt or has taken something, "
-        f"call 999 or 112 in an immediate emergency. {SOMEONE_YOU_TRUST} {NO_CRISIS_LINE} {ONLY_A_GUIDE}"
+        f"{NOT_HER_FAULT} {NOT_ALONE} {CALL_NOW} If you or someone near you is hurt or has taken something, call the "
+        f"emergency services. Samaritans listen day and night. {SOMEONE_YOU_TRUST} {ONLY_A_GUIDE}"
     ),
 }
+
+
+def as_contact(service: SupportService) -> EmergencyContact:
+    """A checked service in the form of the emergency numbers, which the chat shows."""
+    return EmergencyContact(
+        id=service.id, name=service.name, number=service.phone, **{"for": f"{service.offers} For: {service.serves}."},
+        hours_label=None, hours_note=f"{service.hours}.", hours_source_url=service.source_url,
+        source_url=service.confirmed_url or service.source_url, checked_on=service.checked_on,
+        confirmed=service.confirmed_url is not None,
+    )
+
+
+def contacts_for(urgency: Urgency | None) -> list[EmergencyContact]:
+    services = URGENT_SERVICES[urgency] if urgency else ()
+    return [*emergency_contacts(), *(as_contact(SERVICES[id]) for id in services)]
+
+
 NUMBERS_ON_EVERY_PAGE = "You find the same numbers behind the Emergency button on every page."
 FALLBACK = (
     "I do not know the answer to that. I am a small guide to SheRoute, and I understand short questions in simple "
@@ -459,7 +489,57 @@ def says_only_help_with(text: str, subjects: set[str]) -> bool:
     return bool(HELP_WITH.search(text)) and BESIDE_THE_WORD.issuperset(others)
 
 
-def answer(message: str, page: str | None) -> ChatReply:
+# Answers that come from the app itself and not from the file
+
+
+def in_km(metres: float) -> str:
+    return f"{metres / 1000:.1f} km" if metres >= 995 else f"{round(metres, -1):.0f} m"
+
+
+def about_the_route(route: RouteFacts, message: str) -> str:
+    """The comparison on her screen, in its own numbers. She can name another option than the one she chose."""
+    named = re.search(r"\b(?:option|route)\s+([abc])\b", message, re.IGNORECASE)
+    wanted = named[1].upper() if named else route.chosen
+    option = next((one for one in route.options if one.id == wanted), route.options[0])
+    facts = "; ".join(f"{fact.label.lower()}: {fact.value}" for fact in option.facts)
+    others = [one for one in route.options if one.id != option.id]
+    compared = " ".join(f"Option {one.id}: {one.reason}" for one in others)
+    return " ".join(filter(None, [
+        f"Option {option.id} is {in_km(option.distance_m)} {'on foot' if route.mode == 'walk' else 'by car'}. {option.reason}",
+        f"{facts[0].upper()}{facts[1:]}." if facts else "",
+        compared,
+        route.summary,
+        "This compares what is known. It does not say that a route is safe.",
+    ]))
+
+
+def support_lines() -> str:
+    """The numbers in the directory that was checked by hand."""
+    services = [
+        service for service in support_directory().services
+        if service.phone and service.category in ("sexual_violence", "domestic_abuse", "womens_support")
+    ]
+    lines = "; ".join(f"{service.name}: {service.phone}" for service in services[:4])
+    return (
+        f"Nearby Help has a list of support services for women in Leeds, each checked against its official page. "
+        f"Some of them: {lines}. The list shows the opening hours and who each one is for. In immediate danger, call 999."
+    )
+
+
+ABOUT_A_ROUTE = {"why-recommended", "route-preferences", "indicators", "travel-times", "is-it-safe", "no-safety-score"}
+
+
+def reply_of(entry: Entry, message: str, route: RouteFacts | None) -> str:
+    if route and entry.id in ABOUT_A_ROUTE:
+        return about_the_route(route, message)
+    if entry.id == "womens-support":
+        return support_lines()
+    if entry.id == "check-in-alerts":
+        return f"{entry.answer} {notification_service.describe().plain}"
+    return entry.answer
+
+
+def answer(message: str, page: str | None, route: RouteFacts | None = None) -> ChatReply:
     kb = knowledge_base()
     whole_text = prepare(message)[:MOST_LETTERS]
     text = without_courtesies(whole_text)
@@ -475,7 +555,7 @@ def answer(message: str, page: str | None) -> ChatReply:
     clearest = closest_entry(scores, page, CLEARLY_MEANT)
     entry = clearest if says_enough else None
     if entry:
-        reply, suggested = entry.answer, entry.related
+        reply, suggested = reply_of(entry, message, route), entry.related
     elif urgency:
         # "Help me with my password" looks like a cry for help. If it is not one, the question is there to press.
         offers = [clearest.id] if clearest else HELP_WITH_ONE_WORD.get(" ".join(subjects), [])
@@ -494,7 +574,7 @@ def answer(message: str, page: str | None) -> ChatReply:
         emergency=EmergencyNote(
             text=URGENT_TEXTS[urgency] if urgency else CALL_NOW,
             local=local_line(message, whole_text),
-            contacts=emergency_contacts(),
+            contacts=contacts_for(urgency),
         ),
         suggestions=[kb.entries[id].questions[0] for id in dict.fromkeys(suggested)][:4],
         links=[link for link in entry.links if link.path != page] if entry else [],

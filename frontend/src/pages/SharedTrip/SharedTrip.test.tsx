@@ -8,17 +8,17 @@ import { renderApp, stubMe, WAYS_TO_LOAD_AGAIN } from "../../test-utils";
 type SharedTrip = components["schemas"]["SharedTripOut"];
 
 /** 18:05 on Friday 25 December in Leeds. */
-const NOW = Date.parse("2026-12-25T13:05:00Z");
+const NOW = Date.parse("2026-12-25T18:05:00Z");
 const inMinutes = (minutes: number) => new Date(NOW + minutes * 60_000).toISOString().replace(".000Z", "Z");
 
 const TRIP: SharedTrip = {
   destination_name: "Saddar",
-  destination: { lat: 34.002, lon: 71.54 },
+  destination: { lat: 53.802, lon: -1.51 },
   expected_arrival: inMinutes(25),
   status: "active",
   last_location: null,
 };
-const PLACE = { lat: 34.0123, lon: 71.5432, at: inMinutes(-10) };
+const PLACE = { lat: 53.8123, lon: -1.5068, at: inMinutes(-10) };
 
 const refuse = (status: number, code: string, message: string) => () =>
   Response.json({ detail: { code, message } }, { status });
@@ -70,7 +70,7 @@ test("the page shows the destination and the arrival time, with the day and the 
   await main.findByText("Saddar");
   expect(server.asked).toEqual(["/api/shared-trips/some-token"]);
   expect(text()).toContain("18:30 today, Friday 25 December");
-  expect(text()).toContain("All times are in Leeds");
+  expect(text()).toContain("All times are UK time");
   expect(text()).toMatch(/SheRoute tells nobody/);
 });
 
@@ -92,12 +92,12 @@ test("the place of the last check-in has its time and is not called the position
   expect(text()).toMatch(/not a live position/);
   expect(text()).not.toMatch(/(she|they) (is|are) (here|now)|current (position|location)|live location/i);
   const link = main.getByRole("link", { name: /Open the place of the last check-in/ });
-  expect(link.getAttribute("href")).toBe("https://www.openstreetmap.org/?mlat=34.0123&mlon=71.5432#map=17/34.0123/71.5432");
+  expect(link.getAttribute("href")).toBe("https://www.openstreetmap.org/?mlat=53.8123&mlon=-1.5068#map=17/53.8123/-1.5068");
 });
 
 test.each([
   ["18:05", NOW],
-  ["00:00", Date.parse("2026-12-25T19:00:00Z")], // a new day in Leeds
+  ["00:00", Date.parse("2026-12-26T00:00:00Z")], // a new day in Leeds
 ])("a check-in of this moment, at %s, is not later than the last check", async (time, minute) => {
   vi.setSystemTime(minute);
   const trip = { ...TRIP, last_location: { ...PLACE, at: new Date(minute + 200).toISOString() } };
@@ -237,7 +237,7 @@ test("the address stays private: not for search engines, not in the title, not i
   const meta = (name: string) => document.querySelector(`meta[name="${name}"]`)?.getAttribute("content");
   expect(meta("robots")).toBe("noindex");
   expect(meta("referrer")).toBe("strict-origin");
-  expect(document.title).toBe("Shared trip | SheRoute");
+  expect(document.title).toBe("Shared journey | SheRoute");
   const outside = [...document.querySelectorAll("a")].filter(({ origin }) => origin !== window.location.origin);
   expect(outside.length).toBeGreaterThan(0);
   for (const link of outside) {

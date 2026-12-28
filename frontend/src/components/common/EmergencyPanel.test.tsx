@@ -58,14 +58,14 @@ test("only a number that is not confirmed carries the label", () => {
 });
 
 test("the short list has two calls, and a number that is not confirmed carries the label there too", () => {
-  const police = contact({ id: "police-15", name: "Police", number: "15" });
-  const rescue = contact({ id: "rescue-1122", name: "Rescue 1122", number: "1122", confirmed: false });
+  const police = contact({ id: "uk-emergency-999", name: "UK emergency services", number: "999" });
+  const rescue = contact({ id: "uk-emergency-112", name: "UK emergency services", number: "112", confirmed: false });
   render(<EmergencyCalls contacts={[contact({}), police, rescue]} />);
   const calls = screen.getAllByRole("link");
-  expect(calls.map((call) => call.textContent)).toEqual(["Call Rescue 1122", "Call Police 15"]);
-  expect(calls.map((call) => call.getAttribute("href"))).toEqual(["tel:1122", "tel:15"]);
+  expect(calls.map((call) => call.textContent)).toEqual(["Call UK emergency services 999", "Call UK emergency services 112"]);
+  expect(calls.map((call) => call.getAttribute("href"))).toEqual(["tel:999", "tel:112"]);
   expect(screen.getAllByText(UNCONFIRMED)).toHaveLength(1);
-  expect(calls[0]!.parentElement!.textContent).toContain(UNCONFIRMED);
+  expect(calls[1]!.parentElement!.textContent).toContain(UNCONFIRMED);
 });
 
 test("each contact shows when it was checked and where it comes from", () => {

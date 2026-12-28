@@ -35,10 +35,10 @@ from backend.services.facility_service import FacilityService
 NO_REPORTS = "No local reports yet. That does not mean lower risk."
 PARTLY_OUTSIDE = "Part of this circle is outside the area that SheRoute covers. Nothing there is counted."
 
-# Distances are in metres in UTM zone 42 north, which holds Leeds.
+# Distances are in metres in UTM zone 30 north, which holds Leeds.
 TO_METRES = Transformer.from_crs("EPSG:4326", "EPSG:32630", always_xy=True)
 
-CELL_DIAGONAL_M = 361  # a cell is about 231 by 277 m in Leeds
+CELL_DIAGONAL_M = 323  # a cell is about 165 by 278 m in Leeds
 
 MIN_CLUSTER_REPORTS = 5
 MAX_CLUSTERS = 20  # to look for. With fewer, K-Means would join groups that are far apart, and both would be lost
@@ -403,7 +403,7 @@ def whole_metres(metres: float) -> int:
 
 
 def in_words(metres: float) -> str:
-    return f"{round(metres / 1000, 1):g} km" if metres >= 1000 else f"{whole_metres(metres)} m"
+    return f"{round(metres / 1000, 1):g} km" if metres >= 999.5 else f"{whole_metres(metres)} m"
 
 
 def reports_indicator(p: Point, reports: list[PublicReport], radius_m: float) -> Indicator:

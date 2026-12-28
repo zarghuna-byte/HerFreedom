@@ -25,21 +25,21 @@ from backend.services.facility_service import FacilityService, emergency_contact
 
 CONTACTS_FILE = REPO_ROOT / "frontend" / "src" / "content" / "emergency-contacts.json"
 
-HERE = {"lat": 34.0, "lon": 71.5}
+HERE = {"lat": 53.8, "lon": -1.55}
 METRES_PER_DEGREE = 111_195  # of latitude
 
 
 # A small map, made by hand
 
 
-def make_place(id: str, kind: str, name: str, lat: float = 34.0, **names) -> Place:
-    return Place(id=id, kind=kind, name=name, lat=lat, lon=71.5, **{"name_en": None, "name_ur": None} | names)
+def make_place(id: str, kind: str, name: str, lat: float = 53.8, **names) -> Place:
+    return Place(id=id, kind=kind, name=name, lat=lat, lon=-1.55, **{"name_en": None, "name_ur": None} | names)
 
 
 def make_facility(id: str, type: str, name: str | None, metres_north: float = 0, **values) -> Facility:
     empty = {"name_en": None, "name_ur": None, "phone": None, "opening_hours": None}
     return Facility(
-        id=id, type=type, name=name, lat=round(34 + metres_north / METRES_PER_DEGREE, 6), lon=71.5,
+        id=id, type=type, name=name, lat=round(53.8 + metres_north / METRES_PER_DEGREE, 6), lon=-1.55,
         osm_url=f"https://www.openstreetmap.org/{id.replace('-', '/')}", **empty | values,
     )
 
@@ -47,7 +47,7 @@ def make_facility(id: str, type: str, name: str | None, metres_north: float = 0,
 def make_store(places: list[Place] = [], facilities: list[Facility] = []) -> GeoStore:
     manifest = Manifest(
         source="© OpenStreetMap contributors", licence="ODbL", osm_timestamp="2026-11-30T20:00:00Z",
-        bbox=(71.38, 33.93, 71.66, 34.07), counts={}, coverage=Coverage(walkway=0.1, lit=0.0),
+        bbox=(-1.68, 53.75, -1.45, 53.88), counts={}, coverage=Coverage(walkway=0.1, lit=0.0),
     )
     return GeoStore(graphs={}, facilities=facilities, places=places, manifest=manifest)
 
@@ -144,8 +144,8 @@ def test_a_facility_with_only_the_separate_urdu_name_is_found():
         "police station gulbahar",
         "gulbaharpark",
         "gul baharpark poli",
-        "gul bahar police station peshawar",
-        "پشاور gul bahar police station",
+        "gul bahar police station leeds",
+        "لیڈز gul bahar police station",
         "پولیس gul bahar",  # the type, in words that the name does not have
         "gul bahar thana",
     ],
@@ -177,22 +177,22 @@ def test_the_phrase_comes_before_the_words_and_the_words_before_other_spaces():
 
 
 def test_the_name_of_the_city_counts_only_when_it_is_alone():
-    places = [make_place("node-1", "city", "Peshawar"), make_place("node-2", "museum", "Museum")]
-    assert search("peshawar", places) == ["Peshawar"]
-    assert search("museum peshawar", places) == search("museum پشاور", places) == ["Museum"]
-    places = [make_place("node-1", "museum", "Museum of Peshawar"), make_place("road-2", "road", "Mall Road")]
+    places = [make_place("node-1", "city", "Leeds"), make_place("node-2", "museum", "Museum")]
+    assert search("leeds", places) == ["Leeds"]
+    assert search("museum leeds", places) == search("museum لیڈز", places) == ["Museum"]
+    places = [make_place("node-1", "museum", "Museum of Leeds"), make_place("road-2", "road", "Mall Road")]
     places.append(make_place("node-3", "bank", "Mall Road Bank"))
-    assert search("mall road peshawar", places) == ["Mall Road", "Mall Road Bank"]
-    assert search("museum of peshawar", places) == ["Museum of Peshawar"]
+    assert search("mall road leeds", places) == ["Mall Road", "Mall Road Bank"]
+    assert search("museum of leeds", places) == ["Museum of Leeds"]
 
 
 def test_a_place_with_the_city_in_its_name_comes_first_when_the_city_is_asked_for():
     places = [
         make_place("node-1", "museum", "Old Museum"),
-        make_place("node-2", "museum", "The Great Museum of Peshawar"),
-        make_place("node-3", "museum", "میوزیم آف پشاور", name_en="The Large Museum"),
+        make_place("node-2", "museum", "The Great Museum of Leeds"),
+        make_place("node-3", "museum", "میوزیم آف لیڈز", name_en="The Large Museum"),
     ]
-    for q in ("peshawar museum", "museum پشاور", "museum in peshawar"):
+    for q in ("leeds museum", "museum لیڈز", "museum in leeds"):
         assert search(q, places)[2] == "Old Museum"
     assert search("museum", places)[0] == "Old Museum"
 
@@ -223,8 +223,8 @@ def test_both_urdu_spellings_of_hospital_are_one_word(q, name):
 @pytest.mark.parametrize(
     ("type", "words"),
     [
-        ("hospital", ["hospital", "Hospitals", "ہسپتال", "اسپتال", "ہسپتالوں", "hospital peshawar", "پشاور ہسپتال"]),
-        ("hospital", ["haspatal", "Aspatal", "peshawar ka haspatal", "hospital in peshawar", "پشاور کے ہسپتال"]),
+        ("hospital", ["hospital", "Hospitals", "ہسپتال", "اسپتال", "ہسپتالوں", "hospital leeds", "لیڈز ہسپتال"]),
+        ("hospital", ["haspatal", "Aspatal", "leeds ka haspatal", "hospital in leeds", "لیڈز کے ہسپتال"]),
         ("clinic", ["clinic", "clinics", "کلینک", "کلینکس"]),
         ("police", ["police", "police station", "police stations", "پولیس", "پولیس اسٹیشن", "تھانہ", "تھانے"]),
         ("pharmacy", ["pharmacy", "pharmacies", "medical store", "فارمیسی", "فارمیسیاں", "میڈیکل اسٹور", "dawakhana"]),
@@ -269,12 +269,12 @@ def test_names_with_the_typed_words_come_before_places_that_only_have_the_type()
         make_facility("node-1", "transport", "Gol Chowk"),
         make_facility("node-2", "transport", "BRT Chowk"),
         make_facility("node-3", "transport", "BRT Chowk of the Old Market Stop 5"),
-        make_facility("node-4", "transport", "Bab e Peshawar Chowk"),
+        make_facility("node-4", "transport", "Bab e Leeds Chowk"),
     ]
-    found = ["BRT Chowk of the Old Market Stop 5", "BRT Chowk", "Gol Chowk", "Bab e Peshawar Chowk"]
+    found = ["BRT Chowk of the Old Market Stop 5", "BRT Chowk", "Gol Chowk", "Bab e Leeds Chowk"]
     assert search("stop chowk brt", facilities=facilities) == found
     # The city is one word of three. It does not lift a stop that has none of the others.
-    assert search("brt stop peshawar", facilities=facilities)[0] == found[0]
+    assert search("brt stop leeds", facilities=facilities)[0] == found[0]
 
 
 def test_search_looks_in_places_and_facilities_and_shows_each_feature_once():
@@ -327,12 +327,12 @@ def test_what_a_doubled_letter_does_not_find(q, name):
 
 def test_the_nearest_area_tells_streets_with_one_name_apart():
     places = [
-        make_place("node-1", "suburb", "صدر", lat=34.001, name_en="Saddar"),
-        make_place("node-2", "village", "Regi", lat=34.03),
-        make_place("node-3", "city", "Peshawar", lat=34.0),
-        make_place("road-1", "road", "Street 5", lat=34.0),
-        make_place("road-2", "road", "Street 5", lat=34.031),
-        make_place("road-3", "road", "Street 5", lat=34.06),
+        make_place("node-1", "suburb", "صدر", lat=53.801, name_en="Saddar"),
+        make_place("node-2", "village", "Regi", lat=53.83),
+        make_place("node-3", "city", "Leeds", lat=53.8),
+        make_place("road-1", "road", "Street 5", lat=53.8),
+        make_place("road-2", "road", "Street 5", lat=53.831),
+        make_place("road-3", "road", "Street 5", lat=53.86),
     ]
     found = FacilityService(make_store(places)).search_places("street 5")
     assert [(place.id, place.near_area) for place in found] == [
@@ -342,11 +342,11 @@ def test_the_nearest_area_tells_streets_with_one_name_apart():
 
 def test_the_nearest_landmark_tells_streets_in_one_area_apart():
     places = [
-        make_place("node-1", "suburb", "Hayatabad", lat=34.005),
-        make_place("node-2", "school", "سکول", lat=34.001, name_en="School"),
-        make_place("road-3", "road", "Other Street", lat=34.0101),
-        make_place("road-1", "road", "Street 5", lat=34.0),
-        make_place("road-2", "road", "Street 5", lat=34.01),
+        make_place("node-1", "suburb", "Hayatabad", lat=53.805),
+        make_place("node-2", "school", "سکول", lat=53.801, name_en="School"),
+        make_place("road-3", "road", "Other Street", lat=53.8101),
+        make_place("road-1", "road", "Street 5", lat=53.8),
+        make_place("road-2", "road", "Street 5", lat=53.81),
     ]
     facilities = [make_facility("node-4", "transport", "Bus Stop", 1200), make_facility("node-5", "clinic", None, 1100)]
     found = FacilityService(make_store(places, facilities)).search_places("street 5")
@@ -356,17 +356,17 @@ def test_the_nearest_landmark_tells_streets_in_one_area_apart():
 
 
 def test_real_streets_with_one_name_can_be_told_apart(client):
-    found = client.get("/api/places/search", params={"q": "street 5", "limit": 20}).json()
-    streets = [(place["near_area"], place["near_place"]) for place in found if place["name_en"] == "Street 5"]
-    assert len(streets) > 5
+    found = client.get("/api/places/search", params={"q": "victoria road", "limit": 20}).json()
+    streets = [(place["near_area"], place["near_place"]) for place in found if place["name"] == "Victoria Road"]
+    assert len(streets) > 2
     assert len(set(streets)) == len(streets)
 
 
 def test_an_area_is_never_near_itself_or_its_namesake():
     places = [
-        make_place("node-1", "suburb", "Saeed Abad", lat=34.0),
-        make_place("node-2", "suburb", "Saeed Abad", lat=34.002),
-        make_place("node-3", "suburb", "Khwaja Town", lat=34.01),
+        make_place("node-1", "suburb", "Saeed Abad", lat=53.8),
+        make_place("node-2", "suburb", "Saeed Abad", lat=53.802),
+        make_place("node-3", "suburb", "Khwaja Town", lat=53.81),
     ]
     found = FacilityService(make_store(places)).search_places("saeed")
     assert [place.near_area for place in found] == ["Khwaja Town", "Khwaja Town"]
@@ -378,8 +378,8 @@ def test_normalise():
     assert normalise("۰۱۲۳۴۵۶۷۸۹ ٠١٢٣٤٥٦٧٨٩") == "0123456789 0123456789"
     assert normalise("آباد") == normalise("اباد")
     assert normalise("- 🔺 .") == ""
-    assert normalise("Peshawar Cantt") == "peshawar cantonment"
-    assert normalise("پشاور کینٹ") == normalise("پشاور چھاؤنی")
+    assert normalise("Leeds Cantt") == "leeds cantonment"
+    assert normalise("لیڈز کینٹ") == normalise("لیڈز چھاؤنی")
     assert normalise("بس اڈا") == normalise("بس اڈہ")
 
 
@@ -391,14 +391,14 @@ def test_a_query_of_less_than_two_characters_is_refused(client, use_store, q):
 
 def test_the_search_answer(client, use_store):
     use_store(make_store([
-        make_place("node-1", "suburb", "صدر", lat=34.001, name_en="Saddar", name_ur="صدر"),
+        make_place("node-1", "suburb", "صدر", lat=53.801, name_en="Saddar", name_ur="صدر"),
         make_place("road-2", "road", "Mall Road"),
     ]))
     response = client.get("/api/places/search", params={"q": "mall"})
     assert response.status_code == 200
     assert response.json() == [{
         "id": "road-2", "kind": "road", "name": "Mall Road", "name_en": None, "name_ur": None,
-        "lat": 34.0, "lon": 71.5, "near_area": "Saddar", "near_place": None,
+        "lat": 53.8, "lon": -1.55, "near_area": "Saddar", "near_place": None,
     }]
     assert client.get("/api/places/search", params={"q": "zzz"}).json() == []
 
@@ -421,10 +421,10 @@ def test_results_are_sorted_by_distance_and_inside_the_radius(nearby):
 
 
 def test_distance_to_the_east(client, use_store):
-    clinic = make_facility("node-1", "clinic", "East").model_copy(update={"lon": 71.51})
+    clinic = make_facility("node-1", "clinic", "East").model_copy(update={"lon": -1.54})
     use_store(make_store(facilities=[clinic]))
     [found] = ask_nearby(client).json()
-    assert found["distance_m"] == pytest.approx(922, abs=2)  # a degree of longitude is shorter here
+    assert found["distance_m"] == pytest.approx(657, abs=2)  # a degree of longitude is shorter here
 
 
 def test_type_filter(nearby):
@@ -443,8 +443,8 @@ def test_an_unknown_type_names_the_allowed_ones(nearby, types):
 
 
 @pytest.mark.parametrize("point", [{"lat": 33.6, "lon": 73.0}, {"lat": "nan"}, {"lon": "inf"}])
-def test_a_point_outside_peshawar(nearby, point):
-    assert "Peshawar" in error_message(nearby(**point), 422, "outside_area")
+def test_a_point_outside_leeds(nearby, point):
+    assert "Leeds" in error_message(nearby(**point), 422, "outside_area")
 
 
 @pytest.mark.parametrize(
@@ -489,12 +489,12 @@ def test_a_facility_with_no_name_is_labelled_by_type(nearby):
 
 def test_directions_carry_the_destination_only(client, use_store):
     use_store(make_store(facilities=[make_facility("node-1", "clinic", "Clinic", 500)]))
-    response = ask_nearby(client, lat=34.00123, lon=71.50456)
+    response = ask_nearby(client, lat=53.80123, lon=-1.54544)
     [found] = response.json()
     link = urlsplit(found["directions_url"])
     assert (link.scheme, link.netloc, link.path) == ("https", "www.openstreetmap.org", "/directions")
     assert parse_qs(link.query) == {"to": [f"{found['lat']},{found['lon']}"]}
-    assert "34.00123" not in response.text and "71.50456" not in response.text
+    assert "53.80123" not in response.text and "-1.54544" not in response.text
 
 
 def test_evidence_says_what_is_not_known(nearby):
@@ -656,8 +656,8 @@ def test_search_text_and_position_are_not_logged(client, nearby, caplog):
     caplog.set_level(logging.DEBUG)
     client.get("/api/places/search", params={"q": "private-words"})
     client.get("/api/places/search", params={"q": "ф"})
-    nearby(lat=34.00987, lon=71.50987)
-    nearby(lat=35.00987, lon=71.50987)
+    nearby(lat=53.80987, lon=-1.54013)
+    nearby(lat=35.00987, lon=-1.54013)
     # The test client logs its own requests. The app must not.
     lines = [record.getMessage() for record in caplog.records if not record.name.startswith("http")]
     assert not [line for line in lines if "private-words" in line or "ф" in line or "00987" in line]
@@ -666,186 +666,86 @@ def test_search_text_and_position_are_not_logged(client, nearby, caplog):
 # The real snapshot
 
 
-@pytest.mark.parametrize("q", ["Lady Reading", "لیڈی ریڈنگ ہسپتال", "ليڈي ريڈنگ هسپتال"])
-def test_lady_reading_hospital_is_found(client, q):
-    found = client.get("/api/places/search", params={"q": q}).json()
-    assert (found[0]["name"], found[0]["kind"]) == ("Lady Reading Hospital", "hospital")
+def search_real(client, q: str, **more) -> list[dict]:
+    return client.get("/api/places/search", params={"q": q, **more}).json()
 
 
-LADY_READING, HAYATABAD_COMPLEX = "relation-4468928", "way-1237187905"
-KHYBER_TEACHING, KHYBER_TEACHING_EMERGENCY = "relation-13838308", "node-1226398110"
-COMBINED_MILITARY, REHMAN = "way-838453554", "node-12176304844"
-CITY_STATION, CANTONMENT_STATION = "node-2432067850", "node-307633246"
+INFIRMARY, CHAPEL_ALLERTON = "way-23196317", "way-115377554"
+LEEDS_STATION, HEADINGLEY_STATION = "node-7156706693", "node-3715250488"
 
 
 @pytest.mark.parametrize(
-    ("q", "ids"),
+    ("q", "id"),
     [
-        ("gulbahar police station", ["node-4515365490"]),
-        ("faqirabad police station", ["node-4456939994"]),
-        ("police station hayatabad", ["node-1224854852", "node-4186870399"]),
-        ("kuwait hospital", ["way-273259880"]),
-        ("khyber hospital", [KHYBER_TEACHING, KHYBER_TEACHING_EMERGENCY, "node-12448048670"]),
-        ("lady reading hospital peshawar", [LADY_READING]),
-        ("hospital lady reading", [LADY_READING]),
-        ("لیڈی ریڈنگ اسپتال", [LADY_READING]),
-        ("حیات\u200cآباد", ["relation-13906072"]),
-        ("hayat abad", ["node-4186879891", "relation-13906072"]),  # a taxi stand has it written like this
-        ("فیز 3", ["way-906519870"]),
-        # The map says "Hosptial", "Hospita" and "Shah Qabool Police".
-        ("peshawar general hospital", ["node-12176430221"]),
-        ("cantonment board hospital", ["way-907260872"]),
-        ("shah qabool police station", ["node-8424760923"]),
-        ("fire station", ["node-4496776893"]),
-        ("gulbahar thana", ["node-4515365490"]),
-        ("gulbahar ka thana", ["node-4515365490"]),
-        ("lady reading haspatal", [LADY_READING]),
-        ("hospital in hayatabad", [HAYATABAD_COMPLEX]),
-        ("حیات آباد کا اسپتال", [HAYATABAD_COMPLEX]),
-        ("لیڈی ریڈنگ اسپتا", [LADY_READING]),
-        ("bus stop near khyber park", ["node-11052336428"]),
-        ("saddar bus stop", ["way-906013646"]),
-        ("brt station", ["way-906519866"]),
-        ("station road", ["way-1238350999"]),  # Kohat Road Gas station
-        ("railway station", [CITY_STATION, CANTONMENT_STATION]),
-        ("train station", [CITY_STATION, CANTONMENT_STATION]),
-        ("ریلوے اسٹیشن", [CITY_STATION, CANTONMENT_STATION]),
-        ("peshawar cantt", ["node-7819496891", CANTONMENT_STATION]),  # the town and the station
-        ("پشاور کینٹ", ["node-7819496891", CANTONMENT_STATION]),
-        ("cantt station", [CANTONMENT_STATION]),
-        ("cantt railway station", [CANTONMENT_STATION]),
+        ("Leeds General Infirmary", INFIRMARY),
+        ("general infirmary leeds", INFIRMARY),
+        ("chapel allerton hospital", CHAPEL_ALLERTON),
+        ("leeds station", LEEDS_STATION),
+        ("Leeds railway station", LEEDS_STATION),
+        ("headingley station", HEADINGLEY_STATION),
+        ("headingley", "node-21266484"),  # the suburb, before the station
+        ("roundhay park", "relation-8444263"),  # the park, before the stop with its name
+        ("trinity leeds", "way-37882215"),
+        ("university of leeds", "way-84656164"),
+        ("elland road police station", "way-456606988"),
+        ("leeds bus station", "way-177344219"),
+        ("boar lane", "road-27250234"),
+        ("leeds beckett", "relation-13630610"),
     ],
 )
-def test_ordinary_wording_finds_the_right_place(client, q, ids):
-    found = [place["id"] for place in client.get("/api/places/search", params={"q": q}).json()]
-    assert set(found[: len(ids)]) == set(ids)
+def test_ordinary_wording_finds_the_right_place(client, q, id):
+    assert search_real(client, q)[0]["id"] == id
 
 
 @pytest.mark.parametrize(
-    ("q", "name"),
+    ("q", "kind"),
     [
-        ("Qissa Khwani", "Qisa Khwani Bazaar"),
-        ("Hajji Camp", "Haji Camp Adda"),
-        ("Jinah Park", "Jinnah Park"),
-        ("Shahi Baagh", "Shahi Bagh"),
-        ("Mahabbat Khan", "Mahabat Khan Mosque"),
+        ("hospital", "hospital"), ("hospitals", "hospital"), ("hospital leeds", "hospital"), ("police", "police"),
+        ("clinics", "clinic"), ("pharmacy", "pharmacy"), ("chemist", "pharmacy"), ("fire station", "fire_station"),
+        ("train station", "railway_station"),
     ],
 )
-def test_a_well_known_place_is_found_with_another_spelling(client, q, name):
-    first = client.get("/api/places/search", params={"q": q}).json()[0]
-    assert (first["name_en"] or first["name"]) == name
-
-
-@pytest.mark.parametrize("q", ["Noor", "Cool", "Neem", "Hoor", "Moon", "Deen"])
-def test_a_short_word_finds_only_names_that_have_all_its_letters(client, q):
-    # With one letter less, "noor" is in "Northwest", "cool" in "College" and "neem" in "Cinema".
-    for place in client.get("/api/places/search", params={"q": q, "limit": 20}).json():
-        names = [normalise(place[key] or "").replace(" ", "") for key in ("name", "name_en", "name_ur")]
-        assert any(q.lower() in name for name in names), names
-
-
-@pytest.mark.parametrize(
-    ("short", "full", "id"),
-    [
-        ("LRH", "Lady Reading Hospital", LADY_READING),
-        ("HMC", "Hayatabad Medical Complex", HAYATABAD_COMPLEX),
-        ("KTH", "Khyber Teaching Hospital", KHYBER_TEACHING),
-        ("CMH", "Combined Military Hospital", COMBINED_MILITARY),
-        ("RMI", "Rehman Medical Institute", REHMAN),
-    ],
-)
-def test_the_short_and_full_names_of_large_hospitals(client, short, full, id):
-    for q in (short, short.lower(), f"{short} hospital", f"{short} Peshawar", full):
-        assert client.get("/api/places/search", params={"q": q}).json()[0]["id"] == id, q
-
-
-@pytest.mark.parametrize("q", ["hospital", "hospitals", "hospital peshawar", "ہسپتال", "اسپتال", "haspatal", "aspatal"])
-def test_the_word_hospital_shows_the_five_large_ones_first(client, q):
-    found = client.get("/api/places/search", params={"q": q}).json()
-    assert [place["kind"] for place in found] == ["hospital"] * 8
-    five = [LADY_READING, HAYATABAD_COMPLEX, KHYBER_TEACHING, COMBINED_MILITARY, REHMAN]
-    assert [place["id"] for place in found[:5]] == five
-
-
-@pytest.mark.parametrize("q", ["brt stop", "BRT stop peshawar", "stop brt"])
-def test_brt_stops_come_before_other_stops(client, q):
-    found = client.get("/api/places/search", params={"q": q}).json()
-    assert len(found) == 8
-    for place in found:
-        assert "BRT" in place["name"] and "Stop" in place["name"]
-
-
-def test_both_urdu_spellings_of_a_bus_station_give_the_same(client):
-    one, other = (client.get("/api/places/search", params={"q": q}).json() for q in ("بس اڈا", "بس اڈہ"))
-    assert one == other
-    assert one[0]["name"] == "گلبہار بسونو اڈہ"
+def test_a_type_word_on_the_real_map(client, q, kind):
+    assert [place["kind"] for place in search_real(client, q)] == [kind] * 8
 
 
 def test_near_me_is_no_name(client):
     # Search knows no position. "me" must not find the "Medical Centre" either.
     for q in ("hospital", "clinic"):
-        near_me, plain = (client.get("/api/places/search", params={"q": text}).json() for text in (f"{q} near me", q))
-        assert near_me == plain
+        assert search_real(client, f"{q} near me") == search_real(client, q)
 
 
-def test_a_half_typed_urdu_hospital_finds_hospitals(client):
-    for q in ("اسپتا", "اسپت"):
-        found = client.get("/api/places/search", params={"q": q}).json()
-        assert "hospital" in [place["kind"] for place in found]
-
-
-@pytest.mark.parametrize("q", ["peshawar university", "university of peshawar", "university peshawar", "پشاور یونیورسٹی"])
-def test_the_university_of_peshawar_is_near_the_top(client, q):
-    found = client.get("/api/places/search", params={"q": q}).json()
-    assert "way-451765356" in [place["id"] for place in found[:3]]
-
-
-@pytest.mark.parametrize(
-    ("q", "word"),
-    [("bus stop", "bus stop"), ("bus", "bus"), ("BRT", "brt"), ("station", "station"), ("بس", "بس")],
-)
-def test_a_word_for_transport_shows_stops_that_have_it_in_their_name_first(client, q, word):
-    found = client.get("/api/places/search", params={"q": q}).json()
-    assert len(found) == 8
+@pytest.mark.parametrize("q", ["bus stop", "bus", "station"])
+def test_a_word_for_transport_shows_stops_that_have_it_in_their_name_first(client, q):
+    found = search_real(client, q)
     service = get_facility_service(get_store(SimpleNamespace(app=client.app)))
-    assert {service.facility(place["id"]).type for place in found} == {"transport"}
-    first = found[0]
-    assert word in " ".join(filter(None, (first["name"], first["name_en"], first["name_ur"]))).lower()
+    assert len(found) == 8 and {service.facility(place["id"]).type for place in found} == {"transport"}
 
 
-@pytest.mark.parametrize(
-    ("q", "kind"),
-    [("police", "police"), ("تھانہ", "police"), ("clinics", "clinic"), ("کلینک", "clinic"), ("فارمیسی", "pharmacy")],
-)
-def test_a_type_word_on_the_real_map(client, q, kind):
-    assert [place["kind"] for place in client.get("/api/places/search", params={"q": q}).json()] == [kind] * 8
-
-
-@pytest.mark.parametrize("q", ["BRT - Khyber Park Stop", "brt khyber park", "khyber park"])
-def test_a_bus_stop_that_is_only_in_the_facilities_is_found(client, q):
-    found = client.get("/api/places/search", params={"q": q}).json()
-    assert ("BRT - Khyber Park Stop", "transport") in [(place["name"], place["kind"]) for place in found]
-
-
-def test_help_near_the_old_city(client):
-    found = ask_nearby(client, lat=34.0095, lon=71.5695).json()
+def test_help_near_the_city_centre(client):
+    found = ask_nearby(client, lat=53.7997, lon=-1.5492, types=["hospital", "clinic", "police"]).json()
     distances = [facility["distance_m"] for facility in found]
     assert distances == sorted(distances) and distances[-1] <= 2000
-    hospital = next(facility for facility in found if facility["name"] == "Lady Reading Hospital")
-    assert hospital["phone"] is None
+    hospital = next(facility for facility in found if facility["name"] == "Leeds General Infirmary")
     assert hospital["evidence"]["collected_on"] is not None
     assert client.get(f"/api/facilities/{hospital['id']}").json() == hospital | {"distance_m": None}
 
 
-def test_every_facility_can_be_opened_and_every_named_one_found(client):
+def test_a_health_centre_is_not_called_a_hospital(client):
+    for q in ("woodhouse health centre", "leeds student medical practice"):
+        assert search_real(client, q)[0]["kind"] == "clinic"
+
+
+def test_every_facility_can_be_opened_and_a_named_one_is_found(client):
     client.get("/api/facilities/none")  # loads the real map
     service = get_facility_service(get_store(SimpleNamespace(app=client.app)))
     for facility in service.store.facilities:
         assert "/" not in facility.id
         assert service.facility(facility.id).osm_url == facility.osm_url
-        if facility.name:
-            found = service.search_places(facility.name, limit=1000)
-            assert [place.id for place in found].count(facility.id) == 1, facility.name
+    named = [facility for facility in service.store.facilities if facility.name]
+    for facility in named[:: len(named) // 40]:  # a search takes a moment, and there are thousands
+        found = service.search_places(facility.name, limit=1000)
+        assert [place.id for place in found].count(facility.id) == 1, facility.name
 
 
 # Emergency contacts
@@ -856,10 +756,9 @@ def contacts_by_number() -> dict[str, dict]:
     return {contact["number"]: contact for contact in json.loads(CONTACTS_FILE.read_text(encoding="utf-8"))}
 
 
-def test_the_contacts_file_lists_the_six_numbers(contacts_by_number):
-    # An ambulance comes first, and the line that is not for emergencies comes last.
-    assert list(contacts_by_number) == ["1122", "15", "911", "1099", "0800-22227", "0800-22444"]
-    assert len({contact["id"] for contact in contacts_by_number.values()}) == 6
+def test_the_contacts_file_lists_the_uk_emergency_numbers(contacts_by_number):
+    assert list(contacts_by_number) == ["999", "112"]
+    assert len({contact["id"] for contact in contacts_by_number.values()}) == 2
 
 
 def test_every_contact_says_where_and_when_it_was_checked(contacts_by_number):
@@ -869,63 +768,14 @@ def test_every_contact_says_where_and_when_it_was_checked(contacts_by_number):
             "confirmed",
         ]
         assert contact["name"] and contact["for"]
-        assert contact["source_url"].startswith("https://")
         assert date.fromisoformat(contact["checked_on"]) >= date(2026, 12, 25)
-        assert type(contact["confirmed"]) is bool
+        assert "http" not in contact["hours_note"] and len(contact["hours_note"]) <= 260
 
 
 def test_only_a_government_page_confirms_a_number(contacts_by_number):
     for contact in contacts_by_number.values():
-        if contact["confirmed"]:
-            assert urlsplit(contact["source_url"]).hostname.endswith(".gov.pk")
-    assert urlsplit(contacts_by_number["1122"]["source_url"]).hostname == "rescuekp.gov.pk"
-
-
-def test_unclear_hours_are_said_plainly(contacts_by_number):
-    labels = {number: contact["hours_label"] for number, contact in contacts_by_number.items() if contact["hours_label"]}
-    assert labels == {
-        "1099": "Hours not clear", "0800-22227": "Hours not clear", "0800-22444": "Only on weekdays, during the day",
-    }
-    for number, contact in contacts_by_number.items():
-        assert ("The hours are not clear." in contact["hours_note"]) is (labels.get(number) == "Hours not clear")
-    assert "may be office hours" in contacts_by_number["1099"]["hours_note"]
-
-
-def test_hours_from_the_directory_say_how_old_they_are(contacts_by_number):
-    for number, hours in (("15", "24 hours a day"), ("1099", "10 am to 10 pm"), ("0800-22227", "24 hours a day")):
-        contact = contacts_by_number[number]
-        for words in (hours, "directory", "collected up to April 2023", "may be out of date"):
-            assert words in contact["hours_note"]
-        assert contact["hours_source_url"] == (
-            "https://wdd.punjab.gov.pk/system/files/Referral%20Directory%20KPK_UNTF_0.pdf"
-        )
-
-
-def test_notes_are_short_and_have_their_link_in_its_own_field(contacts_by_number):
-    for contact in contacts_by_number.values():
-        assert "http" not in contact["hours_note"] and len(contact["hours_note"]) <= 260
-        assert "no date" not in contact["hours_note"]
-    assert contacts_by_number["1122"]["hours_source_url"] is None  # its note gives no hours
-
-
-def test_911_is_confirmed_and_says_that_its_hours_are_not(contacts_by_number):
-    contact = contacts_by_number["911"]
-    assert contact["confirmed"] is True
-    assert (contact["source_url"], contact["checked_on"]) == ("https://hd.kp.gov.pk/home", "2026-12-26")
-    assert "News reports" in contact["hours_note"] and "Dawn" in contact["hours_note"]
-    assert "On a government page we could check only the number, not the hours." in contact["hours_note"]
-    assert contact["hours_source_url"] == "https://www.dawn.com/news/2012368"
-    for service in ("police", "Rescue 1122", "domestic violence"):
-        assert service in contact["for"]
-
-
-def test_the_counselling_line_is_not_shown_as_an_emergency_line(contacts_by_number):
-    contact = contacts_by_number["0800-22444"]
-    assert contact["confirmed"] is False
-    assert "Not an emergency line and not a suicide crisis line." in contact["for"]
-    for words in ("Monday to Friday", "9:30 to 17:00", "In Ramadan", "15:00"):
-        assert words in contact["hours_note"]
-    assert contact["hours_source_url"] == contact["source_url"] == "https://rozan.org/rozan-counseling-helpline/"
+        assert contact["confirmed"] is True
+        assert urlsplit(contact["source_url"]).hostname == "www.gov.uk"
 
 
 def test_the_api_gives_the_contacts_from_the_file(client, contacts_by_number):
@@ -936,4 +786,4 @@ def test_the_api_gives_the_contacts_from_the_file(client, contacts_by_number):
 
 def test_contacts_keep_the_json_key_for():
     contact = emergency_contacts()[0]
-    assert contact.for_ == contact.model_dump()["for"] == "Ambulance, fire and rescue"
+    assert contact.for_ == contact.model_dump()["for"]

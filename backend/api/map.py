@@ -21,8 +21,8 @@ from backend.database.reports import Category, TimeBand
 from backend.geo.area import MIN_LOCAL_REPORTS
 from backend.schemas.common import Indicator
 from backend.schemas.reports import PublicReport
-from backend.schemas.safety import AreaQuestion, HotspotResult, Incidents, MapFacilities, MapFacility, MapLayers
-from backend.services import safety_service
+from backend.schemas.safety import AreaQuestion, HotspotResult, Incidents, MapCollisions, MapFacilities, MapFacility, MapLayers
+from backend.services import collision_service, safety_service
 from backend.services.report_service import day_in_leeds, public_reports
 from backend.services.safety_service import StreetMap
 
@@ -168,6 +168,16 @@ def map_facilities(facilities: Facilities, response: Response) -> MapFacilities:
     response.headers["Cache-Control"] = "public, max-age=600"  # as for the layers
     every = [MapFacility.model_validate(facility) for facility in facilities.every_facility()]
     return MapFacilities(facilities=every, evidence=facilities.evidence_for_all())
+
+
+@router.get("/collisions")
+def map_collisions(response: Response) -> MapCollisions:
+    """Past road collisions. They are a layer of their own, and never mixed with community reports."""
+    found = collision_service.map_collisions()
+    if found is None:
+        raise ApiError(503, "results_missing", "The past road collisions are not available on this server.")
+    response.headers["Cache-Control"] = "public, max-age=600"
+    return found
 
 
 @router.post("/area-summary")
