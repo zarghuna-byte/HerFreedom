@@ -1,8 +1,13 @@
 """Compares up to three routes between two points and explains how they differ.
 
-A route is chosen by its length, by mapped walkways and by facilities nearby. Community reports and
-lighting are shown, but they never decide where a route goes, because there is too little data.
-No text here may say that a route is safe.
+A route is chosen by its length, by mapped walkways and by facilities nearby, or for "lower exposure"
+by the lowest measured historical collision-record density among the routes actually offered. The
+comparison shows historical collision frequency and severity, mapped pedestrian infrastructure,
+lighting where it is recorded, verified and unverified community reports, nearby support facilities,
+distance and travel time. The saved Random Forest, K-Means and Isolation Forest outputs of the UK
+STATS19 road-collision study are shown as supporting road-safety context only. No composite risk or
+safety score is computed, no model is presented as predicting harassment or personal safety, and
+missing records are never treated as evidence of lower risk. No text here may say that a route is safe.
 """
 
 from collections import Counter
@@ -23,7 +28,7 @@ from shapely.ops import substring
 from backend.api.errors import ApiError
 from backend.api.geo_deps import get_facility_service
 from backend.database.recent_routes import Preference
-from backend.geo.area import CELL_DEGREES, cell_key, in_leeds
+from backend.geo.area import CELL_DEGREES, LEEDS_BBOX, cell_key, in_leeds
 from backend.geo.store import Facility, FacilityType, GeoStore, Mode
 from backend.schemas.common import Evidence, Indicator, Point, UnavailablePreference, evidence_level
 from backend.schemas.facilities import FacilityOut
@@ -62,6 +67,8 @@ TRIES_FOR_ANOTHER_ROUTE = 2
 # Options are compared in words only when they differ by this much.
 NOTABLE_DIFFERENCE = 0.1
 NOTABLE_METRES = 100
+NOTABLE_EXPOSURE_PER_KM = 5.0
+COLLISION_CORRIDOR_METRES = 50
 
 FACILITY_WORDS: dict[FacilityType, tuple[str, str]] = {
     "hospital": ("hospital", "hospitals"),
@@ -262,27 +269,79 @@ def prepare_networks(store: GeoStore) -> None:
         road_network(store, mode)
 
 
+class CollisionEvidence(NamedTuple):
+    """Measured historical road-collision evidence inside one route corridor; no population risk implied."""
+
+    count: int
+    per_km: float
+    serious: int
+    anomalies: int
+    hotspots: int
+
+
 @lru_cache(maxsize=2)
-def _leeds_collision_index(path: str, modified: int) -> shapely.STRtree:
-    """A spatial index of actual Leeds STATS19 collision points; loaded once per artifact version."""
+def _leeds_collision_evidence(
+    path: str, modified: int
+) -> tuple[shapely.STRtree, np.ndarray, np.ndarray, np.ndarray]:
+    """A spatial index of actual Leeds STATS19 collision points with their severity and model context.
+
+    Loaded once per artifact version. The K-Means clusters and Isolation Forest flags are the saved
+    descriptive outputs of the UK road-collision study, not predictions about harassment or safety.
+    """
     del modified
     import pandas as pd
 
-    table = pd.read_parquet(path, columns=["latitude", "longitude", "local_authority_ons_district"])
+    table = pd.read_parquet(
+        path,
+        columns=[
+            "latitude", "longitude", "local_authority_ons_district",
+            "collision_severity", "is_anomaly", "hotspot_cluster",
+        ],
+    )
     local = table[table["local_authority_ons_district"] == "E08000035"].dropna(subset=["latitude", "longitude"])
     xy = local[["longitude", "latitude"]].to_numpy() * METRES_PER_DEGREE
-    return shapely.STRtree(shapely.points(xy))
+    return (
+        shapely.STRtree(shapely.points(xy)),
+        local["collision_severity"].fillna(3).to_numpy(),
+        local["is_anomaly"].fillna(False).to_numpy(dtype=bool),
+        local["hotspot_cluster"].notna().to_numpy(),
+    )
+
+
+def collision_evidence(route: "Route") -> CollisionEvidence | None:
+    """Historical collision frequency, severity and saved study context within a 50 m route corridor.
+
+    Returns None when the data are missing or the route lies outside the Leeds area that those data cover,
+    so that an unmeasured zero is never read as proof of lower risk.
+    """
+    path = REPO_ROOT / "data" / "processed" / "collision_explorer.parquet"
+    try:
+        tree, severity, anomalies, clusters = _leeds_collision_evidence(str(path), path.stat().st_mtime_ns)
+    except (OSError, ValueError, KeyError):
+        return None
+    left, bottom, right, top = LEEDS_BBOX
+    leeds_area = shapely.box(
+        left * METRES_PER_DEGREE[0], bottom * METRES_PER_DEGREE[1],
+        right * METRES_PER_DEGREE[0], top * METRES_PER_DEGREE[1],
+    )
+    corridor = route.line.buffer(COLLISION_CORRIDOR_METRES)
+    if not corridor.intersects(leeds_area):
+        return None
+    near = tree.query(corridor)
+    count = len(near)
+    return CollisionEvidence(
+        count=count,
+        per_km=count / (route.length / 1000),
+        serious=int(np.sum(severity[near] <= 2)),
+        anomalies=int(np.sum(anomalies[near])),
+        hotspots=int(np.sum(clusters[near])),
+    )
 
 
 def collision_exposure(route: "Route") -> tuple[int, float] | None:
     """Historic collisions within a 50 m route corridor, per route kilometre; no population risk implied."""
-    path = REPO_ROOT / "data" / "processed" / "collision_explorer.parquet"
-    try:
-        tree = _leeds_collision_index(str(path), path.stat().st_mtime_ns)
-    except (OSError, ValueError, KeyError):
-        return None
-    count_near = int(len(tree.query(route.line.buffer(50))))
-    return count_near, count_near / (route.length / 1000)
+    evidence = collision_evidence(route)
+    return None if evidence is None else (evidence.count, evidence.per_km)
 
 
 # Routes
@@ -432,39 +491,42 @@ def find_routes(
     if too_long:
         del found["infrastructure"]  # `balanced` can never be this long, by its cost
 
-    recommended = found.get(asked, found["balanced"])
-    if asked == "lower_exposure":
-        measured = [(route, collision_exposure(route)) for route in found.values()]
-        available = [(route, result) for route, result in measured if result is not None]
-        if available:
-            recommended, _ = min(available, key=lambda item: (item[1][1], item[0].length))
-            recommended.preferences.append("lower_exposure")
-    routes = [recommended]
+    candidates = [found.get(asked, found["balanced"])]
     for route in found.values():
-        if route is recommended:
+        if route is candidates[0]:
             continue
         # The first one stays, so an option is never a stand-in for the route that was asked for.
-        same = next((other for other in routes if are_one_option(other, route, mode)), None)
+        same = next((other for other in candidates if are_one_option(other, route, mode)), None)
         if same:
             same.preferences += route.preferences
         else:
-            routes.append(route)
+            candidates.append(route)
 
     # Look for another way that avoids the streets of all routes so far. On a wide road the first try
     # often finds only the other side of it, so that one is avoided next.
     costs, avoid = list(network.costs["balanced"]), list(found.values())
-    for _ in range(TRIES_FOR_ANOTHER_ROUTE if len(routes) == 1 else 0):
+    for _ in range(TRIES_FOR_ANOTHER_ROUTE if len(candidates) == 1 else 0):
         for street in {network.street(piece.road) for route in avoid for piece in route.pieces}:
             for road in {street, network.back[street]} - {None}:
                 costs[road] *= USED_STREET_COST
         other = search(costs)
         if other.length > longest:
             break
-        if not are_one_option(other, recommended, mode):
-            routes.append(other)
+        if not are_one_option(other, candidates[0], mode):
+            candidates.append(other)
             break
         avoid = [other]
-    return [recommended, *sorted(routes[1:], key=lambda route: route.length)], too_long
+
+    recommended = candidates[0]
+    if asked == "lower_exposure":
+        measured = [(route, collision_exposure(route)) for route in candidates]
+        available = [(route, result) for route, result in measured if result is not None]
+        if available:
+            recommended, _ = min(available, key=lambda item: (item[1][1], item[0].length))
+            recommended.preferences.append("lower_exposure")
+
+    rest = sorted((route for route in candidates if route is not recommended), key=lambda route: route.length)
+    return [recommended, *rest], too_long
 
 
 # Words
@@ -540,17 +602,20 @@ def facilities_to_list(near: list[tuple[float, Facility]], store: GeoStore) -> l
     ]
 
 
-def count_reports(route: Route, reports: list[PublicReport]) -> int:
-    """The public reports in the cells that the route crosses."""
+def count_reports(route: Route, reports: list[PublicReport], verified_only: bool = False) -> int:
+    """The public reports in the cells that the route crosses, optionally only those verified by a moderator."""
+    chosen = [report for report in reports if not verified_only or report.verification == "verified"]
     total = 0
-    for (row, column), number in Counter(cell_key(report.cell) for report in reports).items():
+    for (row, column), number in Counter(cell_key(report.cell) for report in chosen).items():
         corners = np.array([[column, row], [column + 1, row + 1]]) * CELL_DEGREES * METRES_PER_DEGREE
-        if route.line.intersects(shapely.box(*corners.ravel())):
+        if route.line.distance(shapely.box(*corners.ravel())) < 1e-6:
             total += number
     return total
 
 
-def make_indicators(route: Route, reports: list[PublicReport]) -> list[Indicator]:
+def make_indicators(
+    route: Route, reports: list[PublicReport], evidence: CollisionEvidence | None = None
+) -> list[Indicator]:
     def from_the_map(coverage: float | None, note: str) -> Evidence:
         return Evidence(
             source="OpenStreetMap", collected_on=route.store.manifest.osm_timestamp.date(), coverage=coverage,
@@ -563,6 +628,7 @@ def make_indicators(route: Route, reports: list[PublicReport]) -> list[Indicator
     )
 
     report_count = count_reports(route, reports)
+    verified_count = count_reports(route, reports, verified_only=True)
     reports_indicator = Indicator(
         key="reports",
         label="Community reports",
@@ -571,14 +637,16 @@ def make_indicators(route: Route, reports: list[PublicReport]) -> list[Indicator
         unit="report" if report_count == 1 else "reports",
         plain=(
             f"The areas that this route passes through have {report_count} public "
-            f"{'report' if report_count == 1 else 'reports'}."
+            f"{'report' if report_count == 1 else 'reports'} "
+            f"({verified_count} verified against a second source, {report_count - verified_count} unverified)."
             if report_count
             else "No local reports here. That does not mean lower risk."
         ),
         why=(
-            "We count the public reports in each square of the map that this route crosses. A square is about "
-            "a street block or two wide, so a report can also be about a street next to your route. "
-            "Reports do not change which routes you see."
+            "We count the public reports in each square of the map that this route crosses, and say how many "
+            "moderators verified against a second source. A square is about a street block or two wide, so a "
+            "report can also be about a street next to your route. Unverified reports are shown as reports, not "
+            "as confirmed facts. Reports do not change which routes you see."
         ),
         evidence=Evidence(
             source="SheRoute community reports", collected_on=None, coverage=None, level=evidence_level(None),
@@ -677,28 +745,38 @@ def make_indicators(route: Route, reports: list[PublicReport]) -> list[Indicator
         ),
         evidence=from_the_map(known, tags_note),
     )
-    historical = collision_exposure(route)
+    historical = evidence if evidence is not None else collision_evidence(route)
     exposure = Indicator(
         key="historical_collision_exposure",
         label="Historical collision records near this route",
         available=historical is not None,
-        value=round(historical[1], 2) if historical is not None else None,
+        value=round(historical.per_km, 2) if historical is not None else None,
         unit="records per route km",
         plain=(
-            f"{historical[0]} police-recorded injury collisions were within 50 m of this route in the 2021–2025 dataset "
-            f"({historical[1]:.2f} records per route kilometre)."
+            f"{historical.count} police-recorded injury collisions were within {COLLISION_CORRIDOR_METRES} m of this "
+            f"route in the 2021–2025 Leeds dataset ({historical.per_km:.2f} records per route kilometre), including "
+            f"{historical.serious} fatal or serious collisions. Within this corridor, {historical.hotspots} records "
+            f"fall in a K-Means hotspot cluster and {historical.anomalies} were flagged by Isolation Forest as "
+            "unusual in the historical records."
             if historical is not None
-            else "STATS19 route-corridor data are unavailable for this comparison."
+            else "STATS19 route-corridor data are unavailable for this comparison. Missing records are not treated "
+            "as evidence of lower risk."
         ),
-        why=(
-            "This is a count of past recorded road collisions near the route, divided by route length. It is not "
-            "adjusted for traffic or pedestrian volumes, does not describe harassment, and does not predict future "
-            "collisions or personal safety."
-        ),
+            why=(
+                "This is a count of past recorded road collisions near the route, divided by route length, with the "
+                "number of fatal or serious ones. K-Means clusters and Isolation Forest flags are saved descriptive "
+                "outputs of the UK STATS19 road-collision study: they group or single out unusual historical records, "
+                "not risk classifications. None of these are adjusted for traffic or pedestrian volumes, none describe "
+                "harassment, and none predict future collisions or personal safety."
+            ),
         evidence=Evidence(
             source="UK STATS19 collision records, 2021–2025", collected_on=None, coverage=None,
             level=evidence_level(None),
-            note="Police-recorded injury collisions are incomplete evidence and the route corridor is a simple spatial filter.",
+            note=(
+                "Police-recorded injury collisions are incomplete evidence and the route corridor is a simple "
+                "spatial filter. K-Means and Isolation Forest outputs of the same road-collision study are "
+                "supporting context only, not risk classifications."
+            ),
         ),
     )
     return [reports_indicator, lighting, pedestrian, facilities, coverage, exposure]
@@ -709,7 +787,12 @@ def differ(a: float, b: float, at_least: float = 0) -> bool:
     return a != b and abs(a - b) >= max(at_least, NOTABLE_DIFFERENCE * min(a, b))
 
 
-def make_reasons(this: str, routes: dict[str, Route], mode: Mode) -> list[str]:
+def make_reasons(
+    this: str,
+    routes: dict[str, Route],
+    mode: Mode,
+    evidence: dict[str, CollisionEvidence | None] | None = None,
+) -> list[str]:
     """How this option differs from the others, in numbers. Small differences are left out."""
     route, others = routes[this], {id: other for id, other in routes.items() if id != this}
     lines = []
@@ -732,6 +815,20 @@ def make_reasons(this: str, routes: dict[str, Route], mode: Mode) -> list[str]:
             f"Hospitals, clinics, police stations and transport stops on the map within {NEAR_ROUTE_METRES} m: "
             f"{joined([f'{len(route.facilities)} on this route', *more_or_fewer])}."
         )
+
+    if evidence and (mine := evidence[this]) is not None:
+        compared = [
+            f"{measured.per_km:.1f} on option {id} ({measured.serious} serious or fatal)"
+            for id in others
+            if (measured := evidence.get(id)) is not None
+            and differ(mine.per_km, measured.per_km, NOTABLE_EXPOSURE_PER_KM)
+        ]
+        if compared:
+            lines.append(
+                f"Historical collision records within {COLLISION_CORRIDOR_METRES} m: "
+                f"{mine.per_km:.1f} per km on this route ({mine.serious} serious or fatal) and "
+                f"{joined(compared)}. These counts are not a personal safety score."
+            )
     return lines
 
 
@@ -872,16 +969,17 @@ def compare(req: RouteCompareRequest, store: GeoStore, reports: list[PublicRepor
         )
 
     found, infrastructure_too_long = find_routes(network, start, end, req.preference, req.mode, store)
+    routes = dict(zip("ABC", found))
+    recommended = next(iter(routes.values()))
+    evidence = {id: collision_evidence(route) for id, route in routes.items()}
+    available = {id: result for id, result in evidence.items() if result is not None}
     unavailable = (
-        [] if collision_exposure(next(iter(found.values()))) is not None
-        else [UnavailablePreference(preference="lower_exposure", reason=NO_EXPOSURE_DATA)]
+        [] if available else [UnavailablePreference(preference="lower_exposure", reason=NO_EXPOSURE_DATA)]
     )
     if infrastructure_too_long:
         unavailable.append(
             UnavailablePreference(preference="infrastructure", reason=INFRASTRUCTURE_TOO_LONG[req.mode])
         )
-
-    routes = dict(zip("ABC", found))
     neighbours: dict[str, list[str]] = {id: [] for id in routes}
     for one, other in combinations(routes, 2):
         if look_alike(routes[one], routes[other]):
@@ -890,14 +988,20 @@ def compare(req: RouteCompareRequest, store: GeoStore, reports: list[PublicRepor
     options = [
         RouteOption(
             id=id,
-            matched_preferences=sorted(route.preferences, key=list(EXTRA_COST).index),
+            matched_preferences=sorted(route.preferences, key=list(PREFERENCE_WORDS).index),
             distance_m=round(route.length, 1),
             duration_s=round(route.seconds(req.mode)),
-            indicators=make_indicators(route, reports),
+            indicators=make_indicators(route, reports, evidence[id]),
             why=[
-                *make_reasons(id, routes, req.mode),
-                *(["This option had the lowest measured historical collision-record density among the routes found."]
-                  if req.preference == "lower_exposure" and route is recommended else []),
+                *make_reasons(id, routes, req.mode, evidence),
+                *(
+                    [
+                        "This option had the lowest measured historical collision-record density among the routes "
+                        f"found ({available[id].per_km:.2f} records per km, {available[id].serious} serious or fatal)."
+                    ]
+                    if req.preference == "lower_exposure" and route is recommended and id in available
+                    else []
+                ),
                 *(f"This route runs close to option {other} for most of the way." for other in neighbours[id]),
             ],
             limitations=make_limitations(route, start, end, req.mode),

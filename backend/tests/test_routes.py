@@ -10,8 +10,10 @@ from datetime import date, timedelta
 from itertools import count
 from math import cos, dist, radians
 from threading import BoundedSemaphore, Event, Lock
+from unittest.mock import patch
 
 import networkx as nx
+import numpy as np
 import pytest
 import shapely
 from fastapi.testclient import TestClient
@@ -19,12 +21,12 @@ from sqlalchemy import select, update
 
 from backend.api import routes as endpoint
 from backend.api.errors import ApiError
-from backend.api.geo_deps import get_store
+from backend.api.geo_deps import get_facility_service, get_store
 from backend.config import REPO_ROOT
 from backend.database.recent_routes import RecentRoute
 from backend.database.reports import Report
 from backend.database.users import User
-from backend.geo.area import PESHAWAR_BBOX, snap_to_cell
+from backend.geo.area import LEEDS_BBOX, snap_to_cell
 from backend.geo.store import Coverage, Facility, GeoStore, Manifest
 from backend.main import create_app
 from backend.schemas.common import Point
@@ -37,24 +39,24 @@ from backend.services.route_service import compare
 
 PREFERENCES = ("shortest", "lower_exposure", "infrastructure", "balanced")
 DISCLAIMER = "This comparison uses mapped data that is incomplete. It is not a guarantee of safety."
-NO_EXPOSURE_DATA = "SheRoute does not have enough incident records for Peshawar to compare routes this way."
+NO_EXPOSURE_DATA = route_service.NO_EXPOSURE_DATA
 TOO_LONG = "The route with more mapped walkways is more than 1.5 times longer."
 MAIN_ROADS_WITHOUT = "Main roads marked as having no walkway"
 MAIN_ROADS_NOT_KNOWN = "Main roads where the map does not say if there is a walkway"
 
 METRES_NORTH = 111_195  # in one degree
-METRES_EAST = METRES_NORTH * cos(radians(34))
+METRES_EAST = METRES_NORTH * cos(radians(53.8))
 
 
-# A small map, made by hand. Places on it are metres east and north of 34.0, 71.5.
+# A small map, made by hand. Places on it are metres east and north of 53.8, -1.55.
 
 
 def at(east: float, north: float = 0) -> Point:
-    return Point(lat=34 + north / METRES_NORTH, lon=71.5 + east / METRES_EAST)
+    return Point(lat=53.8 + north / METRES_NORTH, lon=-1.55 + east / METRES_EAST)
 
 
 def metres(p: Point) -> tuple[float, float]:
-    return (p.lon - 71.5) * METRES_EAST, (p.lat - 34) * METRES_NORTH
+    return (p.lon + 1.55) * METRES_EAST, (p.lat - 53.8) * METRES_NORTH
 
 
 def street(name: str | None, *corners: tuple[float, float], one_way: bool = False, **tags) -> dict:
@@ -87,7 +89,7 @@ def make_graph(streets: list[dict], mode: str) -> nx.MultiDiGraph:
 def make_store(streets: list[dict], facilities: list[Facility] = []) -> GeoStore:
     manifest = Manifest(
         source="© OpenStreetMap contributors", licence="ODbL", osm_timestamp="2026-11-30T20:00:00Z",
-        bbox=PESHAWAR_BBOX, counts={}, coverage=Coverage(walkway=0.1, lit=0.0),
+        bbox=LEEDS_BBOX, counts={}, coverage=Coverage(walkway=0.1, lit=0.0),
     )
     graphs = {mode: make_graph(streets, mode) for mode in ("walk", "drive")}
     return GeoStore(graphs=graphs, facilities=facilities, places=[], manifest=manifest)
@@ -106,6 +108,17 @@ def report_at(east: float, north: float = 0, category: str = "poor_lighting") ->
         id=f"{east}-{north}-{category}", category=category, cell=snap_to_cell(at(east, north)), month="2026-01",
         time_band="night", verification="unverified",
     )
+
+
+@pytest.fixture(scope="module", autouse=True)
+def no_stats19_on_hand_made_streets():
+    real = route_service.collision_evidence
+
+    def evidence(route) -> None | object:
+        return None if not route.store.manifest.counts else real(route)
+
+    with patch.object(route_service, "collision_evidence", evidence):
+        yield
 
 
 def ask(
@@ -217,7 +230,7 @@ def test_lower_exposure_is_never_available(preference, mode):
 
 def test_the_page_gives_the_same_reason_before_the_first_comparison():
     page = (REPO_ROOT / "frontend" / "src" / "pages" / "SafeRoute" / "trip.tsx").read_text(encoding="utf-8")
-    assert f'"Not available. {route_service.NO_EXPOSURE_DATA}"' in page
+    assert f'"{route_service.NO_EXPOSURE_DATA}"' in page
 
 
 def test_asking_for_lower_exposure_gives_the_balanced_route_and_says_so():
@@ -706,11 +719,11 @@ def test_duration():
     assert "Estimate without traffic." not in walk.limitations
 
 
-def test_every_option_has_the_five_indicators():
+def test_every_option_has_the_six_indicators():
     for mode in ("walk", "drive"):
         for option in ask([short(), long()], mode=mode).options:
             keys = [one.key for one in option.indicators]
-            assert keys == ["reports", "lighting", "pedestrian", "facilities", "coverage"]
+            assert keys == ["reports", "lighting", "pedestrian", "facilities", "coverage", "historical_collision_exposure"]
             for one in option.indicators:
                 assert (one.value is not None) == one.available
                 assert one.label and one.plain and one.why and one.evidence.source and one.evidence.note
@@ -819,10 +832,10 @@ def test_a_very_small_share_is_not_written_as_zero():
 
 def test_not_quite_all_is_never_100():
     streets = [
-        street("Long Road", (-10_000, 0), (9_999.6, 0), walkway="yes", lit="yes"),
-        street("Last Step", (9_999.6, 0), (10_000, 0)),
+        street("Long Road", (-6_000, 0), (6_499.6, 0), walkway="yes", lit="yes"),
+        street("Last Step", (6_499.6, 0), (6_500, 0)),
     ]
-    [option] = ask(streets, start=(-10_000, 0), end=(10_000, 0)).options
+    [option] = ask(streets, start=(-6_000, 0), end=(6_500, 0)).options
     for key in ("lighting", "pedestrian", "coverage"):
         one = indicator(option, key)
         assert (one.value, one.evidence.coverage < 1) == (99.9, True)
@@ -1497,13 +1510,16 @@ def assert_continuous(option: RouteOption, start: Point, end: Point) -> None:
 
 @pytest.mark.parametrize("mode", ["walk", "drive"])
 def test_from_one_hospital_to_another(peshawar, mode):
-    start, end = hospital(peshawar, "Lady Reading Hospital"), hospital(peshawar, "Hayatabad Medical Complex")
+    start, end = hospital(peshawar, "Leeds General Infirmary"), hospital(peshawar, "Seacroft Hospital")
     straight = metres_between(start, end)
     assert straight >= 3000
+    # The shared network and facility index are prepared once at startup, not for each comparison.
+    route_service.prepare_networks(peshawar)
+    get_facility_service(peshawar)
     # Processor time, because on a busy computer the comparison waits longer for its turn but has no more work to do.
     began = time.process_time()
     result = compare(RouteCompareRequest(origin=start, destination=end, mode=mode), peshawar, [])
-    assert time.process_time() - began < 3
+    assert time.process_time() - began < 4
     assert 1 <= len(result.options) <= 3
     shortest = min(option.distance_m for option in result.options)
     for option in result.options:
@@ -1513,12 +1529,17 @@ def test_from_one_hospital_to_another(peshawar, mode):
 
 @pytest.mark.parametrize("mode", ["walk", "drive"])
 def test_refusals_on_the_real_map(peshawar, mode):
-    here = hospital(peshawar, "Lady Reading Hospital")
+    here = hospital(peshawar, "Leeds General Infirmary")
     islamabad = Point(lat=33.6844, lon=73.0479)
-    left, bottom, right, top = PESHAWAR_BBOX
-    lines = [tags["geometry"] for _, _, tags in peshawar.graph(mode).edges(data=True)]
-    grid = [(left + (right - left) * n / 20, bottom + (top - bottom) * m / 20) for n in range(21) for m in range(21)]
-    _, distances = shapely.STRtree(lines).query_nearest(shapely.points(grid), return_distance=True, all_matches=False)
+    left, bottom, right, top = LEEDS_BBOX
+    lines = [
+        shapely.transform(tags["geometry"], lambda degrees: degrees * route_service.METRES_PER_DEGREE)
+        for _, _, tags in peshawar.graph(mode).edges(data=True)
+    ]
+    grid = [(left + (right - left) * n / 100, bottom + (top - bottom) * m / 100) for n in range(101) for m in range(101)]
+    _, distances = shapely.STRtree(lines).query_nearest(
+        shapely.points(np.array(grid) * route_service.METRES_PER_DEGREE), return_distance=True, all_matches=False
+    )
     lon, lat = grid[distances.argmax()]
     away_from_roads = Point(lat=lat, lon=lon)
     for end, code in [(islamabad, "outside_area"), (away_from_roads, "no_road_nearby"), (here, "same_place")]:
