@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 from backend.api.errors import ApiError
 from backend.config import REPO_ROOT, Settings
 from backend.db import UTCDateTime, get_db, get_now, make_engine
-from backend.geo.area import PESHAWAR_BBOX, cell_key, in_peshawar, snap_to_cell
+from backend.geo.area import LEEDS_BBOX, cell_key, in_leeds, snap_to_cell
 from backend.main import create_app
 from backend.schemas.common import Point, evidence_level
 from backend.services.rate_limit import RateLimiter
@@ -33,7 +33,7 @@ BROWSER = {"Accept": "text/html,application/xhtml+xml,*/*;q=0.8"}
 
 def test_health(client): assert client.get("/api/health").json() == {"status": "ok"}
 def test_evidence_level(): assert [evidence_level(x) for x in (None, 0, .01, .4, .8)] == ["none", "none", "low", "partial", "high"]
-def test_area(): assert in_peshawar(Point(lat=34.01, lon=71.55)) and not in_peshawar(Point(lat=51.5, lon=-0.1))
+def test_area(): assert in_leeds(Point(lat=34.01, lon=71.55)) and not in_leeds(Point(lat=51.5, lon=-0.1))
 def test_snap_is_coarse_and_stable(): p = snap_to_cell(Point(lat=34.01234, lon=71.55678)); assert p == snap_to_cell(p) and p.lat != 34.01234
 def test_error_shape(client): assert set(client.get("/api/nope").json()["detail"]) == {"code", "message"}
 
@@ -56,7 +56,7 @@ def test_a_coverage_that_makes_no_sense_is_no_evidence(coverage):
 
 
 def test_snap_keeps_the_cell_everywhere_in_the_area():
-    left, bottom, right, top = PESHAWAR_BBOX
+    left, bottom, right, top = LEEDS_BBOX
     for i in range(101):
         point = Point(lat=bottom + (top - bottom) * i / 100, lon=left + (right - left) * i / 100)
         centre = snap_to_cell(point)
@@ -69,7 +69,7 @@ def test_snap_keeps_the_cell_everywhere_in_the_area():
 def test_the_frontend_has_the_same_area():
     source = (REPO_ROOT / "frontend" / "src" / "services" / "area.ts").read_text(encoding="utf-8")
     values = re.search(r"PESHAWAR: Bounds = { west: (.+), south: (.+), east: (.+), north: (.+) };", source)
-    assert tuple(map(float, values.groups())) == PESHAWAR_BBOX
+    assert tuple(map(float, values.groups())) == LEEDS_BBOX
 
 
 def test_the_frontend_is_tested_with_the_real_cells():
@@ -107,10 +107,10 @@ def moments():
 
 def test_utc_datetime_keeps_the_same_instant(moments):
     connection, table = moments
-    noon_in_peshawar = datetime(2026, 1, 15, 12, 0, tzinfo=timezone(timedelta(hours=5)))
-    connection.execute(insert(table).values(at=noon_in_peshawar))
+    noon_in_leeds = datetime(2026, 1, 15, 12, 0, tzinfo=timezone(timedelta(hours=5)))
+    connection.execute(insert(table).values(at=noon_in_leeds))
     stored = connection.execute(select(table.c.at)).scalar_one()
-    assert stored == noon_in_peshawar
+    assert stored == noon_in_leeds
     assert stored.utcoffset() == timedelta(0)
     assert stored.hour == 7
 

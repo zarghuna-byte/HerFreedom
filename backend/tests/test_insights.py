@@ -20,7 +20,7 @@ from backend.api.errors import ApiError
 from backend.api.geo_deps import get_store
 from backend.config import REPO_ROOT
 from backend.database.reports import Report
-from backend.geo.area import PESHAWAR_BBOX
+from backend.geo.area import LEEDS_BBOX
 from backend.geo.store import GeoStore
 from backend.schemas.common import Point
 from backend.schemas.ml import STUDY_LABEL, MlResults
@@ -721,7 +721,7 @@ def test_a_cell_can_never_be_a_formula(start):
 
 def test_the_escape_cannot_change_a_coordinate():
     # Only a negative number would begin with one of the signs, and Peshawar has none.
-    left, bottom, _, _ = PESHAWAR_BBOX
+    left, bottom, _, _ = LEEDS_BBOX
     assert left > 0 and bottom > 0
     assert (insight_service.csv_cell(left), insight_service.csv_cell(bottom)) == ("71.38", "33.93")
 

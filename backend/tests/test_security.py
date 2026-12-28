@@ -38,6 +38,13 @@ PUBLIC_ROUTES = {
     ("GET", "/api/facilities/{facility_id}"),
     ("GET", "/api/emergency-contacts"),
     ("GET", "/api/models/metrics"),
+    ("GET", "/api/models/hotspots"),
+    ("GET", "/api/models/anomalies"),
+    ("GET", "/api/models/casualties"),
+    ("GET", "/api/models/explore"),
+    ("POST", "/api/models/predict/severity"),
+    ("GET", "/api/research/harassment"),
+    ("GET", "/api/research/transport-safety"),
     ("POST", "/api/reports"),
     ("GET", "/api/reports"),
     ("POST", "/api/routes/compare"),
@@ -182,9 +189,9 @@ def test_no_personal_route_answers_the_page_of_another_account(app, client, db, 
 
 def test_the_page_of_another_account_changes_nothing(client, two_accounts):
     amina, zara = two_accounts
-    here, there = {"lat": 34.002, "lon": 71.54}, {"lat": 34.01, "lon": 71.55}
+    here, there = {"lat": 53.8003, "lon": -1.5475}, {"lat": 53.8017, "lon": -1.5409}
     arrival = (datetime.now(UTC) + timedelta(hours=1)).isoformat()
-    trip = {"destination_name": "Saddar", "destination": there, "expected_arrival": arrival}
+    trip = {"destination_name": "Briggate", "destination": there, "expected_arrival": arrival}
     assert client.patch("/api/account/preferences", json={"route_history": True}, headers=zara).status_code == 200
     assert client.post("/api/trips/start", json=trip, headers=zara).status_code == 201
 
@@ -291,7 +298,7 @@ def send_chunks(app: FastAPI, chunks: list[bytes], to: str = "POST /api/reports"
 
 def report_of(size: int) -> bytes:
     """A good report with spaces around it, so that it has this many bytes."""
-    report = {"category": "other", "point": {"lat": 34.01, "lon": 71.55}, "happened_on": "2026-01-14", "time": "14:37"}
+    report = {"category": "other", "point": {"lat": 53.8003, "lon": -1.5475}, "happened_on": "2026-01-14", "time": "14:37"}
     return json.dumps(report).encode().ljust(size)
 
 

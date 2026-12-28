@@ -15,9 +15,9 @@ from pydantic import ValidationError
 from shapely.geometry import LineString, Point as Spot, box
 
 from backend.config import REPO_ROOT
-from backend.geo import build_peshawar
-from backend.geo.area import PESHAWAR_BBOX, in_peshawar
-from backend.geo.build_peshawar import (
+from backend.geo import build_leeds
+from backend.geo.area import LEEDS_BBOX, in_leeds
+from backend.geo.build_leeds import (
     SVG_FILE,
     ReviewedEntry,
     agree,
@@ -81,8 +81,8 @@ def test_there_are_enough_facilities(store):
 
 def test_everything_is_inside_peshawar(store):
     for item in [*store.facilities, *store.places]:
-        assert in_peshawar(Point(lat=item.lat, lon=item.lon)), item
-    left, bottom, right, top = PESHAWAR_BBOX
+        assert in_leeds(Point(lat=item.lat, lon=item.lon)), item
+    left, bottom, right, top = LEEDS_BBOX
     for mode in MODES:
         for _, node in store.graph(mode).nodes(data=True):
             assert left <= node["x"] <= right and bottom <= node["y"] <= top
@@ -166,7 +166,7 @@ def test_the_manifest_describes_the_files(store):
     manifest = store.manifest
     assert manifest.osm_timestamp.utcoffset() is not None
     assert manifest.osm_timestamp.year >= 2026
-    assert manifest.bbox == PESHAWAR_BBOX
+    assert manifest.bbox == LEEDS_BBOX
     assert manifest.counts["places"] == len(store.places)
     for mode in MODES:
         assert manifest.counts[f"{mode}_nodes"] == len(store.graph(mode))
@@ -623,7 +623,7 @@ def reviewed_list(tmp_path, monkeypatch):
         usual = {"osm_id": "node/1", "name": "Name", "reason": "Reason", "keep_as_place": False}
         file = tmp_path / "exclusions.json"
         file.write_text(json.dumps([usual | entry for entry in entries]), encoding="utf-8")
-        monkeypatch.setattr(build_peshawar, "EXCLUSIONS_FILE", file)
+        monkeypatch.setattr(build_leeds, "EXCLUSIONS_FILE", file)
 
     return write
 
