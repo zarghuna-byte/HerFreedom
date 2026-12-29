@@ -10,10 +10,12 @@ from backend.api.errors import BY_STATUS, ApiError
 from backend.database.trips import Trip
 from backend.database.users import User
 from backend.geo.area import in_leeds
-from backend.schemas.trips import CheckIn, CurrentTripOut, ShareStart, TripOut, TripStart, TripWithLinkOut
-from backend.services import trip_service
+from backend.schemas.trips import AlertService, CheckIn, CurrentTripOut, ShareStart, TripOut, TripStart, TripWithLinkOut
+from backend.services import notification_service, trip_service
 
 router = APIRouter(prefix="/api/trips", tags=["trips"])
+# The same for everyone. The pages treat all that begins with /api/trips as personal, so it stands apart.
+public_router = APIRouter(prefix="/api", tags=["trips"])
 
 
 def check_arrival(arrival: datetime, now: datetime) -> None:
@@ -50,7 +52,7 @@ def start(body: TripStart, request: Request, user: CurrentUser, db: Database, no
         )
     if body.notify_contact and body.contact_id is None:
         raise ApiError(
-            422, "invalid_input", "Please choose a contact for the simulated alert, or turn the simulated alert off."
+            422, "invalid_input", "Please choose a contact for the overdue alert, or turn the overdue alert off."
         )
     try:
         trip = trip_service.start_trip(db, user.id, body, now)
@@ -115,6 +117,21 @@ def stop_sharing(user: CurrentUser, db: Database, now: Now) -> CurrentTripOut:
     unshared = trip_service.current_trip_out(trip, now)
     db.commit()
     return unshared
+
+
+@router.post("/cancel")
+def cancel(user: CurrentUser, db: Database, now: Now) -> TripOut:
+    """Ends the trip without an arrival. The link stops at once, and no alert follows."""
+    trip = trip_to_change(db, user, now)
+    trip_service.end_trip(trip, now, completed=False)
+    cancelled = trip_service.trip_out(trip, now)
+    db.commit()
+    return cancelled
+
+
+@public_router.get("/alert-service")
+def alert_service() -> AlertService:
+    return notification_service.describe()
 
 
 @router.get("/current")

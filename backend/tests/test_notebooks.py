@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from collections.abc import Iterator
@@ -199,6 +200,8 @@ def test_without_the_raw_files_the_runner_names_make_ml(raw_dir, tmp_path):
 
 def test_make_notebooks_uses_the_same_settings_as_make_ml():
     def recipe(target: str) -> str:
+        if shutil.which("make") is None:
+            pytest.skip("This test needs make, which Windows does not have.")
         shown = subprocess.run(["make", "-n", target], cwd=REPO_ROOT, capture_output=True, text=True, check=True)
         return shown.stdout.strip()
 

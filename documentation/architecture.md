@@ -33,11 +33,11 @@ In words:
 - **The pages** are a React app in `frontend/`. After `make start` they are plain files that the server sends out.
 - **The API** is a FastAPI app in `backend/`. Every address of it starts with `/api/`.
 - **The database** is one SQLite file, `sheroute.db`. It holds accounts, reports, contacts, trips and saved routes.
-- **The map snapshot** in `data/geographic/` holds the streets and the places of Peshawar. Searching for a place and comparing routes need no other server.
-- **The study results** in `data/processed/ml_results.json` are made once with `make ml`. The app only reads the file. It never trains a model.
+- **The map snapshot** in `data/geographic/` holds the streets and the places of Leeds. Searching for a place and comparing routes need no other server.
+- **The study results** in `data/processed/` are made once with `make ml`, and the survey tables with `make research-data`. The app only reads the files. It never trains a model.
 - **OpenStreetMap** sends the pictures of the map straight to the browser. It is the only outside service that a page loads something from. [privacy.md](privacy.md) says what it can see.
 
-SheRoute sends no email and no messages, and it uses no language model.
+SheRoute uses no language model. It sends nothing, with one exception: when an email server is set up, one email goes to a contact when a trip with an overdue alert is late.
 
 ## Folders
 
@@ -106,16 +106,16 @@ In words: nothing is public before a moderator has read it. Reports about harass
 |---|---|
 | `users`, `user_sessions` | Accounts, and who is signed in. Passwords are kept only as an Argon2id value, sign-in tokens only as a SHA-256 value |
 | `reports` | Reports without any link to an account, with the map square and not the point |
-| `contacts`, `trips`, `demo_notifications` | Trusted contacts, trips in Safety Check-in, and the simulated alerts |
+| `contacts`, `trips`, `demo_notifications` | Trusted contacts, trips in Safety Check-in, and what came of an overdue alert |
 | `recent_routes` | Saved routes, only while route history is on |
 
-The server makes missing tables when it starts. It does not change tables that exist, so there are no migrations.
+The server makes missing tables and adds missing columns when it starts (`add_missing_columns` in `backend/db.py`). It never changes or removes a column.
 
 The limits against abuse are kept only in memory. They start again from zero when the server restarts, and they work only while there is **one** server process.
 
 ## Work without a visitor
 
-The server runs some jobs when it starts and then once a minute (`backend/services/housekeeping.py`): it deletes old report texts, makes the simulated alerts for late trips, closes trips that nobody ended, deletes old trips, and keeps a flood of reports from one sender from filling the database. This happens only while the server runs.
+The server runs some jobs when it starts and then once a minute (`backend/services/housekeeping.py`): it deletes old report texts, records the alerts for late trips and sends their emails, closes trips that nobody ended, deletes old trips, and keeps a flood of reports from one sender from filling the database. This happens only while the server runs.
 
 When it starts, it also loads the map in the background. Until that is ready, the first person who asks for a route waits a little.
 
@@ -140,6 +140,7 @@ When it starts, it also loads the map in the background. Until that is ready, th
 | `SHEROUTE_TILE_HOST`, `VITE_TILE_URL` | Where map pictures come from. Change both together |
 | `SHEROUTE_DATABASE_URL` | Another place for the database file |
 | `SHEROUTE_DATA_DIR` | Another data folder |
+| `SHEROUTE_SMTP_HOST`, `_PORT`, `_USERNAME`, `_PASSWORD`, `_FROM`, `_SECURITY` | The email server for overdue alerts. Without a host and a sender, nothing is sent, and the app says so |
 | `SHEROUTE_ALLOWED_ORIGINS` | The addresses that people open SheRoute with. `make` sets it for your own computer |
 
 ## Limits against abuse
@@ -170,6 +171,8 @@ IPv6 addresses are counted in blocks of the size that one connection usually get
 | Extra cost of a metre without any infrastructure | Infrastructure 100%, Balanced 50%, Shortest 0% | `EXTRA_COST`, same file |
 | What counts as infrastructure when walking | 70% the walkway, 30% a place nearby | `cost_factor`, same file |
 | What counts as a place nearby | Half of the street within 150 m | `NEAR_FACILITY_METRES`, `near_facility` in `backend/geo/build_leeds.py` |
+| Corridor along a route in which past collisions count | 50 m | `CORRIDOR_METRES` in `backend/services/collision_service.py` |
+| Verified reports in Leeds before they count in the order of routes | 30 | `LEAST_VERIFIED_REPORTS` in `backend/services/ranking_service.py` |
 | Longest route that is still shown | 1.5 times the shortest one | `MAX_TIMES_LONGER` in `backend/services/route_service.py` |
 | Side of a map square | 0.0025 degrees, about 250 m | `CELL_DEGREES` in `backend/geo/area.py` |
 | Sensitive reports that must be in one square | 3 | `MIN_SENSITIVE_IN_CELL` in `backend/services/report_service.py` |
@@ -180,7 +183,7 @@ IPv6 addresses are counted in blocks of the size that one connection usually get
 | Radius of a hotspot | 250 m to 650 m | `MIN_RADIUS_M`, `MAX_RADIUS_M`, same file |
 | Reports around a hotspot that must be inside it | 90% | `MIN_SHARE_INSIDE`, same file |
 | Hotspots shown, at most | 8 | `MAX_SHOWN`, same file |
-| A late trip gets a simulated alert after | 15 minutes | `ALERT_AFTER` in `backend/services/trip_service.py` |
+| A late trip gets its alert after | 15 minutes | `ALERT_AFTER` in `backend/services/trip_service.py` |
 | A trip that nobody ends closes after | 12 hours after its arrival time | `CLOSES_AFTER`, same file |
 | Closeness of a message for an answer from Rumi | 0.6, and 0.25 to suggest a question | `CLEARLY_MEANT`, `CLOSE_ENOUGH` in `backend/services/chatbot_service.py` |
 
@@ -188,6 +191,7 @@ IPv6 addresses are counted in blocks of the size that one connection usually get
 
 - After a change to the API, run `npm run gen:api` in `frontend/`. It writes `frontend/src/services/api-types.ts`, so the type check finds pages that no longer fit.
 - After a change to `requirements.in`, make `requirements.txt` again. The command is at the top of that file.
+- Support services have one place, `backend/content/support_directory.json`. Check each number on the official page, and write the page and the date.
 - Emergency numbers have one place, `frontend/src/content/emergency-contacts.json`. The pages, Rumi and the API all read it.
 - When you change what is stored, change the page Settings & Privacy and [privacy.md](privacy.md) too.
 - `make test` checks the server, the pages and the types. It also compares some parts of the documents with the files and the code: the tables about limits and settings on this page (but not the column "What happens after it"), the tables with results in [methodology.md](methodology.md) and [limitations.md](limitations.md), and the emergency numbers in [data-sources.md](data-sources.md). Most numbers in sentences are not checked. Read those again yourself.

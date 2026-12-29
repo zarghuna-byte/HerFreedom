@@ -211,6 +211,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/support-directory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Support Directory */
+        get: operations["support_directory_api_support_directory_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/emergency-contacts": {
         parameters: {
             query?: never;
@@ -243,40 +260,6 @@ export interface paths {
          * @description Never reads the session, so a signed-in person stays as anonymous as a guest.
          */
         post: operations["send_report_api_reports_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/research/harassment": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Harassment */
-        get: operations["harassment_api_research_harassment_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/research/transport-safety": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Transport Safety */
-        get: operations["transport_safety_api_research_transport_safety_get"];
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -388,6 +371,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/map/collisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Map Collisions
+         * @description Past road collisions. They are a layer of their own, and never mixed with community reports.
+         */
+        get: operations["map_collisions_api_map_collisions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/map/area-summary": {
         parameters: {
             query?: never;
@@ -402,6 +405,40 @@ export interface paths {
          * @description It only reads. It is a POST, so that the point is not in the address, and no browser or proxy keeps it.
          */
         post: operations["area_summary_api_map_area_summary_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/research/harassment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Harassment */
+        get: operations["harassment_api_research_harassment_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/research/transport-safety": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Transport Safety */
+        get: operations["transport_safety_api_research_transport_safety_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -532,6 +569,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/trips/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel
+         * @description Ends the trip without an arrival. The link stops at once, and no alert follows.
+         */
+        post: operations["cancel_api_trips_cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/trips/current": {
         parameters: {
             query?: never;
@@ -578,6 +635,23 @@ export interface paths {
         post?: never;
         /** Delete Trip */
         delete: operations["delete_trip_api_trips__trip_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/alert-service": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Alert Service */
+        get: operations["alert_service_api_alert_service_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -843,6 +917,16 @@ export interface components {
             /** Route History */
             route_history: boolean;
         };
+        /**
+         * AlertService
+         * @description Whether this server can really send an overdue email.
+         */
+        AlertService: {
+            /** Email Configured */
+            email_configured: boolean;
+            /** Plain */
+            plain: string;
+        };
         /** Anomalies */
         Anomalies: {
             /**
@@ -912,7 +996,7 @@ export interface components {
              * Path
              * @enum {string}
              */
-            path: "/" | "/app" | "/app/harassment" | "/app/women" | "/app/collisions" | "/app/uk-map" | "/app/risk" | "/app/insights" | "/app/rumi" | "/app/settings" | "/sign-in" | "/register";
+            path: "/" | "/app" | "/app/route" | "/app/map" | "/app/help" | "/app/check-in" | "/app/reports" | "/app/insights" | "/app/insights/reports" | "/app/insights/transport" | "/app/rumi" | "/app/settings" | "/app/research/ml" | "/app/research/women" | "/app/research/harassment" | "/app/moderation" | "/sign-in" | "/register";
         };
         /** ChatMessage */
         ChatMessage: {
@@ -920,6 +1004,7 @@ export interface components {
             message: string;
             /** Page */
             page?: string | null;
+            route?: components["schemas"]["RouteFacts"] | null;
         };
         /** ChatReply */
         ChatReply: {
@@ -985,6 +1070,26 @@ export interface components {
             plain_summary: string;
             /** Limitations */
             limitations: string[];
+        };
+        /**
+         * CollisionEvidence
+         * @description Past injury collisions within 50 m of the route, as the police recorded them.
+         */
+        CollisionEvidence: {
+            /** Total */
+            total: number;
+            /** Fatal */
+            fatal: number;
+            /** Serious */
+            serious: number;
+            /** Slight */
+            slight: number;
+            /** Per Km */
+            per_km: number;
+            /** Unusual */
+            unusual: number;
+            /** Groups */
+            groups: number[];
         };
         /** CollisionExplorer */
         CollisionExplorer: {
@@ -1083,6 +1188,8 @@ export interface components {
             name: string;
             /** Phone */
             phone?: string | null;
+            /** Email */
+            email?: string | null;
         };
         /** ContactOut */
         ContactOut: {
@@ -1092,6 +1199,8 @@ export interface components {
             name: string;
             /** Phone */
             phone: string | null;
+            /** Email */
+            email?: string | null;
         };
         /**
          * CountShare
@@ -1302,6 +1411,12 @@ export interface components {
              * Format: date-time
              */
             recorded_at: string;
+            /**
+             * Status
+             * @default not_sent
+             * @enum {string}
+             */
+            status: "not_sent" | "pending" | "sent" | "failed";
         };
         /** EmergencyContact */
         EmergencyContact: {
@@ -1648,6 +1763,25 @@ export interface components {
             /** Text */
             text: string;
         };
+        /**
+         * MapCollisions
+         * @description All past collisions on the Leeds map, as columns, because there are thousands of them.
+         */
+        MapCollisions: {
+            /** Lat */
+            lat: number[];
+            /** Lon */
+            lon: number[];
+            /** Year */
+            year: number[];
+            /** Severity */
+            severity: number[];
+            /** Years */
+            years: number[];
+            evidence: components["schemas"]["Evidence"];
+            /** Note */
+            note: string;
+        };
         /** MapFacilities */
         MapFacilities: {
             /** Facilities */
@@ -1990,6 +2124,32 @@ export interface components {
             route_history: boolean;
         };
         /**
+         * Priorities
+         * @description What matters to her: 0 is not at all, and 3 is the most.
+         */
+        Priorities: {
+            /**
+             * Time
+             * @default 2
+             */
+            time: number;
+            /**
+             * Collisions
+             * @default 2
+             */
+            collisions: number;
+            /**
+             * Infrastructure
+             * @default 2
+             */
+            infrastructure: number;
+            /**
+             * Community
+             * @default 0
+             */
+            community: number;
+        };
+        /**
          * PublicReport
          * @description All that the public may know about a report.
          */
@@ -2034,6 +2194,60 @@ export interface components {
             highest_share: number;
             /** Draws At Least As Good */
             draws_at_least_as_good: number;
+        };
+        /** RankedOption */
+        RankedOption: {
+            /**
+             * Id
+             * @enum {string}
+             */
+            id: "A" | "B" | "C";
+            /** Rank */
+            rank: number;
+            /** Points */
+            points: number;
+            /** Factors */
+            factors: components["schemas"]["RankingFactor"][];
+            /** Reason */
+            reason: string;
+        };
+        /**
+         * Ranking
+         * @description How the options were put in order. The points are no safety score.
+         */
+        Ranking: {
+            /** Options */
+            options: components["schemas"]["RankedOption"][];
+            /** Summary */
+            summary: string;
+            /** Method */
+            method: string;
+            /** Is Close */
+            is_close: boolean;
+        };
+        /** RankingFactor */
+        RankingFactor: {
+            /**
+             * Key
+             * @enum {string}
+             */
+            key: "time" | "collisions" | "infrastructure" | "community";
+            /** Label */
+            label: string;
+            /** Weight */
+            weight: number;
+            /** Counts */
+            counts: boolean;
+            /** Value */
+            value: string;
+            /** Gap */
+            gap: number;
+            /** Points */
+            points: number;
+            /** Is Best */
+            is_best: boolean;
+            /** Note */
+            note: string | null;
         };
         /**
          * RecentRouteOut
@@ -2125,6 +2339,7 @@ export interface components {
              * @enum {string}
              */
             preference: "shortest" | "lower_exposure" | "infrastructure" | "balanced";
+            priorities?: components["schemas"]["Priorities"] | null;
             /** Origin Name */
             origin_name?: string | null;
             /** Destination Name */
@@ -2140,6 +2355,53 @@ export interface components {
             unavailable_preferences: components["schemas"]["UnavailablePreference"][];
             /** Disclaimer */
             disclaimer: string;
+            ranking?: components["schemas"]["Ranking"] | null;
+            /**
+             * Sources
+             * @default []
+             */
+            sources: components["schemas"]["RouteSource"][];
+        };
+        /** RouteFact */
+        RouteFact: {
+            /** Label */
+            label: string;
+            /** Value */
+            value: string;
+        };
+        /**
+         * RouteFacts
+         * @description The comparison that she looks at, as `/api/routes/compare` gave it. It holds no place and is never stored.
+         */
+        RouteFacts: {
+            /**
+             * Chosen
+             * @enum {string}
+             */
+            chosen: "A" | "B" | "C";
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "walk" | "drive";
+            /** Summary */
+            summary: string;
+            /** Options */
+            options: components["schemas"]["RouteOnScreen"][];
+        };
+        /** RouteOnScreen */
+        RouteOnScreen: {
+            /**
+             * Id
+             * @enum {string}
+             */
+            id: "A" | "B" | "C";
+            /** Reason */
+            reason: string;
+            /** Distance M */
+            distance_m: number;
+            /** Facts */
+            facts: components["schemas"]["RouteFact"][];
         };
         /** RouteOption */
         RouteOption: {
@@ -2162,6 +2424,12 @@ export interface components {
             limitations: string[];
             /** Segments */
             segments: components["schemas"]["RouteSegment"][];
+            /**
+             * Directions
+             * @default []
+             */
+            directions: components["schemas"]["RouteStep"][];
+            collisions?: components["schemas"]["CollisionEvidence"] | null;
             /** Facilities */
             facilities: components["schemas"]["FacilityOut"][];
         };
@@ -2182,6 +2450,38 @@ export interface components {
             lit: string;
             /** Geometry */
             geometry: components["schemas"]["Point"][];
+        };
+        /**
+         * RouteSource
+         * @description Where a part of the comparison comes from, and how new it is.
+         */
+        RouteSource: {
+            /** Name */
+            name: string;
+            /** Used For */
+            used_for: string;
+            /** As Of */
+            as_of: string | null;
+            /** Period */
+            period: string | null;
+            /** Coverage */
+            coverage: string;
+        };
+        /**
+         * RouteStep
+         * @description One line of the directions.
+         */
+        RouteStep: {
+            /**
+             * Turn
+             * @enum {string}
+             */
+            turn: "start" | "straight" | "slight_left" | "left" | "sharp_left" | "slight_right" | "right" | "sharp_right" | "back";
+            /** Text */
+            text: string;
+            /** Distance M */
+            distance_m: number;
+            point: components["schemas"]["Point"];
         };
         /**
          * SameCell
@@ -2296,6 +2596,71 @@ export interface components {
             lowest_adjusted_rand: number;
             /** Plain */
             plain: string;
+        };
+        /** SupportDirectory */
+        SupportDirectory: {
+            /** Services */
+            services: components["schemas"]["SupportService"][];
+            /** Note */
+            note: string;
+        };
+        /**
+         * SupportService
+         * @description A service that was checked by hand against an official page. What that page does not say is None.
+         */
+        SupportService: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "emergency_department" | "police" | "sexual_violence" | "domestic_abuse" | "womens_support" | "emotional_support";
+            /** Womens Specialist */
+            womens_specialist: boolean;
+            /** Serves */
+            serves: string;
+            /** Offers */
+            offers: string;
+            /** Phone */
+            phone: string | null;
+            /** Phone Label */
+            phone_label: string | null;
+            /** Text */
+            text: string | null;
+            /** Email */
+            email: string | null;
+            /** Chat */
+            chat: string | null;
+            /** Hours */
+            hours: string | null;
+            /** Address */
+            address: string | null;
+            /** Address Note */
+            address_note: string | null;
+            /** Area */
+            area: string;
+            /** Website */
+            website: string;
+            /** Source Name */
+            source_name: string;
+            /** Source Url */
+            source_url: string;
+            /**
+             * Checked On
+             * Format: date
+             */
+            checked_on: string;
+            /** Confirmed Url */
+            confirmed_url: string | null;
+            /** Note */
+            note: string | null;
+            /** Lat */
+            lat: number | null;
+            /** Lon */
+            lon: number | null;
         };
         /**
          * TripOut
@@ -2792,6 +3157,26 @@ export interface operations {
             };
         };
     };
+    support_directory_api_support_directory_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupportDirectory"];
+                };
+            };
+        };
+    };
     emergency_contacts_api_emergency_contacts_get: {
         parameters: {
             query?: never;
@@ -2875,50 +3260,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    harassment_api_research_harassment_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
-                };
-            };
-        };
-    };
-    transport_safety_api_research_transport_safety_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
                 };
             };
         };
@@ -3099,6 +3440,26 @@ export interface operations {
             };
         };
     };
+    map_collisions_api_map_collisions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MapCollisions"];
+                };
+            };
+        };
+    };
     area_summary_api_map_area_summary_post: {
         parameters: {
             query?: never;
@@ -3128,6 +3489,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    harassment_api_research_harassment_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    transport_safety_api_research_transport_safety_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
         };
@@ -3388,6 +3793,26 @@ export interface operations {
             };
         };
     };
+    cancel_api_trips_cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TripOut"];
+                };
+            };
+        };
+    };
     current_api_trips_current_get: {
         parameters: {
             query?: never;
@@ -3453,6 +3878,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    alert_service_api_alert_service_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertService"];
                 };
             };
         };

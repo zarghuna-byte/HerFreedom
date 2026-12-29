@@ -32,9 +32,9 @@ from backend.api.geo_deps import load_in_background
 from backend.api.origin_check import OriginCheckMiddleware
 from backend.api.security_headers import SecurityHeadersMiddleware
 from backend.config import REPO_ROOT, Settings
-from backend.db import Base, make_engine
+from backend.db import Base, add_missing_columns, make_engine
 from backend.geo.store import GeoStore
-from backend.services import housekeeping
+from backend.services import housekeeping, notification_service
 from backend.services import route_service
 from backend.services.rate_limit import RateLimiter
 from backend.services.report_service import ReportLimit
@@ -58,11 +58,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     is_real_server = settings is None
     settings = settings or Settings()
     engine = make_engine(settings.database_url)
+    notification_service.configure(settings)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         hide_background_error_messages()
         Base.metadata.create_all(engine)
+        add_missing_columns(engine)
         if is_real_server:
             load_in_background(settings.data_dir, prepare_streets)
         async with housekeeping.running(app.state.session_factory):
@@ -105,6 +107,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(research.router)
     app.include_router(contacts.router)
     app.include_router(trips.router)
+    app.include_router(trips.public_router)
     app.include_router(shared_trips.router)
     app.include_router(routes.router)
     app.include_router(models.router)

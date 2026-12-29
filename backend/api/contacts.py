@@ -1,4 +1,4 @@
-"""The people a user trusts. SheRoute never contacts them itself."""
+"""The people a user trusts. SheRoute writes to one only when she asks for an overdue email on a trip."""
 
 from fastapi import APIRouter
 from sqlalchemy.orm import Session
@@ -21,7 +21,7 @@ def checked_phone(typed: str | None) -> str | None:
         raise ApiError(
             422,
             "invalid_input",
-            "Please check the phone number. Type it like 0301 2345678, or start with + and the country code.",
+            "Please check the phone number. Type it like 07700 900123, or start with + and the country code.",
         )
     return phone
 
@@ -42,7 +42,7 @@ def list_contacts(user: CurrentUser, db: Database) -> list[ContactOut]:
 @router.post("", status_code=201)
 def add_contact(body: ContactIn, user: CurrentUser, db: Database) -> ContactOut:
     trip_service.begin_change(db, user.id)
-    contact = Contact(user_id=user.id, name=body.name, phone=checked_phone(body.phone))
+    contact = Contact(user_id=user.id, name=body.name, phone=checked_phone(body.phone), email=body.email)
     db.add(contact)
     db.flush()
     added = ContactOut.model_validate(contact)
@@ -55,6 +55,7 @@ def change_contact(contact_id: str, body: ContactIn, user: CurrentUser, db: Data
     contact = contact_to_change(db, user, contact_id)
     contact.name = body.name
     contact.phone = checked_phone(body.phone)
+    contact.email = body.email
     changed = ContactOut.model_validate(contact)
     db.commit()
     return changed

@@ -6,9 +6,9 @@ import { failure, signInRequired, stubServer } from "../../test-server";
 import { ACCOUNT, comeBackToTheTab, describedBy, renderApp } from "../../test-utils";
 
 type Contact = { id: string; name: string; phone: string | null };
-const SANA: Contact = { id: "c1", name: "Sana", phone: "+923012345678" };
+const SANA: Contact = { id: "c1", name: "Sana", phone: "+447700900123" };
 const BAD_PHONE =
-  "Please check the phone number. Type it like 0301 2345678, or start with + and the country code.";
+  "Please check the phone number. Type it like 07700 900123, or start with + and the country code.";
 const STOPPED = "Sharing is stopped. The link does not work any more.";
 const TRIP = { id: "t1", share_enabled: true, notify_contact: false, contact_id: null };
 
@@ -49,24 +49,24 @@ async function openForm() {
   return app;
 }
 
-test("the section says that SheRoute never contacts these people", async () => {
+test("the section says that SheRoute writes to one of them only if you turn on the overdue alert", async () => {
   stubContacts([]);
   renderApp("/app/settings");
   await screen.findByText("You have no trusted contacts yet");
-  expect(screen.getByText(/SheRoute never contacts these people/).textContent).toContain("from your own phone");
+  expect(screen.getByText(/SheRoute writes to one of them only if you turn on the overdue alert/).textContent).toContain("from your own phone");
 });
 
 test("a new contact appears in the list, and the focus goes back to the button", async () => {
   const server = stubContacts([]);
   const { user } = await openForm();
-  expect(describedBy(phone())).toContain("0301 2345678");
-  expect(describedBy(phone())).toContain("091 2345678");
+  expect(describedBy(phone())).toContain("07700 900123");
+  expect(describedBy(phone())).toContain("0113 496 0000");
   await user.type(name(), "Sana");
-  await user.type(phone(), "0301 2345678");
+  await user.type(phone(), "07700 900123");
   await user.click(dialog().getByRole("button", { name: "Save contact" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(screen.getByText("Sana", { selector: "p" })).toBeDefined();
-  expect(server.sent).toContainEqual({ request: "POST /api/contacts", body: { name: "Sana", phone: "0301 2345678" } });
+  expect(server.sent).toContainEqual({ request: "POST /api/contacts", body: { name: "Sana", phone: "07700 900123", email: null } });
   expect(document.activeElement).toBe(screen.getByRole("button", { name: "Add a contact" }));
 });
 
@@ -82,8 +82,8 @@ test("while a request keeps the dialog closed off from the page, she can still c
   await user.click(dialog().getByRole("button", { name: "Save contact" }));
   const numberOf = (id: string) => emergencyContacts.find((contact) => contact.id === id)!.number;
   expect(calls()).toEqual([
-    ["Call Rescue 1122", `tel:${numberOf("rescue-1122")}`],
-    ["Call Police 15", `tel:${numberOf("police-15")}`],
+    ["Call UK emergency services 999", `tel:${numberOf("uk-emergency-999")}`],
+    ["Call UK emergency services 112", `tel:${numberOf("uk-emergency-112")}`],
   ]);
 
   await act(async () => answer(failure(500, "server_error", "Not now.")));
@@ -115,7 +115,7 @@ test("the phone is optional", async () => {
   await user.type(name(), "Sana");
   await user.click(dialog().getByRole("button", { name: "Save contact" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  expect(server.sent).toContainEqual({ request: "POST /api/contacts", body: { name: "Sana", phone: null } });
+  expect(server.sent).toContainEqual({ request: "POST /api/contacts", body: { name: "Sana", phone: null, email: null } });
   expect(screen.getByText("No phone number")).toBeDefined();
 });
 
@@ -159,11 +159,11 @@ test("changing a contact starts with what is there", async () => {
   const { user } = renderApp("/app/settings");
   const change = await screen.findByRole("button", { name: "Change Sana" });
   await user.click(change);
-  expect([name().value, phone().value]).toEqual(["Sana", "+923012345678"]);
+  expect([name().value, phone().value]).toEqual(["Sana", "+447700900123"]);
   await user.clear(phone());
   await user.click(dialog().getByRole("button", { name: "Save contact" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  expect(server.sent).toContainEqual({ request: "PUT /api/contacts/c1", body: { name: "Sana", phone: null } });
+  expect(server.sent).toContainEqual({ request: "PUT /api/contacts/c1", body: { name: "Sana", phone: null, email: null } });
   expect(screen.getByText("No phone number")).toBeDefined();
   expect(document.activeElement).toBe(screen.getByRole("button", { name: "Change Sana" }));
 });
@@ -464,17 +464,17 @@ test("one failed check of the account leaves the form and the typed text on the 
   const server = stubContacts([]);
   const { user } = await openForm();
   await user.type(name(), "Sana");
-  await user.type(phone(), "0301");
+  await user.type(phone(), "0770");
   server.offline = true;
   await comeBackToTheTab();
   await screen.findByText("We could not check your account");
-  expect([name().value, phone().value]).toEqual(["Sana", "0301"]);
+  expect([name().value, phone().value]).toEqual(["Sana", "0770"]);
   expect(screen.getByRole("dialog").contains(document.activeElement)).toBe(true);
 
-  await user.type(phone(), " 2345678");
+  await user.type(phone(), "0 900123");
   await user.click(dialog().getByRole("button", { name: "Save contact" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  expect(server.sent).toContainEqual({ request: "POST /api/contacts", body: { name: "Sana", phone: "0301 2345678" } });
+  expect(server.sent).toContainEqual({ request: "POST /api/contacts", body: { name: "Sana", phone: "07700 900123", email: null } });
 });
 
 /** The session ends elsewhere, and saving the contact shows it. */
@@ -482,7 +482,7 @@ async function loseTheSession() {
   const server = stubContacts([], { "POST /api/contacts": signInRequired });
   const app = await openForm();
   await app.user.type(name(), "Sana");
-  await app.user.type(phone(), "0301 2345678");
+  await app.user.type(phone(), "07700 900123");
   server.account = null;
   await app.user.click(dialog().getByRole("button", { name: "Save contact" }));
   await waitFor(() => expect(document.activeElement?.textContent).toBe("You are signed out on this device"));
@@ -505,7 +505,7 @@ test("an ended session hides the form, and signing in again brings the typed tex
 
   await signIn(app, ACCOUNT);
   await screen.findByRole("dialog", { name: "Add a contact" });
-  expect([name().value, phone().value]).toEqual(["Sana", "0301 2345678"]);
+  expect([name().value, phone().value]).toEqual(["Sana", "07700 900123"]);
 
   await app.user.keyboard("{Escape}"); // no button has opened this dialog
   expect(document.activeElement).toBe(screen.getByRole("heading", { level: 2, name: "Trusted contacts" }));

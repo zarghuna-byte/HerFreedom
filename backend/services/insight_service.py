@@ -367,4 +367,6 @@ def as_csv(reports: list[PublicReport]) -> str:
 def csv_cell(value: str | float) -> str:
     """Text that a spreadsheet shows and never runs."""
     text = str(value)
+    if isinstance(value, float):  # every longitude in Leeds begins with a minus, and a number runs nothing
+        return text
     return f"'{text}" if text.startswith(FORMULA_STARTS) else text

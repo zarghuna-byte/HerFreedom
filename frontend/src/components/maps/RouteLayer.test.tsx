@@ -17,12 +17,12 @@ beforeEach(() => {
 });
 
 const at = (lat: number, lon: number): Point => ({ lat, lon });
-const [START, FORK, MEET, END] = [at(34, 71.5), at(34, 71.51), at(34, 71.53), at(34, 71.54)];
+const [START, FORK, MEET, END] = [at(53.8, -1.55), at(53.8, -1.54), at(53.8, -1.52), at(53.8, -1.51)];
 
 /** A and B share the first and the last street. Between them, each goes its own way. C shares nothing. */
-const A: MapRoute = { id: "A", segments: [{ geometry: [START, FORK] }, { geometry: [FORK, at(34.01, 71.52), MEET] }, { geometry: [MEET, END] }] };
-const B: MapRoute = { id: "B", segments: [{ geometry: [START, FORK, at(33.99, 71.52), MEET, END] }] };
-const C: MapRoute = { id: "C", segments: [{ geometry: [START, at(33.98, 71.52), END] }] };
+const A: MapRoute = { id: "A", segments: [{ geometry: [START, FORK] }, { geometry: [FORK, at(53.81, -1.53), MEET] }, { geometry: [MEET, END] }] };
+const B: MapRoute = { id: "B", segments: [{ geometry: [START, FORK, at(53.79, -1.53), MEET, END] }] };
+const C: MapRoute = { id: "C", segments: [{ geometry: [START, at(53.78, -1.53), END] }] };
 
 function renderLayer(props: Partial<ComponentProps<typeof RouteLayer>> = {}) {
   const onPick = vi.fn();
@@ -123,19 +123,19 @@ const apart = (scale: number, one: Point, two: Point) => Math.hypot(one.lon - tw
 
 test("a letter is where its route is alone, also when the shared street is cut in other places", () => {
   const [a, b] = letterPoints([A, B], [START, END], pixels(10_000));
-  expect(a!.lat).toBeGreaterThan(34);
-  expect(b!.lat).toBeLessThan(34);
+  expect(a!.lat).toBeGreaterThan(53.8);
+  expect(b!.lat).toBeLessThan(53.8);
 });
 
 test("a letter keeps away from the start and the destination", () => {
   const alone: MapRoute = { id: "A", segments: [{ geometry: [START, FORK, MEET, END] }] };
-  expect(letterPoints([alone], [START, END], pixels(10_000))[0]!.lon).toBeCloseTo(71.52);
+  expect(letterPoints([alone], [START, END], pixels(10_000))[0]!.lon).toBeCloseTo(-1.53);
 });
 
 test("when two routes differ only close to the start, their letters go where there is room for both", () => {
-  const shared = [71.504, 71.51, 71.52, 71.53, 71.54].map((lon) => at(34, lon));
-  const over: MapRoute = { id: "A", segments: [{ geometry: [START, at(34.002, 71.502), ...shared] }] };
-  const under: MapRoute = { id: "B", segments: [{ geometry: [START, at(33.998, 71.502), ...shared] }] };
+  const shared = [-1.546, -1.54, -1.53, -1.52, -1.51].map((lon) => at(53.8, lon));
+  const over: MapRoute = { id: "A", segments: [{ geometry: [START, at(53.802, -1.548), ...shared] }] };
+  const under: MapRoute = { id: "B", segments: [{ geometry: [START, at(53.798, -1.548), ...shared] }] };
   const signs = [START, END, ...letterPoints([over, under], [START, END], pixels(5_000))];
   for (const [index, sign] of signs.entries()) {
     for (const other of signs.slice(index + 1)) expect(apart(5_000, sign, other)).toBeGreaterThanOrEqual(44);
@@ -144,5 +144,5 @@ test("when two routes differ only close to the start, their letters go where the
 
 test("a route that shares every street still gets its letter on its line", () => {
   const part: MapRoute = { id: "B", segments: [{ geometry: [START, FORK] }] };
-  expect(letterPoints([A, part], [], pixels(10_000))[1]).toEqual(at(34, 71.505));
+  expect(letterPoints([A, part], [], pixels(10_000))[1]).toEqual(at(53.8, -1.545));
 });

@@ -1,1 +1,32 @@
-[]
+[
+  {
+    "osm_id": "node/249263544",
+    "name": "Lincoln Wing - A Block Entrance",
+    "reason": "An entrance of St James's Hospital, which is listed by itself.",
+    "keep_as_place": false
+  },
+  {
+    "osm_id": "node/249263551",
+    "name": "Cancer Genetics Building",
+    "reason": "A laboratory building at St James's Hospital by its name, and not a hospital that someone could go to for help.",
+    "keep_as_place": false
+  },
+  {
+    "osm_id": "node/9721144533",
+    "name": "Sir Karl Cohen Square",
+    "reason": "The name of a square, and not of a hospital.",
+    "keep_as_place": false
+  },
+  {
+    "osm_id": "way/142722317",
+    "name": "Leeds Student Medical Practice",
+    "reason": "A medical practice by its name.",
+    "show_as": "clinic"
+  },
+  {
+    "osm_id": "way/25157835",
+    "name": "Woodhouse Health Centre",
+    "reason": "A health centre by its name.",
+    "show_as": "clinic"
+  }
+]

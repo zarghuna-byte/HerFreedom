@@ -17,7 +17,7 @@ const MODERATOR: Account = { ...ACCOUNT, id: "moderator-1", role: "moderator" };
 const report = (id: string, values: Partial<ModeratorReport> = {}): ModeratorReport => ({
   id,
   category: "poor_lighting",
-  cell: { lat: 34.01125, lon: 71.55625 },
+  cell: { lat: 53.81125, lon: -1.49375 },
   happened_on: "2026-12-14",
   time_band: "evening",
   description: `The text of ${id}`,

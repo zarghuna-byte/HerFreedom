@@ -60,7 +60,7 @@ export default function SignIn() {
           Create an account
         </Link>
       </p>
-      <p className="mt-3">SheRoute sends no email, so a forgotten password cannot be reset in this version.</p>
+      <p className="mt-3">SheRoute sends no email to you, so a forgotten password cannot be reset in this version.</p>
     </div>
   );
 }

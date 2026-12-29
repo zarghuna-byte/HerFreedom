@@ -1,6 +1,6 @@
 """Runs the notebooks of the collision study from top to bottom and saves what they show in the same files.
 
-UK road-collision study. Not about Peshawar and not about harassment.
+UK road-collision study. Not about harassment or personal safety.
 
 Run it with: make notebooks
 """

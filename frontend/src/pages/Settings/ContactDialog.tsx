@@ -4,7 +4,7 @@ import { Field } from "../../components/common/Field";
 import { FormError } from "../../components/common/FormError";
 import { changeContacts, type Contact, contactsKey } from "../../hooks/useContacts";
 import { useTextFields } from "../../hooks/useTextFields";
-import { nameError } from "../../services/account-rules";
+import { emailError, nameError } from "../../services/account-rules";
 import { api, type ApiError, isUnclear, timeLimit } from "../../services/api";
 import { RequestDialog } from "./RequestDialog";
 
@@ -15,23 +15,24 @@ export type ContactDraft = {
   contactId: string | null;
   name: string;
   phone: string;
+  email: string;
 };
 
 type ContactDialogProps = {
   draft: ContactDraft;
-  onChange: (changes: Partial<Pick<ContactDraft, "name" | "phone">>) => void;
+  onChange: (changes: Partial<Pick<ContactDraft, "name" | "phone" | "email">>) => void;
   /** It is saved, or she does not want it any more. */
   onClose: () => void;
 };
 
 export function ContactDialog({ draft, onChange, onClose }: ContactDialogProps) {
-  const { accountId, contactId, name, phone } = draft;
+  const { accountId, contactId, name, phone, email } = draft;
   const client = useQueryClient();
-  const { field, showErrors } = useTextFields({ name, phone }, onChange);
+  const { field, showErrors } = useTextFields({ name, phone, email }, onChange);
 
   const save = useMutation<Contact, ApiError>({
     mutationFn: () => {
-      const contact = { name, phone: phone.trim() || null };
+      const contact = { name, phone: phone.trim() || null, email: email.trim() || null };
       const options = { signal: timeLimit() };
       return contactId
         ? api.put(`/api/contacts/${contactId}`, contact, options)
@@ -44,11 +45,11 @@ export function ContactDialog({ draft, onChange, onClose }: ContactDialogProps) 
     // It may be saved all the same, and then the list has to show it.
     onError: () => void client.invalidateQueries({ queryKey: contactsKey(accountId) }),
   });
-  // The name was checked here, so the server can only mean the phone number.
+  // The name and the email address were checked here, so the server can only mean the phone number.
   const isAboutPhone = save.error?.status === 422 && phone.trim() !== "";
 
   function send(form: HTMLFormElement) {
-    if (showErrors(form, { name: nameError(name) })) return;
+    if (showErrors(form, { name: nameError(name), email: email.trim() ? emailError(email) : undefined })) return;
     save.mutate(undefined, {
       onSuccess: onClose,
       onError: (error) => {
@@ -75,13 +76,20 @@ export function ContactDialog({ draft, onChange, onClose }: ContactDialogProps) 
       <Field
         {...field("phone")}
         label="Phone number (optional)"
-        hint="A UK mobile number usually starts with 07. For another country, start with + and the country code."
+        hint="For example 07700 900123 or 0113 496 0000. For another country, start with + and the country code."
         type="tel"
         autoComplete="off"
         // With large text on a phone, the digits get smaller. A field cuts off the last ones without a word, and she
         // may read them aloud. Now the longest number has room: 16 characters of at most 0.65em, and 1.75rem of sides.
         className="@container"
         style={{ fontSize: "min(1rem, 9.6cqw - 0.17rem)" }}
+      />
+      <Field
+        {...field("email")}
+        label="Email address (optional)"
+        hint="Only for the overdue alert of a trip, and only when you turn that on. Please ask this person first."
+        type="email"
+        autoComplete="off"
       />
       <p className="text-sm">SheRoute saves the number and does not call it or write to it.</p>
     </RequestDialog>

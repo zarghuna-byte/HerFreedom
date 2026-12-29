@@ -25,7 +25,7 @@ test("while there is no map, the form works and does not tell her to press on it
     await user.click(main.getByRole("button", { name: "Use my location as the start" }));
     act(() => browser.fail(1));
     expect(main.getByText(/does not share your position/).textContent).toContain("Search for a place instead.");
-    await user.click(main.getByRole("button", { name: "Compare routes" }));
+    await user.click(main.getByRole("button", { name: "Find routes" }));
     expect(main.getByText(/^Choose where you start\./).textContent).not.toContain("press on the map");
   };
   expect(await main.findByText("Loading the map")).toBeDefined();

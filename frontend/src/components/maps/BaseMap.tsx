@@ -6,7 +6,7 @@ import { MapContainer, TileLayer, useMap, useMapEvents } from "react-leaflet";
 
 import { type Bounds, isInside, LEEDS, type Point } from "../../services/area";
 import { Button } from "../common/Button";
-import { Icon } from "../common/Icon";
+import { Icon, type IconName } from "../common/Icon";
 import { MapNotes, TILE_URL } from "./MapNotes";
 
 const PICTURES_LIMIT_MS = 10_000;
@@ -39,6 +39,12 @@ type BaseMapProps = {
   children?: ReactNode;
   /** Stands directly under the map and above its notes, so that the answer to a press is on the same screen. */
   answer?: ReactNode;
+  /** The map fills its parent from `lg` on, and what belongs to it lies on it. Below `lg` it has the height of `className`. */
+  fill?: boolean;
+  /** With `fill`: on the map at the lower left, under the answer. For the legend. */
+  overlay?: ReactNode;
+  /** More buttons under those for the zoom. */
+  controls?: ReactNode;
   /** Follows "The map pictures could not be loaded." Say what still works. */
   picturesFailedHint?: ReactNode;
   /** Sets the height. Give the same one to `MapSlot`. */
@@ -62,6 +68,9 @@ export function BaseMap({
   onPick,
   children,
   answer,
+  fill = false,
+  overlay,
+  controls,
   picturesFailedHint,
   className = "h-72",
   ref,
@@ -110,10 +119,10 @@ export function BaseMap({
   }
 
   return (
-    <div>
+    <div className={fill ? "relative lg:flex lg:h-full lg:flex-col" : undefined}>
       {/* `isolate`: the layers of Leaflet have high numbers, and none may cover a dialog or the bottom bar. */}
       <div
-        className={`relative isolate max-h-(--free-height) [&_.leaflet-container]:[touch-action:pan-x_pan-y]! ${className}`}
+        className={`relative isolate ${fill ? "lg:min-h-0 lg:flex-1" : "max-h-(--free-height)"} [&_.leaflet-container]:[touch-action:pan-x_pan-y]! ${className}`}
         onPointerDownCapture={(event) => {
           if (event.pointerType === "mouse") map?.dragging.enable();
           else map?.dragging.disable();
@@ -155,6 +164,7 @@ export function BaseMap({
         <div className="absolute top-2 right-2 z-1000 flex flex-col gap-2">
           <ZoomButton icon="plus" label="Zoom in" onClick={() => map?.zoomIn()} />
           <ZoomButton icon="minus" label="Zoom out" onClick={() => map?.zoomOut()} />
+          {controls}
         </div>
       </div>
 
@@ -185,10 +195,15 @@ export function BaseMap({
         </div>
       </div>
 
-      {answer && (
+      {(answer || overlay) && (
         // The second tap of a double tap on the map can land on a button or a link in here.
         <div
           ref={answerRef}
+          className={
+            fill
+              ? "relative lg:pointer-events-none lg:absolute lg:bottom-14 lg:left-3 lg:z-1000 lg:flex lg:max-h-[calc(100%-5rem)] lg:w-80 lg:flex-col lg:justify-end lg:gap-2 lg:*:pointer-events-auto lg:*:mt-0"
+              : undefined
+          }
           onClickCapture={(event) => {
             if (!isSamePress(event)) return;
             event.preventDefault(); // or the browser still follows a link
@@ -196,14 +211,15 @@ export function BaseMap({
           }}
         >
           {answer}
+          {overlay}
         </div>
       )}
-      <MapNotes hintId={hintId} />
+      <MapNotes hintId={hintId} compact={fill} />
     </div>
   );
 }
 
-function ZoomButton({ icon, label, onClick }: { icon: "plus" | "minus"; label: string; onClick: () => void }) {
+export function ZoomButton({ icon, label, onClick }: { icon: IconName; label: string; onClick: () => void }) {
   return (
     <Button variant="secondary" aria-label={label} className="size-11 border-plum! p-0! shadow-raised" onClick={onClick}>
       <Icon name={icon} />

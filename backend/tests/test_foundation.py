@@ -33,8 +33,8 @@ BROWSER = {"Accept": "text/html,application/xhtml+xml,*/*;q=0.8"}
 
 def test_health(client): assert client.get("/api/health").json() == {"status": "ok"}
 def test_evidence_level(): assert [evidence_level(x) for x in (None, 0, .01, .4, .8)] == ["none", "none", "low", "partial", "high"]
-def test_area(): assert in_leeds(Point(lat=34.01, lon=71.55)) and not in_leeds(Point(lat=51.5, lon=-0.1))
-def test_snap_is_coarse_and_stable(): p = snap_to_cell(Point(lat=34.01234, lon=71.55678)); assert p == snap_to_cell(p) and p.lat != 34.01234
+def test_area(): assert in_leeds(Point(lat=53.81, lon=-1.50)) and not in_leeds(Point(lat=51.5, lon=-0.1))
+def test_snap_is_coarse_and_stable(): p = snap_to_cell(Point(lat=53.81234, lon=-1.49322)); assert p == snap_to_cell(p) and p.lat != 53.81234
 def test_error_shape(client): assert set(client.get("/api/nope").json()["detail"]) == {"code", "message"}
 
 
@@ -68,7 +68,7 @@ def test_snap_keeps_the_cell_everywhere_in_the_area():
 
 def test_the_frontend_has_the_same_area():
     source = (REPO_ROOT / "frontend" / "src" / "services" / "area.ts").read_text(encoding="utf-8")
-    values = re.search(r"PESHAWAR: Bounds = { west: (.+), south: (.+), east: (.+), north: (.+) };", source)
+    values = re.search(r"LEEDS: Bounds = { west: (.+), south: (.+), east: (.+), north: (.+) };", source)
     assert tuple(map(float, values.groups())) == LEEDS_BBOX
 
 
@@ -88,8 +88,8 @@ def test_the_frontend_knows_the_sensitive_categories():
 
 
 def test_points_in_one_cell_become_the_same_point():
-    assert snap_to_cell(Point(lat=34.0101, lon=71.5501)) == snap_to_cell(Point(lat=34.0124, lon=71.5524))
-    assert cell_key(Point(lat=34.0101, lon=71.5501)) != cell_key(Point(lat=34.0126, lon=71.5501))
+    assert snap_to_cell(Point(lat=53.8101, lon=-1.4999)) == snap_to_cell(Point(lat=53.8124, lon=-1.4976))
+    assert cell_key(Point(lat=53.8101, lon=-1.4999)) != cell_key(Point(lat=53.8126, lon=-1.4999))
 
 
 # Time and database
@@ -163,6 +163,10 @@ def usual_umask():
     os.umask(before)
 
 
+only_posix = pytest.mark.skipif(os.name == "nt", reason="Windows has no such file modes or links.")
+
+
+@only_posix
 @pytest.mark.parametrize("exists_already", [False, True])
 def test_other_accounts_of_the_computer_cannot_read_the_database(tmp_path, usual_umask, exists_already):
     file = tmp_path / "private.db"
@@ -180,6 +184,7 @@ def test_other_accounts_of_the_computer_cannot_read_the_database(tmp_path, usual
     assert modes == {"private.db": "0o600", "private.db-journal": "0o600"}
 
 
+@only_posix
 def test_a_link_to_a_database_that_does_not_exist_yet_works(tmp_path, usual_umask):
     link, target = tmp_path / "link.db", tmp_path / "target.db"
     link.symlink_to(target)
@@ -478,7 +483,7 @@ def test_a_request_writes_no_ip_or_path_to_the_logs(tmp_path):
         # Nearby Help sends the position of the user like this.
         search = urllib.request.Request(
             f"{base}/api/facilities/nearby",
-            data=json.dumps({"point": {"lat": 34.0123, "lon": 71.5432}}).encode(),
+            data=json.dumps({"point": {"lat": 53.8123, "lon": -1.5068}}).encode(),
             headers={"Content-Type": "application/json"},
         )
         with urllib.request.urlopen(search) as response:
@@ -490,7 +495,7 @@ def test_a_request_writes_no_ip_or_path_to_the_logs(tmp_path):
     assert "Shutting down" in after_start
     assert "127.0.0.1" not in after_start
     assert "private-" not in after_start
-    assert "34.0123" not in after_start and "71.5432" not in after_start
+    assert "53.8123" not in after_start and "-1.5068" not in after_start
 
 
 def test_env_file_is_created_once(tmp_path):
@@ -523,6 +528,8 @@ def test_example_settings_are_the_defaults(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("url", ["sqlite://", "sqlite:///:memory:", "sqlite:////var/data/app.db", "postgresql://db/app"])
 def test_other_database_urls_are_kept(url):
+    if os.name == "nt" and url.startswith("sqlite:////"):
+        pytest.skip("On Windows this is no absolute path.")
     assert Settings(_env_file=None, secret_key=TEST_SECRET, database_url=url).database_url == url
 
 

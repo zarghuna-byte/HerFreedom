@@ -27,7 +27,7 @@ type Trip = components["schemas"]["CurrentTripOut"];
 type Contact = components["schemas"]["ContactOut"];
 
 /** 18:05 on Friday 25 December in Leeds. */
-const NOW = Date.parse("2026-12-25T13:05:00Z");
+const NOW = Date.parse("2026-12-25T18:05:00Z");
 const utc = (time: number) => new Date(time).toISOString().replace(".000Z", "Z");
 const inMinutes = (minutes: number) => utc(NOW + minutes * 60_000);
 
@@ -40,8 +40,8 @@ const SADDAR = {
   name: "صدر",
   name_en: "Saddar",
   name_ur: "صدر",
-  lat: 34.002,
-  lon: 71.54,
+  lat: 53.802,
+  lon: -1.51,
   near_area: "Cantonment",
   near_place: null,
 };
@@ -49,7 +49,7 @@ const SADDAR = {
 const trip = (values: Partial<Trip> = {}): Trip => ({
   id: "trip-1",
   destination_name: "Saddar",
-  destination: { lat: 34.002, lon: 71.54 },
+  destination: { lat: 53.802, lon: -1.51 },
   expected_arrival: inMinutes(25),
   status: "active",
   share_enabled: false,
@@ -64,7 +64,7 @@ const trip = (values: Partial<Trip> = {}): Trip => ({
 });
 const SHARED = { share_enabled: true, shared_since: inMinutes(-5) };
 const WITH_POSITION = { ...SHARED, share_location: true };
-const HERE = { lat: 34.01, lon: 71.55 };
+const HERE = { lat: 53.81, lon: -1.50 };
 
 const refuse = (status: number, code: string, message: string) => Response.json({ detail: { code, message } }, { status });
 const signInRequired = () => refuse(401, "sign_in_required", "Please sign in first.");
@@ -75,12 +75,13 @@ const brokenServer = () => refuse(500, "server_error", "Something broke.");
 const linkNumber = (n: number) => `http://localhost:8010/t/secret-${n}`;
 
 /** A small server with one trip for each account. Change its fields to change its next answers. */
-function stubServer(values: { me?: Account | "guest" | "offline"; trip?: Trip | null; contacts?: Contact[] } = {}) {
+function stubServer(values: { me?: Account | "guest" | "offline"; trip?: Trip | null; contacts?: Contact[]; alertService?: { email_configured: boolean; plain: string } } = {}) {
   let links = 0;
   const server = {
     me: ACCOUNT as Account | "guest" | "offline",
     trip: null as Trip | null,
     contacts: [] as Contact[],
+    alertService: { email_configured: false, plain: "Email is not set up on this server." },
     /** What the server got, without the questions: ["/api/trips/checkin", { ... }]. */
     sent: [] as [string, unknown][],
     asked: [] as string[],
@@ -99,6 +100,7 @@ function stubServer(values: { me?: Account | "guest" | "offline"; trip?: Trip | 
     if (server.me !== ACCOUNT) return path === "/api/contacts" ? [] : null;
     if (path === "/api/contacts") return server.contacts;
     if (path === "/api/trips/current") return server.trip;
+    if (path === "/api/alert-service") return server.alertService;
     if (method === "GET") return [];
     const now = utc(Date.now());
     if (path === "/api/trips/start") {
@@ -123,8 +125,8 @@ function stubServer(values: { me?: Account | "guest" | "offline"; trip?: Trip | 
       const off = { share_enabled: false, share_location: false, shared_since: null };
       server.trip = { ...server.trip, ...off, last_location: null };
     }
-    if (path === "/api/trips/complete") {
-      const ended = { ...server.trip, status: "completed" };
+    if (path === "/api/trips/complete" || path === "/api/trips/cancel") {
+      const ended = { ...server.trip, status: path.endsWith("cancel") ? "closed" : "completed" };
       server.trip = null;
       return ended;
     }
@@ -221,7 +223,7 @@ function tools({ router, user }: Pick<Page, "router" | "user">) {
 
 const SHARE = /^Share this trip with a link/;
 const LOCATION = /^Share my location when I check in/;
-const ALERT = /^Simulated alert/;
+const ALERT = /^Overdue alert/;
 
 const form = () => screen.findByRole("heading", { name: "Start a trip" });
 const activeTrip = () => screen.findByRole("heading", { name: "Your trip to Saddar" });
@@ -246,11 +248,11 @@ test("everything that shares something is off, and the alert says that nobody is
   for (const name of [SHARE, LOCATION, ALERT]) {
     expect(main().getByRole<HTMLInputElement>("checkbox", { name }).checked).toBe(false);
   }
-  expect(main().getByText("Simulated. Nobody is contacted.")).toBeDefined();
+  expect(main().getByText("Nobody is contacted.")).toBeDefined();
 });
 
 test("the page says that the reminder has no sound and is not there in another app", async () => {
-  const says = /a text at the top of the page, without a sound\. You see it only while you look at SheRoute in this tab: not in another app, and not on a locked phone.*SheRoute never contacts anyone/;
+  const says = /a text at the top of the page, without a sound\. You see it only while you look at SheRoute in this tab: not in another app, and not on a locked phone.*SheRoute is not an emergency service/;
   const { chooseSaddar, press, text, typeTime } = await openPage();
   await form();
   expect(text()).toMatch(says);
@@ -275,8 +277,8 @@ test("a trip starts with what she filled in and nothing more", async () => {
       "/api/trips/start",
       {
         destination_name: "Saddar",
-        destination: { lat: 34.002, lon: 71.54 },
-        expected_arrival: "2026-12-25T13:30:00.000Z",
+        destination: { lat: 53.802, lon: -1.51 },
+        expected_arrival: "2026-12-25T18:30:00.000Z",
         share_enabled: false,
         share_location: false,
         notify_contact: false,
@@ -293,7 +295,7 @@ test("an arrival after midnight is on the next day, and the page says so before 
   expect(main().getByText(/Arrival at 00:30 tomorrow, Saturday 26 December\. That is in 6 hours 25 minutes\./)).toBeDefined();
   await press("Start trip");
   await activeTrip();
-  expect(server.sent[0]![1]).toMatchObject({ expected_arrival: "2026-12-25T19:30:00.000Z" });
+  expect(server.sent[0]![1]).toMatchObject({ expected_arrival: "2026-12-26T00:30:00.000Z" });
   expect(text()).toContain("00:30 tomorrow, Saturday 26 December");
 });
 
@@ -357,7 +359,7 @@ test("the simulated alert needs a contact", async () => {
   await press("Start trip");
   const contact = main().getByRole("combobox", { name: /^Trusted contact/ });
   expect(document.activeElement).toBe(contact);
-  expect(main().getByText(/Choose a contact, or turn the simulated alert off/)).toBeDefined();
+  expect(main().getByText(/Choose a contact, or turn the overdue alert off/)).toBeDefined();
   await user.selectOptions(contact, "Sana");
   expect(main().queryByText(/Choose a contact, or/)).toBeNull();
   await press("Start trip");
@@ -481,7 +483,7 @@ test("Add 15 minutes moves the arrival time", async () => {
   await activeTrip();
   await press("Add 15 minutes");
   await waitFor(() => expect(text()).toContain("Arrival at 18:45 today"));
-  expect(server.sent).toEqual([["/api/trips/checkin", { expected_arrival: "2026-12-25T13:45:00.000Z" }]]);
+  expect(server.sent).toEqual([["/api/trips/checkin", { expected_arrival: "2026-12-25T18:45:00.000Z" }]]);
 });
 
 test("Add 15 minutes counts from now once she is late", async () => {
@@ -490,7 +492,7 @@ test("Add 15 minutes counts from now once she is late", async () => {
   vi.setSystemTime(NOW + 20_000);
   await press("Add 15 minutes");
   await waitFor(() => expect(text()).toContain("Arrival at 18:21 today"));
-  expect(server.sent[0]![1]).toEqual({ expected_arrival: "2026-12-25T13:21:00.000Z" });
+  expect(server.sent[0]![1]).toEqual({ expected_arrival: "2026-12-25T18:21:00.000Z" });
   expect(text()).not.toContain("Your arrival time has passed");
 });
 
@@ -628,7 +630,7 @@ test("the position goes only with a check-in, after the check-in itself is saved
   await waitFor(() => expect(text()).toMatch(/The link shows where you were at 18:05/));
   await waitFor(() => expect(text()).toMatch(/Your check-in is saved, and your position is on the link/));
   expect(text()).not.toMatch(/Adding your position/);
-  expect(server.sent[1]).toEqual(["/api/trips/checkin", { location: { lat: 34.01, lon: 71.55 } }]);
+  expect(server.sent[1]).toEqual(["/api/trips/checkin", { location: { lat: 53.81, lon: -1.50 } }]);
 
   // The next check-in never sends the position of this one.
   await press("I'm OK");
@@ -694,7 +696,7 @@ test("a rough position is not sent, because the link would show it as an exact p
   await activeTrip();
   await press("I'm OK");
   await waitFor(() => expect(browser.asked).toHaveBeenCalled());
-  await act(async () => browser.answer({ lat: 34.01, lon: 71.55 }, 3000));
+  await act(async () => browser.answer({ lat: 53.81, lon: -1.50 }, 3000));
   expect(await main().findByText(/Your position was not added to the link/)).toBeDefined();
   expect(text()).toMatch(/knows your position only to about 3 km/);
   expect(server.sent).toEqual([["/api/trips/checkin", {}]]);
@@ -706,7 +708,7 @@ test("11 minutes after a rough position, the page still says why it was not adde
   await activeTrip();
   await press("I'm OK");
   await waitFor(() => expect(browser.asked).toHaveBeenCalled());
-  await act(async () => browser.answer({ lat: 34.01, lon: 71.55 }, 3400));
+  await act(async () => browser.answer({ lat: 53.81, lon: -1.50 }, 3400));
   const why = "Your device knows your position only to about 3.4 km. To try again, press “I'm OK” once more.";
   await waitFor(() => expect(text()).toContain(why));
   await later(11);
@@ -769,7 +771,7 @@ test("without a reply, the page does not say that a position or a link is gone",
   server.instead = () => {
     throw new TypeError("Failed to fetch"); // the server can have got it all the same
   };
-  await act(async () => browser.answer({ lat: 34.01, lon: 71.55 }));
+  await act(async () => browser.answer({ lat: 53.81, lon: -1.50 }));
   await waitFor(() => expect(text()).toMatch(/Your check-in is saved, but we do not know whether your position is on the link/));
   await press("Stop sharing");
   await waitFor(() => expect(text()).toMatch(/We do not know whether sharing has stopped, so the link may still work/));
@@ -796,7 +798,7 @@ test("a position that arrives after she stopped sharing is not sent", async () =
   await waitFor(() => expect(browser.asked).toHaveBeenCalled());
   await press("Stop sharing");
   await waitFor(() => expect(text()).toContain("Nobody can see this trip"));
-  await act(async () => browser.answer({ lat: 34.01, lon: 71.55 }));
+  await act(async () => browser.answer({ lat: 53.81, lon: -1.50 }));
   expect(server.sent.map(([path]) => path)).toEqual(["/api/trips/checkin", "/api/trips/stop-sharing"]);
 });
 
@@ -1842,25 +1844,53 @@ test("the simulated alert is announced as one, and recorded as one", async () =>
   const waiting = trip({ notify_contact: true, contact_id: SANA.id });
   const { main, server, text } = await openPage({ contacts: [SANA], trip: waiting });
   await activeTrip();
-  expect(main().getByText("Simulated. Nobody is contacted.")).toBeDefined();
+  expect(main().getByText("Demo. Nobody is contacted.")).toBeDefined();
   expect(text()).toMatch(/still open at 18:45.*“I'm OK” does not stop it/);
   expect(text()).not.toContain("Demo: no message was sent.");
 
   server.trip = {
     ...waiting,
     status: "overdue",
-    demo_notification: { message: "Demo: no message was sent.", recorded_at: inMinutes(41) },
+    demo_notification: { message: "Demo: no message was sent.", recorded_at: inMinutes(41), status: "not_sent" },
   };
   await later(42);
   expect(await main().findByText("Demo: no message was sent.")).toBeDefined();
   expect(text()).toMatch(/Recorded at 18:46/);
-  expect(text()).toMatch(/Nobody was contacted, and nobody will be/);
+  expect(text()).toMatch(/Nobody was contacted\. If someone should know, tell them yourself/);
   expect(text()).not.toMatch(/\b(help is|on (its|the) way|was alerted|has been alerted|notified)\b/i);
 });
 
+test("with a mail server, the page says who gets the email, and only then that it was sent", async () => {
+  const waiting = trip({ notify_contact: true, contact_id: SANA.id });
+  const contact = { ...SANA, email: "sana@example.org" };
+  const alertService = { email_configured: true, plain: "One email." };
+  const { main, server, text } = await openPage({ contacts: [contact], trip: waiting, alertService });
+  await activeTrip();
+  await main().findByText(/^Email to/);
+  expect(text()).toMatch(/still open at 18:45, SheRoute sends one email/);
+  const say = async (status: "failed" | "sent", message: string) => {
+    server.trip = { ...waiting, status: "overdue", demo_notification: { message, recorded_at: inMinutes(0), status } };
+    await later(42);
+    await main().findByText(message);
+  };
+  await say("failed", "The email to your contact could not be sent.");
+  expect(text()).toMatch(/Nobody was contacted/);
+  await say("sent", "The mail server accepted the email to your contact.");
+  expect(text()).toMatch(/SheRoute cannot see whether somebody has read it/);
+  expect(text()).not.toMatch(/SheRoute has told nobody/);
+});
+
+test("she can cancel a trip, and that is no arrival", async () => {
+  const { press, server } = await openPage({ trip: trip({}) });
+  await activeTrip();
+  await press("Cancel this trip");
+  await form();
+  expect(server.sent.map(([path]) => path)).toEqual(["/api/trips/cancel"]);
+});
+
 test.each([
-  ["behind", "2026-12-25T14:05:00Z"],
-  ["ahead", "2026-12-25T12:05:00Z"],
+  ["behind", "2026-12-25T19:05:00Z"],
+  ["ahead", "2026-12-25T17:05:00Z"],
 ])("a phone whose clock is one hour %s does not change the times", async (_, right) => {
   // The phone says 18:05 in both cases.
   const really = Date.parse(right);
@@ -2192,7 +2222,7 @@ test("“Try again” finds that the session is over: the focus goes to the word
 
 // From SafeRoute
 
-const FROM_ROUTE = { destination: { name: "Qissa Khwani", lat: 34.009, lon: 71.57 } };
+const FROM_ROUTE = { destination: { name: "Qissa Khwani", lat: 53.809, lon: -1.48 } };
 
 test("a destination from SafeRoute is filled in, and stays out of the address and the history", async () => {
   const server = stubServer();
@@ -2207,13 +2237,13 @@ test("a destination from SafeRoute is filled in, and stays out of the address an
   typeTime("18:30");
   await press("Start trip");
   await screen.findByRole("heading", { name: "Your trip to Qissa Khwani" });
-  expect(server.sent[0]![1]).toMatchObject({ destination_name: "Qissa Khwani", destination: { lat: 34.009, lon: 71.57 } });
+  expect(server.sent[0]![1]).toMatchObject({ destination_name: "Qissa Khwani", destination: { lat: 53.809, lon: -1.48 } });
 });
 
 test.each([
   { destination: { name: "Islamabad", lat: 33.68, lon: 73.04 } }, // SheRoute does not cover it
-  { destination: { name: " ", lat: 34, lon: 71.5 } },
-  { destination: { name: "Saddar", lat: "34", lon: 71.5 } },
+  { destination: { name: " ", lat: 53.8, lon: -1.55 } },
+  { destination: { name: "Saddar", lat: "34", lon: -1.55 } },
   { destination: null },
   "Saddar",
 ])("a destination that makes no sense is left out: %j", async (state) => {

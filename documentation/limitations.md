@@ -5,7 +5,7 @@ What SheRoute cannot do, and what that means for you. Read this before you rely 
 **The most important ones**
 
 - SheRoute cannot tell you whether a route or a place is safe. It shows what is recorded, and most things are not recorded.
-- SheRoute does not contact anybody. It does not call for help, and it does not send alerts.
+- SheRoute does not call for help. It can send one email to a contact when a trip is late, but only if whoever runs the server has set up email, and an email can arrive late or not at all.
 - This version was made to be tried out on one computer, not for many visitors.
 
 Some numbers below come from trials with made-up data on one laptop during development. No file in the repository holds them, and they are marked with "in trials". They show the size of a problem, not an exact value.
@@ -13,7 +13,7 @@ Some numbers below come from trials with made-up data on one laptop during devel
 ## Accounts
 
 - **Email addresses are not confirmed.** Anybody can register with an address that is not theirs. Do not treat the address of an account as proof of who somebody is, also not when you make somebody a moderator.
-- **A forgotten password cannot be reset.** SheRoute sends no email. The account and its trips stay locked, and you have to register again with another address.
+- **A forgotten password cannot be reset.** SheRoute sends no email to its users. The account and its trips stay locked, and you have to register again with another address.
 - **Registration shows whether an address is already used.** So somebody can find out that a certain person has an account.
 - **People who share an internet address share the limit for wrong passwords.** After ten wrong passwords for your email address from your network, nobody on that network can sign in with it for up to 15 minutes, also not with the right password.
 - **In some browsers, other tabs do not hear that you have signed out.** These browsers do not have `BroadcastChannel` or refuse it. Your name, email address, contacts and trip can still be on the screen of another tab then. So can your route, the places near you and a report that you have not sent. Close the other tabs yourself.
@@ -21,10 +21,14 @@ Some numbers below come from trials with made-up data on one laptop during devel
 
 ## Map data
 
-- **Hardly any street lighting is mapped.** The map knows about it for a tiny part of the streets, see [methodology.md](methodology.md#comparing-routes). So SheRoute nearly always says that the lighting is not known.
+- **Most street lighting is not mapped.** [methodology.md](methodology.md#comparing-routes) has the share. So SheRoute often says that the lighting is not known, and lighting does not change the order of the routes.
+- **Past collisions are not a measure of risk.** Nobody counted how many people use a street, so a busy street looks worse than a quiet one with the same risk. The records hold only collisions with an injury that the police recorded, and none is newer than the last year of the study.
+- **The order of the routes depends on choices.** How a gap is measured, and which differences count as none, was decided by people. The page shows every number, so that she can decide otherwise.
+- **Directions are worked out from the map.** A turn can be forbidden, and unnamed paths can be hard to recognise.
 - **Most walkways are not mapped either.** Two routes can look the same to SheRoute although one has a good walkway.
-- **The driving network is not complete.** For example, a part of the Northern Bypass is missing. A route can be a detour, and a real road can be missing from it. Follow the signs on the road, not the line on the screen.
-- **Facilities and phone numbers are not checked.** They come from OpenStreetMap. A place can be closed, moved or missing, and a hospital does not always have emergency care. Call ahead when you can.
+- **The driving network is not complete.** A route can be a detour, and a real road can be missing from it. Follow the signs on the road, not the line on the screen.
+- **Only the support services are checked.** Each was compared with an official page on the date that it shows. Numbers and hours can change after that, and the list does not have every service. We could not confirm the opening hours of police help desks.
+- **Other facilities and their phone numbers are not checked.** They come from OpenStreetMap. A place can be closed, moved or missing, and a hospital does not always have emergency care. Call ahead when you can.
 - **Search finds only names that are on the map,** in the spelling of the map. When a place is missing, press on the map instead.
 - **Times leave out traffic, stairs and waiting.** Plan more time.
 
@@ -42,7 +46,7 @@ Some numbers below come from trials with made-up data on one laptop during devel
 
 These are the circles on the Safety Map, also called hotspots.
 
-- **The search misses many groups.** In trials, it found about 60 percent of groups that were spread over 200 metres, and about 15 percent at 250 metres. Of dense bazaars on a road that is busy everywhere, it found 25 to 40 percent. No circle does not mean that a place has few problems.
+- **The search misses many groups.** In trials, it found about 60 percent of groups that were spread over 200 metres, and about 15 percent at 250 metres. Of dense places on a road that is busy everywhere, it found 25 to 40 percent. No circle does not mean that a place has few problems.
 - **It can show false groups.** In trials with reports spread evenly along busy roads, it showed a group that was not there in up to 1.5 percent of the cases with one road, 9 percent with three and 31 percent with ten. A circle is a reason to look closer, not a fact.
 
 ## Rumi
@@ -54,7 +58,7 @@ These are the circles on the Safety Map, also called hotspots.
 
 ## Safety Check-in
 
-- **All alerts are simulated.** When you are late, nobody is told. A contact sees something only when you send the trip link yourself and the contact opens it.
+- **The overdue alert needs an email server.** Without one, nobody is told, and the page says so. With one, a contact with an email address gets one email 15 minutes after the arrival time. "Sent" means that the mail server took it, not that somebody read it. The server has to be running at that time.
 - **Reminders work only while SheRoute is open in the same tab.** When the phone locks or closes the tab, there may be no reminder.
 - **"I'm OK" does not move your arrival time.** You can still be shown as late. Press "Add 15 minutes" to move it.
 - **"Stop sharing" needs the internet.** When the connection fails, people with the link can still see it and the last place until the request arrives. In the worst case the page waits up to 15 seconds. It sends no new place in that time.
@@ -65,14 +69,14 @@ These are the circles on the Safety Map, also called hotspots.
 
 ## UK road-collision study
 
-**UK road-collision study. Not about Peshawar and not about harassment.**
+**UK road-collision study. Not about harassment or personal safety.**
 
-- **It says nothing about Peshawar.** Roads, traffic and records in the United Kingdom are different. Do not use it for a decision about a journey.
-- **The models are weak, and the forest learned its own years partly by heart.** The random forest scored 0.494 (macro-F1) on the years that it learned from, and logistic regression 0.348. These two numbers are in the notebook [03_supervised_learning.ipynb](../notebooks/03_supervised_learning.ipynb). On the new year 2025, the forest fell much further:
+- **It is about Great Britain as a whole, and its groups are about Leeds.** SafeRoute counts the records along a route. The models themselves do not change the order of the routes.
+- **The models are weak, and the forest learned its own years partly by heart.** The random forest scored 0.493 (macro-F1) on the years that it learned from, and logistic regression 0.348. These two numbers are in the notebook [03_supervised_learning.ipynb](../notebooks/03_supervised_learning.ipynb). On the new year 2025, the forest fell much further:
 
 | Number | Value | Place in `data/processed/ml_results.json` |
 |---|---|---|
-| Random forest on 2025: macro-F1 | 0.397 | `classifier.models.random_forest.macro_f1` |
+| Random forest on 2025: macro-F1 | 0.396 | `classifier.models.random_forest.macro_f1` |
 | Logistic regression on 2025: macro-F1 | 0.344 | `classifier.models.logistic_regression.macro_f1` |
 | Severity follows from the injuries, 2021 | 49.6% | `data_quality.injury_based_share_per_year.2021` |
 | Severity follows from the injuries, 2025 | 86.5% | `data_quality.injury_based_share_per_year.2025` |
@@ -84,11 +88,11 @@ These are the circles on the Safety Map, also called hotspots.
 ## Running it for others
 
 - **One server process.** The limits against abuse are kept in the memory of that process. With several processes, each would count for itself. After a restart, they start from zero.
-- **Many reports make it slower.** In trials with 10,000 public reports and 20 people at once, the summary for the Command Center took 1.7 seconds and a check-in 0.26 seconds. With 54 people, it was 4.9 and 1.7 seconds.
+- **Many reports make it slower.** In trials with 10,000 public reports and 20 people at once, the summary for the Dashboard took 1.7 seconds and a check-in 0.26 seconds. With 54 people, it was 4.9 and 1.7 seconds.
 - **The search for groups needs memory.** In trials it took 73 MB for 10,000 reports, and 629 MB when every square of the city had a report. Keep that much free.
 - **One internet address can hold up route comparisons** for others for about five seconds, before its limit stops it. The limit is for one minute, so this can come back every minute. The public map addresses have no limit for each visitor.
 - **IPv6 is counted in blocks (/64).** Somebody with a larger block gets more tries, and people in one block share the limits.
-- **No migrations.** SheRoute does not change the tables of an older database file. After an update that changes them, you have to start with a new file or change it by hand.
+- **Only simple migrations.** When SheRoute starts, it adds new columns to an older database file. It never changes or removes one. For any other change you have to start with a new file or change it by hand.
 - **Stop the server before you work on the database file.** A command such as `VACUUM` blocks the file, and requests fail meanwhile.
 - **An old database file needs one `VACUUM`.** This is only for a file from before SheRoute began to overwrite deleted data. Until then it can still hold deleted texts.
 - **At least 1,024 open files.** Each visitor needs one or two. `make start` raises the limit where it can. If you start the server in another way, set it yourself.

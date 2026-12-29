@@ -8,7 +8,7 @@ type Insights = components["schemas"]["Insights"];
 type Source = components["schemas"]["DataSource"];
 type Evidence = components["schemas"]["Evidence"];
 
-const TITLE = "Reports & Insights";
+const TITLE = "Reports in numbers";
 const NONE_YET = "No local reports yet. That does not mean lower risk.";
 const MINIMUM = "SheRoute shows the reports by month when there are at least 30.";
 const REPORTS_LICENCE = "Creative Commons Attribution 4.0 (CC BY 4.0)";
@@ -177,7 +177,7 @@ const comeBack = () => act(async () => void fireEvent(window, new Event("visibil
 
 async function openPage(reply: Insights, file?: Reply) {
   const server = stubServer(ok(reply), file);
-  const app = renderApp("/app/insights");
+  const app = renderApp("/app/insights/reports");
   await screen.findByRole("region", { name: "What people reported" }, { timeout: 5000 });
   return { ...server, ...app };
 }
@@ -211,7 +211,7 @@ test.each<[string, Reply, RegExp]>([
   ["an answer that is not ours", wifiPage, /did not answer as expected/],
 ])("when the page is %s, it says so one time and shows no number", async (_, reply, sign) => {
   stubServer(reply);
-  renderApp("/app/insights");
+  renderApp("/app/insights/reports");
   await screen.findByText(sign, {}, { timeout: 5000 });
   expect(screen.getAllByRole("heading", { level: 1 }).map(textOf)).toEqual([TITLE]);
   expect(told()).toHaveLength(1);
@@ -222,7 +222,7 @@ test.each<[string, Reply, RegExp]>([
 
 test.each(WAYS_TO_LOAD_AGAIN)("the focus is at the top and the finished page is told one time when %s", async (_, loadAgain) => {
   const server = stubServer(broken);
-  renderApp("/app/insights");
+  renderApp("/app/insights/reports");
   const again = await screen.findByRole("button", { name: "Try again" }, { timeout: 5000 });
 
   let finish!: (response: Response) => void;
@@ -245,7 +245,7 @@ test("after a visit to another page, new numbers take the place of the old ones"
   await screen.findByRole("heading", { level: 1, name: "Settings & Privacy" }, { timeout: 5000 });
 
   answerWith(ok(MANY));
-  await router.navigate("/app/insights");
+  await router.navigate("/app/insights/reports");
   expect(await screen.findByRole("figure", { name: "Reports by month" })).toBeDefined();
   expect(region("What people reported").getByText("41 public reports.")).toBeDefined();
   expect(screen.queryByText("12 public reports.")).toBeNull();
@@ -258,7 +258,7 @@ test("when the newest numbers do not arrive, the page says from when the old one
   await screen.findByRole("heading", { level: 1, name: "Settings & Privacy" }, { timeout: 5000 });
 
   answerWith(offline);
-  await router.navigate("/app/insights");
+  await router.navigate("/app/insights/reports");
   const alert = await screen.findByRole("alert");
   expect(textOf(alert)).toMatch(
     /^The newest numbers did not load ?This page shows what it had at \d\d:\d\d\. We could not reach SheRoute\./,
@@ -278,28 +278,28 @@ test("when the newest numbers do not arrive, the page says from when the old one
 });
 
 test("new numbers are told, also within one minute, and an answer with the same ones is not", async () => {
-  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-25T10:00:00Z") });
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-25T15:00:00Z") });
   onTestFinished(() => void vi.useRealTimers());
   const at = (time: string) => vi.setSystemTime(new Date(`2026-12-25T${time}Z`));
   const { answerWith, router } = await openPage(FEW);
   expect(told()).toEqual(["Checked for new reports at 15:00."]);
 
-  at("10:01:00");
+  at("15:01:00");
   await router.navigate("/app/settings");
   await screen.findByRole("heading", { level: 1, name: "Settings & Privacy" }, { timeout: 5000 });
-  await router.navigate("/app/insights");
+  await router.navigate("/app/insights/reports");
   expect(await screen.findByText("Checked for new reports at 15:01.")).toBeDefined(); // in sight, but not told
   expect(told()).toEqual([]);
 
   const changed = ["Checked for new reports at 15:01. The numbers have changed."];
-  at("10:01:10");
+  at("15:01:10");
   answerWith(ok(MANY));
   await comeBack();
   await waitFor(() => expect(told()).toEqual(changed));
   expect(screen.getAllByText(/^Checked for new reports/)).toHaveLength(1);
 
   // The same words are told again only when they were away in between.
-  at("10:01:20");
+  at("15:01:20");
   let finish!: (response: Response) => void;
   answerWith(() => new Promise((resolve) => (finish = resolve)));
   await comeBack();
@@ -308,7 +308,7 @@ test("new numbers are told, also within one minute, and an answer with the same 
   finish(Response.json(FEW));
   await waitFor(() => expect(told()).toEqual(changed));
 
-  at("10:02:00");
+  at("15:02:00");
   answerWith(ok(FEW));
   await comeBack();
   expect(await screen.findByText("Checked for new reports at 15:02.")).toBeDefined();
@@ -357,7 +357,7 @@ test("a second failure is told again", async () => {
   await router.navigate("/app/settings");
   await screen.findByRole("heading", { level: 1, name: "Settings & Privacy" }, { timeout: 5000 });
   answerWith(offline);
-  await router.navigate("/app/insights");
+  await router.navigate("/app/insights/reports");
   const first = await screen.findByRole("alert");
   await user.click(screen.getByRole("button", { name: "Try again" }));
   await waitFor(() => expect(screen.getByRole("alert")).not.toBe(first));
@@ -529,7 +529,7 @@ test("the UK study has its own part with its label, and none of its numbers stan
   for (const words of [UK_LABEL, UK.name, UK.holds, UK.dates!, UK.credit!, `Licence: ${UK.licence}`]) {
     expect(study.getByText(words), words).toBeDefined();
   }
-  expect(study.getByRole("link", { name: "See the study in Risk Intelligence" }).getAttribute("href")).toBe("/app/risk");
+  expect(study.getByRole("link", { name: "See the study in Risk Intelligence" }).getAttribute("href")).toBe("/app/research/ml");
 
   const elsewhere = main().cloneNode(true) as HTMLElement;
   elsewhere.querySelector("section:last-of-type")!.remove();

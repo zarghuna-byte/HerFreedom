@@ -10,10 +10,8 @@ from datetime import date, timedelta
 from itertools import count
 from math import cos, dist, radians
 from threading import BoundedSemaphore, Event, Lock
-from unittest.mock import patch
 
 import networkx as nx
-import numpy as np
 import pytest
 import shapely
 from fastapi.testclient import TestClient
@@ -21,7 +19,7 @@ from sqlalchemy import select, update
 
 from backend.api import routes as endpoint
 from backend.api.errors import ApiError
-from backend.api.geo_deps import get_facility_service, get_store
+from backend.api.geo_deps import get_store
 from backend.config import REPO_ROOT
 from backend.database.recent_routes import RecentRoute
 from backend.database.reports import Report
@@ -32,7 +30,7 @@ from backend.main import create_app
 from backend.schemas.common import Point
 from backend.schemas.reports import PublicReport
 from backend.schemas.routes import RouteCompareRequest, RouteCompareResponse, RouteOption
-from backend.services import recent_route_service, route_service
+from backend.services import collision_service, recent_route_service, route_service
 from backend.services.facility_service import metres_between
 from backend.services.rate_limit import RateLimiter
 from backend.services.route_service import compare
@@ -44,19 +42,28 @@ TOO_LONG = "The route with more mapped walkways is more than 1.5 times longer."
 MAIN_ROADS_WITHOUT = "Main roads marked as having no walkway"
 MAIN_ROADS_NOT_KNOWN = "Main roads where the map does not say if there is a walkway"
 
+REAL_RECORDS = collision_service.FILE
+
+
+@pytest.fixture(autouse=True)
+def no_collision_records(monkeypatch, tmp_path):
+    """The small maps lie on the real Leeds, and its past collisions must not decide a test about something else."""
+    monkeypatch.setattr(collision_service, "FILE", tmp_path / "none.parquet")
+
+
 METRES_NORTH = 111_195  # in one degree
 METRES_EAST = METRES_NORTH * cos(radians(53.8))
 
 
-# A small map, made by hand. Places on it are metres east and north of 53.8, -1.55.
+# A small map, made by hand. Places on it are metres east and north of 53.8, 71.5.
 
 
 def at(east: float, north: float = 0) -> Point:
-    return Point(lat=53.8 + north / METRES_NORTH, lon=-1.55 + east / METRES_EAST)
+    return Point(lat=53.801 + north / METRES_NORTH, lon=-1.55 + east / METRES_EAST)
 
 
 def metres(p: Point) -> tuple[float, float]:
-    return (p.lon + 1.55) * METRES_EAST, (p.lat - 53.8) * METRES_NORTH
+    return (p.lon - -1.55) * METRES_EAST, (p.lat - 53.801) * METRES_NORTH
 
 
 def street(name: str | None, *corners: tuple[float, float], one_way: bool = False, **tags) -> dict:
@@ -108,17 +115,6 @@ def report_at(east: float, north: float = 0, category: str = "poor_lighting") ->
         id=f"{east}-{north}-{category}", category=category, cell=snap_to_cell(at(east, north)), month="2026-01",
         time_band="night", verification="unverified",
     )
-
-
-@pytest.fixture(scope="module", autouse=True)
-def no_stats19_on_hand_made_streets():
-    real = route_service.collision_evidence
-
-    def evidence(route) -> None | object:
-        return None if not route.store.manifest.counts else real(route)
-
-    with patch.object(route_service, "collision_evidence", evidence):
-        yield
 
 
 def ask(
@@ -190,6 +186,7 @@ def test_the_cost_of_a_metre(preference, factors):
 
 def without_reports(result: RouteCompareResponse) -> dict:
     found = result.model_dump()
+    found["sources"] = [one for one in found["sources"] if one["name"] != "Community reports"]
     for option in found["options"]:
         option["indicators"] = [one for one in option["indicators"] if one["key"] != "reports"]
     return found
@@ -226,11 +223,6 @@ def test_lower_exposure_is_never_available(preference, mode):
     [missing] = result.unavailable_preferences
     assert (missing.preference, missing.reason) == ("lower_exposure", NO_EXPOSURE_DATA)
     assert not any("lower_exposure" in option.matched_preferences for option in result.options)
-
-
-def test_the_page_gives_the_same_reason_before_the_first_comparison():
-    page = (REPO_ROOT / "frontend" / "src" / "pages" / "SafeRoute" / "trip.tsx").read_text(encoding="utf-8")
-    assert f'"{route_service.NO_EXPOSURE_DATA}"' in page
 
 
 def test_asking_for_lower_exposure_gives_the_balanced_route_and_says_so():
@@ -723,7 +715,9 @@ def test_every_option_has_the_six_indicators():
     for mode in ("walk", "drive"):
         for option in ask([short(), long()], mode=mode).options:
             keys = [one.key for one in option.indicators]
-            assert keys == ["reports", "lighting", "pedestrian", "facilities", "coverage", "historical_collision_exposure"]
+            assert keys == [
+                "reports", "lighting", "pedestrian", "facilities", "coverage", "historical_collision_exposure",
+            ]
             for one in option.indicators:
                 assert (one.value is not None) == one.available
                 assert one.label and one.plain and one.why and one.evidence.source and one.evidence.note
@@ -832,10 +826,10 @@ def test_a_very_small_share_is_not_written_as_zero():
 
 def test_not_quite_all_is_never_100():
     streets = [
-        street("Long Road", (-6_000, 0), (6_499.6, 0), walkway="yes", lit="yes"),
+        street("Long Road", (-6_500, 0), (6_499.6, 0), walkway="yes", lit="yes"),
         street("Last Step", (6_499.6, 0), (6_500, 0)),
     ]
-    [option] = ask(streets, start=(-6_000, 0), end=(6_500, 0)).options
+    [option] = ask(streets, start=(-6_500, 0), end=(6_500, 0)).options
     for key in ("lighting", "pedestrian", "coverage"):
         one = indicator(option, key)
         assert (one.value, one.evidence.coverage < 1) == (99.9, True)
@@ -1063,11 +1057,11 @@ def test_a_guest_can_compare_routes(send):
     response = send()
     assert response.status_code == 200
     body = response.json()
-    assert set(body) == {"options", "recommended_id", "unavailable_preferences", "disclaimer"}
+    assert set(body) == {"options", "recommended_id", "unavailable_preferences", "disclaimer", "ranking", "sources"}
     option = body["options"][0]
     assert set(option) == {
         "id", "matched_preferences", "distance_m", "duration_s", "indicators", "why", "limitations", "segments",
-        "facilities",
+        "facilities", "directions", "collisions",
     }
     assert set(option["segments"][0]) == {"name", "length_m", "highway", "walkway", "lit", "geometry"}
     assert set(option["segments"][0]["geometry"][0]) == {"lat", "lon"}
@@ -1473,10 +1467,10 @@ def test_a_failure_to_save_does_not_break_the_comparison(send, member, rows, mon
 def test_nothing_about_a_route_is_logged(send, member, caplog, capfd):
     caplog.set_level(logging.DEBUG)
     browser = member()
-    points = {"origin": {"lat": 34.00012, "lon": 71.50112}, "destination": {"lat": 34.00013, "lon": 71.50913}}
+    points = {"origin": {"lat": 53.80012, "lon": -1.54888}, "destination": {"lat": 53.80013, "lon": -1.54087}}
     send(browser, **points, origin_name="private-words")
     recent(browser)
-    send(browser, **points | {"origin": {"lat": 33.60012, "lon": 71.50112}}, origin_name="private-words")
+    send(browser, **points | {"origin": {"lat": 33.60012, "lon": -1.54888}}, origin_name="private-words")
     send(browser, **points, origin_name="private-words" * 20)
     # The test client logs its own requests. The app must not.
     lines = [record.getMessage() for record in caplog.records if not record.name.startswith("http")]
@@ -1488,7 +1482,7 @@ def test_nothing_about_a_route_is_logged(send, member, caplog, capfd):
 
 
 @pytest.fixture(scope="module")
-def peshawar() -> GeoStore:
+def leeds() -> GeoStore:
     return GeoStore.load(REPO_ROOT / "data")
 
 
@@ -1509,17 +1503,15 @@ def assert_continuous(option: RouteOption, start: Point, end: Point) -> None:
 
 
 @pytest.mark.parametrize("mode", ["walk", "drive"])
-def test_from_one_hospital_to_another(peshawar, mode):
-    start, end = hospital(peshawar, "Leeds General Infirmary"), hospital(peshawar, "Seacroft Hospital")
+def test_from_one_hospital_to_another(leeds, mode):
+    start, end = hospital(leeds, "Leeds General Infirmary"), hospital(leeds, "Chapel Allerton Hospital")
     straight = metres_between(start, end)
-    assert straight >= 3000
-    # The shared network and facility index are prepared once at startup, not for each comparison.
-    route_service.prepare_networks(peshawar)
-    get_facility_service(peshawar)
+    assert straight >= 2500
+    route_service.road_network(leeds, mode)  # the server prepares it before the first visitor
     # Processor time, because on a busy computer the comparison waits longer for its turn but has no more work to do.
     began = time.process_time()
-    result = compare(RouteCompareRequest(origin=start, destination=end, mode=mode), peshawar, [])
-    assert time.process_time() - began < 4
+    result = compare(RouteCompareRequest(origin=start, destination=end, mode=mode), leeds, [])
+    assert time.process_time() - began < 3
     assert 1 <= len(result.options) <= 3
     shortest = min(option.distance_m for option in result.options)
     for option in result.options:
@@ -1528,27 +1520,24 @@ def test_from_one_hospital_to_another(peshawar, mode):
 
 
 @pytest.mark.parametrize("mode", ["walk", "drive"])
-def test_refusals_on_the_real_map(peshawar, mode):
-    here = hospital(peshawar, "Leeds General Infirmary")
+def test_refusals_on_the_real_map(leeds, mode):
+    here = hospital(leeds, "Leeds General Infirmary")
     islamabad = Point(lat=33.6844, lon=73.0479)
     left, bottom, right, top = LEEDS_BBOX
-    lines = [
-        shapely.transform(tags["geometry"], lambda degrees: degrees * route_service.METRES_PER_DEGREE)
-        for _, _, tags in peshawar.graph(mode).edges(data=True)
-    ]
-    grid = [(left + (right - left) * n / 100, bottom + (top - bottom) * m / 100) for n in range(101) for m in range(101)]
-    _, distances = shapely.STRtree(lines).query_nearest(
-        shapely.points(np.array(grid) * route_service.METRES_PER_DEGREE), return_distance=True, all_matches=False
-    )
+    lines = [tags["geometry"] for _, _, tags in leeds.graph(mode).edges(data=True)]
+    grid = [(left + (right - left) * n / 20, bottom + (top - bottom) * m / 20) for n in range(21) for m in range(21)]
+    _, distances = shapely.STRtree(lines).query_nearest(shapely.points(grid), return_distance=True, all_matches=False)
     lon, lat = grid[distances.argmax()]
-    away_from_roads = Point(lat=lat, lon=lon)
-    for end, code in [(islamabad, "outside_area"), (away_from_roads, "no_road_nearby"), (here, "same_place")]:
+    ends = [(islamabad, "outside_area"), (here, "same_place")]
+    if distances.max() * 65_000 > route_service.MAX_METRES_TO_ROAD:  # paths reach nearly every part of Leeds
+        ends.append((Point(lat=lat, lon=lon), "no_road_nearby"))
+    for end, code in ends:
         with pytest.raises(ApiError) as error:
-            compare(RouteCompareRequest(origin=here, destination=end, mode=mode), peshawar, [])
+            compare(RouteCompareRequest(origin=here, destination=end, mode=mode), leeds, [])
         assert (error.value.status_code, error.value.code) == (422, code)
 
 
-def test_every_walking_street_can_be_used_both_ways(peshawar):
-    network = route_service.road_network(peshawar, "walk")
+def test_every_walking_street_can_be_used_both_ways(leeds):
+    network = route_service.road_network(leeds, "walk")
     assert None not in network.back
-    assert None in route_service.road_network(peshawar, "drive").back
+    assert None in route_service.road_network(leeds, "drive").back

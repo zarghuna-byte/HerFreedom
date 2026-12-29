@@ -1,4 +1,5 @@
 import os
+import shutil
 import signal
 import socket
 import subprocess
@@ -99,6 +100,8 @@ def running_server(command: str, base_url: str, folder: Path) -> Iterator[Path]:
 
 
 def run_make(*args: str, cwd: Path = REPO_ROOT) -> str:
+    if shutil.which("make") is None:
+        pytest.skip("This test needs make, which Windows does not have.")
     # `make test` runs these tests, and its own flags must not reach this make.
     env = {k: v for k, v in os.environ.items() if k not in ("MAKEFLAGS", "MFLAGS", "MAKELEVEL")}
     return subprocess.run(["make", *args], cwd=cwd, env=env, check=True, capture_output=True, text=True).stdout

@@ -9,9 +9,9 @@ const FACTS: { subject: string; state: string; tone: BadgeTone; text: string }[]
   },
   {
     subject: "Street lighting",
-    state: "Almost never mapped",
+    state: "Mostly not mapped",
     tone: "amber",
-    text: "For nearly every street, SheRoute cannot tell you if it is lit.",
+    text: "For most streets, SheRoute cannot tell you if they are lit.",
   },
   {
     subject: "Community reports",
@@ -23,13 +23,13 @@ const FACTS: { subject: string; state: string; tone: BadgeTone; text: string }[]
     subject: "STATS19 road collisions",
     state: "Separate evidence",
     tone: "neutral",
-    text: "STATS19 is police-recorded injury collision data for Great Britain. It does not measure harassment or personal safety and is never used as a harassment map layer.",
+    text: "STATS19 is police-recorded injury collision data for Great Britain. It does not measure harassment or personal safety and is never used as a harassment map layer. SafeRoute counts these past collisions along a route.",
   },
   {
     subject: "Alerts",
-    state: "Simulated",
+    state: "Only if you turn one on",
     tone: "neutral",
-    text: "Reminders work only while SheRoute is open. If you turn on the alert, it is a demo: no message is sent and nobody is contacted.",
+    text: "Reminders work only while SheRoute is open. If a trip is overdue, one email can go to a contact that you chose, but only where email is set up. SheRoute is not an emergency service.",
   },
 ];
 

@@ -6,7 +6,9 @@ import type { Point } from "../../services/area";
 import { AREA_RADIUS_M } from "./AreaSummary";
 import { BaseMap } from "./BaseMap";
 import type { PublicPlace, Selected } from "./details";
-import { FacilityMarkers } from "./FacilityMarkers";
+import { ClusteredFacilities } from "./ClusteredFacilities";
+import { CollisionLayer } from "./CollisionLayer";
+import type { Collision } from "./collisions";
 import { HotspotLayer } from "./HotspotLayer";
 import { InfrastructureLayer, type StreetFeature } from "./InfrastructureLayer";
 import type { Hotspot, Square } from "./map-words";
@@ -24,6 +26,7 @@ type CityMapProps = {
   facilities: PublicPlace[];
   walkways: StreetFeature[];
   lighting: StreetFeature[];
+  collisions?: Collision[];
   /** All places, also those that are not drawn. They say where a square or a group is. */
   landmarks: PublicPlace[];
   selected: Selected | null;
@@ -35,6 +38,10 @@ type CityMapProps = {
   onPick: (point: Point) => void;
   /** What she chose, in words. It stands directly under the map. */
   answer: ReactNode;
+  /** For the page where the map takes all the room. See `BaseMap`. */
+  fill?: boolean;
+  overlay?: ReactNode;
+  controls?: ReactNode;
   className: string;
   ref: Ref<LeafletMap>;
 };
@@ -45,8 +52,10 @@ const AREA_LINES = [
   { weight: 2, className: "fill-none stroke-berry-strong" },
 ];
 
-/** There are up to 232, and a press on one thing does not change the others. */
-const PlaceMarkers = memo(FacilityMarkers<PublicPlace>);
+/** There are thousands, and a press on one thing does not change the others. */
+const PlaceMarkers = memo(ClusteredFacilities<PublicPlace>);
+const Collisions = memo(CollisionLayer);
+const NO_COLLISIONS: Collision[] = [];
 
 /** The map of the Safety Map and of the Command Center. In its own file, so that nothing else waits for Leaflet. */
 export default function CityMap({
@@ -57,6 +66,7 @@ export default function CityMap({
   facilities,
   walkways,
   lighting,
+  collisions = NO_COLLISIONS,
   landmarks,
   selected,
   place,
@@ -64,10 +74,14 @@ export default function CityMap({
   onSelect,
   onPick,
   answer,
+  fill,
+  overlay,
+  controls,
   className,
   ref,
 }: CityMapProps) {
   const onPlace = useCallback((facility: PublicPlace) => onSelect({ kind: "facility", facility }), [onSelect]);
+  const onCollision = useCallback((collision: Collision) => onSelect({ kind: "collision", collision }), [onSelect]);
   const onSquare = useCallback((square: Square) => onSelect({ kind: "square", square }), [onSelect]);
   return (
     <BaseMap
@@ -76,6 +90,9 @@ export default function CityMap({
       center={center}
       onPick={onPick}
       answer={answer}
+      fill={fill}
+      overlay={overlay}
+      controls={controls}
       picturesFailedHint={picturesFailedHint}
       className={className}
     >
@@ -89,6 +106,13 @@ export default function CityMap({
         features={walkways}
         onPress={(street) => onSelect({ kind: "street", street })}
       />
+      {collisions.length > 0 && (
+        <Collisions
+          collisions={collisions}
+          selectedId={selected?.kind === "collision" ? selected.collision.id : null}
+          onSelect={onCollision}
+        />
+      )}
       <PlaceMarkers
         facilities={facilities}
         selectedId={selected?.kind === "facility" ? selected.facility.id : null}

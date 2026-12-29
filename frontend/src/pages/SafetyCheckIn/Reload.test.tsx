@@ -9,7 +9,7 @@ import { ACCOUNT, stubGeolocation } from "../../test-utils";
 const TRIP = {
   id: "trip-1",
   destination_name: "Saddar",
-  destination: { lat: 34.002, lon: 71.54 },
+  destination: { lat: 53.802, lon: -1.51 },
   expected_arrival: new Date(Date.now() + 25 * 60_000).toISOString(),
   status: "active",
   share_enabled: true,

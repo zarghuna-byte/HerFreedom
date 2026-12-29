@@ -4,18 +4,20 @@ Where everything that SheRoute shows comes from, who made it, and under which li
 
 | Source | Used for | Licence | Where it is |
 |---|---|---|---|
-| OpenStreetMap | Streets, facilities, place names and map pictures | ODbL 1.0 | `data/geographic/`, the drawing of the streets on the first page (`frontend/src/content/peshawar-streets.svg`), and the map server for the pictures |
-| STATS19 | The UK road-collision study only | Open Government Licence v3.0 | Results in `data/processed/ml_results.json` |
+| OpenStreetMap | Streets, facilities, place names and map pictures | ODbL 1.0 | `data/geographic/`, the drawing of the streets on the first page (`frontend/src/content/leeds-streets.svg`), and the map server for the pictures |
+| STATS19 | The road-collision study, the past collisions on the Safety Map, and the collisions along a route | Open Government Licence v3.0 | `data/processed/` |
+| ONS and DfT surveys | Two research pages | Open Government Licence v3.0 | `data/processed/research_harassment.json` and `research_transport.json` |
+| Pages of support services, the NHS, GOV.UK and Leeds City Council | The support services in Nearby Help | Only facts are used, with a link to each page | `backend/content/support_directory.json` |
 | Community reports | Safety Map, Reports & Insights | CC BY 4.0 | The database of each installation |
 | Official and news websites | Emergency numbers | See the table below | `frontend/src/content/emergency-contacts.json` |
 
-## Map of Peshawar
+## Map of Leeds
 
 **© OpenStreetMap contributors.** The data is available under the [Open Database License (ODbL)](https://opendatacommons.org/licenses/odbl/1-0/). Everybody can correct OpenStreetMap, so it can hold mistakes and gaps.
 
-- **The snapshot.** The streets, facilities and place names are a copy from 25 December 2026, saved in the repository. The drawing on the first page is made from the same copy. The exact time is `osm_timestamp` in [manifest.json](../data/geographic/manifest.json). The app does not ask OpenStreetMap for them again.
+- **The snapshot.** The streets, facilities and place names are a copy from 27 December 2026, saved in the repository. The drawing on the first page is made from the same copy. The exact time is `osm_timestamp` in [manifest.json](../data/geographic/manifest.json). The app does not ask OpenStreetMap for them again.
 - **The pictures.** The map in the background is different: the browser loads its pictures from OpenStreetMap's own server while somebody looks at the map. [privacy.md](privacy.md) says what that server sees. It runs on donated resources and has [rules for its use](https://operations.osmfoundation.org/policies/tiles/). For many visitors, choose another map server with `SHEROUTE_TILE_HOST` and `VITE_TILE_URL`.
-- **The area.** SheRoute covers a rectangle around Peshawar. Outside it, it knows nothing.
+- **The area.** SheRoute covers a rectangle around the city of Leeds. Outside it, it knows nothing.
 - **What we changed** stands in [data/geographic/README.md](../data/geographic/README.md), with the list of entries that a person left out by hand.
 
 If you share a changed version of this data, credit OpenStreetMap contributors and use the same licence.
@@ -28,7 +30,7 @@ Names, types and phone numbers of facilities are copied from the map. Nobody has
 
 ## UK road collisions
 
-**UK road-collision study. Not about Peshawar and not about harassment.**
+**UK road-collision study. Not about harassment or personal safety.**
 
 The records are STATS19, the [road safety open data](https://www.gov.uk/government/statistical-data-sets/road-safety-open-data) of the Department for Transport, for 2021 to 2025. They hold collisions in Great Britain that the police recorded and in which someone was hurt.
 
@@ -46,22 +48,38 @@ A new installation has no reports. SheRoute never fills the gap with invented on
 
 ## Emergency numbers
 
-The app shows these six. "Confirmed" means that a page of the government gives the number. It does not mean that somebody called it.
+"Confirmed" means that a page of the government gives the number. It does not mean that somebody called it.
 
 | Name | Number | Source | Checked on | Confirmed |
 |---|---|---|---|---|
-| Rescue 1122 | 1122 | https://rescuekp.gov.pk/ | 2026-12-25 | Yes |
-| Police | 15 | https://www.kppolice.gov.pk/contact.php?pid=56 | 2026-12-25 | Yes |
-| Pakhtunkhwa Emergency Helpline | 911 | https://hd.kp.gov.pk/home | 2026-12-26 | Yes |
-| Human Rights helpline | 1099 | https://mohr.gov.pk/Detail/YWRiYjU0NzktMGE2Zi00NDYyLTljNzktMTA2N2M2MjBlZWZl | 2026-12-25 | Yes |
-| Bolo helpline for women | 0800-22227 | https://swkpk.gov.pk/bolohelpline.php | 2026-12-25 | Yes |
-| Rozan Counseling Helpline | 0800-22444 | https://rozan.org/rozan-counseling-helpline/ | 2026-12-25 | **No** |
+| UK emergency services | 999 | https://www.gov.uk/guidance/999-and-112-the-uks-national-emergency-numbers | 2026-12-27 | Yes |
+| UK emergency services | 112 | https://www.gov.uk/guidance/999-and-112-the-uks-national-emergency-numbers | 2026-12-27 | Yes |
 
-- **911** is on the page of the Home Department of Khyber Pakhtunkhwa. What it is for and its hours come from news reports, for example [Dawn on 2 July 2026](https://www.dawn.com/news/2012368). We could not check the hours on a government page.
-- **Rozan** gives its number on its own website. We could not confirm it on a government page. It is a counselling line, open on weekdays during the day. It is not an emergency line and not a crisis line for thoughts of suicide.
-- **Opening hours** of the police, 1099 and Bolo come from a [directory](https://wdd.punjab.gov.pk/system/files/Referral%20Directory%20KPK_UNTF_0.pdf) with information collected up to April 2023, so they may be out of date. The app says so.
+## Support services
 
-Numbers change. Whoever runs SheRoute should check them again from time to time and change the file, with the new date.
+Each one was compared with the page in the table. What that page does not say is left empty in the app. A service is marked "For women" only when its own page says so, and a hospital or a health centre never is.
+
+| Name | Number | Page | Checked on |
+|---|---|---|---|
+| The Hazlehurst Centre, West Yorkshire SARC | 0330 223 0099 | [The Hazlehurst Centre](https://www.hazlehurstcentre.org/) | 2026-12-29 |
+| Support After Rape and Sexual Violence Leeds (SARSVL) | 0808 802 3344 | [Rape Crisis England & Wales](https://rapecrisis.org.uk/find-a-centre/support-after-rape-and-sexual-violence-leeds) | 2026-12-29 |
+| 24/7 Rape and Sexual Abuse Support Line | 0808 500 2222 | [Rape Crisis England & Wales](https://247sexualabusesupport.org.uk/) | 2026-12-29 |
+| Leeds Domestic Violence Service | 0113 246 0401 | [Leeds City Council](https://www.leeds.gov.uk/one-minute-guides/leeds-domestic-violence-service) | 2026-12-29 |
+| National Domestic Abuse Helpline (Refuge) | 0808 2000 247 | [Refuge](https://www.nationaldahelpline.org.uk/) | 2026-12-29 |
+| Karma Nirvana, Honour Based Abuse Helpline | 0800 5999 247 | [Karma Nirvana](https://karmanirvana.org.uk/get-help/our-support-services/helpline/) | 2026-12-29 |
+| Women's Health Matters | None | [Women's Health Matters](https://www.womenshealthmatters.org.uk/contact-us) | 2026-12-29 |
+| Basis Yorkshire | 0113 243 0036 | [Basis Yorkshire](https://basisyorkshire.org.uk/contact-us/) | 2026-12-29 |
+| Leeds General Infirmary, A&E | None | [NHS](https://www.nhs.uk/services/hospital/leeds-general-infirmary/RR801/departments/SRV0001/accident-and-emergency-services) | 2026-12-29 |
+| St James's Hospital, A&E | None | [NHS](https://www.nhs.uk/services/hospital/st-james-s-hospital/RR813/departments/SRV0001/accident-and-emergency-services) | 2026-12-29 |
+| Police, when it is not an emergency | 101 | [GOV.UK](https://www.gov.uk/contact-police) | 2026-12-29 |
+| Samaritans | 116 123 | [Samaritans](https://www.samaritans.org/) | 2026-12-29 |
+
+Two things that we found while checking, and that whoever updates the list should know:
+
+- Some directories give another number for the Hazlehurst Centre. Its own site and the NHS both give the one above.
+- The page of West Yorkshire Police could not be read by our check. So the list has 101, which GOV.UK confirms, and no opening hours of help desks.
+
+Numbers change. Whoever runs SheRoute should check them again from time to time and change the files, with the new date.
 
 ## Software and fonts
 

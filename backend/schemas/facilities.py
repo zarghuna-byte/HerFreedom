@@ -1,7 +1,7 @@
 """What the API says about places, facilities and emergency contacts."""
 
 from datetime import date
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -46,3 +46,43 @@ class EmergencyContact(BaseModel):
     source_url: str
     checked_on: date
     confirmed: bool  # True only when an official government page shows the number
+
+
+SupportCategory = Literal[
+    "emergency_department", "police", "sexual_violence", "domestic_abuse", "womens_support", "emotional_support"
+]
+
+
+class SupportService(BaseModel):
+    """A service that was checked by hand against an official page. What that page does not say is None."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    id: str
+    name: str
+    category: SupportCategory
+    womens_specialist: bool  # only when its own page says that it is for women
+    serves: str
+    offers: str
+    phone: str | None
+    phone_label: str | None
+    text: str | None
+    email: str | None
+    chat: str | None
+    hours: str | None
+    address: str | None
+    address_note: str | None
+    area: str
+    website: str
+    source_name: str
+    source_url: str
+    checked_on: date
+    confirmed_url: str | None  # a page of the NHS or the government with the same number
+    note: str | None
+    lat: float | None
+    lon: float | None
+
+
+class SupportDirectory(BaseModel):
+    services: list[SupportService]
+    note: str

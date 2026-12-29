@@ -51,7 +51,7 @@ export function Contacts({ accountId, formOpen, onEdit }: ContactsProps) {
       text={
         <>
           <p>People that you choose, for example a sister or a friend.</p>
-          <p>SheRoute never contacts these people. When you share a trip, you send them the link from your own phone.</p>
+          <p>When you share a trip, you send them the link from your own phone. SheRoute writes to one of them only if you turn on the overdue alert for a trip.</p>
         </>
       }
     >
@@ -62,7 +62,7 @@ export function Contacts({ accountId, formOpen, onEdit }: ContactsProps) {
         <>
           {contacts.data.length === 0 ? (
             <EmptyState title="You have no trusted contacts yet">
-              A name is enough. The phone number is optional.
+              A name is enough. The phone number and the email address are optional.
             </EmptyState>
           ) : (
             <ul className="divide-y divide-blush">
@@ -76,6 +76,7 @@ export function Contacts({ accountId, formOpen, onEdit }: ContactsProps) {
                     <p className="text-sm">
                       {contact.phone ? <PhoneNumber number={contact.phone} /> : "No phone number"}
                     </p>
+                    {contact.email && <p className="text-sm wrap-anywhere">{contact.email}</p>}
                   </div>
                   <div className="-ml-4 flex flex-wrap sm:ml-0">
                     <Button variant="quiet" onClick={() => edit(contact)}>

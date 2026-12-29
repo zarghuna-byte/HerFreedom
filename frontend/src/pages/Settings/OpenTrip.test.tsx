@@ -11,26 +11,26 @@ vi.mock("../NearbyHelp", () => ({ default: () => <h1>Find help</h1> }));
 vi.mock("../SafetyMap", () => ({ default: () => <h1>Map</h1> }));
 
 /** 18:05 in Leeds. She wants to arrive at 18:30. */
-const NOW = Date.parse("2026-12-25T13:05:00Z");
+const NOW = Date.parse("2026-12-25T18:05:00Z");
 const TRIP = {
   id: "trip-1",
   destination_name: "Saddar",
-  destination: { lat: 34.002, lon: 71.54 },
-  expected_arrival: "2026-12-25T13:30:00Z",
+  destination: { lat: 53.802, lon: -1.51 },
+  expected_arrival: "2026-12-25T18:30:00Z",
   status: "active",
   share_enabled: true,
   share_location: true,
   notify_contact: false,
   contact_id: "c1",
   demo_notification: null,
-  shared_since: "2026-12-25T13:00:00Z",
+  shared_since: "2026-12-25T18:00:00Z",
   last_checkin_at: null,
   last_location: null,
 };
 type Trip = Omit<typeof TRIP, "shared_since"> & { shared_since: string | null };
 const BILAL = { ...ACCOUNT, id: "account-2", email: "bilal@example.com", display_name: "Bilal" };
 const ADDRESS = "http://localhost:8010/t/secret-1";
-const HERE = { lat: 34.01, lon: 71.55 };
+const HERE = { lat: 53.81, lon: -1.50 };
 const LATE = "The arrival time of your trip has passed. Open Safety Check-in";
 
 const noReply = () => {
@@ -75,7 +75,7 @@ async function openApp(path: string, options?: Parameters<typeof renderApp>[1]) 
       return server.trip;
     }),
     "POST /api/trips/share": forHer(({ share_location }: { share_location: boolean }) => {
-      server.trip = { ...server.trip!, share_enabled: true, share_location, shared_since: "2026-12-25T13:05:00Z" };
+      server.trip = { ...server.trip!, share_enabled: true, share_location, shared_since: "2026-12-25T18:05:00Z" };
       return { ...server.trip, share_url: ADDRESS };
     }),
     "POST /api/auth/logout": endsSession,
@@ -195,7 +195,7 @@ test("a stop that works in Settings is over: a new link can share her position a
   const dialog = await app.stopInSettings();
   await dialog.findByText("Sharing is stopped. The link does not work any more.");
   await app.user.click(dialog.getByRole("button", { name: "Keep contact" }));
-  app.server.trip = { ...TRIP, shared_since: "2026-12-25T13:04:00Z" }; // made on another device
+  app.server.trip = { ...TRIP, shared_since: "2026-12-25T18:04:00Z" }; // made on another device
   await app.go("/app/check-in");
   await waitFor(() => expect(text()).toMatch(/also puts your position on the link/));
   expect(text()).not.toMatch(/You pressed “Stop sharing”/);
@@ -218,7 +218,7 @@ test("a guest reads the newest that this tab knows about the trip, also when Set
   const app = await openCheckIn();
   // On another device she stops sharing and moves her arrival time.
   const off = { share_enabled: false, share_location: false, shared_since: null };
-  app.server.trip = { ...TRIP, ...off, expected_arrival: "2026-12-25T14:30:00Z" };
+  app.server.trip = { ...TRIP, ...off, expected_arrival: "2026-12-25T19:30:00Z" };
   await app.go("/app/settings");
   await app.user.click(await screen.findByRole("button", { name: "Delete Sana" }));
   const dialog = within(screen.getByRole("dialog"));
@@ -399,7 +399,7 @@ test.each(LEAVING)("$what of a late trip never arrives: she is still signed in, 
   await app.go("/app/help");
   await comeBackToTheTab();
   const asked = app.requests("GET /api/trips/current");
-  app.server.trip = { ...TRIP, destination_name: "Saddar", expected_arrival: "2026-12-25T13:20:00Z" };
+  app.server.trip = { ...TRIP, destination_name: "Saddar", expected_arrival: "2026-12-25T18:20:00Z" };
   await app.go("/app/check-in");
   await tripHeading();
   expect(app.requests("GET /api/trips/current")).toBe(asked + 1);

@@ -6,6 +6,7 @@ import { useBlocker } from "react-router";
 import { Button } from "../../components/common/Button";
 import { Dialog } from "../../components/common/Dialog";
 import { EmergencyContactList } from "../../components/common/EmergencyPanel";
+import { SupportCalls } from "../../components/support/SupportCalls";
 import { Field } from "../../components/common/Field";
 import { Icon } from "../../components/common/Icon";
 import { lazyMap, MapSlot } from "../../components/maps/MapSlot";
@@ -190,6 +191,7 @@ export function ReportForm({ onSent }: { onSent: (message: string, category: Cat
                   Press a number to call. SheRoute does not contact these services for you, and it cannot say how fast
                   they answer.
                 </p>
+                <SupportCalls />
                 <EmergencyContactList />
               </details>
             </div>
@@ -437,6 +439,6 @@ function bodyOf({ category, place, day, timeBand, description, supportingText, e
 
 /** The first and the last day for the calendar, as `YYYY-MM-DD`. The server decides, so a wrong clock blocks nothing. */
 function lastTwelveMonths(): { min: string; max: string } {
-  const max = new Date(Date.now() + 5 * 60 * 60 * 1000).toISOString().slice(0, 10); // Pakistan is UTC+5 all year
+  const max = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London" }).format(new Date()); // "2026-12-29"
   return { min: `${Number(max.slice(0, 4)) - 1}${max.slice(4)}`, max };
 }

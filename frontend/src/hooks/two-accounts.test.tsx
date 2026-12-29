@@ -16,7 +16,7 @@ const REASON = "Another account is signed in on this device now. To go on with y
 const tripTo = (destination_name: string, id: string) => ({
   id,
   destination_name,
-  destination: { lat: 34.002, lon: 71.54 },
+  destination: { lat: 53.802, lon: -1.51 },
   expected_arrival: new Date(Date.now() + 25 * 60_000).toISOString(),
   status: "active" as const,
   share_enabled: true,
@@ -39,8 +39,8 @@ const main = () => within(screen.getByRole("main"));
 const nameOnPage = (name: string) => screen.findAllByRole("link", { name: `Signed in as ${name}` });
 const tripOf = (place: string) => screen.findByRole("heading", { name: `Your trip to ${place}` });
 async function goTo(page: string) {
-  await userEvent.click(screen.getByRole("link", { name: page }));
-  await screen.findByRole("heading", { level: 1, name: page });
+  await userEvent.click(within(screen.getByRole("navigation", { name: "Main" })).getByRole("link", { name: page }));
+  await screen.findByRole("heading", { level: 1, name: page === "Dashboard" ? /^Welcome/ : page });
 }
 /** Long enough for anything that would still happen. */
 const aMoment = () => act(() => new Promise((resolve) => setTimeout(resolve, 30)));
@@ -331,7 +331,7 @@ test("the Command Center asks for the person whom it shows, and brings nothing o
   expect(mixed).toEqual([]);
 });
 
-test("the Command Center remembers no trip of the next person for the one before", async () => {
+test("the Dashboard remembers no trip of the next person for the one before", async () => {
   const { bushraSignsIn, delay, mixed, network, server } = await openApp("/app");
   await tripOf("Saddar");
   bushraSignsIn();
@@ -340,8 +340,8 @@ test("the Command Center remembers no trip of the next person for the one before
   await goTo("Nearby Help");
   network.isGone = true;
   await comeBackToTheTab();
-  await goTo("Command Center");
-  await screen.findByText("The newest numbers did not load");
+  await goTo("Dashboard");
+  await screen.findByText("The newest reports did not load");
 
   server.account = ACCOUNT; // Amina signs in again in the other tab
   network.isGone = false;

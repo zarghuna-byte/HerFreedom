@@ -1,7 +1,8 @@
 import type { Map as LeafletMap } from "leaflet";
 import { type FormEvent, useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router";
+import { useLocation as useAddress, useNavigate } from "react-router";
 
+import { showRouteToRumi } from "../../components/chatbot/route-facts";
 import { Button } from "../../components/common/Button";
 import { ErrorState } from "../../components/common/ErrorState";
 import { Field } from "../../components/common/Field";
@@ -16,7 +17,9 @@ import { type RouteId, routeLegend } from "../../components/maps/route-lines";
 import { forOnePerson } from "../../hooks/forOnePerson";
 import { NOT_ASKED, useLocation } from "../../hooks/useLocation";
 import type { ApiError } from "../../services/api";
-import { distance } from "../../services/area";
+import { distance, isInside, LEEDS } from "../../services/area";
+import { FullViewButton, PanelButton, useFullView } from "../SafetyMap/Workspace";
+import { PriorityForm } from "./PriorityForm";
 import { Results } from "./Results";
 import {
   type End,
@@ -27,8 +30,9 @@ import {
   lightingOf,
   type Mode,
   type Option,
-  type Preference,
-  PREFERENCES,
+  preferenceOf,
+  PRESETS,
+  type Priorities,
   type Question,
   type Stop,
   streetName,
@@ -39,9 +43,8 @@ import { useComparison } from "./useComparison";
 
 const RouteMap = lazyMap(() => import("./RouteMap"));
 
-/** On a phone, all of the map fits above the Emergency button, also when the phone lies on its side. */
-const MAP_HEIGHT =
-  "h-[clamp(8rem,calc(100svh-11.75rem),16rem)] sm:h-[clamp(8rem,calc(100svh-11.75rem),20rem)] lg:h-[clamp(14rem,calc(100dvh-35rem),32rem)]";
+/** Below `lg` the map has a height of its own. From there on it fills the window beside the panel. */
+const MAP_HEIGHT = "h-[clamp(14rem,46svh,26rem)] lg:h-full";
 
 const WIDE = "(min-width: 64rem)"; // `lg` in Tailwind: the map is beside the cards
 
@@ -59,11 +62,13 @@ export default forOnePerson(SafeRoute);
 function SafeRoute() {
   const navigate = useNavigate();
   const location = useLocation();
-  const [stops, setStops] = useState({ origin: EMPTY, destination: EMPTY });
+  const [stops, setStops] = useBroughtStops();
   const [locationIsFor, setLocationIsFor] = useState<End | null>(null);
   const [mode, setMode] = useState<Mode>("walk");
-  const [preference, setPreference] = useState<Preference>("balanced");
-  const [checked, setChecked] = useState(false); // she pressed "Compare routes" while something was missing
+  const [priorities, setPriorities] = useState<Priorities>(PRESETS.balanced.priorities);
+  const [panelOpen, setPanelOpen] = useState(true);
+  const fullView = useFullView();
+  const [checked, setChecked] = useState(false); // she pressed "Find routes" while something was missing
   const [moving, setMoving] = useState<End | null>(null); // the end that she wants to set with a press on the map
   const [chosen, setChosen] = useState<{ id: RouteId; street: number | null } | null>(null);
   const [showsPlaces, setShowsPlaces] = useState(false);
@@ -89,7 +94,8 @@ function SafeRoute() {
           origin: origin.point,
           destination: destination.point,
           mode,
-          preference,
+          preference: preferenceOf(priorities),
+          priorities,
           // Only for her own list of recent routes, when she has turned that on.
           origin_name: origin.name,
           destination_name: destination.name,
@@ -116,6 +122,30 @@ function SafeRoute() {
     routesHeading.current!.focus({ preventScroll: true });
     routesHeading.current!.scrollIntoView({ block: "start" });
   }, [answer, error]);
+
+  useEffect(() => {
+    if (answer) setPanelOpen(true); // the routes in words are there
+  }, [answer]);
+
+  const selectedId = selected?.id;
+  useEffect(() => {
+    if (!answer?.ranking || !selectedId) return;
+    showRouteToRumi({
+      chosen: selectedId,
+      mode,
+      summary: answer.ranking.summary,
+      options: answer.ranking.options.map(({ id, reason, factors }) => ({
+        id,
+        reason,
+        distance_m: answer.options.find((option) => option.id === id)!.distance_m,
+        facts: factors.map(({ label, value }) => ({ label, value })),
+      })),
+    });
+    return () => showRouteToRumi(null);
+  }, [answer, selectedId, mode]);
+
+  // Leaflet does not see that its box has another size.
+  useEffect(() => void map?.invalidateSize(), [map, panelOpen, fullView.isOn]);
 
   function choose(end: End, stop: Stop) {
     setStops((before) => ({ ...before, [end]: stop }));
@@ -177,17 +207,26 @@ function SafeRoute() {
   };
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-3xl wrap-break-word">SafeRoute</h1>
-        <p className="mt-2">
-          Compare up to three routes and see how they differ. The comparison is about what the map shows, not about
-          safety.
-        </p>
-      </div>
+    // The map takes the window from `lg` on, and the panel with the trip and the routes scrolls beside it. In the page
+    // the panel comes first, for screen readers and the Tab key.
+    <div
+      className={`flex flex-col wrap-break-word lg:h-dvh lg:flex-row-reverse ${
+        fullView.isOn ? "fixed inset-0 z-[1050] overflow-y-auto bg-pearl lg:overflow-hidden" : "lg:-mb-(--page-end)"
+      }`}
+    >
+      <div
+        id="map-panel"
+        className={`contents lg:relative lg:h-full lg:w-[clamp(22rem,31vw,30rem)] lg:shrink-0 lg:space-y-6 lg:overflow-y-auto lg:border-l lg:border-blush lg:bg-white lg:p-5 lg:pb-[calc(var(--dock-height)+1rem)] ${panelOpen ? "lg:block" : "lg:hidden"}`}
+      >
+        <div className="p-4 pb-0 lg:p-0">
+          <h1 className="text-3xl wrap-break-word">SafeRoute</h1>
+          <p className="mt-2">
+            Say where you are going and what matters to you. SheRoute compares the ways there and explains the
+            difference. It is a comparison of what is known, not a promise of safety.
+          </p>
+        </div>
 
-      {/* The routes are before the map in the page, for screen readers and the Tab key. A phone shows the map first. */}
-      <div className="grid grid-cols-1 gap-6 wrap-break-word lg:grid-cols-2 lg:grid-rows-[auto_1fr] lg:gap-8">
+        <div className="p-4 pb-0 lg:p-0">
         <section aria-labelledby="trip-heading">
           <h2 id="trip-heading" className="text-xl">
             Your trip
@@ -259,23 +298,10 @@ function SafeRoute() {
               </div>
             </fieldset>
 
-            <fieldset className="min-w-0">
-              <legend className="font-semibold">What matters to you?</legend>
-              {(Object.keys(PREFERENCES) as Preference[]).map((key) => (
-                <Field
-                  key={key}
-                  type="radio"
-                  name="preference"
-                  label={PREFERENCES[key].label}
-                  hint={PREFERENCES[key].hint[mode]}
-                  checked={preference === key}
-                  onChange={() => setPreference(key)}
-                />
-              ))}
-            </fieldset>
+            <PriorityForm mode={mode} priorities={priorities} onChange={setPriorities} />
 
             <Button type="submit" ref={compareButton} busy={comparison.status === "running"} className="w-full sm:w-auto">
-              Compare routes
+              Find routes
             </Button>
           </form>
 
@@ -283,7 +309,7 @@ function SafeRoute() {
             {comparison.status === "running" &&
               "Comparing routes. This can take several seconds. You can still change your choices."}
             {comparison.status === "changed" &&
-              "Your choices changed. Press “Compare routes” to see the routes for them."}
+              "Your choices changed. Press “Find routes” to see the routes for them."}
             {comparison.status === "done" &&
               (options.length === 1 ? "1 route found." : `${options.length} routes found.`)}
           </p>
@@ -298,6 +324,9 @@ function SafeRoute() {
           )}
         </section>
 
+        </div>
+
+        <div className="order-last p-4 empty:hidden lg:p-0">
         {answer && question && selected && (
           <Results
             answer={answer}
@@ -311,7 +340,8 @@ function SafeRoute() {
           >
             <div className="mt-6">
               <p className="mb-3 text-sm">These results go away when you leave this page, even if route history is on.</p>
-              <p>Going now? In Safety Check-in, you say when you expect to arrive, and you can share the trip yourself.</p>
+              <p className="font-semibold">Going with option {selected.id}?</p>
+              <p>In Safety Check-in, you say when you expect to arrive, and you can share the trip with someone you trust.</p>
               <Button variant="secondary" className="mt-3" onClick={startCheckIn}>
                 <Icon name="check" />
                 Start a check-in for this trip
@@ -320,23 +350,17 @@ function SafeRoute() {
           </Results>
         )}
 
-        <section
-          aria-labelledby="map-heading"
-          // On a wide screen that is not high, the lines under the map scroll inside this column. Its height
-          // and its margin below keep its top on the screen when she is at the end of the page. The room at the top
-          // is for the disclaimer, so that it never covers what has the focus.
-          className="lg:sticky lg:top-4 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:-mx-2 lg:-mt-2 lg:-mb-12 lg:max-h-[calc(100dvh-5.5rem)] lg:scroll-pt-28 lg:self-start lg:overflow-y-auto lg:p-2 [&_.leaflet-container]:scroll-mt-4"
-        >
-          {answer && (
-            // The cards scroll past this column, and it always shows the disclaimer.
-            <p className="sticky top-0 z-10 mb-4 hidden rounded-control bg-amber-soft px-4 py-3 font-semibold text-amber lg:block">
-              {answer.disclaimer}
-            </p>
-          )}
+        </div>
+      </div>
+
+      <section aria-labelledby="map-heading" className="flex min-w-0 flex-col gap-2 p-3 lg:h-full lg:flex-1 lg:pb-1">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 id="map-heading" className="text-xl">
             Map
           </h2>
-          <div className={`mt-2 mb-3 ${map ? "" : "invisible"}`}>
+          <PanelButton open={panelOpen} onChange={setPanelOpen} />
+        </div>
+          <div className={map ? "" : "invisible"}>
             <p role="status" className="text-sm">
               {nextEnd
                 ? `Press on the map to set the ${END_LABELS[nextEnd].toLowerCase()}.`
@@ -357,8 +381,8 @@ function SafeRoute() {
               ))}
             </div>
           </div>
-          <div ref={mapBox}>
-            <MapSlot className={MAP_HEIGHT}>
+          <div ref={mapBox} className="lg:min-h-0 lg:flex-1">
+            <MapSlot fill className={MAP_HEIGHT}>
               <RouteMap
                 ref={setMap}
                 className={MAP_HEIGHT}
@@ -370,25 +394,13 @@ function SafeRoute() {
                 onPick={
                   nextEnd ? (point) => choose(nextEnd, { text: "Point on the map", point, name: null }) : undefined
                 }
-                places={showsPlaces ? (selected?.facilities ?? []) : []}
-              />
-            </MapSlot>
-          </div>
-          <div role="status" className="mt-3 empty:mt-0">
-            {selected && street && (
-              <div className="rounded-control bg-blush px-4 py-3">
-                <p className="text-sm">Marked on the map</p>
-                <p>
-                  <strong dir="auto">{streetName(street)}</strong> on Option {selected.id}, {distance(street.length_m)}
-                </p>
-                <p className="text-sm">
-                  Walkway: {walkwayOf(street)}. Street lighting: {lightingOf(street)}.
-                </p>
-              </div>
-            )}
-          </div>
-          {selected && (
-            <div className="mt-3 space-y-3">
+                fill
+                controls={<FullViewButton view={fullView} />}
+                overlay={
+                  selected && (
+                    <details className="mt-3 rounded-control border border-rose bg-white/95 p-3 lg:shadow-raised">
+                      <summary className="cursor-pointer text-sm font-semibold">Legend and places</summary>
+                      <div className="mt-2 max-h-56 space-y-3 overflow-y-auto">
               {selected.facilities.length > 0 && (
                 <Field
                   type="checkbox"
@@ -412,12 +424,56 @@ function SafeRoute() {
                   on a line to see what the map says about that street.
                 </p>
               )}
-            </div>
-          )}
-        </section>
-      </div>
+                      </div>
+                    </details>
+                  )
+                }
+                answer={
+          <div role="status" className="mt-3 rounded-control bg-white empty:hidden lg:shadow-raised">
+            {selected && street && (
+              <div className="rounded-control bg-blush px-4 py-3">
+                <p className="text-sm">Marked on the map</p>
+                <p>
+                  <strong dir="auto">{streetName(street)}</strong> on Option {selected.id}, {distance(street.length_m)}
+                </p>
+                <p className="text-sm">
+                  Walkway: {walkwayOf(street)}. Street lighting: {lightingOf(street)}.
+                </p>
+              </div>
+            )}
+          </div>
+                }
+                places={showsPlaces ? (selected?.facilities ?? []) : []}
+              />
+            </MapSlot>
+          </div>
+      </section>
     </div>
   );
+}
+
+type BroughtPlace = { name: string | null; lat: number; lon: number };
+
+/**
+ * Other pages can hand over one end or both:
+ * `navigate("/app/route", { state: { destination: { name, lat, lon }, origin: … } })`.
+ * They are taken out of the navigation, so that they do not stay in the history of the browser.
+ */
+function useBroughtStops() {
+  const { state } = useAddress();
+  const navigate = useNavigate();
+  const stops = useState(() => ({ origin: broughtStop(state, "origin"), destination: broughtStop(state, "destination") }));
+  useEffect(() => {
+    if (state !== null) void navigate(".", { replace: true, state: null });
+  }, [state, navigate]);
+  return stops;
+}
+
+function broughtStop(state: unknown, end: End): Stop {
+  const { name, lat, lon } = (state as Partial<Record<End, Partial<BroughtPlace>>> | null)?.[end] ?? {};
+  if (typeof lat !== "number" || typeof lon !== "number" || !isInside({ lat, lon }, LEEDS)) return EMPTY;
+  const known = typeof name === "string" && name.trim() ? name.trim() : null;
+  return { text: known ?? "Point on the map", point: { lat, lon }, name: known };
 }
 
 /** The words of the API for the end that it means. A test in the backend holds on to them. */

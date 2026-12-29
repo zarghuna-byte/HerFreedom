@@ -2,6 +2,7 @@ import type { components } from "../../services/api-types";
 import { distance } from "../../services/area";
 import { CATEGORIES, keysOf, monthInWords, TIME_BANDS, VERIFICATION } from "../../services/reports";
 import { PlaceName } from "../common/PlaceName";
+import { type Collision, SEVERITY_WORDS } from "./collisions";
 import { FACILITY_TYPES } from "./facility-types";
 import type { MapFacility } from "./FacilityMarkers";
 import type { Street } from "./InfrastructureLayer";
@@ -16,7 +17,8 @@ export type Selected =
   | { kind: "square"; square: Square }
   | { kind: "group"; group: Hotspot; index: number }
   | { kind: "facility"; facility: PublicPlace }
-  | { kind: "street"; street: Street };
+  | { kind: "street"; street: Street }
+  | { kind: "collision"; collision: Collision };
 
 /** `words` are those of `squareInWords`. */
 export function SquareDetails({ square, words }: { square: Square; words: string }) {
@@ -120,5 +122,17 @@ export function SelectedDetails({ selected, facilities }: { selected: Selected; 
       );
     case "street":
       return <StreetDetails street={selected.street} />;
+    case "collision":
+      return (
+        <>
+          <p className="font-semibold">
+            {SEVERITY_WORDS[selected.collision.severity]} road collision, {selected.collision.year}
+          </p>
+          <p>
+            A past traffic collision with an injury, as the police recorded it. It is not about harassment, and it does
+            not say what will happen here.
+          </p>
+        </>
+      );
   }
 }

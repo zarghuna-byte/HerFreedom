@@ -39,7 +39,7 @@ type LayerProps = {
 };
 
 /** One layer of the map with all that it shows, as text. */
-function Layer({ name, toggle, children }: LayerProps) {
+export function Layer({ name, toggle, children }: LayerProps) {
   const id = useId();
   return (
     <section aria-labelledby={id} className="border-t border-rose pt-4">
@@ -68,7 +68,7 @@ type LoadedProps<Data> = {
 };
 
 /** Loading, failed or loaded. Neither of the first two may read as "there is nothing", or old data as the newest. */
-function Loaded<Data>({ query, what, toldAbove, children }: LoadedProps<Data>) {
+export function Loaded<Data>({ query, what, toldAbove, children }: LoadedProps<Data>) {
   const { data, error, dataUpdatedAt, errorUpdateCount, isFetching, refetch } = query;
   // What loads has no `role="status"` here: the line above the map already tells a screen reader.
   if (data === undefined) {

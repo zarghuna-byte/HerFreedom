@@ -7,6 +7,7 @@ import { useOpenEmergencyPanel } from "../../components/common/EmergencyPanel";
 import { Icon } from "../../components/common/Icon";
 import { LocationMessage } from "../../components/maps/LocationMessage";
 import { useLocation } from "../../hooks/useLocation";
+import { useAlertService } from "../../hooks/useAlertService";
 import { type Outcome, READ_MS } from "../../hooks/useOutcome";
 import { api, ApiError, isUnclear, timeLimit } from "../../services/api";
 import type { Point } from "../../services/area";
@@ -57,7 +58,7 @@ const unlessEnded = <T,>(request: Promise<T>) =>
     return null;
   });
 
-type Action = "ok" | "position" | "later" | "arrived" | "stop" | "link";
+type Action = "ok" | "position" | "later" | "arrived" | "cancel" | "stop" | "link";
 
 type ActiveTripProps = {
   accountId: string;
@@ -198,6 +199,18 @@ export function ActiveTrip({
     });
   }
 
+  /** Ends the trip without an arrival, for example when her plans change. */
+  function cancel() {
+    setPosition("not wanted");
+    onEnd();
+    run("cancel", NOT_ENDED, async (post) => {
+      const ended = await unlessEnded(post<{ id: string }>("/api/trips/cancel"));
+      if (ended) forgetPress(ended.id);
+      await show(null);
+      return "";
+    });
+  }
+
   function stopSharing() {
     keepPress(trip.id, "stop");
     setPosition("not wanted"); // a position that is found from now on is not sent
@@ -301,11 +314,14 @@ export function ActiveTrip({
             <Button variant="secondary" busy={isBusy("later")} onClick={addTime} className="grow">
               Add 15 minutes
             </Button>
+            <Button variant="quiet" busy={isBusy("cancel")} onClick={cancel} className="grow">
+              Cancel this trip
+            </Button>
           </div>
         )}
         <Outcome
           worked={[savedCheckIn(), whatWorked(results.later)]}
-          failures={[results.ok, results.position, results.later, results.arrived]}
+          failures={[results.ok, results.position, results.later, results.arrived, results.cancel]}
         />
         {addsPosition && !signedOut && (location.status !== "ok" || tooRough) && (
           <div className="mt-2">
@@ -323,7 +339,12 @@ export function ActiveTrip({
             {/* With large text there is no room beside the sign, and this goes under it. */}
             <div className="min-w-0 grow basis-48 wrap-anywhere">
               <p className="font-semibold">Your arrival time has passed</p>
-              <p>SheRoute has told nobody. If someone should know, tell them yourself.</p>
+              <p>
+                {trip.demo_notification?.status === "sent"
+                  ? "SheRoute sent one email to your contact, and does not know whether it was read. "
+                  : "SheRoute has told nobody. "}
+                If someone should know, tell them yourself.
+              </p>
             </div>
           </div>
         )}
@@ -379,7 +400,7 @@ export function ActiveTrip({
       />
 
       {(trip.notify_contact || trip.demo_notification) && (
-        <SimulatedAlert trip={trip} contact={contact} alertAt={arrival + ALERT_AFTER} now={now} />
+        <OverdueAlert trip={trip} contact={contact} alertAt={arrival + ALERT_AFTER} now={now} />
       )}
 
       <Reminders />
@@ -408,38 +429,47 @@ function Outcome({ worked, failures }: { worked: string[]; failures: (Result | u
   );
 }
 
-type SimulatedAlertProps = { trip: Trip; contact: Contact | undefined; alertAt: number; now: number };
+type OverdueAlertProps = { trip: Trip; contact: Contact | undefined; alertAt: number; now: number };
 
-/** Nothing here may read as if somebody had been told. */
-function SimulatedAlert({ trip: { demo_notification: recorded }, contact, alertAt, now }: SimulatedAlertProps) {
+/** What the server says about it, and nothing more: only "sent" means that an email went out. */
+function OverdueAlert({ trip: { demo_notification: recorded }, contact, alertAt, now }: OverdueAlertProps) {
+  const service = useAlertService();
+  const willSend = service?.email_configured && contact?.email;
   return (
     <Card as="section" aria-labelledby="alert-heading">
       <h2 id="alert-heading" className="text-xl">
-        Simulated alert
+        Overdue alert
       </h2>
       <div role="status" className="mt-2">
         {recorded ? (
           <>
             <p className="font-semibold">{recorded.message}</p>
             <p>
-              Recorded at {whenOf(recorded.recorded_at, now)}. This was only a demonstration. Nobody was contacted, and
-              nobody will be.
+              Recorded at {whenOf(recorded.recorded_at, now)}.{" "}
+              {recorded.status === "sent"
+                ? "SheRoute cannot see whether somebody has read it."
+                : recorded.status === "pending"
+                  ? "This page shows here when that has changed."
+                  : "Nobody was contacted. If someone should know, tell them yourself."}
             </p>
           </>
         ) : (
           <>
-            <p className="font-semibold">Simulated. Nobody is contacted.</p>
+            <p className="font-semibold">
+              {willSend ? (
+                <>
+                  Email to <span dir="auto">{contact.name}</span> if you are late
+                </>
+              ) : (
+                "Demo. Nobody is contacted."
+              )}
+            </p>
             <p>
               {alertAt > now
-                ? `If this trip is still open at ${whenOf(alertAt, now)}, this page will say that no message was sent`
-                : `The time for it was ${whenOf(alertAt, now)}. This page will soon say that no message was sent`}
-              {contact && (
-                <>
-                  {" "}
-                  to <span dir="auto">{contact.name}</span>
-                </>
-              )}
-              . “I'm OK” does not stop it. “Add 15 minutes” makes it later, and “I've arrived” ends it.
+                ? `If this trip is still open at ${whenOf(alertAt, now)}, `
+                : `The time for it was ${whenOf(alertAt, now)}. Soon `}
+              {willSend ? "SheRoute sends one email" : "this page will say that no message was sent"}. “I'm OK” does not
+              stop it. “Add 15 minutes” makes it later, and “I've arrived” or “Cancel this trip” ends it.
             </p>
           </>
         )}

@@ -15,6 +15,7 @@ const { Page } = vi.hoisted(() => ({
 }));
 vi.mock("../pages/LandingPage", () => ({ default: Page }));
 vi.mock("../pages/SafeRoute", () => ({ default: Page }));
+vi.mock("../pages/CommandCenter", () => ({ default: Page }));
 vi.mock("../pages/SharedTrip", () => ({ default: Page }));
 vi.mock("../pages/Settings", () => ({ default: Page }));
 
@@ -32,7 +33,6 @@ const MAIN_PAGES = [
 
 const names = (elements: HTMLElement[]) => elements.map((element) => element.textContent);
 const navigation = () => within(screen.getByRole("navigation", { name: "Main" }));
-const header = () => within(screen.getByRole("banner"));
 const pageLoads = () => screen.findByRole("heading", { level: 1 });
 
 async function tabThrough(user: UserEvent, count: number) {
@@ -88,10 +88,10 @@ test("on a phone, the bar has four pages, and More has the rest", async () => {
 
 test("choosing a page in More closes it and moves the focus to the new page", async () => {
   stubMe("guest");
-  const { user, router } = renderApp("/app/route", { width: "phone" });
+  const { user, router } = renderApp("/app", { width: "phone" });
   await pageLoads();
   const more = navigation().getByRole("button", { name: "More" });
-  expect(more.hasAttribute("aria-current")).toBe(false);
+  expect(more.getAttribute("aria-current")).toBe("true"); // the Dashboard is in there
   await user.click(more);
   await user.click(screen.getByRole("link", { name: "Settings & Privacy" }));
   await waitFor(() => expect(router.state.location.pathname).toBe("/app/settings"));
@@ -150,7 +150,7 @@ test("with the keyboard on a wide screen: skip link, pages, account, Emergency, 
   stubMe("guest");
   const { user } = renderApp("/app");
   await pageLoads();
-  await header().findByRole("link", { name: "Sign in" });
+  await screen.findByRole("link", { name: "Sign in" });
   expect(await tabThrough(user, 15)).toEqual([
     "Skip to main content",
     "SheRoute home page",
@@ -158,7 +158,7 @@ test("with the keyboard on a wide screen: skip link, pages, account, Emergency, 
     "Sign in",
     "Emergency",
     "Chat with Rumi",
-    "Try again",
+    "Something to do",
   ]);
 });
 
@@ -166,7 +166,7 @@ test("with the keyboard on a phone: skip link, account, Emergency, bar, Rumi, th
   stubMe("guest");
   const { user } = renderApp("/app", { width: "phone" });
   await pageLoads();
-  await header().findByRole("link", { name: "Sign in" });
+  await screen.findByRole("link", { name: "Sign in" });
   expect(await tabThrough(user, 11)).toEqual([
     "Skip to main content",
     "SheRoute home page",
@@ -178,7 +178,7 @@ test("with the keyboard on a phone: skip link, account, Emergency, bar, Rumi, th
     "Check-in",
     "More",
     "Chat with Rumi",
-    "Try again",
+    "Something to do",
   ]);
 });
 
@@ -189,7 +189,7 @@ test.each(["/app", "/"])("the skip link on %s jumps over the navigation", async 
   await user.tab();
   await user.keyboard("{Enter}");
   expect(document.activeElement).toBe(screen.getByRole("main"));
-  expect(await tabThrough(user, 1)).toEqual([path === "/" ? "Something to do" : "Try again"]);
+  expect(await tabThrough(user, 1)).toEqual(["Something to do"]);
 });
 
 test("the public pages link to the app and to signing in, without the app's navigation", async () => {
@@ -266,7 +266,7 @@ test("each time “Try again” of the account fails too, this is said", async (
   stubMe("offline");
   const { user } = renderApp("/app");
   await pageLoads();
-  const retry = await header().findByRole("button", { name: "Account not loaded. Try again" });
+  const retry = await screen.findByRole("button", { name: "Account not loaded. Try again" });
   const status = retry.nextElementSibling!;
   expect(status.getAttribute("role")).toBe("status");
   expect(status.textContent).toBe("");
@@ -294,7 +294,7 @@ test("“Try again” of the account keeps the focus while it asks, and gives it
   stubMe("offline");
   const { user } = renderApp("/app");
   await pageLoads();
-  const retry = await header().findByRole("button", { name: "Account not loaded. Try again" });
+  const retry = await screen.findByRole("button", { name: "Account not loaded. Try again" });
 
   let answer = holdAnswer();
   await user.click(retry);
@@ -307,7 +307,7 @@ test("“Try again” of the account keeps the focus while it asks, and gives it
   answer = holdAnswer();
   await user.click(retry);
   await answer(Response.json({ detail: { code: "sign_in_required", message: "Please sign in first." } }, { status: 401 }));
-  const link = await navigation().findByRole("link", { name: "Sign in" });
+  const link = await screen.findByRole("link", { name: "Sign in" });
   await waitFor(() => expect(document.activeElement).toBe(link));
 });
 
@@ -315,12 +315,12 @@ test("the link of the account does not take the focus from another place", async
   stubMe("offline");
   const { user } = renderApp("/app");
   await pageLoads();
-  const retry = await header().findByRole("button", { name: "Account not loaded. Try again" });
+  const retry = await screen.findByRole("button", { name: "Account not loaded. Try again" });
   stubMe({});
   await user.click(retry);
-  const other = within(screen.getByRole("main")).getByRole("button", { name: "Try again" });
+  const other = screen.getByRole("button", { name: "Something to do" });
   other.focus();
-  await navigation().findByRole("link", { name: "Signed in as Amina" });
+  await screen.findByRole("link", { name: "Signed in as Amina" });
   await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
   expect(document.activeElement).toBe(other);
 });

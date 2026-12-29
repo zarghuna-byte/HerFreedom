@@ -16,9 +16,9 @@ vi.mock("./pages/HarassmentIntelligence", async () => {
   await slow.harassment.arrived;
   return { default: () => <h1>Published harassment tables</h1> };
 });
-vi.mock("./pages/MobilityInsights", async () => {
+vi.mock("./pages/Insights", async () => {
   await slow.insights.arrived;
-  return { default: () => <h1>Published transport tables</h1> };
+  return { default: () => <h1>The research</h1> };
 });
 vi.mock("./pages/RiskIntelligence", () => ({
   default: () => {
@@ -39,20 +39,7 @@ const slow = vi.hoisted(() => {
   return { harassment: wait(), insights: wait() };
 });
 
-const PAGES = [
-  "/",
-  "/sign-in",
-  "/register",
-  "/app",
-  "/app/harassment",
-  "/app/women",
-  "/app/collisions",
-  "/app/uk-map",
-  "/app/risk",
-  "/app/insights",
-  "/app/rumi",
-  "/app/settings",
-];
+const PAGES = BROWSER_PAGES.filter(({ title }) => title !== "Page not found").map(({ path }) => path);
 
 test.each(PAGES)("%s has its own page and title", (path) => {
   const match = matchRoutes(routes, path)!.at(-1)!;
@@ -81,10 +68,10 @@ test("a new page changes the title and moves the focus to its heading", async ()
   expect(document.title).toBe("Settings & Privacy | SheRoute");
   expect(document.activeElement).toBe(document.body); // the first page leaves the focus alone
 
-  await user.click(screen.getByRole("link", { name: "UK Overview" }));
-  const heading = await screen.findByRole("heading", { name: "UK Mobility & Road Safety Overview" });
+  await user.click(screen.getByRole("link", { name: "Dashboard" }));
+  const heading = await screen.findByRole("heading", { name: "Welcome to SheRoute" });
   await waitFor(() => expect(document.activeElement).toBe(heading));
-  expect(document.title).toBe("UK Overview | SheRoute");
+  expect(document.title).toBe("Dashboard | SheRoute");
 });
 
 test("the focus also moves when the new page has another layout", async () => {
@@ -102,18 +89,18 @@ test.each(["/nowhere", "/app/nowhere"])("%s says that there is no such page and 
   expect(await screen.findByRole("heading", { level: 1, name: "Page not found" })).toBeDefined();
   expect(document.title).toBe("Page not found | SheRoute");
   const main = within(screen.getByRole("main"));
-  expect(main.getByRole("link", { name: "Open Command Center" }).getAttribute("href")).toBe("/app");
+  expect(main.getByRole("link", { name: "Open the Dashboard" }).getAttribute("href")).toBe("/app");
   expect(main.getByRole("link", { name: "Go to the home page" }).getAttribute("href")).toBe("/");
 });
 
 test("a crash in one page leaves the navigation and the emergency numbers working", async () => {
   stubMe("guest");
   vi.spyOn(console, "error").mockImplementation(() => {}); // React reports the crash
-  renderApp("/app/risk");
+  renderApp("/app/research/ml");
   expect(await screen.findByRole("heading", { level: 1, name: "This page did not load" })).toBeDefined();
   expect(screen.queryByText(/a bug in the page/)).toBeNull();
 
-  expect(screen.getByRole("link", { name: "UK Overview" })).toBeDefined();
+  expect(screen.getByRole("link", { name: "Dashboard" })).toBeDefined();
 });
 
 test("a crash in the layout itself still leaves the emergency numbers", async () => {
@@ -131,9 +118,9 @@ test("a crash in the layout itself still leaves the emergency numbers", async ()
 
 test("while the first page loads, the navigation and the Emergency button are already there", async () => {
   stubMe("guest");
-  renderApp("/app/harassment");
+  renderApp("/app/research/harassment");
   expect((await screen.findByRole("status")).textContent).toBe("Loading the page");
-  expect(screen.getByRole("link", { name: "UK Overview" })).toBeDefined();
+  expect(screen.getByRole("link", { name: "Dashboard" })).toBeDefined();
   expect(screen.getByRole("button", { name: "Emergency" })).toBeDefined();
   slow.harassment.arrive();
   expect(await screen.findByRole("heading", { name: "Published harassment tables" })).toBeDefined();
@@ -144,11 +131,11 @@ test("while the next page loads, the app says so and keeps the page before it", 
   stubMe("guest");
   const { user } = renderApp("/app/settings");
   await screen.findByRole("heading", { name: "A page" });
-  await user.click(screen.getByRole("link", { name: "Mobility Insights" }));
+  await user.click(screen.getByRole("link", { name: "Insights" }));
   expect((await screen.findByRole("status")).textContent).toBe("Loading the page");
   expect(screen.getByRole("heading", { name: "A page" })).toBeDefined();
   slow.insights.arrive();
-  expect(await screen.findByRole("heading", { name: "Published transport tables" })).toBeDefined();
+  expect(await screen.findByRole("heading", { name: "The research" })).toBeDefined();
   expect(screen.queryByRole("status")).toBeNull();
 });
 
@@ -162,18 +149,4 @@ test.each([
   const error = pageFileError(cause);
   expect(error).toMatchObject({ code: "offline", cause });
   expect((error as Error).message).toContain("Check your internet connection");
-});
-
-test("a retired Leeds route is no longer accessible in the UK research app", async () => {
-  stubMe("guest");
-  renderApp("/app/help");
-  expect(await screen.findByRole("heading", { level: 1, name: "Page not found" })).toBeDefined();
-  expect(screen.queryByText(/Leeds|Nearby Help/)).toBeNull();
-  expect(screen.getByRole("link", { name: "UK Overview" })).toBeDefined();
-});
-
-test("retired shared-trip links are no longer reachable", async () => {
-  stubMe("guest");
-  renderApp("/t/some-token");
-  expect(await screen.findByRole("heading", { name: "Page not found" })).toBeDefined();
 });

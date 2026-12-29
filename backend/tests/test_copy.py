@@ -49,7 +49,7 @@ def test_no_old_names_in_the_product_or_docs():
 
 
 def test_the_check_reads_the_real_files():
-    names = {str(file.relative_to(REPO_ROOT)) for file in files_under(PRODUCT + DOCS)}
+    names = {file.relative_to(REPO_ROOT).as_posix() for file in files_under(PRODUCT + DOCS)}
     assert {
         "backend/main.py",
         "frontend/src/App.tsx",

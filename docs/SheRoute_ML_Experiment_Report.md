@@ -102,7 +102,7 @@ Risk Intelligence loads saved metrics and filtered collision rows through the ba
 - Fatal-class precision is 6.2%; wrong severity labels can be serious. Do not use this model for decisions.
 - K-Means imposes round, distance-based partitions that ignore roads and barriers. Isolation Forest has no labelled anomaly ground truth and contamination fixes the flagged share.
 - Collision data say nothing about harassment, gender-based violence, or women's personal safety. Correlation and clustering do not prove causation or danger.
-- Existing Peshawar community reports and facilities are separate data products and must not be merged with STATS19.
+- Leeds community reports and facilities are separate data products and must not be merged with STATS19.
 
 ## 14. Reproducibility and implementation instructions
 

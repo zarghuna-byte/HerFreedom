@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints
 
+from backend.schemas.accounts import Email
 from backend.schemas.common import Point
 
 TripStatus = Literal["active", "overdue", "completed", "closed"]
@@ -16,6 +17,7 @@ TripStatus = Literal["active", "overdue", "completed", "closed"]
 class ContactIn(BaseModel):
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
     phone: str | None = None  # as she types it
+    email: Email | None = None
 
 
 class ContactOut(BaseModel):
@@ -24,6 +26,7 @@ class ContactOut(BaseModel):
     id: str
     name: str
     phone: str | None  # E.164
+    email: str | None = None
 
 
 # Trips: what the user sends
@@ -67,6 +70,14 @@ class DemoNotificationOut(BaseModel):
 
     message: str
     recorded_at: datetime
+    status: Literal["not_sent", "pending", "sent", "failed"] = "not_sent"
+
+
+class AlertService(BaseModel):
+    """Whether this server can really send an overdue email."""
+
+    email_configured: bool
+    plain: str
 
 
 class TripOut(BaseModel):

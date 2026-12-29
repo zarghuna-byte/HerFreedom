@@ -17,6 +17,7 @@ import { usePersonNumber } from "../../hooks/forOnePerson";
 import { useBackToClose } from "../../hooks/useBackToClose";
 import { api, type ApiError } from "../../services/api";
 import type { components } from "../../services/api-types";
+import { routeOnScreen } from "./route-facts";
 
 type ChatReply = components["schemas"]["ChatReply"];
 
@@ -116,7 +117,8 @@ export function RumiProvider({ children }: { children: ReactNode }) {
       GIVE_UP_AFTER_MS,
     );
     try {
-      const body = { message: question, page };
+      const route = routeOnScreen();
+      const body = { message: question, page, ...(route && { route }) };
       const reply = await api.post<ChatReply>("/api/chatbot/message", body, { signal: controller.signal });
       if (!isCurrent()) return;
       changeLast(({ state }) => ({ question, state: "answered", reply, isLate: state === "slow" }));

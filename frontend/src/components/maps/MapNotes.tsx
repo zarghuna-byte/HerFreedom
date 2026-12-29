@@ -7,9 +7,11 @@ const TILE_HOST = new URL(TILE_URL).host;
 const LINK = "font-semibold underline decoration-berry underline-offset-4";
 
 /** The lines under a map. `MapSlot` also uses them, to keep their place free, so nothing here needs Leaflet. */
-export function MapNotes({ hintId }: { hintId?: string }) {
+export function MapNotes({ hintId, compact = false }: { hintId?: string; compact?: boolean }) {
   return (
-    <div className="mt-2 space-y-1 text-sm">
+    <div
+      className={`mt-2 space-y-1 text-sm ${compact ? "relative lg:mt-1 lg:flex lg:flex-wrap lg:gap-x-4 lg:space-y-0 lg:text-xs" : ""}`}
+    >
       <p id={hintId}>
         <span className="hidden pointer-coarse:inline">Move the map with two fingers.</span>
         <span className="pointer-coarse:hidden">Drag the map to move it, or use the arrow keys and + or - on it.</span>

@@ -79,7 +79,7 @@ export const routes: RouteObject[] = [
             children: [
               page(
                 "/",
-                { title: "SheRoute: UK women’s safety and mobility intelligence" },
+                { title: "SheRoute: Compare journeys in Leeds and decide for yourself" },
                 () => import("./pages/LandingPage"),
               ),
             ],
@@ -99,17 +99,25 @@ export const routes: RouteObject[] = [
       {
         Component: AppLayout,
         children: [
+          // These two bring their own width, so that the map can fill the window.
+          {
+            ...inLayout,
+            children: [
+              page("/app/map", { title: "Safety Map" }, () => import("./pages/SafetyMap")),
+              page("/app/route", { title: "SafeRoute" }, () => import("./pages/SafeRoute")),
+            ],
+          },
           {
             ...inLayout,
             Component: PageBody,
             children: [
               page("/app", { title: "Dashboard" }, () => import("./pages/CommandCenter")),
-              page("/app/route", { title: "SafeRoute" }, () => import("./pages/SafeRoute")),
-              page("/app/map", { title: "Safety Map" }, () => import("./pages/SafetyMap")),
               page("/app/help", { title: "Nearby Help" }, () => import("./pages/NearbyHelp")),
               page("/app/check-in", { title: "Safety Check-in" }, () => import("./pages/SafetyCheckIn")),
               page("/app/reports", { title: "Community Reports" }, () => import("./pages/CommunityReports")),
-              page("/app/insights", { title: "Insights" }, () => import("./pages/MobilityInsights")),
+              page("/app/insights", { title: "Insights" }, () => import("./pages/Insights")),
+              page("/app/insights/reports", { title: "Reports in numbers" }, () => import("./pages/ReportsInsights")),
+              page("/app/insights/transport", { title: "Transport Research" }, () => import("./pages/MobilityInsights")),
               page("/app/rumi", { title: "Rumi Assistant" }, () => import("./pages/RumiAssistant")),
               page("/app/research/ml", { title: "ML Research" }, () => import("./pages/RiskIntelligence")),
               page("/app/research/women", { title: "Women’s Road Safety Research" }, () => import("./pages/WomensRoadSafety")),

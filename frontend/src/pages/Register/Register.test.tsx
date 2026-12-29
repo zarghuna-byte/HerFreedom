@@ -22,7 +22,7 @@ test("before the form, the page says what works without an account and what this
   expect(before).toMatch(/without an account/);
   for (const needsOne of ["Safety Check-in", "trusted contacts", "route history"]) expect(before).toContain(needsOne);
   expect(before).toContain(
-    "SheRoute sends no email, so it does not confirm your address, and a forgotten password cannot be reset in this version.",
+    "SheRoute sends no email to you, so it does not confirm your address, and a forgotten password cannot be reset in this version.",
   );
   expect(within(main).getByRole("link", { name: "Go on without an account" }).getAttribute("href")).toBe("/app");
   expect(within(main).getByRole("link", { name: /What SheRoute stores/ }).getAttribute("href")).toBe(

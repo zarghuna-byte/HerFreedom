@@ -1,7 +1,7 @@
 """Settings, read from environment variables and the .env file."""
 
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
@@ -29,6 +29,14 @@ class Settings(BaseSettings):
     ]
     # Goes into the Content-Security-Policy header, so only a scheme and host are allowed.
     tile_host: str = Field("https://tile.openstreetmap.org", pattern=r"^https?://[A-Za-z0-9.*:-]+$")
+
+    # Optional. Without a host and a sender, SheRoute sends nothing, and says so.
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_username: str = Field("", repr=False)
+    smtp_password: str = Field("", repr=False)
+    smtp_from: str = ""
+    smtp_security: Literal["starttls", "tls", "none"] = "starttls"
 
     @field_validator("data_dir")
     @classmethod

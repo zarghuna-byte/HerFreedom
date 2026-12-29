@@ -13,6 +13,10 @@ export type Segment = Schemas["RouteSegment"];
 export type Mode = Question["mode"];
 export type Preference = Question["preference"];
 
+export type Priorities = NonNullable<Question["priorities"]>;
+export type Factor = keyof Priorities;
+export type Ranked = NonNullable<Answer["ranking"]>["options"][number];
+
 export type End = "origin" | "destination";
 
 export const END_LABELS: Record<End, string> = { origin: "Start", destination: "Destination" };
@@ -54,9 +58,7 @@ export function EndSign({ end }: { end: End }) {
 }
 
 const HELPFUL_PLACES = "hospitals, clinics, police stations and transport stops";
-// The reason is the same sentence as `NO_EXPOSURE_DATA` in the backend, and a test compares them.
-const NO_EXPOSURE_DATA =
-  "Historical collision records are unavailable for this area, so this route preference cannot be compared.";
+const FEWER_COLLISIONS = "Looks for streets with fewer past road collisions. It can be longer. It is not a safety score.";
 
 type PreferenceText = {
   /** The word that the API uses in its sentences. */
@@ -80,12 +82,12 @@ export const PREFERENCES: Record<Preference, PreferenceText> = {
     },
   },
   shortest: {
-    label: "Shortest",
+    label: "Quickest",
     hint: { walk: "The shortest way on the map.", drive: "The shortest way on the map." },
     looksFor: { walk: "the shortest way on the map", drive: "the shortest way on the map" },
   },
   infrastructure: {
-    label: "Infrastructure",
+    label: "More infrastructure",
     hint: {
       walk: `Looks for more mapped walkways, and more ${HELPFUL_PLACES} close by. It can be longer.`,
       drive: `Looks for more ${HELPFUL_PLACES} close by. It can be longer.`,
@@ -96,14 +98,11 @@ export const PREFERENCES: Record<Preference, PreferenceText> = {
     },
   },
   lower_exposure: {
-    label: "Lower exposure",
-    hint: {
-      walk: `Looks for fewer police-recorded road collisions within 50 m of the route in the 2021–2025 Leeds dataset. This is historical road-collision evidence, not a personal safety score. ${NO_EXPOSURE_DATA}`,
-      drive: `Looks for fewer police-recorded road collisions within 50 m of the route in the 2021–2025 Leeds dataset. This is historical road-collision evidence, not a personal safety score. ${NO_EXPOSURE_DATA}`,
-    },
+    label: "Fewer past collisions",
+    hint: { walk: FEWER_COLLISIONS, drive: FEWER_COLLISIONS },
     looksFor: {
-      walk: "fewer police-recorded road collisions within 50 m in the 2021–2025 Leeds dataset, when those records are available",
-      drive: "fewer police-recorded road collisions within 50 m in the 2021–2025 Leeds dataset, when those records are available",
+      walk: "streets with fewer road collisions in the police records, even when that way is longer",
+      drive: "streets with fewer road collisions in the police records, even when that way is longer",
     },
   },
 };
@@ -140,4 +139,61 @@ export function duration(seconds: number): string {
   const minutes = Math.max(1, Math.round(seconds / 60));
   const hours = Math.floor(minutes / 60);
   return hours ? `${hours} h${minutes % 60 ? ` ${minutes % 60} min` : ""}` : `${minutes} min`;
+}
+
+/** What she can give a weight, in the order of the form. */
+export const FACTORS: Record<Factor, { label: string; hint: Record<Mode, string> }> = {
+  time: { label: "Travel time", hint: { walk: "How long the way takes.", drive: "How long it takes, without traffic." } },
+  collisions: {
+    label: "Fewer past road collisions",
+    hint: {
+      walk: "Injury collisions that the police recorded near the route. About traffic, not harassment.",
+      drive: "Injury collisions that the police recorded near the route. About traffic, not harassment.",
+    },
+  },
+  infrastructure: {
+    label: "Mapped infrastructure",
+    hint: {
+      walk: "How much of the way has a walkway on the map.",
+      drive: "How much of the way is near a mapped hospital, clinic, police station or stop.",
+    },
+  },
+  community: {
+    label: "Community reports",
+    hint: {
+      walk: "Verified reports in the areas on the way. They count only when there are enough of them.",
+      drive: "Verified reports in the areas on the way. They count only when there are enough of them.",
+    },
+  },
+};
+export const FACTOR_KEYS = Object.keys(FACTORS) as Factor[];
+export const WEIGHTS = ["Not used", "A little", "Matters", "Matters most"];
+
+export const PRESETS: Record<Preference, { label: string; priorities: Priorities }> = {
+  balanced: { label: "Balanced", priorities: { time: 2, collisions: 2, infrastructure: 2, community: 0 } },
+  shortest: { label: "Quickest", priorities: { time: 3, collisions: 0, infrastructure: 0, community: 0 } },
+  lower_exposure: {
+    label: "Fewer past collisions",
+    priorities: { time: 1, collisions: 3, infrastructure: 1, community: 0 },
+  },
+  infrastructure: {
+    label: "More infrastructure",
+    priorities: { time: 1, collisions: 1, infrastructure: 3, community: 0 },
+  },
+};
+export const PRESET_KEYS = Object.keys(PRESETS) as Preference[];
+
+const isSame = (one: Priorities, other: Priorities) => FACTOR_KEYS.every((key) => one[key] === other[key]);
+export const presetOf = (priorities: Priorities) =>
+  PRESET_KEYS.find((key) => isSame(PRESETS[key].priorities, priorities)) ?? null;
+
+/** The word for her list of recent routes. Weights of her own count as the preset of what matters most to her. */
+export function preferenceOf(priorities: Priorities): Preference {
+  const preset = presetOf(priorities);
+  if (preset) return preset;
+  const { time, collisions, infrastructure } = priorities;
+  const most = Math.max(time, collisions, infrastructure);
+  const first = [time, collisions, infrastructure].filter((weight) => weight === most);
+  if (first.length > 1) return "balanced";
+  return most === time ? "shortest" : most === collisions ? "lower_exposure" : "infrastructure";
 }

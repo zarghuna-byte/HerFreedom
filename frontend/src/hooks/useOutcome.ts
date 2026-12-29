@@ -3,7 +3,7 @@ import { useEffect, useRef } from "react";
 import type { ApiError } from "../services/api";
 
 /** A button whose failure must reach her, also when she has left its page. `NotDoneNotice` has the words for it. */
-export type Press = "stop" | "arrived" | "link" | "delete" | "sign out" | "start" | "ok" | "later" | "position";
+export type Press = "stop" | "arrived" | "cancel" | "link" | "delete" | "sign out" | "start" | "ok" | "later" | "position";
 
 /** How a press went. Without an `error` it has worked. */
 export type Outcome = {

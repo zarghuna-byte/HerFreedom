@@ -97,31 +97,31 @@ export const MANY = guestSummary(36, MONTHS);
 export const TRIP: OpenTrip = {
   id: "trip-1",
   destination_name: "Saddar",
-  expected_arrival: "2026-12-25T13:30:00Z", // 18:30 in Leeds
+  expected_arrival: "2026-12-25T18:30:00Z", // 18:30 in Leeds
   status: "active",
   late: false,
 };
 
 export const ROUTES: RecentRoute[] = [
   {
-    origin: { lat: 34.002, lon: 71.54 },
-    destination: { lat: 34.0, lon: 71.49 },
+    origin: { lat: 53.802, lon: -1.51 },
+    destination: { lat: 53.8, lon: -1.56 },
     origin_name: "Saddar",
     destination_name: "یونیورسٹی ٹاؤن",
     mode: "walk",
     preference: "infrastructure",
     option_count: 3,
-    compared_at: "2026-12-24T14:10:00Z",
+    compared_at: "2026-12-24T19:10:00Z",
   },
   {
-    origin: { lat: 34.01, lon: 71.55 },
-    destination: { lat: 34.004, lon: 71.504 },
+    origin: { lat: 53.81, lon: -1.50 },
+    destination: { lat: 53.804, lon: -1.546 },
     origin_name: null,
     destination_name: "City Hospital",
     mode: "drive",
     preference: "shortest",
     option_count: 1,
-    compared_at: "2026-12-25T10:00:00Z",
+    compared_at: "2026-12-25T15:00:00Z",
   },
 ];
 

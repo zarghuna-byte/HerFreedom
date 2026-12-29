@@ -54,8 +54,8 @@ export function RecentRoutes({ routes, options }: { routes: Route[] | null; opti
   );
 }
 
-/** Plain text, because SafeRoute cannot be opened with places that are filled in. */
-function RecentRoute({ origin_name, destination_name, mode, preference, option_count, compared_at }: Route) {
+function RecentRoute(route: Route) {
+  const { origin, destination, origin_name, destination_name, mode, preference, option_count, compared_at } = route;
   return (
     <>
       <p className="font-semibold">
@@ -64,7 +64,14 @@ function RecentRoute({ origin_name, destination_name, mode, preference, option_c
       <p className="text-sm">
         {mode === "walk" ? "Walk" : "Drive"}, {PREFERENCES[preference].label}. {option_count} route{" "}
         {option_count === 1 ? "option" : "options"}. Compared at {whenOf(compared_at, serverNow())}.
-      </p>
+      </p>{" "}
+      <Link
+        to="/app/route"
+        state={{ origin: { ...origin, name: origin_name }, destination: { ...destination, name: destination_name } }}
+        className={`${buttonClass("quiet")} -ml-4`}
+      >
+        Compare again <span className="sr-only">to {destination_name ?? "a point without a name"}</span>
+      </Link>
     </>
   );
 }

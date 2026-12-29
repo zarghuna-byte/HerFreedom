@@ -3,7 +3,7 @@
 from fastapi import APIRouter
 
 from backend.api.geo_deps import Facilities
-from backend.schemas.facilities import EmergencyContact, FacilityOut, NearbySearch
+from backend.schemas.facilities import EmergencyContact, FacilityOut, NearbySearch, SupportDirectory
 from backend.services import facility_service
 
 router = APIRouter(prefix="/api")
@@ -18,6 +18,11 @@ def nearby(service: Facilities, search: NearbySearch) -> list[FacilityOut]:
 @router.get("/facilities/{facility_id}")
 def facility(service: Facilities, facility_id: str) -> FacilityOut:
     return service.facility(facility_id)
+
+
+@router.get("/support-directory")
+async def support_directory() -> SupportDirectory:
+    return facility_service.support_directory()
 
 
 @router.get("/emergency-contacts")

@@ -18,6 +18,7 @@ from sklearn.ensemble import IsolationForest
 from sklearn.metrics import balanced_accuracy_score, confusion_matrix, precision_recall_fscore_support
 
 from backend.config import REPO_ROOT
+from backend.ml.casualty_analysis import save_casualty_summary
 from backend.ml.clean import TARGET, load_clean
 from backend.ml.download import download
 from backend.ml.labels import (
@@ -147,6 +148,7 @@ def run(data_dir: Path = REPO_ROOT / "data", models_dir: Path = MODELS_DIR) -> N
     explorer_part = explorer_file.with_name(explorer_file.name + ".part")
     explored.to_parquet(explorer_part, index=False, compression="zstd")
     explorer_part.replace(explorer_file)
+    save_casualty_summary(data_dir)
     file = data_dir / RESULTS_FILE
     file.parent.mkdir(parents=True, exist_ok=True)
     # Written under another name first, so the app never reads half a file.

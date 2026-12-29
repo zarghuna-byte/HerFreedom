@@ -27,13 +27,13 @@ from backend.services import auth_service, housekeeping, report_service
 from backend.services.report_service import SENSITIVE, public_reports
 from backend.tests.conftest import free_port, running_server, server_command
 
-# The clock fixture says 15 January 2026, 12:00 in Peshawar.
-HERE = {"lat": 34.01234, "lon": 71.55678}
-CELL = {"lat": 34.01125, "lon": 71.55625}
-NEXT_CELL = {"lat": 34.01234, "lon": 71.55978}
+# The clock fixture says 15 January 2026, 07:00 in Leeds.
+HERE = {"lat": 53.81234, "lon": -1.49322}
+CELL = {"lat": 53.81125, "lon": -1.49375}
+NEXT_CELL = {"lat": 53.81234, "lon": -1.49022}
 HOME = "192.0.2.1"  # one internet connection that several people share
-FEBRUARY = datetime(2026, 1, 31, 19, 0, tzinfo=UTC)  # the first moment of February in Peshawar
-MARCH = datetime(2026, 2, 28, 19, 0, tzinfo=UTC)
+FEBRUARY = datetime(2026, 2, 1, 0, 0, tzinfo=UTC)  # the first moment of February in Leeds
+MARCH = datetime(2026, 3, 1, 0, 0, tzinfo=UTC)
 PASSWORD = "a long test password"
 PUBLIC_KEYS = {"id", "category", "cell", "month", "time_band", "verification"}
 
@@ -198,8 +198,8 @@ def test_the_database_does_not_number_the_rows_by_arrival(send, db):
         db.connection().exec_driver_sql("select rowid from reports")
 
 
-def test_the_day_of_sending_is_the_day_in_peshawar(send, rows, clock):
-    clock.now = datetime(2026, 1, 15, 19, 30, tzinfo=UTC)
+def test_the_day_of_sending_is_the_day_in_leeds(send, rows, clock):
+    clock.now = datetime(2026, 1, 16, 0, 30, tzinfo=UTC)
     send()
     assert rows()[0].submitted_on == date(2026, 1, 16)
 
@@ -232,7 +232,7 @@ def test_a_time_band_can_be_given_instead_of_a_time(send, rows, band):
         {"time": None, "time_band": "noon"},
         {"category": "gossip"},
         {"point": None},
-        {"point": {"lat": 34.01}},
+        {"point": {"lat": 53.81}},
         {"happened_on": None},
         {"happened_on": "2026-02-30"},
         {"description": "x" * 1001},
@@ -269,14 +269,14 @@ def test_marks_that_cannot_be_shown_do_not_stop_a_report(send, rows, field, sent
     "point",
     [
         {"lat": 33.6844, "lon": 73.0479},  # Islamabad
-        {"lat": 71.55, "lon": 34.01},
-        {"lat": 34.0701, "lon": 71.55},
-        {"lat": float("nan"), "lon": 71.55},
-        {"lat": float("inf"), "lon": 71.55},
+        {"lat": -1.50, "lon": 53.81},
+        {"lat": 53.8801, "lon": -1.50},
+        {"lat": float("nan"), "lon": -1.50},
+        {"lat": float("inf"), "lon": -1.50},
     ],
 )
-def test_points_outside_peshawar_are_refused(send, rows, point):
-    assert "Peshawar" in assert_refused(send(point=point), "outside_area")
+def test_points_outside_leeds_are_refused(send, rows, point):
+    assert "Leeds" in assert_refused(send(point=point), "outside_area")
     assert rows() == []
 
 
@@ -294,8 +294,8 @@ def test_points_outside_peshawar_are_refused(send, rows, point):
         ("9999-12-31", {"time": "23:59"}, False),
     ],
 )
-def test_the_future_is_judged_in_peshawar(send, rows, clock, happened_on, when, accepted):
-    clock.now = datetime(2026, 1, 15, 19, 30, tzinfo=UTC)  # 16 January, 00:30 in Peshawar
+def test_the_future_is_judged_in_leeds(send, rows, clock, happened_on, when, accepted):
+    clock.now = datetime(2026, 1, 16, 0, 30, tzinfo=UTC)  # 16 January, 00:30 in Leeds
     response = send(**{"time": None, "happened_on": happened_on} | when)
     if accepted:
         assert response.status_code == 201
@@ -374,7 +374,7 @@ def everything_in(database: Path) -> Iterator[tuple[str, object]]:
 def test_a_report_sent_while_signed_in_leaves_no_trace_of_the_person(tmp_path):
     port = free_port()
     base = f"http://127.0.0.1:{port}"
-    today = datetime.now(report_service.KARACHI).date()
+    today = datetime.now(report_service.UK_TIME).date()
     account = {"email": "amina@example.org", "password": PASSWORD, "display_name": "Amina"}
     report = body(category="street_harassment", description="A made-up text", time="14:37:41")
 
@@ -399,7 +399,7 @@ def test_a_report_sent_while_signed_in_leaves_no_trace_of_the_person(tmp_path):
     assert ("reports", "A made-up text") in saved
     token = cookie.partition("=")[2]
     who = [user["id"], user["email"], "Amina", token, sha256(token.encode()).hexdigest()]
-    exact = ["127.0.0.1", "34.01234", "71.55678", "14:37"]
+    exact = ["127.0.0.1", "53.81234", "-1.49322", "14:37"]
     accounts = {"users", "user_sessions"}
     assert [(t, v) for t, v in saved for word in who if t not in accounts and word in str(v)] == []
     assert [(t, v) for t, v in saved for word in exact if word in str(v)] == []
@@ -546,9 +546,9 @@ def test_only_the_last_hour_counts(send, rows, monkeypatch):
 
 def test_the_limit_keeps_no_address_and_forgets_its_salt_each_day(app, send, clock):
     send(HOME, description="One")
-    clock.now += timedelta(hours=11, minutes=59)
+    clock.now += timedelta(hours=16, minutes=59)
     send(HOME, description="Two")
-    clock.now += timedelta(minutes=1)  # midnight in Peshawar
+    clock.now += timedelta(minutes=1)  # midnight in Leeds
     send(HOME, description="Three")
     keys = list(app.state.report_limit._limiter._hits)
     assert len(keys) == 2
@@ -619,7 +619,7 @@ def test_a_duplicate_gets_the_same_reply_and_is_not_stored(send, rows, texts):
     first = send(**texts)
     # Another point of the same cell, another time of the same part of the day, spaces around the text.
     again = send(
-        **{key: f" {text}\n" for key, text in texts.items()}, point={"lat": 34.0101, "lon": 71.5551}, time="12:00"
+        **{key: f" {text}\n" for key, text in texts.items()}, point={"lat": 53.8101, "lon": -1.4949}, time="12:00"
     )
     assert (again.status_code, again.content) == (first.status_code, first.content)
     assert again.headers == first.headers
@@ -979,7 +979,7 @@ def test_other_features_can_say_which_day_it_is(add, client, db, monkeypatch):
     db.rollback()
     assert public_reports(db, today=date(2026, 1, 31)) == []
     assert len(public_reports(db, today=date(2026, 2, 1))) == 3
-    # Without a day it is today in Peshawar.
+    # Without a day it is today in Leeds.
     monkeypatch.setattr(report_service, "get_now", lambda: FEBRUARY - timedelta(seconds=1))
     assert public_reports(db) == []
     monkeypatch.setattr(report_service, "get_now", lambda: FEBRUARY)
@@ -1108,7 +1108,7 @@ def test_the_queue_refuses_wrong_paging(moderator, params):
 )
 def test_decisions(add, decide, client, rows, clock, action, status, verification):
     report_id = add(None)
-    clock.now = datetime(2026, 1, 20, 20, 0, tzinfo=UTC)
+    clock.now = datetime(2026, 1, 21, 1, 0, tzinfo=UTC)
     reply = decide(report_id, action)
     assert reply.status_code == 200
     expected = {"status": status, "verification": verification, "moderated_on": "2026-01-21", "public_from": None}

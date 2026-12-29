@@ -5,6 +5,7 @@ import { Button } from "../../components/common/Button";
 import { Card } from "../../components/common/Card";
 import { Field } from "../../components/common/Field";
 import { PlaceSearch } from "../../components/maps/PlaceSearch";
+import { useAlertService } from "../../hooks/useAlertService";
 import type { Outcome } from "../../hooks/useOutcome";
 import { serverNow } from "../../services/clock";
 import { dayOf, duration, nextTime, timeOf } from "../../services/uk-time";
@@ -37,6 +38,8 @@ export function StartForm({
   onOutcome,
 }: StartFormProps) {
   const { destination, arrival } = draft;
+  const alertService = useAlertService();
+  const sendsEmail = alertService?.email_configured ?? false;
   const [tried, setTried] = useState(false);
   const { run, results, isBusy } = useActions<"start">(onOutcome);
   const place = useRef<HTMLInputElement>(null);
@@ -128,10 +131,10 @@ export function StartForm({
             as="select"
             ref={contactField}
             label="Trusted contact (optional)"
-            hint="SheRoute never contacts this person. The number is filled in when you send your link yourself."
+            hint="The number is filled in when you send your link yourself."
             value={contact?.id ?? ""}
             onChange={({ target }) => onChange({ contactId: target.value })}
-            error={needsContact && "Choose a contact, or turn the simulated alert off."}
+            error={needsContact && "Choose a contact, or turn the overdue alert off."}
           >
             <option value="">Nobody</option>
             {contacts.map(({ id, name }) => (
@@ -196,16 +199,25 @@ export function StartForm({
           <Field
             ref={alertField}
             type="checkbox"
-            label="Simulated alert"
+            label={sendsEmail ? "Email my contact if I am 15 minutes late" : "Overdue alert (demo)"}
             hint={
-              <>
-                <strong>Simulated. Nobody is contacted.</strong> It only shows what could happen in a real alert: 15
-                minutes after your arrival time, this page says that no message was sent.
-              </>
+              sendsEmail ? (
+                <>
+                  One email with your name, your destination and your arrival time. {alertService!.plain}
+                  {contact && !contact.email && (
+                    <strong> {contact.name} has no email address yet, so nothing would be sent.</strong>
+                  )}
+                </>
+              ) : (
+                <>
+                  <strong>Nobody is contacted.</strong>{" "}
+                  {alertService?.plain ?? "It only records on this page that you are late."}
+                </>
+              )
             }
             checked={draft.simulatedAlert}
             onChange={({ target: { checked } }) => onChange({ simulatedAlert: checked })}
-            error={needsContact && !contacts?.length && "The simulated alert needs a contact. Turn it off, or add one."}
+            error={needsContact && !contacts?.length && "The overdue alert needs a contact. Turn it off, or add one."}
           />
         </fieldset>
 
@@ -233,8 +245,8 @@ export function Intro() {
   return (
     <p>
       Say where you are going and when you expect to arrive. When that time has passed, SheRoute shows you a text at
-      the top of the page, without a sound. SheRoute never contacts anyone: you share your trip yourself, from your own
-      phone.
+      the top of the page, without a sound. You share your trip yourself, from your own phone. Nobody at SheRoute
+      watches it.
     </p>
   );
 }
@@ -253,7 +265,7 @@ export function Reminders() {
     <p className="rounded-control bg-amber-soft px-4 py-3 text-amber">
       The reminder is a text at the top of the page, without a sound. You see it only while you look at SheRoute in this
       tab: not in another app, and not on a locked phone. When you load SheRoute again or sign in again, open this page
-      first. SheRoute never contacts anyone.
+      first. SheRoute is not an emergency service.
     </p>
   );
 }

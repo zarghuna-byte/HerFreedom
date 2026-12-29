@@ -68,7 +68,7 @@ function stubStudy(first: Reply) {
 /** Opens the page and waits for the results. */
 async function openPage(study: Study = STUDY) {
   stubStudy(ok(study));
-  const app = renderApp("/app/risk");
+  const app = renderApp("/app/research/ml");
   await screen.findByRole("heading", { level: 2, name: "What this study cannot do" }, { timeout: 5000 });
   return app;
 }
@@ -94,7 +94,7 @@ test.each<[string, Reply, RegExp]>([
   ["an answer that is not ours", () => new Response("<html>", { status: 502 }), /did not answer as expected/],
 ])("the banner is there when the page is %s", async (_, reply, sign) => {
   stubStudy(reply);
-  renderApp("/app/risk");
+  renderApp("/app/research/ml");
   expect(await screen.findByText(sign, {}, { timeout: 5000 })).toBeDefined();
   expect(screen.getByRole("heading", { level: 1, name: "ML Intelligence" })).toBeDefined();
   expect(banner().textContent).toBe(LABEL);
@@ -129,7 +129,7 @@ test("each table says where and when, also for a reader who jumps to it", async 
 
 test("without results the page says how to make them, and shows them after another try", async () => {
   const server = stubStudy(missing);
-  const { user } = renderApp("/app/risk");
+  const { user } = renderApp("/app/research/ml");
   expect(await screen.findByRole("heading", { level: 2, name: "How to make the results" })).toBeDefined();
   expect(within(main()).getByText("make ml")).toBeDefined();
 
@@ -142,7 +142,7 @@ test("without results the page says how to make them, and shows them after anoth
 
 test.each(WAYS_TO_LOAD_AGAIN)("the focus goes to the heading of the page when %s", async (_, loadAgain) => {
   const server = stubStudy(offline);
-  renderApp("/app/risk");
+  renderApp("/app/research/ml");
   const button = await screen.findByRole("button", { name: "Try again" });
   let finish!: (response: Response) => void;
   server.answerWith(() => new Promise((resolve) => (finish = resolve)));
@@ -157,7 +157,7 @@ test.each(WAYS_TO_LOAD_AGAIN)("the focus goes to the heading of the page when %s
 
 test("with no connection there is no setup help, only another try", async () => {
   stubStudy(offline);
-  renderApp("/app/risk");
+  renderApp("/app/research/ml");
   expect(await screen.findByRole("button", { name: "Try again" })).toBeDefined();
   expect(screen.queryByText("make ml")).toBeNull();
 });
@@ -219,7 +219,7 @@ test("the Leeds collision map exposes its year and cluster filters", async () =>
   await openAllTables();
   const page = main().cloneNode(true) as HTMLElement;
   page.querySelector('[role="note"]')!.remove();
-  expect(page.outerHTML).not.toMatch(/leeds/i); // the names of controls and titles count too
+  expect(page.outerHTML).not.toMatch(/peshawar/i); // the names of controls and titles count too
   expect(within(main()).getByRole("combobox", { name: "Year" })).toBeDefined();
   expect(within(main()).getByRole("combobox", { name: "K-Means group" })).toBeDefined();
   expect(within(main()).queryByRole("button", { name: /location/i })).toBeNull();

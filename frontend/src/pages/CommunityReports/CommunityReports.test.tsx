@@ -20,17 +20,17 @@ const SADDAR = {
   name: "Saddar",
   name_en: null,
   name_ur: null,
-  lat: 34.00217,
-  lon: 71.54093,
+  lat: 53.80217,
+  lon: -1.50907,
   near_area: "Cantonment",
   near_place: null,
 };
-const SADDAR_CELL = { lat: 34.00125, lon: 71.54125 };
+const SADDAR_CELL = { lat: 53.80125, lon: -1.50875 };
 
 const publicReport = (id: string, values: Partial<PublicReport> = {}): PublicReport => ({
   id,
   category: "poor_lighting",
-  cell: { lat: 34.01125, lon: 71.55625 },
+  cell: { lat: 53.81125, lon: -1.49375 },
   month: "2026-11",
   time_band: "evening",
   verification: "unverified",
@@ -132,7 +132,7 @@ test("a report without an account holds the centre of the cell, not the point sh
   const { choose, description, fetchMock, map, press, router, sent, setDay, supporting, user } = await openPage();
   const historyBefore = window.history.length;
   await choose("Poor lighting");
-  fireEvent.click(map, { clientX: 240, clientY: 130 }); // 34.00285, 71.52687
+  fireEvent.click(map, { clientX: 240, clientY: 130 }); // 53.8170, -1.5581
   setDay("2026-11-24");
   await choose("Evening");
   await user.type(description(), "  The lamp is off. ");
@@ -142,7 +142,7 @@ test("a report without an account holds the centre of the cell, not the point sh
   expect(sent).toEqual([
     {
       category: "poor_lighting",
-      point: { lat: 34.00375, lon: 71.52625 },
+      point: { lat: 53.81625, lon: -1.55875 },
       happened_on: "2026-11-24",
       time_band: "evening",
       description: "The lamp is off.",
@@ -151,7 +151,7 @@ test("a report without an account holds the centre of the cell, not the point sh
     },
   ]);
 
-  const exact = /34\.0028|71\.5268/;
+  const exact = /53\.8170|-1\.5581/;
   const requests = fetchMock.mock.calls.map(([url, init]) => `${url} ${init?.body ?? ""}`);
   expect(requests.join("\n")).not.toMatch(exact);
   expect(JSON.stringify(keys.mock.calls.map(([, options]) => options.queryKey))).not.toMatch(exact);
@@ -237,7 +237,7 @@ test("a report does not go while the search field names something else than the 
 });
 
 test("a cell at the edge whose centre is outside the area is not chosen", async () => {
-  const { main, press, searchSaddar, sent } = await openPage({ place: { ...SADDAR, lat: 34.07 } });
+  const { main, press, searchSaddar, sent } = await openPage({ place: { ...SADDAR, lat: 53.88 } });
   await searchSaddar();
   expect(main.getByText(/at the edge of the area/)).toBeDefined();
   expect(main.queryByText(/^Chosen:/)).toBeNull();
@@ -276,7 +276,7 @@ test("both texts are optional and carry the hint about names", async () => {
 });
 
 test("the calendar ends today in Leeds and starts a year earlier", async () => {
-  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-25T20:00:00Z") }); // already the 26th in Leeds
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-26T01:00:00Z") }); // already the 26th in Leeds
   onTestFinished(() => void vi.useRealTimers());
   const { main } = await openPage();
   const day = main.getByLabelText<HTMLInputElement>("Day");
@@ -595,11 +595,11 @@ test("a report about street harassment also shows the support contacts, before a
   await fill("Street harassment");
   await user.click(main.getByText("Show support contacts"));
   expect(main.getByText(/SheRoute does not contact these services for you/)).toBeDefined();
-  expect(main.getByRole("link", { name: /^Call Bolo helpline for women/ }).getAttribute("href")).toBe("tel:080022227");
+  expect(main.getByRole("link", { name: /^Call UK emergency services, 999/ }).getAttribute("href")).toBe("tel:999");
   await press();
   await sentHeading();
   expect(main.getByRole("heading", { name: "Support contacts" })).toBeDefined();
-  expect(main.getByRole("link", { name: /^Call Bolo helpline for women/ })).toBeDefined();
+  expect(main.getByRole("link", { name: /^Call UK emergency services, 999/ })).toBeDefined();
 });
 
 test("a phone number stays on one line in both lists of support contacts", async () => {

@@ -40,6 +40,13 @@ const PRESSES: Record<Press, AboutPress> = {
     endsLink: true,
     isOver: (trip) => !trip,
   },
+  cancel: {
+    refused: "Your trip did not end",
+    unclear: "We do not know whether your trip has ended",
+    link: ", so a link to it may still work",
+    endsLink: true,
+    isOver: (trip) => !trip,
+  },
   link: {
     refused: "There is no new link",
     unclear: "We do not know whether there is a new link",
@@ -83,6 +90,7 @@ const PRESSES: Record<Press, AboutPress> = {
 const ENDS_LINK: Record<string, Press> = {
   "POST /api/trips/stop-sharing": "stop",
   "POST /api/trips/complete": "arrived",
+  "POST /api/trips/cancel": "cancel",
   "DELETE /api/account": "delete",
 };
 

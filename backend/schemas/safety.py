@@ -94,3 +94,15 @@ class MapFacility(BaseModel):
 class MapFacilities(BaseModel):
     facilities: list[MapFacility]
     evidence: Evidence
+
+
+class MapCollisions(BaseModel):
+    """All past collisions on the Leeds map, as columns, because there are thousands of them."""
+
+    lat: list[float]
+    lon: list[float]
+    year: list[int]
+    severity: list[int]  # 1 fatal, 2 serious, 3 slight
+    years: list[int]
+    evidence: Evidence
+    note: str

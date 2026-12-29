@@ -27,14 +27,16 @@
     "/app/research/women": "risk-intelligence",
     "/app/research/harassment": "uk-research-sources",
     "/sign-in": "account-needed",
-    "/register": "account-needed"
+    "/register": "account-needed",
+    "/app/insights/reports": "insights",
+    "/app/insights/transport": "uk-research-sources",
+    "/app/moderation": "moderation"
   },
   "fallback_suggestions": [
-    "about-sheroute",
     "how-saferoute-works",
-    "nearby-help",
-    "community-reports",
-    "insights"
+    "womens-support",
+    "check-in",
+    "safety-map"
   ],
   "urgent": {
     "self_harm": {
@@ -1070,7 +1072,7 @@
       "answer": "SheRoute helps women explore journeys, compare available route information, find nearby listed support, share a check-in when the app is open, and browse community reports. It brings together practical travel tools and clearly labelled public information. It cannot say that a place or route is safe.",
       "links": [
         {
-          "label": "Command Center",
+          "label": "Dashboard",
           "path": "/app"
         }
       ],
@@ -1128,7 +1130,7 @@
         "tum kaun ho",
         "aap kaun hain"
       ],
-      "answer": "I am Rumi, SheRoute’s fixed-response research and product guide. I can explain routes, available information, community-report status, check-ins and research. I am not a live AI service or an emergency service.",
+      "answer": "I am Rumi, the guide to SheRoute. I give prepared answers, and when you have compared routes I can explain them with their real numbers. I can also tell you about the map, reports, support services, check-ins and privacy. I am not a person, not a live AI and not an emergency service.",
       "links": [],
       "related": [
         "first-steps",
@@ -1142,9 +1144,23 @@
         "Hello",
         "Hi",
         "Hey",
-        "Salam"
+        "Salam",
+        "Good morning",
+        "Good evening",
+        "salam",
+        "assalam o alaikum",
+        "سلام",
+        "السلام علیکم",
+        "Good afternoon",
+        "hi there",
+        "assalam alaikum",
+        "assalamu alaikum",
+        "assalamualaikum",
+        "asalam o alikum",
+        "aslam o alaikum",
+        "aoa"
       ],
-      "answer": "Hello. I can explain SheRoute research, datasets and model results. What would you like to explore?",
+      "answer": "Hello. I can explain your routes, the map, support services, reports and check-ins. What would you like to know?",
       "links": [],
       "related": []
     },
@@ -1154,27 +1170,39 @@
         "Thanks",
         "Thank you",
         "cheers",
-        "shukriya"
+        "shukriya",
+        "ok thanks",
+        "ok good",
+        "Bye",
+        "شکریہ",
+        "مننه",
+        "thank u",
+        "thx",
+        "ok",
+        "okay",
+        "jazakallah",
+        "khuda hafiz",
+        "allah hafiz"
       ],
-      "answer": "You are welcome. Ask me if you want a plain-language explanation of the evidence or its limits.",
+      "answer": "You are welcome. Ask me if you want to know anything else about SheRoute.",
       "links": [],
       "related": []
     },
     {
       "id": "command-center",
       "questions": [
-        "What does the Command Center show?",
+        "What does the Dashboard show?",
         "What is the Command Center?",
         "What is on the dashboard?",
         "Explain the dashboard",
         "What does the overview show?",
         "Where is my open trip?"
       ],
-      "answer": "The Dashboard brings together route planning, map access, available nearby-help listings, community reports and your check-in status. Empty sections mean no matching data is available.",
+      "answer": "The Dashboard is where a journey starts. Type where you are going to open SafeRoute. With an account you also see your open trip, and your recent routes if route history is on. Below that are links to Nearby Help and Safety Check-in, and support services that are open day and night.",
       "links": [
         {
-          "label": "Command Center",
-          "path": "/app"
+          "path": "/app",
+          "label": "Dashboard"
         }
       ],
       "related": [
@@ -1193,11 +1221,11 @@
         "saferoute kaise kaam karta hai",
         "Why are there only two routes?"
       ],
-      "answer": "Enter an origin and destination within the Leeds map coverage, choose walking or driving where available, then compare route length, estimated time and mapped information. Route estimates depend on the saved OpenStreetMap road network.",
+      "answer": "Enter a start and a destination in Leeds, choose walking or driving, and say what matters to you: time, fewer past road collisions, mapped infrastructure or community reports. SafeRoute finds up to three ways, compares them on those things and explains the order. It also gives directions. It compares what is known and cannot promise that a way is safe.",
       "links": [
         {
-          "label": "SafeRoute",
-          "path": "/app/route"
+          "path": "/app/route",
+          "label": "SafeRoute"
         }
       ],
       "related": [
@@ -1222,7 +1250,7 @@
         "Route from here to there",
         "raasta kaise dhoondun"
       ],
-      "answer": "Open SafeRoute, search for an origin and destination within Leeds, choose a supported travel mode and compare the available routes. You can inspect the mapped route and its available indicators.",
+      "answer": "Open SafeRoute, search for your start and destination or press on the map, choose walking or driving, and press Find routes. You then see up to three ways with their time, past road collisions, mapped infrastructure and directions.",
       "links": [
         {
           "label": "SafeRoute",
@@ -1244,7 +1272,7 @@
         "What does the preference with more walkways do?",
         "What is the difference between shortest and balanced?"
       ],
-      "answer": "Shortest returns the shortest mapped route. Infrastructure looks for more mapped pedestrian infrastructure and nearby mapped places. Balanced weighs route length and those available indicators. Lower exposure compares the density of historical STATS19 collision records near the mapped route when the local collision data is available; it is not a personal-safety score.",
+      "answer": "Balanced gives travel time, past road collisions and mapped infrastructure the same weight. Quickest looks only at the time. The other two put fewer past collisions or more mapped infrastructure first. Under \"Set each one yourself\" you give each of the four a weight from not used to matters most.",
       "links": [
         {
           "label": "SafeRoute",
@@ -1266,9 +1294,15 @@
         "How is a route recommended?",
         "What makes one route better than the others?",
         "Do reports change which route is recommended?",
-        "yeh rasta kyun"
+        "yeh rasta kyun",
+        "Why is option A first?",
+        "Why is option B recommended?",
+        "Why is option C not first?",
+        "Tell me about option A",
+        "What is the difference between the options?",
+        "Explain my routes"
       ],
-      "answer": "SafeRoute looked for what you chose: the shortest way, mapped walkways and public places, or a balance. Length counts too, and streets without walkway data count halfway. So another route can have more mapped walkways. When routes clearly differ, SafeRoute says how, with the numbers. If your preference is not available, it recommends the balanced route and tells you. Reports and lighting do not count. Recommended does not mean safe.",
+      "answer": "For each thing you gave a weight, every route gets its gap to the best route of the comparison. The gap times your weight gives points, and the route with the fewest points comes first. What is not known does not count for any route. Open \"How this order was made\" under the routes to see every number. When you have compared routes, ask me again and I explain yours.",
       "links": [
         {
           "label": "SafeRoute",
@@ -1284,12 +1318,13 @@
     {
       "id": "lower-exposure",
       "questions": [
-        "Why can I not choose lower exposure?",
+        "What does fewer past collisions mean?",
         "What is lower exposure?",
         "What does lower incident exposure mean?",
-        "Why is lower exposure disabled?"
+        "How do past collisions change my route?",
+        "Why does a route have so many collisions?"
       ],
-      "answer": "Lower exposure compares historical STATS19 road-collision records near candidate routes, when the Leeds collision data is available. It does not account for traffic or walking volume and cannot show whether a route is safe for a person.",
+      "answer": "It looks for a way with fewer past injury collisions close to the street, from the police records of the last years. This is about road traffic, not about harassment. A busy street has more collisions because more people use it, so it does not show whether a route is safe for a person.",
       "links": [],
       "related": [
         "route-preferences",
@@ -1319,8 +1354,8 @@
       "id": "transport-choice",
       "questions": [
         "Can I plan a route by bus?",
-        "Does SafeRoute show the BRT?",
-        "Can I go by rickshaw or taxi?",
+        "Does SafeRoute show buses?",
+        "Can I go by taxi?",
         "Walk or drive?",
         "Is there public transport?"
       ],
@@ -1347,7 +1382,7 @@
         "What is the safety rating?",
         "What is the danger score?"
       ],
-      "answer": "SheRoute does not provide a personal-safety score. Historical collision records, user-submitted reports and mapped infrastructure describe different things and cannot establish whether a route is safe.",
+      "answer": "SheRoute does not give a safety score. Past collision records, community reports and mapped walkways describe different things, and none of them can say that a route is safe. When you give weights in SafeRoute, the points only put your routes in order.",
       "links": [],
       "related": [
         "indicators",
@@ -1361,7 +1396,7 @@
         "Is this route safe?",
         "Is it safe to walk at night?",
         "Is this area safe?",
-        "Is Saddar safe for women?",
+        "Is Headingley safe for women?",
         "Which route is safe?",
         "Which is the safe route?",
         "Is my route dangerous?",
@@ -1409,7 +1444,7 @@
         "How reliable is the information?",
         "Can I trust the data?"
       ],
-      "answer": "Data coverage says how much of the real situation is in the data. For example, most streets have no note about walkways on the map. SafeRoute counts such a street halfway between one with a walkway and one without. So it can recommend a route that the map knows little about. With low coverage, trust the result less.",
+      "answer": "Data coverage says how much of the real situation is in the data. For example, most streets have no note about walkways on the map. The search for ways counts such a street halfway between one with a walkway and one without, and the comparison then counts only what is mapped. With low coverage, trust the result less.",
       "links": [],
       "related": [
         "data-sources",
@@ -1446,7 +1481,7 @@
         "What do the points on the map mean?",
         "How do I open the map?"
       ],
-      "answer": "Safety Map separates community reports, mapped facilities and historical STATS19 road collisions. Each layer has a different source and meaning; collision locations are not harassment hotspots.",
+      "answer": "Safety Map shows community reports, hospitals and other places, transport stops, mapped walkways and lighting, and past road collisions. Turn each layer on or off above the map, and press a sign to read about it. Numbers in a circle or a diamond are several things close together: press to come closer. Collisions are about traffic, not harassment.",
       "links": [
         {
           "label": "Safety Map",
@@ -1560,7 +1595,7 @@
         "What does Risk Intelligence show?",
         "Why is there a study from the UK?",
         "What are the road collisions?",
-        "Is the accident data from Pakistan?",
+        "Is the collision data from Leeds?",
         "What does the machine learning model predict?",
         "Does the model predict harassment?",
         "Can it predict crime?",
@@ -1593,7 +1628,7 @@
         "How do I use Nearby Help?",
         "madad ka page kahan hai"
       ],
-      "answer": "Nearby Help searches hospitals, clinics, police and transport places present in the Leeds OpenStreetMap snapshot. Listings are not independently verified; specialist women’s support directories are not connected.",
+      "answer": "Nearby Help has two parts. The first is a list of support services that we checked against their official pages: women's organisations, sexual violence and domestic abuse services, emergency departments and helplines. The second finds hospitals, clinics, pharmacies, police and transport on OpenStreetMap, and those are not checked. Directions beside a listed place opens openstreetmap.org with that place as the destination. You type your start there.",
       "links": [
         {
           "label": "Nearby Help",
@@ -1604,6 +1639,31 @@
         "find-a-place",
         "places-not-verified",
         "location"
+      ]
+    },
+    {
+      "id": "womens-support",
+      "questions": [
+        "Which support services for women are there?",
+        "Where can I find a women's organisation?",
+        "Is there a rape crisis centre in Leeds?",
+        "Who supports women after sexual violence?",
+        "Which domestic abuse services are there in Leeds?",
+        "Where can I get support?",
+        "Is there a women's centre in Leeds?",
+        "Which helplines are there for women?"
+      ],
+      "answer": "Nearby Help has a list of support services for women in Leeds, each checked against its official page.",
+      "links": [
+        {
+          "path": "/app/help",
+          "label": "Nearby Help"
+        }
+      ],
+      "related": [
+        "nearby-help",
+        "places-not-verified",
+        "find-a-place"
       ]
     },
     {
@@ -1621,7 +1681,7 @@
         "Find a clinic",
         "pharmacy near me",
         "Is there a hospital here?",
-        "Where is Lady Reading Hospital?",
+        "Where is Leeds General Infirmary?",
         "Where is the closest hospital?",
         "Is there a clinic here?",
         "Which places are close to me?",
@@ -1650,7 +1710,7 @@
         "What is the phone number of the hospital?",
         "Is the phone number correct?"
       ],
-      "answer": "SheRoute has not checked the listed places. Their names, phone numbers and opening hours come from OpenStreetMap, and they can be wrong. A listed place is not a confirmed refuge. If you can, call the place before you go.",
+      "answer": "The support services in Nearby Help were checked against their official pages, with the date shown. The places in the search below them come from OpenStreetMap. SheRoute has not checked those, and their phone numbers and opening hours can be wrong. A listed place is not a confirmed refuge. If you can, call before you go.",
       "links": [],
       "related": [
         "opening-hours",
@@ -1664,7 +1724,7 @@
         "Is the hospital open now?",
         "Is there a hospital open near me?",
         "Which hospital is open?",
-        "Is Lady Reading Hospital open?",
+        "Is Leeds General Infirmary open?",
         "Is the hospital closed?",
         "Is the pharmacy open now?",
         "Is there an open pharmacy near me?",
@@ -1731,7 +1791,7 @@
         "trip kaise shuru karun",
         "How do I close a trip?"
       ],
-      "answer": "You need an account. Enter your destination and when you expect to arrive, and start the trip. You can check in on the way, add fifteen minutes to the arrival time, and press \"I've arrived\" to end the trip. When your arrival time has passed, a text at the top of the page reminds you, without a sound. You see it only while you look at SheRoute in the same tab. Nobody at SheRoute watches your trip.",
+      "answer": "You need an account. Enter your destination and when you expect to arrive, and start the trip. You can check in on the way, add fifteen minutes to the arrival time, press \"I've arrived\", or cancel the trip. When your arrival time has passed, a text at the top of the page reminds you, without a sound. You see it only while you look at SheRoute in the same tab. Nobody at SheRoute watches your trip.",
       "links": [
         {
           "label": "Safety Check-in",
@@ -1757,7 +1817,7 @@
         "How do I turn off alerts?",
         "Does it alert the police when I am late?"
       ],
-      "answer": "SheRoute sends nothing and tells nobody. The alert is only simulated, and only if you turned it on. If the trip is still open fifteen minutes after your arrival time, SheRoute records: \"Demo: no message was sent.\" To let someone know, call them, or send them the trip link from your own phone.",
+      "answer": "If you turned on the overdue alert and the trip is still open fifteen minutes after your arrival time, the trip page shows what happened: whether an email went to your contact or nothing was sent. SheRoute never tells the police. If someone should know, call them, or send them the trip link from your own phone.",
       "links": [
         {
           "label": "Safety Check-in",
@@ -1830,7 +1890,7 @@
         "How do I add my mother?",
         "Can I add my husband as a contact?"
       ],
-      "answer": "A trusted contact is a person that you choose, such as a sister or a friend. You can save her name, and her phone number if you want, in Settings & Privacy. You need an account. SheRoute does not call her or write to her. You send her the trip link yourself.",
+      "answer": "A trusted contact is a person that you choose, such as a sister or a friend. In Settings & Privacy you can save a name, and a phone number and an email address if you want. You need an account. You send the trip link yourself. SheRoute writes to a contact only when you turn on the overdue alert for a trip and email is set up on this server.",
       "links": [
         {
           "label": "Settings & Privacy",
@@ -2000,11 +2060,11 @@
         "How many reports are there?",
         "Show me the charts"
       ],
-      "answer": "Insights summarises ONS and DfT survey research and STATS19 road-collision analysis. Survey estimates are aggregate findings; STATS19 records collisions, not harassment.",
+      "answer": "Insights holds the research behind SheRoute, in separate parts: community reports in numbers, survey results about harassment from ONS, survey results about public transport from DfT, and the road-collision study with its three models. They measure different things and are not mixed. As soon as there are public reports, you can download them there.",
       "links": [
         {
-          "label": "Reports & Insights",
-          "path": "/app/insights"
+          "path": "/app/insights",
+          "label": "Insights"
         }
       ],
       "related": [
@@ -2074,7 +2134,7 @@
         "Do you store or keep my phone number?",
         "How long do you keep it?"
       ],
-      "answer": "SheRoute account data and public research data are separate. The account stores your name, email address and a password-check value. Research tables are published aggregates; STATS19 records are public collision and casualty data. The app does not collect harassment reports or use your location for a UK safety score. Use Settings & Privacy for account controls.",
+      "answer": "You can use most of SheRoute without an account. With an account, SheRoute keeps your name, your email address and a value to check your password until you delete the account, your trusted contacts until you delete them, and each trip until 30 days after it ends. It never keeps the password itself. It stores a phone number or an email address of a trusted contact only if you type one. It keeps your routes only if you turn that on. In Settings & Privacy you can download your data or delete your account.",
       "links": [
         {
           "label": "Settings & Privacy",
@@ -2098,7 +2158,7 @@
         "How long do you keep my routes?",
         "How long do you keep my saved routes?"
       ],
-      "answer": "SheRoute saves your routes only if you want it. Route history needs an account, and it is off until you turn it on in Settings & Privacy. Then your recent routes are in the Command Center. SheRoute keeps your last ten routes until you turn it off or delete your account.",
+      "answer": "SheRoute saves your routes only if you want it. Route history needs an account, and it is off until you turn it on in Settings & Privacy. Then your recent routes are on the Dashboard. SheRoute keeps your last ten routes until you turn it off or delete your account.",
       "links": [
         {
           "label": "Settings & Privacy",
@@ -2145,7 +2205,7 @@
         "How do I sign out?",
         "Can I change my name?"
       ],
-      "answer": "Settings & Privacy contains SheRoute account and privacy controls. Published ONS, DfT and STATS19 research data are public and separate from your account information. Rumi messages are not kept as a chat history.",
+      "answer": "In Settings & Privacy you can change your password and sign out on this device. You can also keep your trusted contacts, turn route history on or off, download your data and delete your account. Your name and email address cannot be changed in this version.",
       "links": [
         {
           "label": "Settings & Privacy",
@@ -2170,7 +2230,7 @@
         "Help with my account",
         "account kaise banaun"
       ],
-      "answer": "The research dashboards can be explored without an account. An account is only needed for account settings. Sign in or register from the page header.",
+      "answer": "You need no account for routes, maps, Nearby Help and community reports. You need one for Safety Check-in, trusted contacts and route history. For an account you enter an email address, a name and a password.",
       "links": [
         {
           "label": "Create an account",
