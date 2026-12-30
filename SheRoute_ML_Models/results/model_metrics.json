@@ -1,0 +1,806 @@
+{
+  "source": "UK Department for Transport STATS19 Road Safety Open Data",
+  "region": "Great Britain for classifier and anomaly detection; Leeds for clustering",
+  "years": [
+    2021,
+    2022,
+    2023,
+    2024,
+    2025
+  ],
+  "generated_on": "2026-12-29",
+  "classifier": {
+    "target": "Police-recorded collision severity: fatal (1), serious (2), slight (3)",
+    "split": [
+      {
+        "use": "train",
+        "years": [
+          2021,
+          2022,
+          2023
+        ],
+        "collisions": 311298
+      },
+      {
+        "use": "tune",
+        "years": [
+          2024
+        ],
+        "collisions": 100927
+      },
+      {
+        "use": "test",
+        "years": [
+          2025
+        ],
+        "collisions": 101523
+      }
+    ],
+    "selected_model": {
+      "key": "random_forest",
+      "label": "Random forest",
+      "macro_f1": 0.3962,
+      "balanced_accuracy": 0.4841,
+      "per_class": [
+        {
+          "code": 1,
+          "label": "Fatal",
+          "precision": 0.062,
+          "recall": 0.3627,
+          "f1": 0.1058,
+          "support": 1453
+        },
+        {
+          "code": 2,
+          "label": "Serious",
+          "precision": 0.3251,
+          "recall": 0.4878,
+          "f1": 0.3902,
+          "support": 25190
+        },
+        {
+          "code": 3,
+          "label": "Slight",
+          "precision": 0.8158,
+          "recall": 0.6017,
+          "f1": 0.6926,
+          "support": 74880
+        }
+      ],
+      "confusion_matrix": [
+        [
+          527,
+          675,
+          251
+        ],
+        [
+          2983,
+          12288,
+          9919
+        ],
+        [
+          4995,
+          24832,
+          45053
+        ]
+      ]
+    },
+    "baselines": {
+      "logistic_regression": {
+        "key": "logistic_regression",
+        "label": "Logistic regression",
+        "macro_f1": 0.3443,
+        "balanced_accuracy": 0.5006,
+        "per_class": [
+          {
+            "code": 1,
+            "label": "Fatal",
+            "precision": 0.0368,
+            "recall": 0.6311,
+            "f1": 0.0696,
+            "support": 1453
+          },
+          {
+            "code": 2,
+            "label": "Serious",
+            "precision": 0.3063,
+            "recall": 0.3468,
+            "f1": 0.3253,
+            "support": 25190
+          },
+          {
+            "code": 3,
+            "label": "Slight",
+            "precision": 0.8154,
+            "recall": 0.5238,
+            "f1": 0.6379,
+            "support": 74880
+          }
+        ],
+        "confusion_matrix": [
+          [
+            917,
+            306,
+            230
+          ],
+          [
+            7802,
+            8737,
+            8651
+          ],
+          [
+            16178,
+            19477,
+            39225
+          ]
+        ]
+      },
+      "majority_class": {
+        "key": "majority_class",
+        "label": "Always the most common severity",
+        "macro_f1": 0.283,
+        "balanced_accuracy": 0.3333,
+        "per_class": [
+          {
+            "code": 1,
+            "label": "Fatal",
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 1453
+          },
+          {
+            "code": 2,
+            "label": "Serious",
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 25190
+          },
+          {
+            "code": 3,
+            "label": "Slight",
+            "precision": 0.7376,
+            "recall": 1.0,
+            "f1": 0.849,
+            "support": 74880
+          }
+        ],
+        "confusion_matrix": [
+          [
+            0,
+            0,
+            1453
+          ],
+          [
+            0,
+            0,
+            25190
+          ],
+          [
+            0,
+            0,
+            74880
+          ]
+        ]
+      }
+    },
+    "selection": {
+      "year": 2024,
+      "candidates": [
+        {
+          "max_depth": 8,
+          "n_estimators": 100,
+          "max_features": "sqrt",
+          "macro_f1": 0.3458
+        },
+        {
+          "max_depth": 8,
+          "n_estimators": 100,
+          "max_features": 0.3,
+          "macro_f1": 0.3465
+        },
+        {
+          "max_depth": 16,
+          "n_estimators": 100,
+          "max_features": "sqrt",
+          "macro_f1": 0.375
+        },
+        {
+          "max_depth": 16,
+          "n_estimators": 100,
+          "max_features": 0.3,
+          "macro_f1": 0.3812
+        },
+        {
+          "max_depth": null,
+          "n_estimators": 100,
+          "max_features": "sqrt",
+          "macro_f1": 0.3859
+        },
+        {
+          "max_depth": null,
+          "n_estimators": 100,
+          "max_features": 0.3,
+          "macro_f1": 0.3982
+        }
+      ],
+      "chosen": {
+        "max_depth": null,
+        "n_estimators": 100,
+        "max_features": 0.3
+      },
+      "fixed": {
+        "class_weight": "balanced_subsample",
+        "min_samples_leaf": 20,
+        "random_state": 42
+      }
+    },
+    "limitations": [
+      "Severity is what the police recorded after a collision, and so are the details that the models read. The results describe records. They cannot tell anyone what will happen on a road.",
+      "The files hold only collisions that the police recorded and in which someone was hurt.",
+      "The models read a short list of details about each collision. They do not know how fast anyone was going, who wore a seat belt or how old people were, and these matter for how badly someone is hurt.",
+      "A blank detail is filled with the most common value from 2021 to 2023. That hides some real differences.",
+      "In 2021 to 2023, 87% of the collisions with a blank detail were slight, against 76% of the others. So a blank is a clue about the severity, but it shows how the form was filled in, not what happened. The main result fills in the blanks first, so it cannot use them. When the forest may use them, the score goes up a little, from 0.396 to 0.401.",
+      "The way the police record severity changed. They can choose a severity, or enter the injuries so that the severity follows from them. The second way was used for 50% of the collisions in 2021 and for 87% in 2025. Such records are called serious more often. The models learned from 2021 to 2023, so this can also affect their scores for 2025.",
+      "The forest settings were chosen on 2024. 2025 was held out for the final evaluation."
+    ]
+  },
+  "kmeans": {
+    "region": "Leeds, England",
+    "years": [
+      2021,
+      2022,
+      2023,
+      2024
+    ],
+    "records": 5903,
+    "cluster_count": 13,
+    "silhouette": 0.3951,
+    "clusters": [
+      {
+        "number": 1,
+        "latitude": 53.806,
+        "longitude": -1.527,
+        "radius_m": 1300,
+        "collisions": 1221,
+        "severity": [
+          {
+            "label": "Fatal or serious",
+            "count": 337,
+            "share": 0.276
+          },
+          {
+            "label": "Slight",
+            "count": 884,
+            "share": 0.724
+          }
+        ]
+      },
+      {
+        "number": 2,
+        "latitude": 53.807,
+        "longitude": -1.579,
+        "radius_m": 1600,
+        "collisions": 911,
+        "severity": [
+          {
+            "label": "Fatal or serious",
+            "count": 255,
+            "share": 0.2799
+          },
+          {
+            "label": "Slight",
+            "count": 656,
+            "share": 0.7201
+          }
+        ]
+      },
+      {
+        "number": 3,
+        "latitude": 53.777,
+        "longitude": -1.553,
+        "radius_m": 1500,
+        "collisions": 704,
+        "severity": [
+          {
+            "label": "Fatal or serious",
+            "count": 187,
+            "share": 0.2656
+          },
+          {
+            "label": "Slight",
+            "count": 517,
+            "share": 0.7344
+          }
+        ]
+      },
+      {
+        "number": 4,
+        "latitude": 53.813,
+        "longitude": -1.464,
+        "radius_m": 1800,
+        "collisions": 513,
+        "severity": [
+          {
+            "label": "Fatal or serious",
+            "count": 163,
+            "share": 0.3177
+          },
+          {
+            "label": "Slight",
+            "count": 350,
+            "share": 0.6823
+          }
+        ]
+      },
+      {
+        "number": 5,
+        "latitude": 53.805,
+        "longitude": -1.655,
+        "radius_m": 2000,
+        "collisions": 410,
+        "severity": [
+          {
+            "label": "Fatal or serious",
+            "count": 120,
+            "share": 0.2927
+          },
+          {
+            "label": "Slight",
+            "count": 290,
+            "share": 0.7073
+          }
+        ]
+      },
+      {
+        "number": 6,
+        "latitude": 53.735,
+        "longitude": -1.542,
+        "radius_m": 2000,
+        "collisions": 384,
+        "severity": [
+          {
+            "label": "Fatal or serious",
+            "count": 107,
+            "share": 0.2786
+          },
+          {
+            "label": "Slight",
+            "count": 277,
+            "share": 0.7214
+          }
+        ]
+      },
+      {
+        "number": 7,
+        "latitude": 53.88,
+        "longitude": -1.687,
+        "radius_m": 2500,
+        "collisions": 318,
+        "severity": [
+          {
+            "label": "Fatal or serious",
+            "count": 105,
+            "share": 0.3302
+          },
+          {
+            "label": "Slight",
+            "count": 213,
+            "share": 0.6698
+          }
+        ]
+      },
+      {
+        "number": 8,
+        "latitude": 53.85,
+        "longitude": -1.527,
+        "radius_m": 1900,
+        "collisions": 303,
+        "severity": [
+          {
+            "label": "Fatal or serious",
+            "count": 83,
+            "share": 0.2739
+          },
+          {
+            "label": "Slight",
+            "count": 220,
+            "share": 0.7261
+          }
+        ]
+      },
+      {
+        "number": 9,
+        "latitude": 53.843,
+        "longitude": -1.613,
+        "radius_m": 1700,
+        "collisions": 280,
+        "severity": [
+          {
+            "label": "Fatal or serious",
+            "count": 90,
+            "share": 0.3214
+          },
+          {
+            "label": "Slight",
+            "count": 190,
+            "share": 0.6786
+          }
+        ]
+      },
+      {
+        "number": 10,
+        "latitude": 53.789,
+        "longitude": -1.364,
+        "radius_m": 2900,
+        "collisions": 250,
+        "severity": [
+          {
+            "label": "Fatal or serious",
+            "count": 92,
+            "share": 0.368
+          },
+          {
+            "label": "Slight",
+            "count": 158,
+            "share": 0.632
+          }
+        ]
+      },
+      {
+        "number": 11,
+        "latitude": 53.747,
+        "longitude": -1.619,
+        "radius_m": 1400,
+        "collisions": 248,
+        "severity": [
+          {
+            "label": "Fatal or serious",
+            "count": 75,
+            "share": 0.3024
+          },
+          {
+            "label": "Slight",
+            "count": 173,
+            "share": 0.6976
+          }
+        ]
+      },
+      {
+        "number": 12,
+        "latitude": 53.749,
+        "longitude": -1.461,
+        "radius_m": 2300,
+        "collisions": 202,
+        "severity": [
+          {
+            "label": "Fatal or serious",
+            "count": 70,
+            "share": 0.3465
+          },
+          {
+            "label": "Slight",
+            "count": 132,
+            "share": 0.6535
+          }
+        ]
+      },
+      {
+        "number": 13,
+        "latitude": 53.9,
+        "longitude": -1.381,
+        "radius_m": 3300,
+        "collisions": 159,
+        "severity": [
+          {
+            "label": "Fatal or serious",
+            "count": 53,
+            "share": 0.3333
+          },
+          {
+            "label": "Slight",
+            "count": 106,
+            "share": 0.6667
+          }
+        ]
+      }
+    ],
+    "limitations": [
+      "The files do not say how many people used each road, so the groups show where collisions were recorded. They do not show how risky a place is.",
+      "K-Means looks only at straight distances on a map. It does not know about roads, rivers or borders.",
+      "The files hold only collisions that the police recorded and in which someone was hurt.",
+      "The groups were made more than once. First trials on 2021 to 2024 led to more random starts, 100 in place of 10. No setting was changed after the first look at 2025."
+    ]
+  },
+  "isolation_forest": {
+    "records": 513748,
+    "flagged": 5138,
+    "contamination": 0.01,
+    "conditions": [
+      {
+        "flagged": 1300,
+        "flagged_share": 0.253,
+        "all_records": 14925,
+        "all_share": 0.0291,
+        "key": "involves_bus",
+        "code": 1,
+        "detail": "Bus or coach involved",
+        "value": "Yes",
+        "times": 8.7
+      },
+      {
+        "flagged": 1154,
+        "flagged_share": 0.2246,
+        "all_records": 16272,
+        "all_share": 0.0317,
+        "key": "involves_hgv",
+        "code": 1,
+        "detail": "Heavy goods vehicle involved",
+        "value": "Yes",
+        "times": 7.1
+      },
+      {
+        "flagged": 811,
+        "flagged_share": 0.1578,
+        "all_records": 11550,
+        "all_share": 0.0225,
+        "key": "road_type",
+        "code": 2,
+        "detail": "Type of road",
+        "value": "One way street",
+        "times": 7.0
+      },
+      {
+        "flagged": 361,
+        "flagged_share": 0.0703,
+        "all_records": 5474,
+        "all_share": 0.0107,
+        "key": "pedestrian_crossing",
+        "code": 12,
+        "detail": "Pedestrian crossing nearby",
+        "value": "Human crossing control by other authorised person",
+        "times": 6.6
+      },
+      {
+        "flagged": 315,
+        "flagged_share": 0.0613,
+        "all_records": 5172,
+        "all_share": 0.0101,
+        "key": "weather_conditions",
+        "code": 5,
+        "detail": "Weather",
+        "value": "Raining + high winds",
+        "times": 6.1
+      },
+      {
+        "flagged": 2795,
+        "flagged_share": 0.544,
+        "all_records": 55828,
+        "all_share": 0.1087,
+        "key": "weather_conditions",
+        "code": 2,
+        "detail": "Weather",
+        "value": "Raining no high winds",
+        "times": 5.0
+      },
+      {
+        "flagged": 322,
+        "flagged_share": 0.0627,
+        "all_records": 7957,
+        "all_share": 0.0155,
+        "key": "junction_detail",
+        "code": 17,
+        "detail": "Type of junction",
+        "value": "Junction with more than four arms (not roundabout)",
+        "times": 4.0
+      },
+      {
+        "flagged": 832,
+        "flagged_share": 0.1619,
+        "all_records": 20599,
+        "all_share": 0.0401,
+        "key": "pedestrian_crossing",
+        "code": 13,
+        "detail": "Pedestrian crossing nearby",
+        "value": "Zebra crossing",
+        "times": 4.0
+      },
+      {
+        "flagged": 145,
+        "flagged_share": 0.0282,
+        "all_records": 3706,
+        "all_share": 0.0072,
+        "key": "light_conditions",
+        "code": 5,
+        "detail": "Light",
+        "value": "Darkness - lights unlit",
+        "times": 3.9
+      },
+      {
+        "flagged": 1288,
+        "flagged_share": 0.2507,
+        "all_records": 36369,
+        "all_share": 0.0708,
+        "key": "pedestrian_crossing",
+        "code": 15,
+        "detail": "Pedestrian crossing nearby",
+        "value": "Pedestrian phase at traffic signal",
+        "times": 3.5
+      },
+      {
+        "flagged": 983,
+        "flagged_share": 0.1913,
+        "all_records": 29782,
+        "all_share": 0.058,
+        "key": "pedestrian_crossing",
+        "code": 14,
+        "detail": "Pedestrian crossing nearby",
+        "value": "Pedestrian light crossing (pelican or puffin or toucan or similar)",
+        "times": 3.3
+      },
+      {
+        "flagged": 3920,
+        "flagged_share": 0.7629,
+        "all_records": 120558,
+        "all_share": 0.2347,
+        "key": "road_surface_conditions",
+        "code": 2,
+        "detail": "Road surface",
+        "value": "Wet or damp",
+        "times": 3.3
+      },
+      {
+        "flagged": 154,
+        "flagged_share": 0.03,
+        "all_records": 4798,
+        "all_share": 0.0093,
+        "key": "hour",
+        "code": 5,
+        "detail": "Hour of the day",
+        "value": "05:00 to 05:59",
+        "times": 3.2
+      },
+      {
+        "flagged": 267,
+        "flagged_share": 0.052,
+        "all_records": 8829,
+        "all_share": 0.0172,
+        "key": "road_type",
+        "code": 7,
+        "detail": "Type of road",
+        "value": "Slip road",
+        "times": 3.0
+      },
+      {
+        "flagged": 2237,
+        "flagged_share": 0.4354,
+        "all_records": 76111,
+        "all_share": 0.1481,
+        "key": "road_type",
+        "code": 3,
+        "detail": "Type of road",
+        "value": "Dual carriageway",
+        "times": 2.9
+      },
+      {
+        "flagged": 445,
+        "flagged_share": 0.0866,
+        "all_records": 15450,
+        "all_share": 0.0301,
+        "key": "first_road_class",
+        "code": 1,
+        "detail": "Class of road",
+        "value": "Motorway",
+        "times": 2.9
+      },
+      {
+        "flagged": 119,
+        "flagged_share": 0.0232,
+        "all_records": 4472,
+        "all_share": 0.0087,
+        "key": "weather_conditions",
+        "code": 4,
+        "detail": "Weather",
+        "value": "Fine + high winds",
+        "times": 2.7
+      },
+      {
+        "flagged": 2757,
+        "flagged_share": 0.5366,
+        "all_records": 105824,
+        "all_share": 0.206,
+        "key": "light_conditions",
+        "code": 4,
+        "detail": "Light",
+        "value": "Darkness - lights lit",
+        "times": 2.6
+      },
+      {
+        "flagged": 243,
+        "flagged_share": 0.0473,
+        "all_records": 9561,
+        "all_share": 0.0186,
+        "key": "hour",
+        "code": 6,
+        "detail": "Hour of the day",
+        "value": "06:00 to 06:59",
+        "times": 2.5
+      },
+      {
+        "flagged": 2174,
+        "flagged_share": 0.4231,
+        "all_records": 88088,
+        "all_share": 0.1715,
+        "key": "speed_limit",
+        "code": 20,
+        "detail": "Speed limit",
+        "value": "20 mph",
+        "times": 2.5
+      },
+      {
+        "flagged": 159,
+        "flagged_share": 0.0309,
+        "all_records": 6668,
+        "all_share": 0.013,
+        "key": "road_surface_conditions",
+        "code": 4,
+        "detail": "Road surface",
+        "value": "Frost or ice",
+        "times": 2.4
+      },
+      {
+        "flagged": 187,
+        "flagged_share": 0.0364,
+        "all_records": 8109,
+        "all_share": 0.0158,
+        "key": "hour",
+        "code": 0,
+        "detail": "Hour of the day",
+        "value": "00:00 to 00:59",
+        "times": 2.3
+      },
+      {
+        "flagged": 129,
+        "flagged_share": 0.0251,
+        "all_records": 5610,
+        "all_share": 0.0109,
+        "key": "hour",
+        "code": 1,
+        "detail": "Hour of the day",
+        "value": "01:00 to 01:59",
+        "times": 2.3
+      },
+      {
+        "flagged": 635,
+        "flagged_share": 0.1236,
+        "all_records": 28255,
+        "all_share": 0.055,
+        "key": "speed_limit",
+        "code": 70,
+        "detail": "Speed limit",
+        "value": "70 mph",
+        "times": 2.2
+      },
+      {
+        "flagged": 249,
+        "flagged_share": 0.0485,
+        "all_records": 11304,
+        "all_share": 0.022,
+        "key": "hour",
+        "code": 23,
+        "detail": "Hour of the day",
+        "value": "23:00 to 23:59",
+        "times": 2.2
+      }
+    ],
+    "limitations": [
+      "A record is often unusual because several details come together. One condition alone is usually not enough.",
+      "A condition on this list is more common among the unusual records than among all records. That does not show why a collision happened or how badly anyone was hurt. The method did not read the severity.",
+      "The files hold only collisions that the police recorded and in which someone was hurt. A condition that is rare in these records is not always rare on the roads.",
+      "A condition on this list can be common by itself. For example, 23.5% of all records have this one: Road surface: Wet or damp.",
+      "A condition is listed only when it passes two limits in each of the 5 starts: at least 100 unusual records have it, and it is at least 2 times as common among them as among all records. So very rare conditions can be missing. 8 conditions are common enough among the unusual records, but too few records have them in at least one start. For example: Weather: Fog or mist (4.2 times as common, 90 unusual records) and Weather: Snowing no high winds (3.7 times as common, 67 unusual records). A common condition can be missing too, when it misses a limit in even one start. Pedestrian hurt passes both limits in the first start (2.8 times as common, 2,573 unusual records), but not in every start.",
+      "Several settings were tried on these same records. The number of trees, the way blanks are treated and the two limits for the list (at least 100 unusual records, and at least 2 times as common) were chosen after seeing those results."
+    ]
+  }
+}

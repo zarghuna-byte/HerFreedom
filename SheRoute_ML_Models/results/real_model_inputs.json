@@ -1,0 +1,131 @@
+{
+  "source": "Actual cleaned STATS19 collision context. No severity target, collision index or coordinates included.",
+  "random_forest": {
+    "year": 2024,
+    "features": {
+      "hour_sin": -0.9659258127212524,
+      "hour_cos": 0.258819043636322,
+      "number_of_vehicles": 1.0,
+      "month": 1.0,
+      "day_of_week": 6.0,
+      "speed_limit": 50.0,
+      "first_road_class": 3.0,
+      "road_type": 3.0,
+      "junction_detail": 0.0,
+      "pedestrian_crossing": 0.0,
+      "light_conditions": 4.0,
+      "weather_conditions": 1.0,
+      "road_surface_conditions": 2.0,
+      "urban_or_rural_area": 2.0,
+      "involves_pedestrian": 0.0,
+      "involves_cycle": 0.0,
+      "involves_motorcycle": 0.0,
+      "involves_hgv": 0.0,
+      "involves_bus": 0.0
+    }
+  },
+  "isolation_forest": {
+    "examples": [
+      {
+        "year": 2024,
+        "features": {
+          "hour_sin": -0.5,
+          "hour_cos": 0.8660253882408142,
+          "number_of_vehicles": 1.0,
+          "month": 11.0,
+          "day_of_week": 5.0,
+          "speed_limit": 20.0,
+          "first_road_class": 6.0,
+          "road_type": 3.0,
+          "junction_detail": 16.0,
+          "pedestrian_crossing": 15.0,
+          "light_conditions": 4.0,
+          "weather_conditions": 1.0,
+          "road_surface_conditions": 1.0,
+          "urban_or_rural_area": 1.0,
+          "involves_pedestrian": 1.0,
+          "involves_cycle": 1.0,
+          "involves_motorcycle": 0.0,
+          "involves_hgv": 0.0,
+          "involves_bus": 0.0
+        },
+        "prediction": -1
+      },
+      {
+        "year": 2024,
+        "features": {
+          "hour_sin": -0.9659258127212524,
+          "hour_cos": -0.258819043636322,
+          "number_of_vehicles": 2.0,
+          "month": 12.0,
+          "day_of_week": 5.0,
+          "speed_limit": 20.0,
+          "first_road_class": 6.0,
+          "road_type": 3.0,
+          "junction_detail": 13.0,
+          "pedestrian_crossing": 17.0,
+          "light_conditions": 4.0,
+          "weather_conditions": 2.0,
+          "road_surface_conditions": 2.0,
+          "urban_or_rural_area": 1.0,
+          "involves_pedestrian": 0.0,
+          "involves_cycle": 0.0,
+          "involves_motorcycle": 1.0,
+          "involves_hgv": 0.0,
+          "involves_bus": 0.0
+        },
+        "prediction": -1
+      },
+      {
+        "year": 2024,
+        "features": {
+          "hour_sin": -0.9659258127212524,
+          "hour_cos": 0.258819043636322,
+          "number_of_vehicles": 1.0,
+          "month": 1.0,
+          "day_of_week": 6.0,
+          "speed_limit": 50.0,
+          "first_road_class": 3.0,
+          "road_type": 3.0,
+          "junction_detail": 0.0,
+          "pedestrian_crossing": 0.0,
+          "light_conditions": 4.0,
+          "weather_conditions": 1.0,
+          "road_surface_conditions": 2.0,
+          "urban_or_rural_area": 2.0,
+          "involves_pedestrian": 0.0,
+          "involves_cycle": 0.0,
+          "involves_motorcycle": 0.0,
+          "involves_hgv": 0.0,
+          "involves_bus": 0.0
+        },
+        "prediction": 1
+      },
+      {
+        "year": 2024,
+        "features": {
+          "hour_sin": -0.5,
+          "hour_cos": 0.8660253882408142,
+          "number_of_vehicles": 2.0,
+          "month": 7.0,
+          "day_of_week": 2.0,
+          "speed_limit": 30.0,
+          "first_road_class": 6.0,
+          "road_type": 6.0,
+          "junction_detail": 0.0,
+          "pedestrian_crossing": 0.0,
+          "light_conditions": 4.0,
+          "weather_conditions": 1.0,
+          "road_surface_conditions": 2.0,
+          "urban_or_rural_area": 1.0,
+          "involves_pedestrian": 0.0,
+          "involves_cycle": 1.0,
+          "involves_motorcycle": 0.0,
+          "involves_hgv": 0.0,
+          "involves_bus": 0.0
+        },
+        "prediction": 1
+      }
+    ]
+  }
+}

@@ -1,13 +1,13 @@
 # SheRoute: UK STATS19 Machine-Learning Experiment Report
 
-**BS Data Science semester project · Experiment generated 27 December 2026**  
+**BS Data Science semester project · Experiment generated 29 December 2026**
 **Scope:** Great Britain police-recorded injury road collisions; Leeds geographic clustering.
 
 > STATS19 describes road collisions. It does not record women's harassment or personal safety incidents. No result here establishes that a place is dangerous or predicts whether a collision will happen.
 
 ## 1. Abstract
 
-This report evaluates the existing SheRoute experiments on the Department for Transport's STATS19 collision, vehicle and casualty data for 2021–2025. The cleaned analysis set contains 513,748 collision records. A Random Forest trained on 2021–2023 and selected using 2024 achieved 0.3962 macro-F1 and 0.4841 balanced accuracy on the untouched 2025 holdout. It improves macro-F1 over a most-frequent baseline by 0.1132 and balanced accuracy by 0.1508. Logistic regression's 0.5003 balanced accuracy is higher than the forest's. Fatal-class precision remains 0.0620. K-Means selected 13 Leeds clusters by maximum silhouette among k=4…20 (0.3951), a modest separation score. Isolation Forest flagged 5,138 records (1%, its configured contamination). These findings support an educational research dashboard, not personal-safety or route decisions.
+This report evaluates the existing SheRoute experiments on the Department for Transport's STATS19 collision, vehicle and casualty data for 2021–2025. The cleaned analysis set contains 513,748 collision records. A Random Forest trained on 2021–2023 and selected using 2024 achieved 0.3962 macro-F1 and 0.4841 balanced accuracy on the untouched 2025 holdout. It improves macro-F1 over a most-frequent baseline by 0.1132 and balanced accuracy by 0.1508. Logistic regression scores 0.3443 macro-F1, and its 0.5006 balanced accuracy is higher than the forest's. Fatal-class precision remains 0.0620. K-Means selected 13 Leeds clusters by maximum silhouette among k=4…20 (0.3951), a modest separation score. Isolation Forest flagged 5,138 records (1%, its configured contamination). These findings support an educational research dashboard, not personal-safety or route decisions.
 
 ## 2. Introduction and research objectives
 
@@ -33,7 +33,7 @@ The dataset's severity recording practice changes over time and among forces. Th
 
 ## 6. Random Forest methodology
 
-The task is to classify the recorded target as fatal, serious or slight. Split: train on 2021–2023 (311,298), choose among six predeclared forest configurations on 2024 (100,927), and evaluate once on 2025 (101,523). The selected model uses 100 trees, `max_depth=None`, and `max_features=0.3`. No hyperparameter choice uses 2025. The saved experiment also compares logistic regression and a most-frequent DummyClassifier. The metric prioritised during tuning is macro-F1; balanced accuracy and per-class metrics are reported on the test set.
+The task is to classify the recorded target as fatal, serious or slight. Split: train on 2021–2023 (311,298), choose among six predeclared forest configurations on 2024 (100,927), and evaluate once on 2025 (101,523). The selected model uses 100 trees, `max_depth=None`, and `max_features=0.3`, with fixed settings `class_weight=balanced_subsample`, `min_samples_leaf=20` and `random_state=42`. No hyperparameter choice uses 2025. The saved experiment also compares logistic regression and a most-frequent DummyClassifier. The metric prioritised during tuning is macro-F1; balanced accuracy and per-class metrics are reported on the test set.
 
 ## 7. Random Forest evaluation and interpretation
 
@@ -62,26 +62,26 @@ The scores are limited by severe class imbalance, the weak fatal precision, coar
 | Model | Macro-F1 | Balanced accuracy | Δ macro-F1 vs most frequent | Δ balanced accuracy vs most frequent |
 |---|---:|---:|---:|---:|
 | Random Forest | 0.3962 | 0.4841 | +0.1132 | +0.1508 |
-| Logistic regression | 0.3442 | 0.5003 | +0.0612 | +0.1670 |
+| Logistic regression | 0.3443 | 0.5006 | +0.0613 | +0.1673 |
 | Most-frequent DummyClassifier | 0.2830 | 0.3333 | 0 | 0 |
 
 ![Model comparison](figures/model_comparison.png)
 
-The forest wins on macro-F1, the tuning objective, but logistic regression has higher balanced accuracy by 0.0162. The most-frequent baseline gets all slight cases correct and misses all fatal and serious cases. Beating this baseline does not make the forest a reliable severity estimator.
+The forest wins on macro-F1, the tuning objective, but logistic regression has higher balanced accuracy by 0.0165. The most-frequent baseline gets all slight cases correct and misses all fatal and serious cases. A side check that keeps "missing" as its own category instead of imputing gives the forest 0.4011 macro-F1 and 0.4874 balanced accuracy; it does not replace the main result. Beating these baselines does not make the forest a reliable severity estimator.
 
 ## 9. K-Means methodology and cluster analysis
 
-Leeds collisions from 2021–2024 (5,903 records) were clustered using British National Grid easting/northing in metres. Coordinates were not standardised: both axes share the same unit and scale, so Euclidean distance represents straight-line ground distance. For each k from 4 through 20, K-Means used 100 initialisations; the k with the highest training-period silhouette was selected. **k=13** won with 0.3951; the next best was k=12 at 0.3915. Thus 13 is the observed maximum under this search, not a claim that 13 natural groups exist. The score indicates modest separation.
+Leeds collisions from 2021–2024 (5,903 records) were clustered using British National Grid easting/northing in metres. Coordinates were not standardised: both axes share the same unit and scale, so Euclidean distance represents straight-line ground distance. For each k from 4 through 20, K-Means used 100 initialisations; the k with the highest training-period silhouette was selected. Across 5 random seeds the partition had a mean adjusted Rand index of 0.9915 (lowest 0.9809), so the grouping is stable once k is fixed. **k=13** won with 0.3951; the next best was k=12 at 0.3915. Thus 13 is the observed maximum under this search, not a claim that 13 natural groups exist. The score indicates modest separation.
 
 ![Silhouette selection](figures/kmeans_selection.png)
 
-The model reports cluster centres, per-cluster counts and distributions in the dashboard and saved results. Cluster sizes range from 159 to 1,395 for the fitted groups; see the chart below. K-Means partitions every point even if no meaningful groups exist. It uses straight-line distance and does not account for road connectivity, barriers, traffic volume, population, or exposure. Cluster boundaries are not danger boundaries.
+The model reports cluster centres, per-cluster counts and distributions in the dashboard and saved results. Fatal-or-serious shares across groups are 26.6% to 36.8%, but they are not comparable across areas or with the national figures because of changes in how Leeds police recorded severity and because small groups are volatile. Cluster sizes range from 159 to 1,395 for the fitted groups, and the half-radius around each centre spans 1.3 to 3.3 km; see the chart below. On the 2025 Leeds collisions (1,395 records), 5.8% were within 500 m of a centre, compared with an average of 8.0% for 13 randomly chosen earlier collisions across 100 draws; 82 of 100 random picks did at least as well as the centres. K-Means partitions every point even if no meaningful groups exist. It uses straight-line distance and does not account for road connectivity, barriers, traffic volume, population, or exposure. Cluster boundaries are not danger boundaries.
 
 ![Leeds cluster sizes](figures/kmeans_cluster_sizes.png)
 
 ## 10. Isolation Forest methodology and anomaly analysis
 
-Isolation Forest uses the contextual encoded fields, with contamination fixed at **0.01**. This is a chosen alert fraction, not an estimated natural prevalence. Across 513,748 records in all five years, it flags 5,138 (1.00%). The pipeline compares flagged and overall feature-condition shares and repeats fits across five random seeds; mean overlap is 0.669, indicating sensitivity to random initialisation. Among the conditions that pass the pipeline's repeated minimum-count and enrichment checks, bus/coach involvement appears in 25.3% of flagged records versus 2.9% overall; HGV involvement is 22.5% versus 3.2%. These are descriptive associations. They do not establish causes.
+Isolation Forest uses the contextual encoded fields, with contamination fixed at **0.01**. This is a chosen alert fraction, not an estimated natural prevalence. Across 513,748 records in all five years, it flags 5,138 (1.00%). The pipeline compares flagged and overall feature-condition shares and repeats fits across five random seeds; mean overlap is 0.669, indicating sensitivity to random initialisation. Among the conditions that pass the pipeline's repeated minimum-count (at least 100 flagged records) and enrichment (at least 2× the overall share in all 5 seeds) checks, bus/coach involvement appears in 25.3% of flagged records versus 2.9% overall; HGV involvement is 22.5% versus 3.2%; one-way streets 15.8% versus 2.2%. These are descriptive associations. They do not establish causes. Blanks were imputed first: 5.8% of flagged records had a blank detail versus 11.5% of all records, while answers such as "other" or "unknown" appear in 25.3% versus 10.4%.
 
 Representative safe examples are aggregate patterns, not individual case narratives: bus/coach involvement and HGV involvement are over-represented in flagged records. No personal or identifying fields are used in examples. A flag means a combination of recorded attributes was uncommon to the fitted model. It is not necessarily an error, dangerous event, severe collision, or future warning. Missing/“unknown” categories and dataset composition influence results; changes across years can alter which records appear unusual.
 
@@ -91,7 +91,7 @@ The models answer different questions and their scores are not directly comparab
 
 ## 12. Integration into SheRoute
 
-Risk Intelligence loads saved metrics and filtered collision rows through the backend. The Leeds map overlays collision records and cluster centres with year, cluster and anomaly filters. Model artifacts are saved under `models/`; requests do not retrain. The UK collision study is kept separate from Peshawar community reports, facilities and route data. No model output is used to claim a route or person is safe.
+Risk Intelligence loads saved metrics and filtered collision rows through the backend. The Leeds map overlays collision records and cluster centres with year, cluster and anomaly filters. Model artifacts are saved under `models/`; requests do not retrain. The UK collision study is kept separate from Leeds community reports, facilities and route data. No model output is used to claim a route or person is safe.
 
 ## 13. Limitations and ethical considerations
 
@@ -113,7 +113,7 @@ make ml
 .venv/bin/python docs/generate_ml_report_figures.py
 ```
 
-`make ml` downloads the official annual CSVs, performs cleaning and joins, trains the models, writes `data/processed/ml_results.json`, `data/processed/collision_explorer.parquet`, and saved model artifacts. Figures are regenerated from the resulting JSON by the script above. The 2025 holdout is never used for hyperparameter selection. The published snapshot in this report was generated 2026-12-27; rerunning with newer source files may change the values. Model artifacts are git-ignored and must be generated locally for inference.
+`make ml` downloads the official annual CSVs, performs cleaning and joins, trains the models, writes `data/processed/ml_results.json`, `data/processed/collision_explorer.parquet`, and saved model artifacts. Figures are regenerated from the resulting JSON by the script above. The 2025 holdout is never used for hyperparameter selection. The published snapshot in this report was generated 2026-12-29; rerunning with newer source files may change the values. Model artifacts are git-ignored and must be generated locally for inference.
 
 ## 15. Conclusion
 

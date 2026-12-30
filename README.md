@@ -18,7 +18,8 @@ This version runs on one computer, to try it out. Read [the limitations](documen
 | Nearby Help | Support services that were checked against official pages, and places close to you from OpenStreetMap |
 | Safety Check-in | Set an arrival time, share a link, check in, arrive or cancel. One email to a contact if you are late, where email is set up |
 | Community Reports | Report a concern without an account. A moderator reads it first |
-| Insights | The research behind it: reports in numbers, ONS and DfT surveys, and the road-collision study with its three models |
+| Moderation | Moderator-only queue for checking community reports before they become public |
+| Insights | The research behind it: Reports in numbers, Transport Research, ML Research, Women’s Road Safety Research and Harassment Research |
 | Rumi Assistant | A guide with prepared answers. After a comparison it explains your routes with their real numbers |
 | Settings & Privacy | Account, trusted contacts, route history, your data as a file, and what is stored for how long |
 
@@ -139,7 +140,17 @@ The evaluation results, the collision records for the map, the casualty totals a
 
 **The map.** `make geo` builds the streets, facilities and place names again. It downloads them from OpenStreetMap the first time and keeps the downloads in `data/raw/osm`. For newer map data, delete that folder first. [data/geographic/README.md](data/geographic/README.md) explains the files.
 
-**The study.** `make ml` downloads about 250 MB of official records, preprocesses them, trains and evaluates the models, then writes `data/processed/ml_results.json`, `data/processed/collision_explorer.parquet` and saved model artifacts in `models/`. Model bundles are ignored by git because the Random Forest bundle is about 92 MB. Keep the generated `models/` folder on the machine running SheRoute. The app loads these artifacts and never trains during a page request. [data/README.md](data/README.md) explains the schemas, temporal split, exclusions and limitations.
+**The study.** `make ml` downloads about 250 MB of official records, preprocesses them, trains and evaluates the models, then writes `data/processed/ml_results.json`, `data/processed/collision_explorer.parquet` and saved model artifacts in `models/`. Model bundles are ignored by git because the Random Forest bundle is about 88 MB. Keep the generated `models/` folder on the machine running SheRoute. The app loads these artifacts and never trains during a page request. [data/README.md](data/README.md) explains the schemas, temporal split, exclusions and limitations.
+
+**The study in numbers.** Snapshot generated 29 December 2026 from the 2021–2025 STATS19 files; exact places in `data/processed/ml_results.json` and `docs/SheRoute_ML_Experiment_Report.md`.
+
+| Part | Data | Method | Main result |
+|---|---|---|---|
+| Recorded collision severity | 513,748 collisions in Great Britain; 311,298 train (2021–2023), 100,927 tune (2024), 101,523 test (2025) | Random forest, with logistic regression and most-frequent baselines | Random forest: 0.3962 macro-F1, 0.4841 balanced accuracy, 0.0620 fatal precision. Logistic regression: 0.3443 macro-F1, 0.5006 balanced accuracy |
+| Leeds collision groups | 5,903 collisions in Leeds, 2021–2024 | K-Means on easting/northing; k=4…20 | 13 groups, silhouette 0.3951; 5.8% of 1,395 collisions in 2025 within 500 m of a centre, versus 8.0% for random centres |
+| Unusual records | 513,748 collisions, 2021–2025 | Isolation forest at 1% contamination | 5,138 flagged (1%); repeat overlap 0.669; bus/coach 25.3% of flagged vs 2.9% overall |
+
+The severity model is weak, especially for fatal collisions. These are descriptive road-collision results, not harassment data and not a prediction that a place or route is safe. K-Means groups and unusual records are shown beside a route but do not change its order; the random forest is not used in route comparison.
 
 **Women's experience research.** `make research-data` downloads the ONS harassment workbook (England and Wales, year ending March 2026) and DfT Personal Safety on Transport supplementary tables (Great Britain survey fieldwork in 2025). It writes the tables that the pages show to `data/processed`. Their aggregate estimates are served separately from STATS19. They contain no precise harassment incident locations and are never turned into map pins. The published workbook tables and suppression marks are preserved for the dashboards.
 
@@ -164,6 +175,7 @@ After each of these, run `make test`. It fails when a notebook, or a table of re
 - [Data sources](documentation/data-sources.md): where everything comes from, with licences and emergency numbers
 - [Privacy](documentation/privacy.md): what is stored, for how long, and who can see it
 - [Limitations](documentation/limitations.md): what SheRoute cannot do, and what was not tested
+- [ML experiment report](docs/SheRoute_ML_Experiment_Report.md): the full UK road-collision study with methods, results and figures
 - [Notebooks](notebooks): the study, step by step
 
-[SheRoute_Blueprint.md](documentation/SheRoute_Blueprint.md), [SheRoute_STATS19_Dataset.md](documentation/SheRoute_STATS19_Dataset.md) and the folder [docs](docs) hold plans from before the app was built. The app differs from them in places. Where they differ, the documents above are right.
+[SheRoute_Blueprint.md](documentation/SheRoute_Blueprint.md), [SheRoute_STATS19_Dataset.md](documentation/SheRoute_STATS19_Dataset.md) and [docs/superpowers](docs/superpowers) hold plans from before the app was built. The app differs from them in places. Where they differ, the documents above are right. [docs](docs) also holds the ML experiment report and its figures.
